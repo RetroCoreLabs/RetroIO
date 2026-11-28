@@ -45,7 +45,8 @@ namespace RetroIO.Storage.Local.Drivers
     /// </para>
     /// <para>
     /// Files can be written, deleted and renamed; each change is saved back to the image stream
-    /// straight away. CP/M 3 time stamps are not written yet.
+    /// straight away. CP/M 3 date stamps are read and, on a disk that keeps them, written for a new
+    /// file (see <see cref="CpmFileSystem.Write"/>).
     /// </para>
     /// </remarks>
     public sealed class CpmDriver : IFileSystemDriver, IExtendedAttributeSupport
@@ -311,7 +312,7 @@ namespace RetroIO.Storage.Local.Drivers
         {
             parameters = null;
             map = null;
-            for (int candidate = 0; candidate < 5; candidate++)
+            for (int candidate = 0; candidate < 6; candidate++)
             {
                 CpmDiskParameters? p;
                 ICpmRecordMap? m;
@@ -321,6 +322,7 @@ namespace RetroIO.Storage.Local.Drivers
                     1 => TryKaypro(length, out p, out m),
                     2 => TryOsborne(length, out p, out m),
                     3 => TryIbm3740(length, out p, out m),
+                    4 => TryEpsonQx10(length, out p, out m),
                     _ => TryTiki100(length, out p, out m),
                 };
                 if (!fits || !CpmFileSystem.LooksLikeDirectory(CpmFileSystem.DirectoryBytes(image, p!, m!), p!, out int files))
@@ -382,6 +384,50 @@ namespace RetroIO.Storage.Local.Drivers
 
         // 77 tracks of 26 sectors of 128 bytes.
         internal const long Ibm3740Bytes = 77 * 26 * 128;
+
+        // Epson QX-10: cylinders 0 and 1 of 16 sectors of 256 bytes on each side, then 38 cylinders
+        // of 10 sectors of 512 bytes on each side.
+        internal const long EpsonQx10Bytes = (2 * 2 * 16 * 256) + (38 * 2 * 10 * 512);
+
+        /// <summary>
+        /// Gives the Epson QX-10 layout for a flat image of this length, if it is one.
+        /// </summary>
+        /// <remarks>
+        /// Measured on Dave Dunfield's ImageDisk copies of four QX-10 CP/M disks (CP/M 2.2, WordStar,
+        /// BASIC, a business program; the fifth, TPM, holds another system's directory): the system
+        /// cylinders 0 and 1 hold 16 sectors of 256 bytes a side, the rest 10 sectors of 512 bytes
+        /// a side, both sides, 40 cylinders. Laid out flat as the ImageDisk reader does (side 0 before side 1, sectors in number order), that is
+        /// 405504 bytes with the directory at 16384. The directory has 128 entries in blocks 0 and 1,
+        /// block numbers are one byte, blocks are 2 KB (ASM.COM, 64 records, has four) and one entry
+        /// holds two extents (CPM2.SYS); 380 KB of data cylinders gives 190 blocks. DUMP.ASM, a
+        /// Digital Research source of three blocks, reads as clean text across both block borders,
+        /// so the sectors are used in number order.
+        /// </remarks>
+        /// <param name="length">
+        /// Flat image length in bytes.
+        /// </param>
+        /// <param name="parameters">
+        /// The disk parameters, or <c>null</c>.
+        /// </param>
+        /// <param name="map">
+        /// The record map, or <c>null</c>.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the length is 405504 bytes.
+        /// </returns>
+        public static bool TryEpsonQx10(long length, out CpmDiskParameters? parameters, out ICpmRecordMap? map)
+        {
+            if (length != EpsonQx10Bytes)
+            {
+                parameters = null;
+                map = null;
+                return false;
+            }
+
+            parameters = new CpmDiskParameters(2048, 190, 128, 1, 2);
+            map = new LinearCpmRecordMap(2 * 2 * 16 * 256, 190 * 16);
+            return true;
+        }
 
         /// <summary>
         /// Gives the TIKI-100 (TIKO) layout for a raw image of this length, if there is one.
@@ -1087,7 +1133,7 @@ namespace RetroIO.Storage.Local.Drivers
         // A size one of the raw layouts in TrySelectFlatLayout uses.
         internal static bool HasFlatLayouts(long length)
         {
-            return length == 163840 || length == 327680 || length == 92160 || length == Ibm3740Bytes || length == 819200 || length == 8388608 || TryKaypro(length, out _, out _);
+            return length == 163840 || length == 327680 || length == 92160 || length == Ibm3740Bytes || length == EpsonQx10Bytes || length == 819200 || length == 8388608 || TryKaypro(length, out _, out _);
         }
 
         private static bool HasFilesFor(byte[] image)
@@ -1225,6 +1271,9 @@ namespace RetroIO.Storage.Local.Drivers
                 Size = file.Size,
                 Attributes = (file.ReadOnly ? "R" : string.Empty) + (file.System ? "S" : string.Empty) + (file.Archive ? "A" : string.Empty),
                 UrnIdentifier = UrnIdentifier.Encode(file.Name),
+                CreatedTime = file.Created,
+                ModifiedTime = file.Updated,
+                AccessedTime = file.Accessed,
             };
             metadata.SetProperty("User", file.User);
             metadata.SetProperty("Blocks", file.Blocks.Count);

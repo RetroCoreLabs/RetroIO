@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using System;
 using System.Collections.Generic;
 
 namespace RetroIO.Storage.Local.FileSystems.Cpm
@@ -65,7 +66,48 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// Whether the archive attribute is set (bit 7 of the third type byte, the CP/M 3 archive flag).
         /// </param>
         public CpmFile(int user, string name, int size, bool readOnly, bool system, bool archive, IReadOnlyList<int> blocks)
+            : this(user, name, size, readOnly, system, archive, blocks, null, null, null)
         {
+        }
+
+        /// <summary>
+        /// Creates a file description with its CP/M 3 stamps.
+        /// </summary>
+        /// <param name="user">
+        /// User number, 0 to 15.
+        /// </param>
+        /// <param name="name">
+        /// Name as NAME.TYP.
+        /// </param>
+        /// <param name="size">
+        /// Length in bytes, a whole number of 128-byte records.
+        /// </param>
+        /// <param name="readOnly">
+        /// The read-only attribute.
+        /// </param>
+        /// <param name="system">
+        /// The system attribute.
+        /// </param>
+        /// <param name="archive">
+        /// The archive attribute.
+        /// </param>
+        /// <param name="blocks">
+        /// The file's allocation blocks in order.
+        /// </param>
+        /// <param name="created">
+        /// The create stamp, or null.
+        /// </param>
+        /// <param name="accessed">
+        /// The access stamp, or null.
+        /// </param>
+        /// <param name="updated">
+        /// The update stamp, or null.
+        /// </param>
+        public CpmFile(int user, string name, int size, bool readOnly, bool system, bool archive, IReadOnlyList<int> blocks, DateTime? created, DateTime? accessed, DateTime? updated)
+        {
+            Created = created;
+            Accessed = accessed;
+            Updated = updated;
             Archive = archive;
             User = user;
             Name = name;
@@ -109,5 +151,20 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// Gets the allocation blocks of the file in order.
         /// </summary>
         public IReadOnlyList<int> Blocks { get; }
+
+        /// <summary>
+        /// Gets the CP/M 3 create stamp, or null when the disk keeps none or the slot is empty.
+        /// </summary>
+        public DateTime? Created { get; }
+
+        /// <summary>
+        /// Gets the CP/M 3 access stamp, or null when the disk keeps none or the slot is empty.
+        /// </summary>
+        public DateTime? Accessed { get; }
+
+        /// <summary>
+        /// Gets the CP/M 3 update stamp, or null when the disk keeps none or the slot is empty.
+        /// </summary>
+        public DateTime? Updated { get; }
     }
 }

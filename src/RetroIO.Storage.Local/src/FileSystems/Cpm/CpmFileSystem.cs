@@ -45,6 +45,8 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         private const int RecordBytes = 128;
         private const byte EmptyEntry = 0xE5;
         private const byte DiskLabelEntry = 0x20;
+        private const byte StampEntry = 0x21;
+        private const int StampSlotBytes = 10;
 
         /// <summary>
         /// Reads the directory of a CP/M disk image.
@@ -81,6 +83,18 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// Gets the CP/M 3 disk label, or an empty string when the disk has none.
         /// </summary>
         public string Label { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// Gets the stamps this disk keeps, from its label; <see cref="CpmStampMode.None"/> for a disk
+        /// without a label.
+        /// </summary>
+        public CpmStampMode StampMode { get; private set; }
+
+        /// <summary>
+        /// Gets or sets the clock a written file is stamped from, on a disk that keeps stamps; the
+        /// local time by default.
+        /// </summary>
+        public CpmClock Clock { get; set; } = LocalNow;
 
         /// <summary>
         /// Gets the files on the disk, in directory order of their first entry.
@@ -270,8 +284,11 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// CP/M itself work out the length.
         /// </para>
         /// <para>
-        /// CP/M 3 time stamp entries are left as they are, so a stamped disk keeps the old stamps for
-        /// a replaced file (stamping is not written yet).
+        /// On a disk that keeps CP/M 3 stamps (<see cref="StampMode"/>), the file is stamped from
+        /// <see cref="Clock"/> as CP/M 3 stamps a new file: the create or access stamp and the update
+        /// stamp, as the label asks, in the slot of the entry of its first extent; the slots of its
+        /// other entries are not touched. That is what CP/M 3 left on a disk after PIP copied a
+        /// four-extent file to it. Stamp entries (21h) are never used for a file.
         /// </para>
         /// </remarks>
         /// <param name="user">
@@ -371,6 +388,8 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                 }
             }
 
+            Stamp(directory, entryIndex[0]);
+
             // Data first, then the directory: until the directory is stored the old file stands.
             byte[] padded = new byte[records * RecordBytes];
             Array.Fill(padded, (byte)0x1A);
@@ -395,6 +414,10 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// <summary>
         /// Deletes a file: every one of its directory entries becomes empty (E5h).
         /// </summary>
+        /// <remarks>
+        /// A CP/M 3 stamp slot is left as it is, as CP/M 3's ERA leaves it (measured); the next file
+        /// written to that entry gets new stamps.
+        /// </remarks>
         /// <param name="user">
         /// User number, 0 to 15.
         /// </param>
@@ -510,6 +533,37 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
 
             StoreDirectory(directory);
         }
+
+        // Fills the stamp slot of a directory entry, when the disk keeps stamps and the entry has a
+        // stamp entry after it (every fourth entry, as INITDIR makes them).
+        private void Stamp(byte[] directory, int entry)
+        {
+            if (StampMode == CpmStampMode.None || (entry & 3) == 3)
+            {
+                return;
+            }
+
+            int stampEntry = (entry | 3) * EntrySize;
+            if (stampEntry >= directory.Length || directory[stampEntry] != StampEntry)
+            {
+                return;
+            }
+
+            int slot = stampEntry + 1 + ((entry & 3) * StampSlotBytes);
+            DateTime now = Clock();
+            Array.Clear(directory, slot, 8);
+            if ((StampMode & (CpmStampMode.Create | CpmStampMode.Access)) != 0)
+            {
+                CpmStamps.Write(directory, slot, now);
+            }
+
+            if ((StampMode & CpmStampMode.Update) != 0)
+            {
+                CpmStamps.Write(directory, slot + 4, now);
+            }
+        }
+
+        private static DateTime LocalNow() => DateTime.Now;
 
         // Writes the directory back through the record map and reads it again.
         private void StoreDirectory(byte[] directory)
@@ -672,6 +726,7 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         {
             _files.Clear();
             Label = string.Empty;
+            StampMode = CpmStampMode.None;
             byte[] directory = DirectoryBytes(_image, _parameters, _map);
             Dictionary<string, CpmFileBuilder> byKey = new Dictionary<string, CpmFileBuilder>(StringComparer.Ordinal);
             List<CpmFileBuilder> order = new List<CpmFileBuilder>();
@@ -682,6 +737,7 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                 if (status == DiskLabelEntry)
                 {
                     Label = Name(directory, at);
+                    StampMode = (CpmStampMode)(directory[at + 12] & 0x70);
                     continue;
                 }
 
@@ -700,6 +756,11 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                 }
 
                 builder.Add(directory, at, _parameters);
+                if (((directory[at + 12] & 0x1F) | (directory[at + 14] << 5)) <= _parameters.ExtentMask)
+                {
+                    // The entry of the first extent carries the file's stamps.
+                    builder.Stamps(directory, e, StampMode);
+                }
             }
 
             for (int i = 0; i < order.Count; i++)
@@ -739,6 +800,9 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
             private readonly List<KeyValuePair<int, int[]>> _extents = new List<KeyValuePair<int, int[]>>();
             private int _lastExtent = -1;
             private int _lastRecordCount;
+            private DateTime? _created;
+            private DateTime? _accessed;
+            private DateTime? _updated;
 
             public CpmFileBuilder(int user, string name, bool readOnly, bool system, bool archive)
             {
@@ -785,6 +849,32 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                 }
             }
 
+            // Reads the stamp slot of the file's first-extent entry, if the disk keeps stamps.
+            public void Stamps(byte[] directory, int entry, CpmStampMode mode)
+            {
+                int stampEntry = (entry | 3) * EntrySize;
+                if (mode == CpmStampMode.None || (entry & 3) == 3 || stampEntry >= directory.Length || directory[stampEntry] != StampEntry)
+                {
+                    return;
+                }
+
+                int slot = stampEntry + 1 + ((entry & 3) * StampSlotBytes);
+                DateTime? first = CpmStamps.Read(directory, slot);
+                if ((mode & CpmStampMode.Access) != 0)
+                {
+                    _accessed = first;
+                }
+                else if ((mode & CpmStampMode.Create) != 0)
+                {
+                    _created = first;
+                }
+
+                if ((mode & CpmStampMode.Update) != 0)
+                {
+                    _updated = CpmStamps.Read(directory, slot + 4);
+                }
+            }
+
             // The file: blocks in extent order, length from the last extent.
             public CpmFile Build(CpmDiskParameters parameters)
             {
@@ -805,7 +895,7 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                         + blocks.Count + " blocks hold.");
                 }
 
-                return new CpmFile(_user, _name, (int)size, _readOnly, _system, _archive, blocks);
+                return new CpmFile(_user, _name, (int)size, _readOnly, _system, _archive, blocks, _created, _accessed, _updated);
             }
 
             private static int CompareExtent(KeyValuePair<int, int[]> a, KeyValuePair<int, int[]> b) => a.Key.CompareTo(b.Key);

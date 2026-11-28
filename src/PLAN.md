@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: CP/M (item 2): CP/M 3 time stamps (no real disk with stamps found: the z80pack CP/M 3 disks, decoded entry by entry, have none; the RomWBW 3.6.0 CP/M 3 images were only scanned); Epson QX-10 (needs a real disk).
+Next: CP/M (item 2): send the RetroCommander session the CP/M message (its session is not running now).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -23,13 +23,13 @@ RetroCore master (local, not pushed; the user pushes RetroCore) has the Dragon 6
      "CP/M 3 System Guide". So: **one CP/M filesystem, plus a list of machine layouts**, each layout
      being one DPB written as data (the same "geometry is data" rule `RetroIO.Storage.Local` already
      follows).
-   - **CP/M 2.2 and CP/M 3 (CP/M Plus).** CP/M 3 adds date and time stamps, passwords and a disk
-     label in the directory (the C128 runs CP/M 3). Read both; write CP/M 2.2 first, CP/M 3 stamps
-     after.
+   - **CP/M 2.2 and CP/M 3 (CP/M Plus).** Both read and written; CP/M 3 date stamps read and
+     written (2026-11-28, `Cpm3StampTests`, on disks Digital Research's CP/M 3 stamped itself, and a
+     RetroIO-stamped file listed right by CP/M 3's DIR [FULL]). Passwords are not read or written.
    - **Built (2026-11-21)**: `CpmDriver` + `CpmDriverProvider` read C128 CP/M disks on D64, D71 and D81 and C64 CP/M 2.2 disks
      (`FileSystems/Cpm`: `CpmDiskParameters` from the CPM3.LIB `dpb` macro, `C128CpmRecordMap` from
      the Z80 ROM routine, `CpmFileSystem`), tested in `C128CpmTests`. Writing (write, delete, rename) works on all
-     four, checked by cpmtools on a flat copy. Still open for the C128: CP/M 3 time stamps.
+     four, checked by cpmtools on a flat copy.
      Kaypro II and 4 raw images done (2026-11-21): layouts from ROM 81-232, `KayproCpmTests`, checked by cpmtools.
      Amstrad CPC system and data format in DSK files done (2026-11-21), `AmstradCpmTests`; the layout is not yet checked against the Amstrad manual, and no data-format disk was tested.
      CP/M-86 on 160 KB IBM PC floppies done (2026-11-21), `Cpm86Tests`, layout measured on the IBM CP/M-86 1.00 disk. Not yet: 360 KB, 1.2 MB (no images). Osborne images downloaded (`cpm/osborne`, ImageDisk .IMD); ImageDisk (.IMD) reader and Osborne 1 double density done (2026-11-21), `ImdCpmTests`. TIKI-100 90, 200 and 400 KB done (2026-11-21), `Tiki100CpmTests`: 90 and 400 KB from the TIKO 4.01 kernel tables, 200 KB measured; 800 KB measured on library disk FD0054 (2 KB blocks, 128 entries, one reserved cylinder; a 1581 D81 of the same size wins when its directory holds files). Amstrad PCW single-sided (sector IDs 1-9, one reserved track) done (2026-11-22), measured on two games disks. TIKI-100 8 MB hard disk done (2026-11-21): DPB from the TIKO kernel on the hard disk (1745h), checked on HD0 and HD1.
@@ -39,10 +39,9 @@ RetroCore master (local, not pushed; the user pushes RetroCore) has the Dragon 6
         Layout from Commodore's C128 CP/M documentation.
      2. **CP/M-86 on PC floppies**: 160/320 KB done. 360 KB and 1.2 MB: no source found that any
         CP/M-86 used them (cpmtools knows 160, 320, 720 KB and 1.44 MB only) and no images.
-     3. **Z80/8080 machines**: Epson QX-10 is left (cpmtools `epsqx10`: 40 tracks of 20 512-byte
-        sectors, 2 KB blocks, 128 entries, two reserved tracks; not usable as proof without a real
-        disk). Osborne 1 and the 8-inch IBM 3740 are done (3740: 2026-11-28, `Ibm3740CpmTests`, the
-        Alteration Guide DPB with skew 6, checked on the z80pack disks and by cpmtools).
+     3. **Z80/8080 machines**: done. Osborne 1; the 8-inch IBM 3740 (2026-11-28, `Ibm3740CpmTests`,
+        the Alteration Guide DPB with skew 6, checked on the z80pack disks and by cpmtools); Epson
+        QX-10 (2026-11-29, `EpsonQx10CpmTests`, measured on four real ImageDisk copies).
    - **Image containers.** Raw images first. Then the containers these machines' images come in:
      the CPC/PCW `.dsk` (plain and extended), and ImageDisk `.imd`. Teledisk `.td0` only if needed.
    - **Detection.** CP/M has no signature. The C128 disk is found by its CBM header. Others are found

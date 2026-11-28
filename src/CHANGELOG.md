@@ -5,6 +5,14 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- `RetroIO.Storage.Local`: **Epson QX-10 CP/M disks** in ImageDisk files: two system cylinders of
+  256-byte sectors, then 2 KB blocks, 190 of them, 128 entries, two extents an entry; measured on four
+  real disks, read and written (`EpsonQx10CpmTests`).
+- `RetroIO.Storage.Local`: **CP/M 3 date stamps**, read and written. `CpmFile.Created`, `Accessed`
+  and `Updated` (and the driver's file times) come from the stamp entries INITDIR makes; a file
+  written to a disk that keeps stamps is stamped from `CpmFileSystem.Clock` in the slot of its first
+  extent, as CP/M 3 does. Checked on disks Digital Research's CP/M 3 stamped itself, and CP/M 3's
+  DIR [FULL] lists a RetroIO-written file with its stamps (`Cpm3StampTests`).
 - `RetroIO.Storage.Local`: **8-inch IBM 3740 CP/M disks** (77 tracks of 26 sectors of 128 bytes, raw
   256256-byte images): the DPB Digital Research's CP/M 2.2 Alteration Guide gives, skew 6 as measured
   on the z80pack CP/M 2.2 and 3 disks; read and write, checked by cpmtools (`Ibm3740CpmTests`).
