@@ -635,7 +635,7 @@ namespace RetroIO.Storage.Local.Drivers
                 return;
             }
 
-            if (HasFlatLayouts(image.Length) && !IsC1581CpmWithFiles(image.Length, image))
+            if (HasFlatLayouts(image.Length) && !IsC1581Cpm(image.Length, image, HeaderSectorOf(image)))
             {
                 if (!TrySelectFlatLayout(image.Length, image, out CpmDiskParameters? flat, out ICpmRecordMap? flatMap))
                 {
@@ -1052,6 +1052,58 @@ namespace RetroIO.Storage.Local.Drivers
         internal static bool IsC1581CpmWithFiles(long length, byte[] image)
         {
             return IsD81Size(length) && CpmFileSystem.LooksLikeDirectory(image, C1581Parameters(), out int files) && files > 0;
+        }
+
+        // Track 40 sector 0 of a whole image, or nothing when the image is shorter.
+        private static ReadOnlySpan<byte> HeaderSectorOf(byte[] image)
+        {
+            return image.Length >= C1581HeaderOffset + 256 ? image.AsSpan(C1581HeaderOffset, 256) : ReadOnlySpan<byte>.Empty;
+        }
+
+        // Byte offset of track 40 sector 0 on a 1581 image: 39 tracks of 40 sectors before it.
+        internal const int C1581HeaderOffset = 39 * 40 * 256;
+
+        // A C128 CP/M 1581 disk: its directory (the first 4 KB) has files, or it is fresh from
+        // Commodore's FORMAT program (FORMAT.ASM, 08 June 1987): the directory is all E5h and track
+        // 40 sector 0 is the Commodore header FORMAT writes, disk name "CP/M PLUS" padded with A0h.
+        // A TIKI-100 800 KB disk is the same size and also all E5h when new, but has no such header;
+        // without this a new 1581 disk was mounted with the TIKI-100 layout.
+        internal static bool IsC1581Cpm(long length, byte[] start, ReadOnlySpan<byte> headerSector)
+        {
+            if (IsC1581CpmWithFiles(length, start))
+            {
+                return true;
+            }
+
+            int directoryBytes = C1581Parameters().DirectoryEntries * 32;
+            if (!IsD81Size(length) || start.Length < directoryBytes || headerSector.Length < 20)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < directoryBytes; i++)
+            {
+                if (start[i] != 0xE5)
+                {
+                    return false;
+                }
+            }
+
+            ReadOnlySpan<byte> name = "CP/M PLUS"u8;
+            if (!headerSector.Slice(4, name.Length).SequenceEqual(name))
+            {
+                return false;
+            }
+
+            for (int i = 4 + name.Length; i < 20; i++)
+            {
+                if (headerSector[i] != 0xA0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // A freshly formatted CP/M disk: every byte of the directory is E5h, as the format program

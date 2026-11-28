@@ -5,6 +5,15 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- `RetroIO.Storage.Local`: **new blank CP/M disks** for the C128 on 1541, 1571 and 1581 images, C64
+  CP/M 2.2 on a 1541 image, the Amstrad CPC data format and the PCW 180K format (DSK files), and
+  CP/M-86 on 160 KB and 320 KB IBM PC floppies. The C128, C64 and CP/M-86 disks hold the bytes
+  Commodore's C128 FORMAT program (FORMAT.ASM, 08 June 1987) writes. The C128 disks are checked byte
+  for byte against real disks; the C64 disk is not (no real freshly formatted one found); for CP/M-86
+  the side-count byte matches the real IBM disks (`C128CpmBlankTests`, `AmstradCpmBlankTests`). Each
+  new disk opens empty, takes a file, and is found again by detection: a new C64 or 1581 CP/M disk by
+  the marks FORMAT writes (C64: "KMBE" and an all-E5h directory; 1581: an all-E5h directory and the
+  "CP/M PLUS" header on track 40, which tells it from a TIKI-100 800 KB disk of the same size).
 - `IBlankImageProvider.CreateBlank(layoutId, options, stream)`: writes a blank image to a stream.
   NDFS writes its pages straight out and keeps only the pages it fills in memory, so the 630 MB
   SCSI disk (601 MB) is written with less than 64 MB allocated, where the array form allocated

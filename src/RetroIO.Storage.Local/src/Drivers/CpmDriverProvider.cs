@@ -36,11 +36,22 @@ namespace RetroIO.Storage.Local.Drivers
         // Blank CP/M disks: raw images filled with E5h throughout, as measured on real disks of
         // each machine (the free space is E5h on every Kaypro, Osborne and TIKI-100 disk tested, and
         // the reserved tracks are E5h on the data disks that never had the system written to them:
-        // Kaypro MBasic and TIKI-100 hello). Not offered yet, because what a freshly formatted disk
-        // holds was not measured: C128 and C64 CP/M (the boot sector of the C128 format program),
-        // CP/M-86 (its free space is not E5h), Amstrad CPC and PCW (their reserved tracks).
+        // Kaypro MBasic and TIKI-100 hello). The C128, C64 and IBM CP/M-86 disks are made as
+        // Commodore's C128 CP/M FORMAT program (FORMAT.ASM, 08 June 1987) makes them
+        // (C128CpmFormatBytes; CP/M-86: E5h with the side count in the last byte of the first
+        // sector). The Amstrad CPC data format and PCW 180K are DSK files of E5h (AmstradDskFormat).
+        // Not offered: the Amstrad CPC system format, whose reserved tracks hold Amstrad's CP/M
+        // system, and a fresh PCW disk's specification sector, not measured.
         private static readonly BlankImageLayout[] Layouts =
         {
+            new BlankImageLayout { Id = "amstrad-cpc-data", Machine = "Amstrad CPC", Name = "Data format - 40 tracks, 1 side, 9 x 512 (DSK file)", Extension = ".dsk", SizeBytes = 256 + (40 * 4864) },
+            new BlankImageLayout { Id = "amstrad-pcw-180k", Machine = "Amstrad PCW", Name = "180 KB single-sided - 40 tracks, 9 x 512 (DSK file)", Extension = ".dsk", SizeBytes = 256 + (40 * 4864) },
+            new BlankImageLayout { Id = "cpm86-160k", Machine = "IBM PC (CP/M-86)", Name = "160 KB floppy - 40 tracks, 1 side, 8 x 512", Extension = ".img", SizeBytes = 163840 },
+            new BlankImageLayout { Id = "cpm86-320k", Machine = "IBM PC-XT (CP/M-86)", Name = "320 KB floppy - 40 tracks, 2 sides, 8 x 512", Extension = ".img", SizeBytes = 327680 },
+            new BlankImageLayout { Id = "c64-1541", Machine = "Commodore 64", Name = "C64 CP/M 2.2 on a 1541 disk - 35 tracks, 1 side", Extension = ".d64", SizeBytes = 683 * 256 },
+            new BlankImageLayout { Id = "c128-1541", Machine = "Commodore 128", Name = "CP/M Plus on a 1541 disk - 35 tracks, 1 side", Extension = ".d64", SizeBytes = 683 * 256 },
+            new BlankImageLayout { Id = "c128-1571", Machine = "Commodore 128", Name = "CP/M Plus on a 1571 disk - 35 tracks, 2 sides", Extension = ".d71", SizeBytes = 1366 * 256 },
+            new BlankImageLayout { Id = "c128-1581", Machine = "Commodore 128", Name = "CP/M Plus on a 1581 disk - 80 tracks, 2 sides", Extension = ".d81", SizeBytes = 3200 * 256 },
             new BlankImageLayout { Id = "kaypro2", Machine = "Kaypro II", Name = "200 KB floppy - 40 tracks, 1 side", Extension = ".img", SizeBytes = 204800, SameBytesAs = new[] { "osborne1", "tiki100-200k" } },
             new BlankImageLayout { Id = "kaypro4", Machine = "Kaypro 4", Name = "400 KB floppy - 40 tracks, 2 sides", Extension = ".img", SizeBytes = 409600, SameBytesAs = new[] { "tiki100-400k" } },
             new BlankImageLayout { Id = "osborne1", Machine = "Osborne 1", Name = "200 KB double-density floppy - 40 tracks, 1 side", Extension = ".img", SizeBytes = 204800, SameBytesAs = new[] { "kaypro2", "tiki100-200k" } },
@@ -90,7 +101,9 @@ namespace RetroIO.Storage.Local.Drivers
         /// 0.95 for a Kaypro II or Kaypro 4 sized raw image whose second track is a CP/M directory with
         /// files, a D64 or D71 sized image whose track 1 sector 0 starts with "CBM", or a D81 sized
         /// image whose first 4 KB is a CP/M directory with files, or a D64 sized image without the mark
-        /// whose track 3 holds a C64 CP/M directory with files; otherwise 0.
+        /// whose track 3 holds a C64 CP/M directory with files; also 0.95 for a new disk from
+        /// Commodore's FORMAT program (a D81 with an all-E5h directory and the "CP/M PLUS" header on
+        /// track 40, or a D64 starting "KMBE" with an all-E5h directory on track 3); otherwise 0.
         /// </returns>
         public override float DetectConfidence(DetectionHints hints)
         {
@@ -106,7 +119,10 @@ namespace RetroIO.Storage.Local.Drivers
                 return 0.95f;
             }
 
-            if (CpmDriver.HasFlatLayouts(hints.FileSize) && !CpmDriver.IsC1581CpmWithFiles(hints.FileSize, hints.HeaderBytes))
+            // A new C128 CP/M 1581 disk is told from a TIKI-100 800 KB disk of the same size by the
+            // header on track 40, beyond the header bytes, so that sector is read from the file.
+            bool is1581 = CpmDriver.IsC1581Cpm(hints.FileSize, hints.HeaderBytes, Read1581HeaderSector(hints));
+            if (CpmDriver.HasFlatLayouts(hints.FileSize) && !is1581)
             {
                 // CP/M-86, Kaypro, Osborne and TIKI-100 raw images: every candidate directory lies in
                 // the header bytes.
@@ -129,9 +145,7 @@ namespace RetroIO.Storage.Local.Drivers
 
             if (CpmDriver.IsD81Size(hints.FileSize))
             {
-                CpmDiskParameters p1581 = CpmDriver.C1581Parameters();
-                bool isDirectory = CpmFileSystem.LooksLikeDirectory(hints.HeaderBytes, p1581, out int files);
-                return isDirectory && files > 0 ? 0.95f : 0.0f;
+                return is1581 ? 0.95f : 0.0f;
             }
 
             if (!CpmDriver.IsC128CpmBootSector(hints.HeaderBytes, out bool doubleSided))
@@ -144,7 +158,16 @@ namespace RetroIO.Storage.Local.Drivers
                 // A C64 CP/M 2.2 disk: its directory is on Commodore track 3, inside the first 12800 bytes.
                 CpmDiskParameters c64 = CpmDriver.C64Parameters();
                 byte[] directory = CpmFileSystem.DirectoryBytes(hints.HeaderBytes, c64, new C64CpmRecordMap(c64.BlockCount * 4));
-                return CpmFileSystem.LooksLikeDirectory(directory, c64, out int c64Files) && c64Files > 0 ? 0.95f : 0.0f;
+                if (CpmFileSystem.LooksLikeDirectory(directory, c64, out int c64Files) && c64Files > 0)
+                {
+                    return 0.95f;
+                }
+
+                // A new disk from Commodore's FORMAT program (FORMAT.ASM c64$ss$dsk$def): track 1
+                // sector 0 starts with "KMBE" and the directory is all E5h. Without this the plain
+                // Commodore size match won and a new C64 CP/M disk opened as an empty CBM disk.
+                bool kmbe = hints.HeaderBytes.Length >= 4 && hints.HeaderBytes.AsSpan(0, 4).SequenceEqual("KMBE"u8);
+                return kmbe && directory.Length > 0 && AllE5(directory) ? 0.95f : 0.0f;
             }
 
             long sectors = doubleSided ? 1366 : 683;
@@ -165,6 +188,31 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public byte[] CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options)
         {
+            switch (layoutId)
+            {
+                case "c128-1541":
+                    return C128CpmFormatBytes.NewDisk(1541);
+                case "c128-1571":
+                    return C128CpmFormatBytes.NewDisk(1571);
+                case "c128-1581":
+                    return C128CpmFormatBytes.NewDisk(1581);
+                case "c64-1541":
+                    return C128CpmFormatBytes.NewDisk(64);
+                case "amstrad-cpc-data":
+                    return AmstradDskFormat.NewDisk(0xC1);
+                case "amstrad-pcw-180k":
+                    return AmstradDskFormat.NewDisk(0x01);
+                case "cpm86-160k":
+                case "cpm86-320k":
+                    // Commodore C128 FORMAT.ASM, ST$ibm$ss and ST$ibm$ds: fill byte E5h, and the last
+                    // byte of track 0 sector 1 is 0 on a one-sided disk and 1 on a two-sided one (as
+                    // on the real IBM CP/M-86 1.00 and 1.10 disks; the CP/M-86 layout is chosen by size).
+                    byte[] ibm = new byte[SizeOf(layoutId)];
+                    ibm.AsSpan().Fill(0xE5);
+                    ibm[511] = layoutId == "cpm86-320k" ? (byte)1 : (byte)0;
+                    return ibm;
+            }
+
             LayoutOf(layoutId, out _, out _);
             byte[] image = new byte[SizeOf(layoutId)];
             image.AsSpan().Fill(0xE5);
@@ -174,6 +222,17 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public IFileSystemDriver Mount(Stream stream, bool readOnly, string layoutId)
         {
+            if (layoutId.StartsWith("c128-", StringComparison.Ordinal) || layoutId == "c64-1541" || layoutId.StartsWith("amstrad-", StringComparison.Ordinal) || layoutId.StartsWith("cpm86-", StringComparison.Ordinal))
+            {
+                // The C128, C64, Amstrad and CP/M-86 disks are told apart by their own marks (the CBM boot
+                // sector, the 1581 and C64 directories, the DSK sector IDs, the IBM PC sizes), so the normal mount finds
+                // the layout.
+                SizeOf(layoutId);
+                CpmDriver marked = new CpmDriver();
+                marked.Mount(stream, readOnly);
+                return marked;
+            }
+
             LayoutOf(layoutId, out CpmDiskParameters parameters, out ICpmRecordMap map);
             CpmDriver driver = new CpmDriver();
             driver.MountAs(stream, readOnly, parameters, map);
@@ -240,6 +299,38 @@ namespace RetroIO.Storage.Local.Drivers
             }
 
             return lowest == 0x41 || lowest == 0xC1 || lowest == 0x01;
+        }
+
+        // Track 40 sector 0 of a D81-sized image, read from the file; empty when the hints carry no
+        // file path (a stream with no file), so a new 1581 CP/M disk is then not recognised.
+        private static byte[] Read1581HeaderSector(DetectionHints hints)
+        {
+            if (!CpmDriver.IsD81Size(hints.FileSize) || string.IsNullOrEmpty(hints.FilePath) || !File.Exists(hints.FilePath))
+            {
+                return Array.Empty<byte>();
+            }
+
+            byte[] sector = new byte[256];
+            using (FileStream file = new FileStream(hints.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                file.Position = CpmDriver.C1581HeaderOffset;
+                file.ReadExactly(sector, 0, sector.Length);
+            }
+
+            return sector;
+        }
+
+        private static bool AllE5(byte[] data)
+        {
+            for (int i = 0; i < data.Length; i++)
+            {
+                if (data[i] != 0xE5)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static bool StartsWithText(ReadOnlySpan<byte> data, string text)
