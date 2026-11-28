@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    RetroIO.Protocols.Zosmf: a client for the z/OSMF REST routes (data sets and JES jobs), as answered
+    by mvsMF on MVS 3.8J (github.com/mvslovers/mvsmf) and, for the same routes, by IBM z/OSMF.
+
+    The authority is what the server was MEASURED to answer, written down in the RetroTerm
+    repository, docs/spec/IBM3270/MVSMF.md (measured against ghcr.io/mvslovers/tk5, mvsMF 1.3.0).
+    mvsMF's own documentation (docs/endpoints in its repository) is read for what was not measured,
+    and every such place says so.
+
+    Plain HttpClient and System.Text.Json; no other packages.
+  -->
+  <PropertyGroup>
+    <PackageId>RetroIO.Protocols.Zosmf</PackageId>
+    <AssemblyName>RetroIO.Protocols.Zosmf</AssemblyName>
+    <RootNamespace>RetroIO.Protocols.Zosmf</RootNamespace>
+    <Description>Client for the z/OSMF REST data set and job routes, as served by mvsMF on MVS 3.8J: login with token, data set list, read, write, create and delete, job submit, status, spool and purge.</Description>
+    <PackageTags>retroio;zosmf;mvsmf;mvs;mainframe;jes2;rest</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroIO.Protocols.Zosmf.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

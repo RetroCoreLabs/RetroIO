@@ -316,6 +316,13 @@
   <Folder Name="/RetroIO.Protocols.Tn3270/tests/">
     <Project Path="RetroIO.Protocols.Tn3270/tests/RetroIO.Protocols.Tn3270.Tests.csproj" />
   </Folder>
+  <Folder Name="/RetroIO.Protocols.Zosmf/" />
+  <Folder Name="/RetroIO.Protocols.Zosmf/src/">
+    <Project Path="RetroIO.Protocols.Zosmf/src/RetroIO.Protocols.Zosmf.csproj" />
+  </Folder>
+  <Folder Name="/RetroIO.Protocols.Zosmf/tests/">
+    <Project Path="RetroIO.Protocols.Zosmf/tests/RetroIO.Protocols.Zosmf.Tests.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/RetroIO.Samples.ChatClient/RetroIO.Samples.ChatClient.csproj" />
     <Project Path="samples/RetroIO.Samples.ChatServer/RetroIO.Samples.ChatServer.csproj" />
