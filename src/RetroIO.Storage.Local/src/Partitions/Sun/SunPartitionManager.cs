@@ -162,34 +162,50 @@ namespace RetroIO.Storage.Local.Sun.Partitions
         /// <summary>
         /// Static helper: Detects Sun partitions from a disk image file.
         /// </summary>
+        /// <remarks>
+        /// Core's partition detector calls this by name through reflection; keep the name.
+        /// </remarks>
         public static List<PartitionMetadata> DetectFromFile(string imagePath)
         {
+            if (!System.IO.File.Exists(imagePath))
+            {
+                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] File does not exist: {imagePath}");
+                return new List<PartitionMetadata>();
+            }
+
+            using System.IO.FileStream file = System.IO.File.OpenRead(imagePath);
+            return Detect(file, imagePath);
+        }
+
+        /// <summary>
+        /// Static helper: Detects Sun partitions in a disk image stream.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk image; its position is kept.
+        /// </param>
+        /// <param name="imageName">
+        /// The image path or name, used only in the partition URNs.
+        /// </param>
+        /// <returns>
+        /// The partitions, or an empty list when there is no valid Sun label.
+        /// </returns>
+        public static List<PartitionMetadata> Detect(System.IO.Stream image, string imageName)
+        {
             var result = new List<PartitionMetadata>();
+            long kept = image.Position;
 
             try
             {
-                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] Starting detection for: {imagePath}");
-
-                var fileInfo = new System.IO.FileInfo(imagePath);
-                if (!fileInfo.Exists)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] File does not exist");
-                    return result;
-                }
-
-                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] File size: {fileInfo.Length} bytes ({fileInfo.Length / 512} sectors)");
-
                 var descriptor = new BlockDeviceDescriptor
                 {
                     Name = "Sun Partition Detection",
                     BlockSize = 512,
                     AddressMode = BlockAddressMode.LBA,
-                    TotalBlocks = (uint)(fileInfo.Length / 512)
+                    TotalBlocks = (uint)(image.Length / 512)
                 };
 
                 var device = new BlockDevices.GenericBlockDevice(descriptor);
-                using var stream = System.IO.File.OpenRead(imagePath);
-                device.Mount(stream, readOnly: true);
+                device.Mount(image, readOnly: true);
 
                 System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] Block device mounted successfully");
 
@@ -211,7 +227,7 @@ namespace RetroIO.Storage.Local.Sun.Partitions
                 System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] Valid Sun label found! Magic=0x{diskLabel.Magic:X4}");
 
                 var sunPartitions = partMgr.ListPartitions();
-                string normalizedPath = imagePath.Replace('\\', '/');
+                string normalizedPath = imageName.Replace('\\', '/');
 
                 System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] Found {sunPartitions.Count} non-empty partitions");
 
@@ -241,6 +257,10 @@ namespace RetroIO.Storage.Local.Sun.Partitions
             {
                 System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] Exception: {ex}");
                 return result;
+            }
+            finally
+            {
+                image.Position = kept;
             }
         }
     }

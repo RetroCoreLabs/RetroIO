@@ -208,6 +208,10 @@ namespace RetroIO.Tests
                 IFileSystemDriver? detected = factory.Detect(path);
                 Assert.That(detected, Is.Not.Null, "detected");
                 Assert.That(detected!.FileSystemType, Is.EqualTo(((IFileSystemDriverProvider)blank).CreateDriver().FileSystemType), "detected as its own file system");
+
+                // The same image handed over as a stream, with no file name: found the same way.
+                IFileSystemDriver? fromStream = factory.Detect(new MemoryStream(image, writable: false));
+                Assert.That(fromStream?.FileSystemType, Is.EqualTo(detected.FileSystemType), "detected from a stream as from the file");
                 if (layout.SameBytesAs.Count == 0)
                 {
                     // Plain detection must pick this exact layout: a file written through it reads

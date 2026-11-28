@@ -120,5 +120,48 @@ namespace RetroIO.Storage.Core
         /// Used for header/signature detection.
         /// </summary>
         public byte[] HeaderBytes { get; set; } = System.Array.Empty<byte>();
+
+        /// <summary>
+        /// Reads bytes from anywhere in the image, for a format whose mark lies beyond
+        /// <see cref="HeaderBytes"/>; null when the hints were made by hand with no image behind them.
+        /// </summary>
+        public DetectionReader? Reader { get; set; }
+
+        /// <summary>
+        /// Fills a buffer with image bytes from an offset, through <see cref="Reader"/>.
+        /// </summary>
+        /// <param name="offset">
+        /// Byte offset in the image (the same origin as <see cref="HeaderBytes"/>).
+        /// </param>
+        /// <param name="buffer">
+        /// The buffer to fill completely.
+        /// </param>
+        /// <returns>
+        /// True when the whole buffer was read; false when there is no reader or the range lies
+        /// outside the image.
+        /// </returns>
+        public bool TryReadAt(long offset, byte[] buffer)
+        {
+            if (Reader == null || offset < 0 || offset + buffer.Length > FileSize)
+            {
+                return false;
+            }
+
+            return Reader(offset, buffer);
+        }
     }
+
+    /// <summary>
+    /// Reads image bytes for detection.
+    /// </summary>
+    /// <param name="offset">
+    /// Byte offset in the image.
+    /// </param>
+    /// <param name="buffer">
+    /// The buffer to fill completely.
+    /// </param>
+    /// <returns>
+    /// True when the whole buffer was read.
+    /// </returns>
+    public delegate bool DetectionReader(long offset, byte[] buffer);
 }

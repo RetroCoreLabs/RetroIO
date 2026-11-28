@@ -301,23 +301,12 @@ namespace RetroIO.Storage.Local.Drivers
             return lowest == 0x41 || lowest == 0xC1 || lowest == 0x01;
         }
 
-        // Track 40 sector 0 of a D81-sized image, read from the file; empty when the hints carry no
-        // file path (a stream with no file), so a new 1581 CP/M disk is then not recognised.
+        // Track 40 sector 0 of a D81-sized image, read through the hints (file or stream); empty when
+        // the hints have no image behind them.
         private static byte[] Read1581HeaderSector(DetectionHints hints)
         {
-            if (!CpmDriver.IsD81Size(hints.FileSize) || string.IsNullOrEmpty(hints.FilePath) || !File.Exists(hints.FilePath))
-            {
-                return Array.Empty<byte>();
-            }
-
             byte[] sector = new byte[256];
-            using (FileStream file = new FileStream(hints.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                file.Position = CpmDriver.C1581HeaderOffset;
-                file.ReadExactly(sector, 0, sector.Length);
-            }
-
-            return sector;
+            return CpmDriver.IsD81Size(hints.FileSize) && hints.TryReadAt(CpmDriver.C1581HeaderOffset, sector) ? sector : Array.Empty<byte>();
         }
 
         private static bool AllE5(byte[] data)

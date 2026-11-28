@@ -714,7 +714,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <returns>
         /// <c>true</c> when both complement bytes match; otherwise <c>false</c>.
         /// </returns>
-        private static bool TryReadGeometry(byte[] bamSector, out int tracks, out int sectorsPerTrack)
+        internal static bool TryReadGeometry(byte[] bamSector, out int tracks, out int sectorsPerTrack)
         {
             tracks = bamSector[GeometryTracksOffset];
             sectorsPerTrack = bamSector[GeometryTracksOffset + 1];

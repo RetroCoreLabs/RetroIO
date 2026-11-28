@@ -60,6 +60,16 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public override System.Collections.Generic.IReadOnlyList<string> Machines => MachineList;
 
+        // A superblock that passes its own checks and claims no more blocks than the image holds.
+        // V7 blocks are 512 or 1024 bytes, so the image size in 512-byte blocks is an upper limit.
+        // Without the size check, the first FAT of a FAT12 disk (F8 FF FF ...) read as a superblock
+        // passed, with an inode area of 65528 blocks in a file system of 16711680, on a 5 MB disk of
+        // 10404 blocks.
+        private static bool FitsTheImage(V7Superblock superblock, DetectionHints hints)
+        {
+            return superblock.Validate() && (hints.FileSize <= 0 || superblock.FSize <= hints.FileSize / 512);
+        }
+
         /// <summary>
         /// Analyzes detection hints to determine if this is a BSD filesystem.
         /// Uses the BSD library's parsing and validation functions.
@@ -148,7 +158,7 @@ namespace RetroIO.Storage.Local.Drivers
                     // Pass buffer unchanged - Parse() handles endianness detection
                     var superblock = V7Superblock.Parse(superblockBytes);
 
-                    if (superblock.Validate())
+                    if (FitsTheImage(superblock, hints))
                     {
                         confidence += 0.7f;  // Very strong signal - valid superblock structure
                     }
@@ -169,7 +179,7 @@ namespace RetroIO.Storage.Local.Drivers
                         // Pass buffer unchanged - Parse() handles endianness detection
                         var superblock = V7Superblock.Parse(superblockBytes);
 
-                        if (superblock.Validate())
+                        if (FitsTheImage(superblock, hints))
                         {
                             confidence += 0.7f;  // Very strong signal - valid superblock structure
                         }
@@ -191,7 +201,7 @@ namespace RetroIO.Storage.Local.Drivers
                         // Pass buffer unchanged - Parse() handles endianness detection
                         var superblock = V7Superblock.Parse(superblockBytes);
 
-                        if (superblock.Validate())
+                        if (FitsTheImage(superblock, hints))
                         {
                             confidence += 0.7f;  // Very strong signal - valid superblock structure
                         }
@@ -213,7 +223,7 @@ namespace RetroIO.Storage.Local.Drivers
                         // Pass buffer unchanged - Parse() handles endianness detection
                         var superblock = V7Superblock.Parse(superblockBytes);
 
-                        if (superblock.Validate())
+                        if (FitsTheImage(superblock, hints))
                         {
                             confidence += 0.7f;  // Very strong signal - valid superblock structure
                         }

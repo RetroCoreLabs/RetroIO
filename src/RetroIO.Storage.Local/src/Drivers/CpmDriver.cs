@@ -71,6 +71,16 @@ namespace RetroIO.Storage.Local.Drivers
         // (SPT 128, BSH 6, BLM 63, EXM 3, DSM 1021, DRM 2047, AL0 FFh, AL1 0, CKS 0, OFF 1).
         private static readonly byte[] TikiHardDiskDpb = { 0x80, 0x00, 0x06, 0x3F, 0x03, 0xFD, 0x03, 0xFF, 0x07, 0xFF, 0x00, 0x00, 0x00, 0x01, 0x00 };
 
+        // Digital Research, CP/M 2.2 Alteration Guide, the standard 8-inch single-density disk
+        // (IBM 3740: 77 tracks of 26 sectors of 128 bytes), DISKDEF 0,1,26,6,1024,243,64,64,2: SPT 26,
+        // BSH 3, BLM 7, EXM 0, DSM 242, DRM 63, AL0 C0h, AL1 0, CKS 16, OFF 2.
+        private static readonly byte[] Ibm3740Dpb = { 0x1A, 0x00, 0x03, 0x07, 0x00, 0xF2, 0x00, 0x3F, 0x00, 0xC0, 0x00, 0x10, 0x00, 0x02, 0x00 };
+
+        // Its skew of 6, logical to physical sector; measured on the z80pack CP/M 2.2 and 3 disks,
+        // whose directory lies in physical sectors 1, 7, 13, 19, 25, 5, 11, 17, 23, 3, 9, 15, 21 of
+        // track 2.
+        private static readonly byte[] Ibm3740Skew = { 1, 7, 13, 19, 25, 5, 11, 17, 23, 3, 9, 15, 21, 2, 8, 14, 20, 26, 6, 12, 18, 24, 4, 10, 16, 22 };
+
         private static readonly byte[] Tiki400Dpb = { 0x50, 0x00, 0x04, 0x0F, 0x01, 0xC2, 0x00, 0x7F, 0x00, 0xC0, 0x00, 0x20, 0x00, 0x01, 0x00 };
 
         private CpmFileSystem? _fileSystem;
@@ -301,7 +311,7 @@ namespace RetroIO.Storage.Local.Drivers
         {
             parameters = null;
             map = null;
-            for (int candidate = 0; candidate < 4; candidate++)
+            for (int candidate = 0; candidate < 5; candidate++)
             {
                 CpmDiskParameters? p;
                 ICpmRecordMap? m;
@@ -310,6 +320,7 @@ namespace RetroIO.Storage.Local.Drivers
                     0 => TryIbmPcCpm86(length, image, out p, out m),
                     1 => TryKaypro(length, out p, out m),
                     2 => TryOsborne(length, out p, out m),
+                    3 => TryIbm3740(length, out p, out m),
                     _ => TryTiki100(length, out p, out m),
                 };
                 if (!fits || !CpmFileSystem.LooksLikeDirectory(CpmFileSystem.DirectoryBytes(image, p!, m!), p!, out int files))
@@ -334,6 +345,43 @@ namespace RetroIO.Storage.Local.Drivers
 
             return parameters != null;
         }
+
+        /// <summary>
+        /// Gives the standard 8-inch IBM 3740 layout for a raw image of this length, if it is one.
+        /// </summary>
+        /// <remarks>
+        /// 77 tracks of 26 sectors of 128 bytes in physical order (256256 bytes). The DPB is the one
+        /// Digital Research's CP/M 2.2 Alteration Guide gives for this disk: two reserved tracks, 1 KB
+        /// blocks, DSM 242, 64 entries, skew 6.
+        /// </remarks>
+        /// <param name="length">
+        /// Image length in bytes.
+        /// </param>
+        /// <param name="parameters">
+        /// The disk parameters, or <c>null</c>.
+        /// </param>
+        /// <param name="map">
+        /// The record map, or <c>null</c>.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the length is 256256 bytes.
+        /// </returns>
+        public static bool TryIbm3740(long length, out CpmDiskParameters? parameters, out ICpmRecordMap? map)
+        {
+            if (length != Ibm3740Bytes)
+            {
+                parameters = null;
+                map = null;
+                return false;
+            }
+
+            parameters = CpmDiskParameters.FromDpbBytes(Ibm3740Dpb);
+            map = new SkewedCpmRecordMap(2 * 26 * 128, parameters.BlockCount * 8, (byte[])Ibm3740Skew.Clone());
+            return true;
+        }
+
+        // 77 tracks of 26 sectors of 128 bytes.
+        internal const long Ibm3740Bytes = 77 * 26 * 128;
 
         /// <summary>
         /// Gives the TIKI-100 (TIKO) layout for a raw image of this length, if there is one.
@@ -1039,7 +1087,7 @@ namespace RetroIO.Storage.Local.Drivers
         // A size one of the raw layouts in TrySelectFlatLayout uses.
         internal static bool HasFlatLayouts(long length)
         {
-            return length == 163840 || length == 327680 || length == 92160 || length == 819200 || length == 8388608 || TryKaypro(length, out _, out _);
+            return length == 163840 || length == 327680 || length == 92160 || length == Ibm3740Bytes || length == 819200 || length == 8388608 || TryKaypro(length, out _, out _);
         }
 
         private static bool HasFilesFor(byte[] image)

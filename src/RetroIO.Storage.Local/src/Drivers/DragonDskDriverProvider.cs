@@ -110,7 +110,15 @@ namespace RetroIO.Storage.Local.Drivers
             float sizeConfidence = DetectConfidenceFromSize(hints.FileSize);
             confidence += sizeConfidence;
 
-            // 6. A headerless image whose sector 0 is a consistent OS-9 identification sector is an OS-9 volume this driver mounts, whatever
+            // 6. The DragonDOS geometry in the first allocation map sector (track 20 sector 1, bytes $FC
+            //    to $FF: tracks, sectors per track and their complements, the check DosGetDiskGeometry in
+            //    ddos12.asm makes), and a file exactly that size. This finds a disk with no file name.
+            if (HasDragonDosGeometry(hints, headerSize))
+            {
+                confidence += 0.5f;
+            }
+
+            // 7. A headerless image whose sector 0 is a consistent OS-9 identification sector is an OS-9 volume this driver mounts, whatever
             //    its size: CoCo SDC and DriveWire images are not floppy sized, and DriveWire files are shorter than their volume. That alone is
             //    enough to pick this driver.
             if (headerSize == 0 && hints.HeaderBytes != null
@@ -120,6 +128,30 @@ namespace RetroIO.Storage.Local.Drivers
             }
 
             return Math.Min(confidence, 1.0f);
+        }
+
+        // Tries 18 and 36 sectors per track (one and two sides): the map sector of track 20 must hold
+        // a geometry that passes its complement check, names that sector count, and gives the image
+        // size.
+        private static bool HasDragonDosGeometry(DetectionHints hints, int headerSize)
+        {
+            byte[] sector = new byte[256];
+            for (int sectorsPerTrack = 18; sectorsPerTrack <= 36; sectorsPerTrack += 18)
+            {
+                long at = headerSize + ((20L * sectorsPerTrack) * 256);
+                if (!hints.TryReadAt(at, sector)
+                    || !DragonDosFileSystem.TryReadGeometry(sector, out int tracks, out int spt))
+                {
+                    continue;
+                }
+
+                if (spt == sectorsPerTrack && headerSize + ((long)tracks * spt * 256) == hints.FileSize)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

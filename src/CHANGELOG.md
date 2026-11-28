@@ -5,6 +5,15 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- `RetroIO.Storage.Local`: **8-inch IBM 3740 CP/M disks** (77 tracks of 26 sectors of 128 bytes, raw
+  256256-byte images): the DPB Digital Research's CP/M 2.2 Alteration Guide gives, skew 6 as measured
+  on the z80pack CP/M 2.2 and 3 disks; read and write, checked by cpmtools (`Ibm3740CpmTests`).
+- `DetectionHints.Reader` and `TryReadAt`: a detector can read past the header bytes, for a file or
+  a stream. **Detection from a stream now finds what detection from a file finds** (checked for
+  every blank layout in `BlankImageRuleTests`): it looks inside a Sun, BSD or PC partition table when
+  nothing matches at the start (`PartitionDetectionService` has stream forms), a new C128 CP/M 1581
+  disk is found by its track 40 header, and a DragonDOS disk with no file name by the geometry in its
+  allocation map (track 20 sector 1, bytes FCh to FFh, as ddos12.asm checks it) and its size.
 - `RetroIO.Storage.Local`: **new blank CP/M disks** for the C128 on 1541, 1571 and 1581 images, C64
   CP/M 2.2 on a 1541 image, the Amstrad CPC data format and the PCW 180K format (DSK files), and
   CP/M-86 on 160 KB and 320 KB IBM PC floppies. The C128, C64 and CP/M-86 disks hold the bytes
@@ -105,6 +114,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- The V7 detector took the first FAT of a FAT12 disk for a V7 superblock (an inode area of 65528
+  blocks in a file system of 16711680, on a disk of 10404); a superblock must now fit the image.
 - `RetroIO.Storage.Local`: **Commodore file names written from the host showed as graphics on a C64.** Host capitals A-Z were stored as C1h-DAh (copied from VICE c1541); they are now 41h-5Ah, as are a-z, the bytes a C64 stores when the name is typed in its start-up character set. Measured: the four real C64 disks in the test images use only 41h-5Ah for letters. Reading is unchanged; disks written before keep their bytes. `c1541` finds these names when given in lower case (`-read hello`).
 - `IndFileTransfer` (`RetroIO.Protocols.Tn3270`) never ended a transfer on a real host: it waited for a Close of the message file, which neither IBM's figures nor TK5 send. It now ends on the Data ack for the host's TRANSxx message, and cuts the message at its `$` end mark (TK5 sends `TRANS03   File transfer complete$` and blanks, in ASCII). Measured on TK5, 23 November 2026; a test replays the recorded upload.
 - `RetroIO.Network.Pcap` dropped every unicast frame for a card until the card had sent its first frame, so a host with the card's address in its ARP cache got no ping replies. New optional `IEthernetGuestAddresses` (`AddGuestAddress`, `RemoveGuestAddress`) in `RetroIO.Network.Ethernet`, implemented by `PcapEthernetBackend`, takes the address up front; learning from sent frames stays as the fallback.

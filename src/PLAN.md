@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: CP/M (item 2): CP/M 3 time stamps (no real disk with stamps found yet; a quick scan of the RomWBW 3.6.0 CP/M 3 images found none, but their directories were not decoded entry by entry).
+Next: CP/M (item 2): CP/M 3 time stamps (no real disk with stamps found: the z80pack CP/M 3 disks, decoded entry by entry, have none; the RomWBW 3.6.0 CP/M 3 images were only scanned); Epson QX-10 (needs a real disk).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -37,11 +37,12 @@ RetroCore master (local, not pushed; the user pushes RetroCore) has the Dragon 6
      1. **Commodore 128 CP/M** on 1541, 1571 and 1581 images. The disk has a normal CBM header
         named "CP/M" and CP/M data elsewhere; we already have one real image (a C128 CP/M D71).
         Layout from Commodore's C128 CP/M documentation.
-     2. **CP/M-86 on PC floppies**: the 160/320 KB IBM layouts, the 360 KB and 1.2 MB later ones.
-        Uses the existing PC floppy images.
-     3. **Z80/8080 machines**: Osborne 1,
-        Epson QX-10, and the 8-inch IBM 3740 standard layout CP/M was born on. Each layout from the
-        maker's technical manual.
+     2. **CP/M-86 on PC floppies**: 160/320 KB done. 360 KB and 1.2 MB: no source found that any
+        CP/M-86 used them (cpmtools knows 160, 320, 720 KB and 1.44 MB only) and no images.
+     3. **Z80/8080 machines**: Epson QX-10 is left (cpmtools `epsqx10`: 40 tracks of 20 512-byte
+        sectors, 2 KB blocks, 128 entries, two reserved tracks; not usable as proof without a real
+        disk). Osborne 1 and the 8-inch IBM 3740 are done (3740: 2026-11-28, `Ibm3740CpmTests`, the
+        Alteration Guide DPB with skew 6, checked on the z80pack disks and by cpmtools).
    - **Image containers.** Raw images first. Then the containers these machines' images come in:
      the CPC/PCW `.dsk` (plain and extended), and ImageDisk `.imd`. Teledisk `.td0` only if needed.
    - **Detection.** CP/M has no signature. The C128 disk is found by its CBM header. Others are found

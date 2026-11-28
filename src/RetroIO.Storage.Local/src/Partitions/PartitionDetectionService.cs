@@ -107,29 +107,38 @@ namespace RetroIO.Storage.Local.Partitions
             if (string.IsNullOrEmpty(imagePath))
                 throw new ArgumentNullException(nameof(imagePath));
 
-            var partitions = new List<PartitionInfo>();
+            using System.IO.FileStream file = new System.IO.FileStream(imagePath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
+            return DetectPartitions(file, imagePath);
+        }
+
+        /// <summary>
+        /// Detects all partitions on a disk image held in a stream.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk image; read from the start, its position is kept.
+        /// </param>
+        /// <param name="imageName">
+        /// The image path or name, used only in the partition URNs; empty for a stream with no file.
+        /// </param>
+        /// <returns>
+        /// List of detected partitions: a Sun label first, then a BSD label, then an MBR.
+        /// </returns>
+        public static List<PartitionInfo> DetectPartitions(System.IO.Stream image, string imageName)
+        {
+            ArgumentNullException.ThrowIfNull(image);
 
             // Try Sun disk label first (at sector 0)
-            var sunPartitions = DetectSunPartitions(imagePath);
+            List<PartitionInfo> sunPartitions = DetectSunPartitions(image, imageName);
             if (sunPartitions.Count > 0)
                 return sunPartitions;
 
             // Try BSD disk label (at sector 1)
-            var bsdPartitions = DetectBsdPartitions(imagePath);
+            List<PartitionInfo> bsdPartitions = DetectBsdPartitions(image, imageName);
             if (bsdPartitions.Count > 0)
                 return bsdPartitions;
 
-            // Try MBR
-            var mbrPartitions = DetectMbrPartitions(imagePath);
-            if (mbrPartitions.Count > 0)
-                return mbrPartitions;
-
-            // Try GPT (future)
-            // var gptPartitions = DetectGptPartitions(imagePath);
-            // if (gptPartitions.Count > 0)
-            //     return gptPartitions;
-
-            return partitions;
+            // Try MBR. GPT is not read yet.
+            return DetectMbrPartitions(image, imageName);
         }
 
         /// <summary>
@@ -137,31 +146,40 @@ namespace RetroIO.Storage.Local.Partitions
         /// </summary>
         public static List<PartitionInfo> DetectSunPartitions(string imagePath)
         {
-            var partitions = new List<PartitionInfo>();
+            using System.IO.FileStream file = new System.IO.FileStream(imagePath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
+            return DetectSunPartitions(file, imagePath);
+        }
 
-            try
+        /// <summary>
+        /// Detects Sun disk label partitions in a disk image stream.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk image; its position is kept.
+        /// </param>
+        /// <param name="imageName">
+        /// The image path or name, used only in the partition URNs.
+        /// </param>
+        /// <returns>
+        /// The partitions, or an empty list when there is no valid Sun label.
+        /// </returns>
+        public static List<PartitionInfo> DetectSunPartitions(System.IO.Stream image, string imageName)
+        {
+            List<PartitionInfo> partitions = new List<PartitionInfo>();
+            List<PartitionMetadata> metadata = SunPartitionManager.Detect(image, imageName);
+            for (int i = 0; i < metadata.Count; i++)
             {
-                var metadata = SunPartitionManager.DetectFromFile(imagePath);
-
-                for (int i = 0; i < metadata.Count; i++)
+                PartitionMetadata meta = metadata[i];
+                partitions.Add(new PartitionInfo
                 {
-                    var meta = metadata[i];
-                    partitions.Add(new PartitionInfo
-                    {
-                        Id = meta.Id,
-                        DisplayText = meta.DisplayText,
-                        OffsetSectors = meta.OffsetSectors,
-                        SizeSectors = meta.SizeSectors,
-                        FileSystemTypeCode = meta.FileSystemTypeCode,
-                        TableType = (PartitionTableType)meta.TableType, // Cast from Core enum to local enum
-                        RecommendedUrn = meta.RecommendedUrn,
-                        IsBootable = meta.IsBootable
-                    });
-                }
-            }
-            catch
-            {
-                // Failed to detect Sun partitions
+                    Id = meta.Id,
+                    DisplayText = meta.DisplayText,
+                    OffsetSectors = meta.OffsetSectors,
+                    SizeSectors = meta.SizeSectors,
+                    FileSystemTypeCode = meta.FileSystemTypeCode,
+                    TableType = (PartitionTableType)meta.TableType, // Cast from Core enum to local enum
+                    RecommendedUrn = meta.RecommendedUrn,
+                    IsBootable = meta.IsBootable
+                });
             }
 
             return partitions;
@@ -172,6 +190,25 @@ namespace RetroIO.Storage.Local.Partitions
         /// </summary>
         public static List<PartitionInfo> DetectBsdPartitions(string imagePath)
         {
+            using System.IO.FileStream file = new System.IO.FileStream(imagePath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
+            return DetectBsdPartitions(file, imagePath);
+        }
+
+        /// <summary>
+        /// Detects BSD disk label partitions in a disk image stream.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk image; its position is kept.
+        /// </param>
+        /// <param name="imageName">
+        /// The image path or name, used only in the partition URNs.
+        /// </param>
+        /// <returns>
+        /// The partitions, or an empty list when there is no valid BSD label.
+        /// </returns>
+        public static List<PartitionInfo> DetectBsdPartitions(System.IO.Stream image, string imageName)
+        {
+            long kept = image.Position;
             var partitions = new List<PartitionInfo>();
 
             try
@@ -181,12 +218,11 @@ namespace RetroIO.Storage.Local.Partitions
                     Name = "BSD Partition Detection",
                     BlockSize = 512,
                     AddressMode = BlockAddressMode.LBA,
-                    TotalBlocks = (uint)(new System.IO.FileInfo(imagePath).Length / 512)
+                    TotalBlocks = (uint)(image.Length / 512)
                 };
 
                 var device = new GenericBlockDevice(descriptor);
-                using var stream = new System.IO.FileStream(imagePath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
-                device.Mount(stream, readOnly: true);
+                device.Mount(image, readOnly: true);
 
                 var partMgr = new BsdPartitionManager(device);
                 var diskLabel = partMgr.GetDiskLabel();
@@ -198,7 +234,7 @@ namespace RetroIO.Storage.Local.Partitions
                     {
                         var (letter, part) = bsdPartitions[i];
                         double sizeMB = (part.Size * 512.0) / (1024.0 * 1024.0);
-                        string normalizedPath = imagePath.Replace('\\', '/');
+                        string normalizedPath = imageName.Replace('\\', '/');
 
                         partitions.Add(new PartitionInfo
                         {
@@ -218,6 +254,10 @@ namespace RetroIO.Storage.Local.Partitions
             {
                 // Failed to detect BSD partitions
             }
+            finally
+            {
+                image.Position = kept;
+            }
 
             return partitions;
         }
@@ -227,11 +267,30 @@ namespace RetroIO.Storage.Local.Partitions
         /// </summary>
         public static List<PartitionInfo> DetectMbrPartitions(string imagePath)
         {
+            using System.IO.FileStream file = new System.IO.FileStream(imagePath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
+            return DetectMbrPartitions(file, imagePath);
+        }
+
+        /// <summary>
+        /// Detects an MBR partition table in a disk image stream.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk image; its position is kept.
+        /// </param>
+        /// <param name="imageName">
+        /// The image path or name, used only in the partition URNs.
+        /// </param>
+        /// <returns>
+        /// The primary partitions, or an empty list when sector 0 has no 55h AAh signature.
+        /// </returns>
+        public static List<PartitionInfo> DetectMbrPartitions(System.IO.Stream image, string imageName)
+        {
+            long kept = image.Position;
             var partitions = new List<PartitionInfo>();
 
             try
             {
-                using var fs = new System.IO.FileStream(imagePath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read);
+                System.IO.Stream fs = image;
 
                 // MBR is at sector 0
                 if (fs.Length < 512)
@@ -260,7 +319,7 @@ namespace RetroIO.Storage.Local.Partitions
                         string fsType = GetMbrPartitionTypeName(partType);
                         double sizeMB = (numSectors * 512.0) / (1024.0 * 1024.0);
                         bool bootable = (status & 0x80) != 0;
-                        string normalizedPath = imagePath.Replace('\\', '/');
+                        string normalizedPath = imageName.Replace('\\', '/');
 
                         partitions.Add(new PartitionInfo
                         {
@@ -279,6 +338,10 @@ namespace RetroIO.Storage.Local.Partitions
             catch
             {
                 // Failed to detect MBR partitions
+            }
+            finally
+            {
+                image.Position = kept;
             }
 
             return partitions;

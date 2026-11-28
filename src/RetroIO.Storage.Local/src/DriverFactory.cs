@@ -135,17 +135,15 @@ namespace RetroIO.Storage.Local
         private IFileSystemDriver? DetectRawFilesystem(string imagePath, long offsetBytes = 0)
         {
             // Read file ONCE - create detection hints
-            DetectionHints hints = CreateDetectionHints(imagePath, offsetBytes);
+            return PickBest(CreateDetectionHints(imagePath, offsetBytes));
+        }
 
-            // Score all providers using same hints
+        // Scores every provider on the same hints and makes a driver from the best one, when it is
+        // at least 0.5 sure.
+        private IFileSystemDriver? PickBest(DetectionHints hints)
+        {
             IFileSystemDriverProvider? bestProvider = null;
             float bestConfidence = 0.0f;
-
-            int providerCount = _providers.Count;
-            if (providerCount == 0)
-            {
-                return null;
-            }
 
             // Manual iteration to avoid LINQ and foreach
             Dictionary<string, IFileSystemDriverProvider>.Enumerator enumerator = _providers.GetEnumerator();
@@ -195,12 +193,18 @@ namespace RetroIO.Storage.Local
                 return null;
             }
 
+            return DetectInPartitions(partitions, imagePath, null);
+        }
+
+        // The first mountable (non-swap) partition whose file system is detected, from a file or from
+        // a stream (exactly one of the two is given).
+        private IFileSystemDriver? DetectInPartitions(System.Collections.Generic.List<RetroIO.Storage.Local.Partitions.PartitionInfo>? partitions, string? imagePath, Stream? imageStream)
+        {
             if (partitions == null || partitions.Count == 0)
             {
                 return null;
             }
 
-            // Find first mountable (non-swap) partition
             for (int i = 0; i < partitions.Count; i++)
             {
                 RetroIO.Storage.Local.Partitions.PartitionInfo partition = partitions[i];
@@ -213,7 +217,9 @@ namespace RetroIO.Storage.Local
 
                 // Try detecting filesystem at partition offset
                 long offsetBytes = (long)partition.OffsetSectors * 512;
-                IFileSystemDriver? driver = DetectRawFilesystem(imagePath, offsetBytes);
+                IFileSystemDriver? driver = PickBest(imagePath != null
+                    ? CreateDetectionHints(imagePath, offsetBytes)
+                    : CreateDetectionHints(imageStream!, offsetBytes));
 
                 if (driver != null)
                 {
@@ -247,41 +253,15 @@ namespace RetroIO.Storage.Local
                 throw new ArgumentNullException(nameof(imageStream));
             }
 
-            // Read stream ONCE - create detection hints
-            DetectionHints hints = CreateDetectionHints(imageStream);
-
-            // Score all providers using same hints
-            IFileSystemDriverProvider? bestProvider = null;
-            float bestConfidence = 0.0f;
-
-            int providerCount = _providers.Count;
-            if (providerCount == 0)
+            // A file system at the start of the image first; otherwise one inside a partition, as for
+            // a file.
+            IFileSystemDriver? driver = PickBest(CreateDetectionHints(imageStream, 0));
+            if (driver != null)
             {
-                return null;
+                return driver;
             }
 
-            // Manual iteration to avoid LINQ and foreach
-            Dictionary<string, IFileSystemDriverProvider>.Enumerator enumerator = _providers.GetEnumerator();
-            while (enumerator.MoveNext())
-            {
-                IFileSystemDriverProvider provider = enumerator.Current.Value;
-                float confidence = provider.DetectConfidence(hints);
-
-                if (confidence > bestConfidence)
-                {
-                    bestConfidence = confidence;
-                    bestProvider = provider;
-                }
-            }
-            enumerator.Dispose();
-
-            // Require minimum confidence threshold
-            if (bestProvider == null || bestConfidence < 0.5f)
-            {
-                return null;
-            }
-
-            return bestProvider.CreateDriver();
+            return DetectInPartitions(RetroIO.Storage.Local.Partitions.PartitionDetectionService.DetectPartitions(imageStream, string.Empty), null, imageStream);
         }
 
         /// <summary>
@@ -480,6 +460,15 @@ namespace RetroIO.Storage.Local
                 FileExtension = Path.GetExtension(imagePath)
             };
 
+            // Reads past the header bytes, relative to the same start (the partition offset).
+            hints.Reader = (offset, buffer) =>
+            {
+                using FileStream file = new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                file.Position = offsetBytes + offset;
+                file.ReadExactly(buffer, 0, buffer.Length);
+                return true;
+            };
+
             try
             {
                 // The disk bytes only: a fixed VHD's 512-byte footer is not part of the disk, and
@@ -515,13 +504,29 @@ namespace RetroIO.Storage.Local
         /// Reads stream once - reads enough bytes to satisfy all registered providers' requirements.
         /// Preserves stream position.
         /// </summary>
-        private DetectionHints CreateDetectionHints(Stream imageStream)
+        private DetectionHints CreateDetectionHints(Stream imageStream, long offsetBytes)
         {
             DetectionHints hints = new DetectionHints
             {
                 FilePath = string.Empty,
                 FileName = string.Empty,
                 FileExtension = string.Empty
+            };
+
+            // Reads past the header bytes; the stream position is kept, as for the header read.
+            hints.Reader = (offset, buffer) =>
+            {
+                long kept = imageStream.Position;
+                try
+                {
+                    imageStream.Position = offsetBytes + offset;
+                    imageStream.ReadExactly(buffer, 0, buffer.Length);
+                    return true;
+                }
+                finally
+                {
+                    imageStream.Position = kept;
+                }
             };
 
             long originalPosition = imageStream.Position;
@@ -531,8 +536,8 @@ namespace RetroIO.Storage.Local
 
                 // Read enough bytes to satisfy all registered providers
                 int maxHeaderBytes = GetMaxRequiredHeaderBytes();
-                imageStream.Position = 0;
-                int toRead = (int)Math.Min(maxHeaderBytes, imageStream.Length);
+                imageStream.Position = offsetBytes;
+                int toRead = (int)Math.Max(0, Math.Min(maxHeaderBytes, imageStream.Length - offsetBytes));
                 hints.HeaderBytes = new byte[toRead];
                 imageStream.ReadExactly(hints.HeaderBytes, 0, toRead);
             }
