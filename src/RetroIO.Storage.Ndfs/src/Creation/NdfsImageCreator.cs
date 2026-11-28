@@ -51,10 +51,16 @@ namespace RetroIO.Storage.Ndfs.Creation
         {
             if (string.IsNullOrEmpty(outputPath))
                 throw new ArgumentNullException(nameof(outputPath));
-            byte[] image = CreateImageBytes(options);
-            File.WriteAllBytes(outputPath, image);
-            if (new FileInfo(outputPath).Length != image.Length)
-                throw new IOException($"File size mismatch: expected {image.Length}, got {new FileInfo(outputPath).Length}");
+            if (options == null)
+                throw new ArgumentNullException(nameof(options));
+            long expected = ImageBytes(options);
+            using (FileStream file = new FileStream(outputPath, FileMode.Create, FileAccess.Write))
+            {
+                WriteImage(options, file);
+            }
+
+            if (new FileInfo(outputPath).Length != expected)
+                throw new IOException($"File size mismatch: expected {expected}, got {new FileInfo(outputPath).Length}");
         }
 
         /// <summary>
@@ -74,7 +80,29 @@ namespace RetroIO.Storage.Ndfs.Creation
             if (options == null)
                 throw new ArgumentNullException(nameof(options));
 
-            return BuildImage(options, SpecOf(options));
+            return BuildImage(options, SpecOf(options)).ToArray();
+        }
+
+        /// <summary>
+        /// Writes an NDFS image to a stream without holding the whole disk in memory.
+        /// </summary>
+        /// <param name="options">
+        /// Image creation options.
+        /// </param>
+        /// <param name="output">
+        /// Where the image goes, from its current position. It is not closed.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="options"/> or <paramref name="output"/> is null.
+        /// </exception>
+        public static void WriteImage(NdfsImageCreationOptions options, Stream output)
+        {
+            if (options == null)
+                throw new ArgumentNullException(nameof(options));
+            if (output == null)
+                throw new ArgumentNullException(nameof(output));
+
+            BuildImage(options, SpecOf(options)).WriteTo(output);
         }
 
         /// <summary>
@@ -441,15 +469,16 @@ namespace RetroIO.Storage.Ndfs.Creation
         /// Specification to build from; the layout is stored in it.
         /// </param>
         /// <returns>
-        /// The whole image.
+        /// The written pages of the image.
         /// </returns>
-        private static byte[] BuildImage(NdfsImageCreationOptions options, NdfsTemplateSpec spec)
+        private static ImagePages BuildImage(NdfsImageCreationOptions options, NdfsTemplateSpec spec)
         {
             // Calculate file size
             long fileSize = spec.FileBlocks * NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE;
 
-            // Create disk image (zero-filled)
-            byte[] diskImage = new byte[fileSize];
+            // The disk, zero-filled. Only the pages written below are kept (see ImagePages), so a
+            // 601 MB disk does not need 601 MB of memory.
+            ImagePages diskImage = new ImagePages(fileSize);
 
             // BLANK IMAGE: a correctly-sized, entirely 0x00 file - no boot sector, no master block,
             // no extended info, no bitmap. Sometimes all you need is an empty device of the right
@@ -475,7 +504,7 @@ namespace RetroIO.Storage.Ndfs.Creation
                 {
                     // Use custom boot sector
                     int copyLen = Math.Min(options.CustomBootSector.Length, BOOT_REGION_SIZE);
-                    Array.Copy(options.CustomBootSector, 0, diskImage, 0, copyLen);
+                    diskImage.Copy(options.CustomBootSector, 0, 0, copyLen);
                 }
                 else if (spec.BootLoaderType != NdfsBootLoaderType.None)
                 {
@@ -486,7 +515,7 @@ namespace RetroIO.Storage.Ndfs.Creation
                     byte[] bootSector = flomon616
                         ? NdfsBootBlobs.Floppy616
                         : NdfsBootSectors.GetBootSector(spec.BootLoaderType);
-                    Array.Copy(bootSector, 0, diskImage, 0, flomon616 ? bootSector.Length : Math.Min(bootSector.Length, BOOT_REGION_SIZE));
+                    diskImage.Copy(bootSector, 0, 0, flomon616 ? bootSector.Length : Math.Min(bootSector.Length, BOOT_REGION_SIZE));
                 }
             }
 
@@ -505,7 +534,7 @@ namespace RetroIO.Storage.Ndfs.Creation
                 WriteMasterBlock(diskImage, options.DirectoryName, spec);
 
                 // Step 4: Bit file (allocation bitmap)
-                Array.Copy(layout.Bitmap, 0, diskImage, spec.BitFileBlock * (long)NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE, layout.Bitmap.Length);
+                diskImage.Copy(layout.Bitmap, 0, spec.BitFileBlock * (long)NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE, layout.Bitmap.Length);
 
                 // A bootable 616 page floppy: FLOMON reads the whole bit file page into its memory,
                 // so the bytes after the 39-word map are FLOMON's (see NdfsBootBlobs).
@@ -514,7 +543,7 @@ namespace RetroIO.Storage.Ndfs.Creation
                 {
                     byte[] tail = NdfsBootBlobs.Floppy616BitFileTail;
                     long at = (spec.BitFileBlock * (long)NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE) + NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE - tail.Length;
-                    Array.Copy(tail, 0, diskImage, at, tail.Length);
+                    diskImage.Copy(tail, 0, at, tail.Length);
                 }
 
                 // Step 5: Object file index block -> data page (empty)
@@ -528,7 +557,7 @@ namespace RetroIO.Storage.Ndfs.Creation
             if (options.Template == NdfsImageTemplate.Scsi126MB)
             {
                 byte[] last = NdfsBootBlobs.ScsiLastPage;
-                Array.Copy(last, 0, diskImage, fileSize - NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE, NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE);
+                diskImage.Copy(last, 0, fileSize - NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE, NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE);
             }
 
             return diskImage;
@@ -537,7 +566,7 @@ namespace RetroIO.Storage.Ndfs.Creation
         /// <summary>
         /// Writes Extended Info block (bytes 2000-2015, 0x07D0-0x07DF).
         /// </summary>
-        private static void WriteExtendedInfo(byte[] diskImage, uint ndfsPages, ushort systemNumber, ushort flagWord)
+        private static void WriteExtendedInfo(ImagePages diskImage, uint ndfsPages, ushort systemNumber, ushort flagWord)
         {
             int extOffset = 0x07D0;
 
@@ -579,14 +608,14 @@ namespace RetroIO.Storage.Ndfs.Creation
         /// <summary>
         /// Writes Master Block (bytes 2016-2047, 0x07E0-0x07FF).
         /// </summary>
-        private static void WriteMasterBlock(byte[] diskImage, string directoryName, NdfsTemplateSpec spec)
+        private static void WriteMasterBlock(ImagePages diskImage, string directoryName, NdfsTemplateSpec spec)
         {
             int mbOffset = NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET; // 0x07E0
 
             // Directory Name (16 bytes, terminated with ')
             byte[] nameBytes = System.Text.Encoding.ASCII.GetBytes(directoryName);
             int nameLen = Math.Min(nameBytes.Length, 15);  // Reserve 1 byte for terminator
-            Array.Copy(nameBytes, 0, diskImage, mbOffset, nameLen);
+            diskImage.Copy(nameBytes, 0, mbOffset, nameLen);
             diskImage[mbOffset + nameLen] = 0x27;  // ' terminator
 
             // Object File Pointer (offset 0x10, type 01 = Indexed)
@@ -654,7 +683,7 @@ namespace RetroIO.Storage.Ndfs.Creation
         /// <param name="layout">
         /// Layout with the page of the object file data block.
         /// </param>
-        private static void CreateObjectFile(byte[] diskImage, NdfsTemplateSpec spec, Layout layout)
+        private static void CreateObjectFile(ImagePages diskImage, NdfsTemplateSpec spec, Layout layout)
         {
             long indexOffset = spec.ObjectFileBlock * (long)NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE;
             WriteBlockPointerBytes(diskImage, indexOffset, layout.ObjectData);
@@ -676,7 +705,7 @@ namespace RetroIO.Storage.Ndfs.Creation
         /// <param name="users">
         /// Extra users. Their passwords are not applied: the password hash is not written by this creator.
         /// </param>
-        private static void CreateUserFile(byte[] diskImage, NdfsTemplateSpec spec, Layout layout, System.Collections.Generic.List<NdfsUserCreationInfo> users)
+        private static void CreateUserFile(ImagePages diskImage, NdfsTemplateSpec spec, Layout layout, System.Collections.Generic.List<NdfsUserCreationInfo> users)
         {
             long indexOffset = spec.UserFileBlock * (long)NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE;
             WriteBlockPointerBytes(diskImage, indexOffset, layout.UserData);
@@ -692,7 +721,7 @@ namespace RetroIO.Storage.Ndfs.Creation
                 PagesReserved = layout.Quota,
                 PagesUsed = 1
             };
-            Array.Copy(system.ToBytes(), 0, diskImage, dataOffset, 64);
+            diskImage.Copy(system.ToBytes(), 0, dataOffset, 64);
 
             for (int i = 0; i < users.Count && i + 1 < 32; i++)
             {
@@ -704,7 +733,7 @@ namespace RetroIO.Storage.Ndfs.Creation
                     PagesReserved = users[i].PageQuota,
                     PagesUsed = 0
                 };
-                Array.Copy(user.ToBytes(), 0, diskImage, dataOffset + slot * 64, 64);
+                diskImage.Copy(user.ToBytes(), 0, dataOffset + slot * 64, 64);
             }
         }
 
@@ -720,12 +749,111 @@ namespace RetroIO.Storage.Ndfs.Creation
         /// <param name="blockId">
         /// Page number the pointer names.
         /// </param>
-        private static void WriteBlockPointerBytes(byte[] diskImage, long offset, uint blockId)
+        private static void WriteBlockPointerBytes(ImagePages diskImage, long offset, uint blockId)
         {
             diskImage[offset + 0] = (byte)((blockId >> 24) & 0x3F);
             diskImage[offset + 1] = (byte)((blockId >> 16) & 0xFF);
             diskImage[offset + 2] = (byte)((blockId >> 8) & 0xFF);
             diskImage[offset + 3] = (byte)(blockId & 0xFF);
         }
-    }
+    
+        /// <summary>
+        /// A disk image being built. Only the pages written to are kept; every other page is zero.
+        /// </summary>
+        private sealed class ImagePages
+        {
+            private const int PageSize = NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE;
+
+            private readonly System.Collections.Generic.SortedDictionary<long, byte[]> _pages =
+                new System.Collections.Generic.SortedDictionary<long, byte[]>();
+
+            public ImagePages(long length)
+            {
+                Length = length;
+            }
+
+            /// <summary>
+            /// Gets the image length in bytes.
+            /// </summary>
+            public long Length { get; }
+
+            public byte this[long offset]
+            {
+                get
+                {
+                    return _pages.TryGetValue(offset / PageSize, out byte[]? page) ? page[offset % PageSize] : (byte)0;
+                }
+
+                set
+                {
+                    PageAt(offset)[offset % PageSize] = value;
+                }
+            }
+
+            /// <summary>
+            /// Copies bytes into the image, across page borders if needed.
+            /// </summary>
+            public void Copy(byte[] source, int sourceIndex, long offset, int length)
+            {
+                if (offset < 0 || offset + length > Length)
+                    throw new ArgumentOutOfRangeException(nameof(offset));
+                while (length > 0)
+                {
+                    int inPage = (int)(offset % PageSize);
+                    int count = Math.Min(length, PageSize - inPage);
+                    Array.Copy(source, sourceIndex, PageAt(offset), inPage, count);
+                    sourceIndex += count;
+                    offset += count;
+                    length -= count;
+                }
+            }
+
+            /// <summary>
+            /// Gives the whole image as one array.
+            /// </summary>
+            public byte[] ToArray()
+            {
+                byte[] image = new byte[Length];
+                using (System.Collections.Generic.SortedDictionary<long, byte[]>.Enumerator e = _pages.GetEnumerator())
+                {
+                    while (e.MoveNext())
+                    {
+                        long at = e.Current.Key * PageSize;
+                        Array.Copy(e.Current.Value, 0, image, at, (int)Math.Min(PageSize, Length - at));
+                    }
+                }
+
+                return image;
+            }
+
+            /// <summary>
+            /// Writes the whole image to a stream, zero pages included.
+            /// </summary>
+            public void WriteTo(Stream output)
+            {
+                byte[] zero = new byte[PageSize];
+                long pages = (Length + PageSize - 1) / PageSize;
+                for (long p = 0; p < pages; p++)
+                {
+                    int count = (int)Math.Min(PageSize, Length - (p * PageSize));
+                    byte[] page = _pages.TryGetValue(p, out byte[]? written) ? written : zero;
+                    output.Write(page, 0, count);
+                }
+            }
+
+            private byte[] PageAt(long offset)
+            {
+                if (offset < 0 || offset >= Length)
+                    throw new ArgumentOutOfRangeException(nameof(offset));
+                long number = offset / PageSize;
+                if (!_pages.TryGetValue(number, out byte[]? page))
+                {
+                    page = new byte[PageSize];
+                    _pages.Add(number, page);
+                }
+
+                return page;
+            }
+        }
+}
 }

@@ -188,6 +188,18 @@ namespace RetroIO.Storage.Ndfs.Drivers
         /// <inheritdoc/>
         public byte[] CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options)
         {
+            return NdfsImageCreator.CreateImageBytes(OptionsOf(layoutId, options));
+        }
+
+        /// <inheritdoc/>
+        public void CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options, Stream output)
+        {
+            NdfsImageCreator.WriteImage(OptionsOf(layoutId, options), output);
+        }
+
+        // The creation options for a layout, with the user's option values applied.
+        private static NdfsImageCreationOptions OptionsOf(string layoutId, IReadOnlyDictionary<string, string> options)
+        {
             NdfsImageCreationOptions create = BaseOptionsOf(layoutId, options);
             create.IncludeExtendedInfo = ExtendedInfo.ValueIn(options) == "true";
             create.SystemNumber = ushort.Parse(SystemNumber.ValueIn(options));
@@ -207,7 +219,7 @@ namespace RetroIO.Storage.Ndfs.Drivers
                 create.BootLoaderType = boot;
             }
 
-            return NdfsImageCreator.CreateImageBytes(create);
+            return create;
         }
 
         /// <inheritdoc/>

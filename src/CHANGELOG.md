@@ -5,6 +5,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- `IBlankImageProvider.CreateBlank(layoutId, options, stream)`: writes a blank image to a stream.
+  NDFS writes its pages straight out and keeps only the pages it fills in memory, so the 630 MB
+  SCSI disk (601 MB) is written with less than 64 MB allocated, where the array form allocated
+  630 MB (measured in `BlankImageStreamTests`); it ran a RetroCommander test run out of memory. `NdfsImageCreator.CreateImage` and the new `NdfsImageCreator.WriteImage` use
+  the same path. Other formats keep the default, which makes the array and writes it.
 - `RetroIO.Storage.Ndfs`: **a new 1.2 MB floppy boots, and FLOMON starts its program.**
   Measured on nd100x with the TPE floppy 210523I01-XX-01D: FLOMON is in page 0, in bytes 2000-2015
   of page 0, and in the bit file page after the map. The copy RetroIO carried came from the X.25

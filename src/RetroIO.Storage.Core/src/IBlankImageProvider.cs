@@ -54,6 +54,33 @@ namespace RetroIO.Storage.Core
         byte[] CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options);
 
         /// <summary>
+        /// Writes a blank image of one layout to a stream.
+        /// </summary>
+        /// <remarks>
+        /// The same bytes as <see cref="CreateBlank(string, IReadOnlyDictionary{string, string})"/>.
+        /// This default makes the array and writes it; a provider of big disks writes its pages
+        /// without holding the whole disk in memory (NDFS: a 630 MB SCSI disk is 601 MB).
+        /// </remarks>
+        /// <param name="layoutId">
+        /// The <see cref="BlankImageLayout.Id"/> of the layout.
+        /// </param>
+        /// <param name="options">
+        /// Option values by <see cref="BlankImageOption.Id"/>; a missing option takes its default.
+        /// </param>
+        /// <param name="output">
+        /// Where the image goes, written from its current position; it is not closed.
+        /// </param>
+        /// <exception cref="System.ArgumentException">
+        /// Thrown when <paramref name="layoutId"/> is not one of <see cref="BlankLayouts"/>, or an
+        /// option value is not allowed.
+        /// </exception>
+        void CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options, Stream output)
+        {
+            byte[] image = CreateBlank(layoutId, options);
+            output.Write(image, 0, image.Length);
+        }
+
+        /// <summary>
         /// Mounts an image as one named layout, without detection.
         /// </summary>
         /// <remarks>

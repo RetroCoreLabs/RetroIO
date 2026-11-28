@@ -17,7 +17,7 @@ namespace RetroIO.Storage.Core
     {
         /// <summary>
         /// Gets the stable id of the option, the key in the options passed to
-        /// <see cref="IBlankImageProvider.CreateBlank"/>.
+        /// <see cref="IBlankImageProvider.CreateBlank(string, System.Collections.Generic.IReadOnlyDictionary{string, string})"/>.
         /// </summary>
         public required string Id { get; init; }
 
