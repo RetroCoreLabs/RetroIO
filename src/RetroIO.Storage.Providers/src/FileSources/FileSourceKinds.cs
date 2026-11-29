@@ -32,6 +32,9 @@ namespace RetroIO.Storage.Providers.FileSources
             registry.Add(new TnfsFileSourceKind());
             registry.Add(new EconetFileSourceKind());
             registry.Add(new ZipFileSourceKind());
+
+            // The SINTRAN machines over COSMOS; its link is a shared setting (ISharedSettingsKind).
+            RetroIO.Protocols.Xmsg.Hosting.FileSources.CosmosFileSourceKinds.AddTo(registry);
             return registry;
         }
     }

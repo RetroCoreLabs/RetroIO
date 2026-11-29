@@ -50,7 +50,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// link settings shares it; with different settings it is refused while the first is open.
     /// </para>
     /// </remarks>
-    public sealed class CosmosFileSourceKind : IFileSourceKind
+    public sealed class CosmosFileSourceKind : ISharedSettingsKind
     {
         private static readonly TimeSpan LinkUpTimeout = TimeSpan.FromSeconds(30);
 
@@ -87,6 +87,37 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// <see cref="CosmosLinkSettings.Options"/> id.
         /// </summary>
         public IReadOnlyDictionary<string, string> LinkSettings { get; set; } = new Dictionary<string, string>();
+
+        /// <inheritdoc/>
+        public string SharedSettingsName => "COSMOS link";
+
+        /// <inheritdoc/>
+        public string SharedSettingsDescription => "How this computer reaches the SINTRAN machines: its own system number and one link, HDLC or Ethernet. Every COSMOS connection uses it.";
+
+        /// <inheritdoc/>
+        public IReadOnlyList<OptionDescription> SharedSettingsOptions => CosmosLinkSettings.Options;
+
+        /// <inheritdoc/>
+        public string? CheckSharedSettings(IReadOnlyDictionary<string, string> values)
+        {
+            try
+            {
+                CosmosLinkSettings.Resolve(values);
+                return null;
+            }
+            catch (FileSourceException e)
+            {
+                return e.Message;
+            }
+        }
+
+        /// <inheritdoc/>
+        public void ApplySharedSettings(IReadOnlyDictionary<string, string> values)
+        {
+            // Checked here, so a bad value is refused when it is given and not at the next open.
+            CosmosLinkSettings.Resolve(values);
+            LinkSettings = new Dictionary<string, string>(values, System.StringComparer.Ordinal);
+        }
 
         /// <summary>
         /// Gets or sets the folder for the link's datagram count per machine, or null for a

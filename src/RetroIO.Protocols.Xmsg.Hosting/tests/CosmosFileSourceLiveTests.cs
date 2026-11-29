@@ -148,7 +148,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             try
             {
-                ((CosmosFileSource)source).SetLogin("D100", "SYSTEM", "NOTTHEPASSWORD");
+                // Through the general login interface, as a program that names no kind does it.
+                IUserLogin login = Assert.IsAssignableFrom<IUserLogin>(source);
+                Assert.Null(login.LoginFolder("/"));
+                Assert.Equal("/D100", login.LoginFolder("/D100/A:SYMB"));
+                Assert.Equal("SYSTEM", login.LoginUser("/D100"));
+                await login.LogInAsync("/D100", "SYSTEM", "NOTTHEPASSWORD");
                 FileSourceException refused = await Assert.ThrowsAsync<FileSourceException>(() => source.ListAsync("/D100"));
                 Assert.Equal(FileSourceError.LoginRefused, refused.Error);
             }

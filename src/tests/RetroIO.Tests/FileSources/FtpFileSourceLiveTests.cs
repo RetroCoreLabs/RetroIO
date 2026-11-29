@@ -64,7 +64,10 @@ namespace RetroIO.Tests.FileSources
 
                 await source.RenameAsync(folder + "/a.bin", folder + "/b.bin");
                 FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => source.OpenReadAsync(folder + "/a.bin"));
-                Assert.That(error!.Error, Is.EqualTo(FileSourceError.NotFound));
+                // 550 means "not found" or "no access" (RFC 959), so the source does not pick one;
+                // it keeps the code. That the file is gone is shown by looking it up below.
+                Assert.That(error!.Error, Is.EqualTo(FileSourceError.Other));
+                Assert.That(error.SourceCode, Is.EqualTo(550));
                 Assert.That(await source.GetEntryAsync(folder + "/a.bin"), Is.Null);
                 Assert.That(await source.GetEntryAsync(folder + "/b.bin"), Is.Not.Null);
 
@@ -72,16 +75,23 @@ namespace RetroIO.Tests.FileSources
                 await source.DeleteAsync(folder + "/big.bin");
                 Assert.That((await source.ListAsync(folder)).Count, Is.EqualTo(0));
             }
-            finally
+            catch
             {
-                await source.DeleteFolderAsync(folder);
+                // The test's own failure is the one to see: the folder is still full, so removing
+                // it would fail too and hide it. Leave it for a person to look at.
+                TestContext.Out.WriteLine("Left on the server for inspection: " + folder);
+                throw;
             }
+
+            await source.DeleteFolderAsync(folder);
         }
 
         [Test]
         public void AgainstARealServer_AWrongPassword_IsRefused()
         {
-            FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => new FtpFileSourceKind(false).OpenAsync(ServerOptions("not-the-password-" + Environment.ProcessId)));
+            // Read before the call that expects the error, so a skip is a skip and not a wrong error.
+            Dictionary<string, string> options = ServerOptions("not-the-password-" + Environment.ProcessId);
+            FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => new FtpFileSourceKind(false).OpenAsync(options));
             Assert.That(error!.Error, Is.EqualTo(FileSourceError.LoginRefused));
         }
 

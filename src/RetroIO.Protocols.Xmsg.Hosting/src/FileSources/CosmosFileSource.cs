@@ -49,7 +49,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// its contents. File properties are not sent: the write ladder carries none.
     /// </para>
     /// </remarks>
-    public sealed class CosmosFileSource : FileSourceBase, IFileSource
+    public sealed class CosmosFileSource : FileSourceBase, IFileSource, IUserLogin
     {
         private const ushort NoSuchUser = 39;
         private const ushort NoSuchFile = 46;
@@ -111,6 +111,59 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         public string UserOn(string machine)
         {
             return LoginFor(machine).User;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A login is per machine: the first part of the path. The top, which lists the machines,
+        /// has none.
+        /// </remarks>
+        public string? LoginFolder(string path)
+        {
+            string? machine = MachineOf(path);
+            return machine == null ? null : "/" + machine;
+        }
+
+        /// <inheritdoc/>
+        public string? LoginUser(string path)
+        {
+            string? machine = MachineOf(path);
+            return machine == null ? null : UserOn(machine);
+        }
+
+        /// <inheritdoc/>
+        public Task LogInAsync(string path, string user, string? password, CancellationToken cancellationToken = default)
+        {
+            string? machine = MachineOf(path);
+            if (machine == null)
+            {
+                return Task.FromException(new FileSourceException(FileSourceError.InvalidValue, path ?? string.Empty, "A login is for one machine; the top that lists them has none."));
+            }
+
+            try
+            {
+                SetLogin(machine, user, password);
+            }
+            catch (FileSourceException e)
+            {
+                return Task.FromException(e);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        // The machine a path is under, or null for the top.
+        private static string? MachineOf(string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return null;
+            }
+
+            string rest = path.Replace('\\', '/').TrimStart('/');
+            int slash = rest.IndexOf('/');
+            string machine = slash < 0 ? rest : rest.Substring(0, slash);
+            return machine.Length == 0 ? null : machine;
         }
 
         /// <inheritdoc/>

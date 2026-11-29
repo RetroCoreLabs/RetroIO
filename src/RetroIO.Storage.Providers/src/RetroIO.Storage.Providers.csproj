@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\RetroIO.Server.Core\src\RetroIO.Server.Core.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Econet\src\RetroIO.Protocols.Econet.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Tnfs\src\RetroIO.Protocols.Tnfs.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Hosting\src\RetroIO.Protocols.Xmsg.Hosting.csproj" />
   </ItemGroup>
 
   <ItemGroup>
