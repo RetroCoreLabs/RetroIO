@@ -360,6 +360,24 @@ namespace RetroIO.Storage.Local.V7.FileSystems
             return (int)_superblock!.TFree;
         }
 
+        /// <summary>
+        /// Gets the data blocks of 1 KB, free and in all, as the superblock holds them.
+        /// </summary>
+        /// <param name="freeBlocks">
+        /// s_tfree, the free blocks.
+        /// </param>
+        /// <returns>
+        /// s_fsize less s_isize: the blocks after the i-list, the only ones files can have
+        /// (filsys(5): s_isize is the first block after the i-list, s_fsize the size of the file
+        /// system, s_tfree the total free blocks).
+        /// </returns>
+        public int CountDataBlocks(out int freeBlocks)
+        {
+            EnsureInitialized();
+            freeBlocks = (int)_superblock!.TFree;
+            return _superblock.DataBlockCount;
+        }
+
         // =================================================================
         // WRITE OPERATIONS (NOT IMPLEMENTED IN READ-ONLY PHASE)
         // =================================================================

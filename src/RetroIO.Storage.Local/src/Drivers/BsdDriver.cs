@@ -19,7 +19,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// Driver for UNIX V7 filesystem images (1979).
     /// Thin wrapper that composes GenericBlockDevice + V7FileSystem.
     /// </summary>
-    public sealed class V7Driver : IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider
+    public sealed class V7Driver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider
     {
         private GenericBlockDevice? _blockDevice;
         private V7FileSystem? _filesystem;
@@ -43,6 +43,25 @@ namespace RetroIO.Storage.Local.Drivers
         /// Gets the volume label of the mounted V7 file system, or an empty string when nothing is mounted.
         /// </summary>
         public string VolumeLabel => _filesystem?.VolumeLabel ?? string.Empty;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Blocks of 1 KB from the superblock: s_tfree free, s_fsize less s_isize in all.
+        /// </remarks>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_filesystem == null)
+            {
+                return false;
+            }
+
+            int total = _filesystem.CountDataBlocks(out int free);
+            freeBytes = free * 1024L;
+            totalBytes = total * 1024L;
+            return true;
+        }
         /// <summary>
         /// Gets an empty string, because V7 names have no separate extension.
         /// </summary>

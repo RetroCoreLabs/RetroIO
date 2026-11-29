@@ -141,6 +141,36 @@ namespace RetroIO.Tests
             Assert.That(source.Describe().FreeBytes, Is.EqualTo(189 * 1024L), "1500 bytes take 2 blocks of 1 KB");
         }
 
+        // A real 2.11BSD root file system (the RL02 boot pack from the 2.11BSD boot image set): the
+        // total is s_fsize less s_isize from its superblock at byte 1024, read here straight from the
+        // image (s_isize a 16-bit word, s_fsize a PDP-11 long: high word first, each word low byte
+        // first).
+        [Test]
+        public void ARealBsdDisk_GivesItsSuperblockSpace()
+        {
+            string path = TestData.FromVariable(TestData.TestImagesVariable, "bsd/211bsd-rl02-boot.img");
+            if (!File.Exists(path))
+            {
+                Assert.Ignore("Test image not found: " + path);
+            }
+
+            byte[] sb = new byte[16];
+            using (FileStream raw = File.OpenRead(path))
+            {
+                raw.Position = 1024;
+                raw.ReadExactly(sb);
+            }
+
+            int isize = sb[0] | (sb[1] << 8);
+            int fsize = ((sb[2] | (sb[3] << 8)) << 16) | (sb[4] | (sb[5] << 8));
+            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            factory.Register(new V7DriverProvider());
+            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true, "V7");
+            FileSourceDescription d = source.Describe();
+            Assert.That(d.TotalBytes, Is.EqualTo((fsize - isize) * 1024L));
+            Assert.That(d.FreeBytes, Is.GreaterThan(0).And.LessThan(d.TotalBytes));
+        }
+
         private static DriverFileSource Open(IBlankImageProvider provider, string layout)
         {
             byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());

@@ -77,8 +77,8 @@ public sealed class FreeSpaceCommandHandler
         string discPath = _context.Discs.GetDiscDirectoryPath(disc.Index);
         if (!TryQueryDiscSpace(discPath, out uint free, out uint extent))
         {
-            free = 0x7FFFFF;
-            extent = 0x7FFFFF;
+            free = UnknownSpaceSectors;
+            extent = UnknownSpaceSectors;
         }
 
         // Wire-format divergence (task 0.4): the later FS returns free + total-extent (8 bytes); the
@@ -90,6 +90,18 @@ public sealed class FreeSpaceCommandHandler
             : FileServerReply.DiscFreeSpace(free, extent);
         return Reply(request, fsRequest.ReplyPort, payload);
     }
+
+    /// <summary>
+    /// The space given, free and in all, when the disc's storage cannot tell its own: 100 MB in
+    /// sectors of 256 bytes.
+    /// </summary>
+    /// <remarks>
+    /// Ronny, 2026-11-29: a size that looks big for a 1980s file server, so a save is not refused
+    /// for want of room. Storage that cannot tell today: a remote source that has no call for it
+    /// (FTP, SFTP, TNFS, Econet, a ZIP file), and a few disk formats not yet counted (FILE-SOURCES.md
+    /// item 7).
+    /// </remarks>
+    public const uint UnknownSpaceSectors = 100 * 1024 * 1024 / 256;
 
     private bool TryQueryDiscSpace(string discPath, out uint free, out uint extent)
     {

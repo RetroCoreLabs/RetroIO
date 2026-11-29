@@ -63,9 +63,13 @@ public sealed class VfsBackedEconetTests
         // The folder source, with a made-up size, so a free-space answer can only be right if it came
         // from the source and not from a drive of this computer.
         _vfs = new SizedSource(new LocalFolderFileSource(_diskRoot, false), FreeBytes, TotalBytes);
+        _handler = BuildHandler(_vfs);
+    }
 
+    private FileServerCommandHandler BuildHandler(IFileSource source)
+    {
         // The bridge maps the logical /econet-root onto the folder source (whose top is _diskRoot).
-        FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(_vfs, EconetRoot, _cacheDir);
+        FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, EconetRoot, _cacheDir);
 
         EconetUserDirectory users = EconetTestUsers.CreateDirectory(out _);
         DiscCatalog discs = new DiscCatalog(backend, EconetRoot, "RetroFS");
@@ -79,7 +83,7 @@ public sealed class VfsBackedEconetTests
             new FileServerConfiguration(), new FileServerClock(),
             EconetRoot, "RetroFS", FileServerCommandHandler.DefaultVersionString);
 
-        _handler = new FileServerCommandHandler(context, NullLogger<FileServerCommandHandler>.Instance);
+        return new FileServerCommandHandler(context, NullLogger<FileServerCommandHandler>.Instance);
     }
 
     [TearDown]
@@ -105,6 +109,16 @@ public sealed class VfsBackedEconetTests
 
         // Space is counted in 256-byte sectors on the wire.
         Assert.That(reply.Payload, Is.EqualTo(FileServerReply.DiscFreeSpace(FreeSectors, TotalSectors)));
+    }
+
+    [Test]
+    public void DiscFreeSpace_WhenTheSourceCannotTell_Is100MB()
+    {
+        // Ronny, 2026-11-29: 100 MB, free and in all, in sectors of 256 bytes.
+        _handler = BuildHandler(new SizedSource(new LocalFolderFileSource(_diskRoot, false), null, null));
+        OsCli("I AM SYST \r");
+        EconetMessage reply = LoggedIn(FileServerOpcodes.FreeSpace, Encoding.ASCII.GetBytes("RetroFS\r"));
+        Assert.That(reply.Payload, Is.EqualTo(FileServerReply.DiscFreeSpace(409600, 409600)));
     }
 
     [Test]
@@ -137,10 +151,10 @@ public sealed class VfsBackedEconetTests
 internal sealed class SizedSource : IFileSource
 {
     private readonly IFileSource _inner;
-    private readonly long _free;
-    private readonly long _total;
+    private readonly long? _free;
+    private readonly long? _total;
 
-    public SizedSource(IFileSource inner, long free, long total)
+    public SizedSource(IFileSource inner, long? free, long? total)
     {
         _inner = inner;
         _free = free;
