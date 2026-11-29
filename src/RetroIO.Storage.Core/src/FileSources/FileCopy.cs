@@ -252,6 +252,12 @@ namespace RetroIO.Storage.Core.FileSources
                     {
                         carried.Add(e.Current.Key);
                     }
+                    else if (description != null && description.ReadableFormOf.Length > 0 && restored.ContainsKey(description.ReadableFormOf))
+                    {
+                        // The readable form of a value the write already put back (the access
+                        // letters after the access word): setting it too would undo the word.
+                        carried.Add(e.Current.Key);
+                    }
                     else if (toCaps.SupportsProperty(e.Current.Key) && description != null && description.CanChange)
                     {
                         changes[e.Current.Key] = e.Current.Value;

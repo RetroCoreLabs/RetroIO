@@ -86,6 +86,16 @@ namespace RetroIO.Storage.Core
         public string Hint { get; init; } = string.Empty;
 
         /// <summary>
+        /// Gets the key this one is the readable form of, or empty when it stands for itself.
+        /// </summary>
+        /// <remarks>
+        /// Two keys for one stored value (for NDFS the access letters, which are the access word
+        /// written as SINTRAN shows it). A copy that has put the stored key back does not set the
+        /// readable one as well, because the later of two forms of one value would win.
+        /// </remarks>
+        public string ReadableFormOf { get; init; } = string.Empty;
+
+        /// <summary>
         /// Gets a check of the value's own form, run after the kind and limit checks; null when
         /// those are enough.
         /// </summary>

@@ -183,6 +183,27 @@ namespace RetroIO.Tests.FileSources
             Assert.That(json, Does.Not.Contain(ExtraKeySource.Key));
         }
 
+        // RetroCommander, 2026-11-29: the side file holds the access word and its letters; a word
+        // edited there must win over the letters left as they were exported.
+        [Test]
+        public async Task AnEditedAccessWordInTheSideFile_WinsOverTheOldLetters()
+        {
+            using NdfsDisk a = new NdfsDisk();
+            using NdfsDisk b = new NdfsDisk();
+            a.WriteWithStoredProperties("TEST:DATA", Stored);
+            using IFileSource folder = new LocalFolderFileSource(_folder, false);
+            await FileCopy.CopyWithPropertiesAsync(a.Source, a.Path("TEST:DATA"), folder, "/TEST.DATA");
+            string xat = Path.Combine(_folder, "TEST.DATA.xat");
+            string json = File.ReadAllText(xat);
+            Assert.That(json, Does.Contain("\"" + NdfsPropertyBagKeys.AccessPermissionString + "\""), "the letters are in the side file");
+            string before = "\"" + NdfsPropertyBagKeys.AccessBits + "\": 1055";
+            Assert.That(json, Does.Contain(before));
+            File.WriteAllText(xat, json.Replace(before, "\"" + NdfsPropertyBagKeys.AccessBits + "\": 31"));
+
+            await FileCopy.CopyWithPropertiesAsync(folder, "/TEST.DATA", b.Source, b.Path("TEST:DATA"));
+            Assert.That(Convert.ToUInt32(b.StoredProperties("TEST:DATA")[NdfsPropertyBagKeys.AccessBits], System.Globalization.CultureInfo.InvariantCulture), Is.EqualTo(31u));
+        }
+
         // A date word with hour 24 has no exact date form, so it must travel as its number.
         private static readonly uint OddDate = (NdDateTime.ToNdDate(new DateTime(1990, 1, 2, 0, 0, 0)) & ~(0x1Fu << 12)) | (24u << 12);
 
