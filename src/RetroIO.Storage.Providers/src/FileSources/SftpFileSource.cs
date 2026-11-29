@@ -25,7 +25,7 @@ namespace RetroIO.Storage.Providers.FileSources
     /// <remarks>
     /// <para>
     /// The server's host key is checked by <see cref="SftpHostKeyPolicy"/> before the login is
-    /// sent; a refused key gives <see cref="FileSourceError.AccessDenied"/> with the reason.
+    /// sent; a refused key or password gives <see cref="FileSourceError.LoginRefused"/> with the reason.
     /// </para>
     /// <para>
     /// The SSH client is synchronous, so every call runs on a worker thread, one at a time.
@@ -148,7 +148,7 @@ namespace RetroIO.Storage.Providers.FileSources
 
                         if (e is SshAuthenticationException)
                         {
-                            throw new FileSourceException(FileSourceError.AccessDenied, "/", "The server refused the login: " + e.Message, null, e);
+                            throw new FileSourceException(FileSourceError.LoginRefused, "/", "The server refused the login: " + e.Message, null, e);
                         }
 
                         throw new FileSourceException(FileSourceError.Protocol, "/", "Cannot connect to " + host + ":" + port + ": " + e.Message, null, e);

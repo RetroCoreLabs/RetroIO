@@ -325,14 +325,17 @@ namespace RetroIO.Storage.Providers.FileSources
         // gives for both "not found" and "no access", so it is not taken to mean either.
         private FileSourceException TranslateFtp(Exception error, string path)
         {
+            // A refused login first: the library's login error is a kind of command error, so
+            // tested after that it was never reached and a wrong password came back as Other
+            // (measured on vsftpd 3.0.5, reply 530).
+            if (error is FtpAuthenticationException login)
+            {
+                return new FileSourceException(FileSourceError.LoginRefused, path, error.Message, ReplyCode(login.CompletionCode), error);
+            }
+
             if (error is FtpCommandException command)
             {
                 return new FileSourceException(FileSourceError.Other, path, error.Message, ReplyCode(command.CompletionCode), error);
-            }
-
-            if (error is FtpAuthenticationException)
-            {
-                return new FileSourceException(FileSourceError.AccessDenied, path, error.Message, null, error);
             }
 
             if (error is FtpException || error is IOException || error is System.Net.Sockets.SocketException || error is TimeoutException)

@@ -22,7 +22,9 @@ namespace RetroIO.Tests.FileSources
     /// <remarks>
     /// The server tests run only when these name one (the same as SftpHostKeyServerTests):
     ///  - RETROIO_TEST_SFTP_HOST, RETROIO_TEST_SFTP_PORT, RETROIO_TEST_SFTP_USER.
-    ///  - RETROIO_TEST_SFTP_KEYFILE: a private key the server accepts for that user.
+    ///  - RETROIO_TEST_SFTP_KEYFILE: a private key the server accepts for that user, or
+    ///  - RETROIO_TEST_SFTP_PASSWORD: that user's password, when no key file is given;
+    ///  - RETROIO_TEST_SFTP_FOLDER, optional: a folder the user may write in (for example its home).
     ///  - RETROIO_TEST_SFTP_FINGERPRINT: the server's host key, SHA256:...
     /// </remarks>
     [TestFixture]
@@ -63,7 +65,7 @@ namespace RetroIO.Tests.FileSources
         {
             Dictionary<string, string> options = ServerOptions(null);
             using IFileSource source = await new SftpFileSourceKind().OpenAsync(options);
-            string folder = "/retroio-filesource-" + Environment.ProcessId;
+            string folder = (Environment.GetEnvironmentVariable("RETROIO_TEST_SFTP_FOLDER") ?? string.Empty).TrimEnd('/') + "/retroio-filesource-" + Environment.ProcessId;
             await source.CreateFolderAsync(folder);
             try
             {
@@ -113,20 +115,32 @@ namespace RetroIO.Tests.FileSources
             string? port = Environment.GetEnvironmentVariable("RETROIO_TEST_SFTP_PORT");
             string? user = Environment.GetEnvironmentVariable("RETROIO_TEST_SFTP_USER");
             string? key = Environment.GetEnvironmentVariable("RETROIO_TEST_SFTP_KEYFILE");
+            string? password = Environment.GetEnvironmentVariable("RETROIO_TEST_SFTP_PASSWORD");
             string? fingerprint = Environment.GetEnvironmentVariable("RETROIO_TEST_SFTP_FINGERPRINT");
-            if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(port) || string.IsNullOrEmpty(user) || string.IsNullOrEmpty(key) || string.IsNullOrEmpty(fingerprint))
+            if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(port) || string.IsNullOrEmpty(user) || (string.IsNullOrEmpty(key) && string.IsNullOrEmpty(password)) || string.IsNullOrEmpty(fingerprint))
             {
-                Assert.Ignore("Set RETROIO_TEST_SFTP_HOST, _PORT, _USER, _KEYFILE and _FINGERPRINT to run these tests against a real server.");
+                Assert.Ignore("Set RETROIO_TEST_SFTP_HOST, _PORT, _USER, _FINGERPRINT and _KEYFILE or _PASSWORD to run these tests against a real server.");
             }
 
-            return new Dictionary<string, string>
+            Dictionary<string, string> options = new Dictionary<string, string>
             {
                 { "host", host! },
                 { "port", port! },
                 { "user", user! },
-                { "key_file", key! },
                 { "host_key", pinOverride ?? fingerprint! },
             };
+
+            // A key when one is given, else the password: the server decides which it accepts.
+            if (!string.IsNullOrEmpty(key))
+            {
+                options["key_file"] = key!;
+            }
+            else
+            {
+                options[ConnectionSettings.PasswordId] = password!;
+            }
+
+            return options;
         }
     }
 }
