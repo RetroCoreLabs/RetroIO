@@ -325,7 +325,9 @@ public sealed class TnfsClient : IDisposable
             byte[] packet = BuildPacket(TnfsCommand.OpenDir, pathBytes);
             byte[]? response = SendWithRetry(packet);
 
-            if (response == null || response.Length < 6)
+            // An error answer is the 5-byte header with its status and nothing else, so the status
+            // is read before the length the success answer needs.
+            if (response == null || response.Length < 5)
             {
                 return TnfsResult<byte>.CreateError(TnfsReturnCode.EIO, "Invalid response");
             }
@@ -336,6 +338,11 @@ public sealed class TnfsClient : IDisposable
             if (returnCode != TnfsReturnCode.SUCCESS)
             {
                 return TnfsResult<byte>.CreateError(returnCode, $"OpenDir failed: {returnCode}");
+            }
+
+            if (response.Length < 6)
+            {
+                return TnfsResult<byte>.CreateError(TnfsReturnCode.EIO, "Invalid response length");
             }
 
             byte handle = response[5];
@@ -549,7 +556,9 @@ public sealed class TnfsClient : IDisposable
                 byte[] packet = BuildPacket(TnfsCommand.Open, payload);
                 byte[]? response = SendWithRetry(packet);
 
-                if (response == null || response.Length < 6)
+                // An error answer is the 5-byte header with its status and nothing else, so the status
+                // is read before the length the success answer needs.
+                if (response == null || response.Length < 5)
                 {
                     return TnfsResult<ushort>.CreateError(TnfsReturnCode.EIO, "Invalid response");
                 }
@@ -558,6 +567,11 @@ public sealed class TnfsClient : IDisposable
                 if (returnCode != TnfsReturnCode.SUCCESS)
                 {
                     return TnfsResult<ushort>.CreateError(returnCode, $"Open failed: {returnCode}");
+                }
+
+                if (response.Length < 6)
+                {
+                    return TnfsResult<ushort>.CreateError(TnfsReturnCode.EIO, "Invalid response length");
                 }
 
                 // File handle is 1 byte (0-255), same as directory handles
@@ -686,7 +700,9 @@ public sealed class TnfsClient : IDisposable
             byte[] packet = BuildPacket(TnfsCommand.Stat, pathBytes);
             byte[]? response = SendWithRetry(packet);
 
-            if (response == null || response.Length < 20)
+            // An error answer is the 5-byte header with its status and nothing else, so the status
+            // is read before the length the success answer needs.
+            if (response == null || response.Length < 5)
             {
                 return TnfsResult<TnfsFileStat>.CreateError(TnfsReturnCode.EIO, "Invalid response");
             }
@@ -695,6 +711,11 @@ public sealed class TnfsClient : IDisposable
             if (returnCode != TnfsReturnCode.SUCCESS)
             {
                 return TnfsResult<TnfsFileStat>.CreateError(returnCode, $"Stat failed: {returnCode}");
+            }
+
+            if (response.Length < 20)
+            {
+                return TnfsResult<TnfsFileStat>.CreateError(TnfsReturnCode.EIO, "Invalid response length");
             }
 
             TnfsFileStat stat = ParseFileStat(response, 5);
@@ -741,7 +762,9 @@ public sealed class TnfsClient : IDisposable
             byte[] packet = BuildPacket(TnfsCommand.Write, payload);
             byte[]? response = SendWithRetry(packet);
 
-            if (response == null || response.Length < 7)
+            // An error answer is the 5-byte header with its status and nothing else, so the status
+            // is read before the length the success answer needs.
+            if (response == null || response.Length < 5)
             {
                 return TnfsResult<ushort>.CreateError(TnfsReturnCode.EIO, "Invalid response");
             }
@@ -750,6 +773,11 @@ public sealed class TnfsClient : IDisposable
             if (returnCode != TnfsReturnCode.SUCCESS)
             {
                 return TnfsResult<ushort>.CreateError(returnCode, $"Write failed: {returnCode}");
+            }
+
+            if (response.Length < 7)
+            {
+                return TnfsResult<ushort>.CreateError(TnfsReturnCode.EIO, "Invalid response length");
             }
 
             ushort bytesWritten = TnfsEndian.ReadUInt16(response, 5);

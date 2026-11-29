@@ -13,6 +13,8 @@ using System.Threading.Tasks;
 using RetroIO.Protocols.Tnfs.Client;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Storage.Providers
 {
@@ -155,14 +157,15 @@ namespace RetroIO.Storage.Providers
                 throw new ArgumentException($"Volume ID '{volumeId}' is already mounted.");
             }
 
-            // Create TNFS client and mount
-            TnfsClient client = new TnfsClient(server, port);
-            TnfsResult<bool> mountResult = client.Mount("/", username, password);
-
-            if (!mountResult.Success)
+            // The session itself is the one TnfsFileSource; this provider only keeps the mounts.
+            TnfsFileSource source;
+            try
             {
-                client.Dispose();
-                throw new IOException($"Failed to mount TNFS server '{server}': {mountResult.ErrorMessage}");
+                source = TnfsFileSource.OpenAsync(server, port, true, username ?? string.Empty, password ?? string.Empty, readOnly).GetAwaiter().GetResult();
+            }
+            catch (FileSourceException e)
+            {
+                throw new IOException($"Failed to mount TNFS server '{server}': {e.Message}", e);
             }
 
             // Create mount entry
@@ -171,7 +174,7 @@ namespace RetroIO.Storage.Providers
                 VolumeId = volumeId,
                 Server = server,
                 Port = port,
-                Client = client,
+                Source = source,
                 ReadOnly = readOnly,
                 MountedAt = DateTime.UtcNow
             };
@@ -206,8 +209,7 @@ namespace RetroIO.Storage.Providers
                 throw new ArgumentException($"Volume ID '{volumeId}' is not mounted.");
             }
 
-            mount.Client.Unmount();
-            mount.Client.Dispose();
+            mount.Source.Dispose();
             _mounts.Remove(volumeId);
         }
 
@@ -275,7 +277,7 @@ namespace RetroIO.Storage.Providers
         }
 
         /// <summary>
-        /// Reads entire file from TNFS server.
+        /// Reads a whole file from the TNFS server.
         /// </summary>
         /// <param name="context">
         /// URN context
@@ -289,58 +291,14 @@ namespace RetroIO.Storage.Providers
         public byte[] ReadFile(UrnContext context, string path)
         {
             TnfsMount mount = GetMount(context.VolumeId);
-
-            // Open file
-            TnfsResult<ushort> openResult = mount.Client.Open(path, TnfsOpenFlags.O_RDONLY);
-            if (!openResult.Success)
-            {
-                if (openResult.ReturnCode == TnfsReturnCode.ENOENT)
-                {
-                    throw new FileNotFoundException($"File not found: {path}", path);
-                }
-                throw new IOException($"Failed to open file '{path}': {openResult.ErrorMessage}");
-            }
-
-            try
-            {
-                // Read file in chunks
-                List<byte> fileData = new List<byte>();
-                while (true)
-                {
-                    TnfsResult<byte[]> readResult = mount.Client.Read(openResult.Data, (ushort)TnfsConstants.DefaultReadSize);
-                    if (!readResult.Success)
-                    {
-                        if (readResult.ReturnCode == TnfsReturnCode.EOF)
-                        {
-                            break;
-                        }
-                        throw new IOException($"Failed to read file '{path}': {readResult.ErrorMessage}");
-                    }
-
-                    if (readResult.Data == null || readResult.Data.Length == 0)
-                    {
-                        break;
-                    }
-
-                    fileData.AddRange(readResult.Data);
-
-                    if (readResult.Data.Length < TnfsConstants.DefaultReadSize)
-                    {
-                        break; // End of file
-                    }
-                }
-
-                return fileData.ToArray();
-            }
-            finally
-            {
-                mount.Client.Close(openResult.Data);
-            }
+            using Stream stream = LegacyCalls.Wait(() => mount.Source.OpenReadAsync(path));
+            using MemoryStream ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return ms.ToArray();
         }
 
         /// <summary>
-        /// Writes file to TNFS server.
-        /// Note: Many public TNFS servers are read-only.
+        /// Writes a file to the TNFS server.
         /// </summary>
         /// <param name="context">
         /// URN context
@@ -354,11 +312,11 @@ namespace RetroIO.Storage.Providers
         public void WriteFile(UrnContext context, string path, byte[] data)
         {
             using MemoryStream ms = new MemoryStream(data ?? Array.Empty<byte>());
-            WriteStream(context, path, ms);
+            WriteAsync(context, path, ms, CancellationToken.None).GetAwaiter().GetResult();
         }
 
         /// <summary>
-        /// Deletes file from TNFS server.
+        /// Deletes a file on the TNFS server (UNLINK).
         /// </summary>
         /// <param name="context">
         /// URN context
@@ -366,20 +324,22 @@ namespace RetroIO.Storage.Providers
         /// <param name="path">
         /// File path
         /// </param>
+        /// <exception cref="UnauthorizedAccessException">
+        /// Thrown when the volume or the context is read-only.
+        /// </exception>
         public void DeleteFile(UrnContext context, string path)
         {
             TnfsMount mount = GetMount(context.VolumeId);
-
             if (mount.ReadOnly || context.ReadOnly)
             {
                 throw new UnauthorizedAccessException("Volume is mounted read-only.");
             }
 
-            throw new NotSupportedException("TNFS write operations not supported on most public servers.");
+            LegacyCalls.Wait(() => mount.Source.DeleteAsync(path));
         }
 
         /// <summary>
-        /// Lists directory contents on TNFS server.
+        /// Lists a folder on the TNFS server; the folder's own . and .. entries are left out.
         /// </summary>
         /// <param name="context">
         /// URN context
@@ -393,75 +353,18 @@ namespace RetroIO.Storage.Providers
         public DirectoryEntry[] ListDirectory(UrnContext context, string path)
         {
             TnfsMount mount = GetMount(context.VolumeId);
-
-            // Open directory
-            TnfsResult<byte> openResult = mount.Client.OpenDir(path);
-            if (!openResult.Success)
+            IReadOnlyList<FileMetadata> items = LegacyCalls.Wait(() => mount.Source.ListAsync(path));
+            DirectoryEntry[] entries = new DirectoryEntry[items.Count];
+            for (int i = 0; i < items.Count; i++)
             {
-                if (openResult.ReturnCode == TnfsReturnCode.ENOENT)
-                {
-                    throw new DirectoryNotFoundException($"Directory not found: {path}");
-                }
-                throw new IOException($"Failed to open directory '{path}': {openResult.ErrorMessage}");
+                entries[i] = new DirectoryEntry { Name = items[i].Name, Metadata = items[i] };
             }
 
-            byte dirHandle = openResult.Data;
-            try
-            {
-                List<DirectoryEntry> entries = new List<DirectoryEntry>();
-
-                while (true)
-                {
-                    TnfsResult<TnfsDirectoryEntry?> readResult = mount.Client.ReadDir(dirHandle);
-
-                    if (!readResult.Success)
-                    {
-                        break;
-                    }
-
-                    if (readResult.Data == null)
-                    {
-                        break;
-                    }
-
-                    TnfsDirectoryEntry tnfsEntry = readResult.Data;
-
-                    // BUGFIX: Ensure "." and ".." are always marked as directories
-                    // Some TNFS servers return these entries without proper IsDirectory flag
-                    bool isDirectory = tnfsEntry.IsDirectory;
-                    if (tnfsEntry.Name == "." || tnfsEntry.Name == "..")
-                    {
-                        isDirectory = true;
-                    }
-
-                    DirectoryEntry entry = new DirectoryEntry
-                    {
-                        Name = tnfsEntry.Name,
-                        Metadata = new FileMetadata
-                        {
-                            Name = tnfsEntry.Name,
-                            Size = tnfsEntry.Size,
-                            IsDirectory = isDirectory,
-                            CreatedTime = tnfsEntry.GetModifiedDateTime(),
-                            ModifiedTime = tnfsEntry.GetModifiedDateTime(),
-                            AccessedTime = tnfsEntry.GetModifiedDateTime(),
-                            Attributes = tnfsEntry.IsHidden ? "H" : null
-                        }
-                    };
-
-                    entries.Add(entry);
-                }
-
-                return entries.ToArray();
-            }
-            finally
-            {
-                mount.Client.CloseDir(dirHandle);
-            }
+            return entries;
         }
 
         /// <summary>
-        /// Gets file/directory metadata.
+        /// Gets file or folder metadata.
         /// </summary>
         /// <param name="context">
         /// URN context
@@ -475,32 +378,8 @@ namespace RetroIO.Storage.Providers
         public FileMetadata? GetMetadata(UrnContext context, string path)
         {
             TnfsMount mount = GetMount(context.VolumeId);
-
-            TnfsResult<TnfsFileStat> statResult = mount.Client.Stat(path);
-            if (!statResult.Success)
-            {
-                if (statResult.ReturnCode == TnfsReturnCode.ENOENT)
-                {
-                    return null;
-                }
-                throw new IOException($"Failed to get status for '{path}': {statResult.ErrorMessage}");
-            }
-
-            TnfsFileStat stat = statResult.Data!;
-
-            FileMetadata metadata = new FileMetadata
-            {
-                Name = Path.GetFileName(path),
-                Path = path,
-                Size = stat.Size,
-                IsDirectory = stat.IsDirectory,
-                CreatedTime = DateTimeOffset.FromUnixTimeSeconds(stat.CreationTime).DateTime,
-                ModifiedTime = DateTimeOffset.FromUnixTimeSeconds(stat.ModifiedTime).DateTime,
-                AccessedTime = DateTimeOffset.FromUnixTimeSeconds(stat.AccessTime).DateTime
-            };
-
-            // Store read-only status in properties
-            if (mount.ReadOnly)
+            FileMetadata? metadata = LegacyCalls.Wait(() => mount.Source.GetEntryAsync(path));
+            if (metadata != null && mount.ReadOnly)
             {
                 metadata.SetProperty("ReadOnly", true);
             }
@@ -558,29 +437,14 @@ namespace RetroIO.Storage.Providers
         /// <exception cref="System.IO.IOException">
         /// Thrown when the server cannot open the file for another reason.
         /// </exception>
-        public async Task<Stream> OpenReadAsync(UrnContext context, string path, CancellationToken cancellationToken)
+        public Task<Stream> OpenReadAsync(UrnContext context, string path, CancellationToken cancellationToken)
         {
-            TnfsMount mount = GetMount(context.VolumeId);
-
-            // Open file via TNFS
-            TnfsResult<ushort> openResult = mount.Client.Open(path, TnfsOpenFlags.O_RDONLY);
-            if (!openResult.Success)
-            {
-                if (openResult.ReturnCode == TnfsReturnCode.ENOENT)
-                    throw new FileNotFoundException($"File not found: {path}", path);
-                throw new IOException($"Failed to open file '{path}': {openResult.ErrorMessage}");
-            }
-
-            // Create stream wrapper for TNFS file handle
-            return await Task.FromResult<Stream>(new TnfsReadStream(mount.Client, openResult.Data));
+            return LegacyCalls.Await(() => GetMount(context.VolumeId).Source.OpenReadAsync(path, cancellationToken));
         }
 
         /// <summary>
-        /// Writes a stream to a file on the TNFS server on a thread pool thread.
+        /// Writes a stream to a file on the TNFS server.
         /// </summary>
-        /// <remarks>
-        /// The read-only check is done inside the task, so a read-only error comes out through the returned task.
-        /// </remarks>
         /// <param name="context">
         /// The context that names the volume.
         /// </param>
@@ -591,65 +455,27 @@ namespace RetroIO.Storage.Providers
         /// The stream with the content to write.
         /// </param>
         /// <param name="cancellationToken">
-        /// A token that cancels waiting for the task to start.
+        /// Stops the operation.
         /// </param>
         /// <returns>
         /// A task that completes when the file is written.
         /// </returns>
+        /// <exception cref="UnauthorizedAccessException">
+        /// Thrown, through the task, when the volume or the context is read-only.
+        /// </exception>
         public Task WriteAsync(UrnContext context, string path, Stream data, CancellationToken cancellationToken)
         {
-            // The TNFS client is synchronous; wrap the write on a worker (same pattern as
-            // ListDirectoryAsync / GetMetadataAsync). Read-only enforcement lives in WriteStream.
-            return Task.Run(() => WriteStream(context, path, data), cancellationToken);
-        }
-
-        /// <summary>
-        /// Streams <paramref name="data"/> to <paramref name="path"/> on the TNFS server: opens the file
-        /// for writing (create + truncate) and pushes it in <see cref="TnfsConstants.MaxIOSize"/>-byte
-        /// chunks — a single TNFS WRITE cannot exceed the server's per-op limit. Shared by
-        /// <see cref="WriteFile"/> and <see cref="WriteAsync"/>.
-        /// </summary>
-        private void WriteStream(UrnContext context, string path, Stream data)
-        {
             TnfsMount mount = GetMount(context.VolumeId);
-
             if (mount.ReadOnly || context.ReadOnly)
-                throw new UnauthorizedAccessException("Volume is mounted read-only.");
-
-            // O_WRONLY|O_CREAT|O_TRUNC -> the server opens FileAccess.Write + FileMode.Create
-            // (create-or-truncate). The flag values are the ones in the TNFS protocol open flag table
-            // (TnfsEnums, same as TnfsConstants.TNFS_O_*); the server's ConvertToFileAccess and
-            // ConvertToFileMode read the same values (access 0x0002 -> Write; 0x0100|0x0200 -> Create).
-            TnfsOpenFlags flags = TnfsOpenFlags.O_WRONLY | TnfsOpenFlags.O_CREAT | TnfsOpenFlags.O_TRUNC;
-            TnfsResult<ushort> openResult = mount.Client.Open(path, flags);
-            if (!openResult.Success)
-                throw new IOException($"Failed to open '{path}' for writing: {openResult.ErrorMessage}");
-
-            ushort handle = openResult.Data;
-            try
             {
-                // Reuse one buffer for the full-size chunks; only the final short chunk allocates.
-                byte[] buffer = new byte[TnfsConstants.MaxIOSize];
-                while (true)
-                {
-                    int read = data.Read(buffer, 0, buffer.Length);
-                    if (read <= 0)
-                        break;
+                return Task.FromException(new UnauthorizedAccessException("Volume is mounted read-only."));
+            }
 
-                    byte[] chunk = read == buffer.Length ? buffer : buffer.AsSpan(0, read).ToArray();
-                    TnfsResult<ushort> writeResult = mount.Client.Write(handle, chunk);
-                    if (!writeResult.Success)
-                        throw new IOException($"TNFS write failed for '{path}': {writeResult.ErrorMessage}");
-                }
-            }
-            finally
-            {
-                mount.Client.Close(handle);
-            }
+            return LegacyCalls.Await(() => mount.Source.WriteAsync(path, data, null, cancellationToken));
         }
 
         /// <summary>
-        /// Lists a directory by running ListDirectory on a thread pool thread.
+        /// Lists a directory.
         /// </summary>
         /// <param name="context">
         /// The context that names the volume.
@@ -658,19 +484,18 @@ namespace RetroIO.Storage.Providers
         /// The path of the directory.
         /// </param>
         /// <param name="cancellationToken">
-        /// A token that cancels waiting for the task to start.
+        /// Not used.
         /// </param>
         /// <returns>
         /// A task with the directory entries.
         /// </returns>
         public Task<DirectoryEntry[]> ListDirectoryAsync(UrnContext context, string path, CancellationToken cancellationToken)
         {
-            // Wrap synchronous method (TNFS client is sync-based)
             return Task.Run(() => ListDirectory(context, path), cancellationToken);
         }
 
         /// <summary>
-        /// Gets metadata by running GetMetadata on a thread pool thread.
+        /// Gets metadata.
         /// </summary>
         /// <param name="context">
         /// The context that names the volume.
@@ -679,14 +504,13 @@ namespace RetroIO.Storage.Providers
         /// The path of the file or directory.
         /// </param>
         /// <param name="cancellationToken">
-        /// A token that cancels waiting for the task to start.
+        /// Not used.
         /// </param>
         /// <returns>
         /// A task with the metadata, or null.
         /// </returns>
         public Task<FileMetadata?> GetMetadataAsync(UrnContext context, string path, CancellationToken cancellationToken)
         {
-            // Wrap synchronous method
             return Task.Run(() => GetMetadata(context, path), cancellationToken);
         }
 
@@ -797,130 +621,9 @@ namespace RetroIO.Storage.Providers
             public string VolumeId { get; set; } = string.Empty;
             public string Server { get; set; } = string.Empty;
             public int Port { get; set; }
-            public TnfsClient Client { get; set; } = null!;
+            public TnfsFileSource Source { get; set; } = null!;
             public bool ReadOnly { get; set; }
             public DateTime MountedAt { get; set; }
-        }
-
-        /// <summary>
-        /// Stream wrapper for TNFS file handle.
-        /// Provides Stream interface for reading TNFS files.
-        /// </summary>
-        private sealed class TnfsReadStream : Stream
-        {
-            private readonly TnfsClient _client;
-            private readonly ushort _fileHandle;
-            private long _position;
-            private bool _disposed;
-
-            public TnfsReadStream(TnfsClient client, ushort fileHandle)
-            {
-                _client = client;
-                _fileHandle = fileHandle;
-                _position = 0;
-            }
-
-            public override bool CanRead => true;
-            public override bool CanSeek => true;
-            public override bool CanWrite => false;
-            public override long Length => throw new NotSupportedException("TNFS does not support getting file length from handle.");
-            public override long Position
-            {
-                get => _position;
-                set => Seek(value, SeekOrigin.Begin);
-            }
-
-            public override int Read(byte[] buffer, int offset, int count)
-            {
-                if (_disposed)
-                    throw new ObjectDisposedException(nameof(TnfsReadStream));
-
-                if (count <= 0)
-                    return 0;
-
-                // TNFS caps a single READ at MaxIOSize (512 bytes). A caller may legitimately pass a much
-                // larger count (e.g. Stream.CopyTo uses an 81920-byte buffer), which both overflows the
-                // 16-bit request field and exceeds the server's per-op limit — the server then returns
-                // nothing and the copy reads 0 bytes. Clamp the per-request size; the Stream contract lets
-                // the caller loop, so returning a short count here is correct, not truncation.
-                int requestCount = Math.Min(count, TnfsConstants.MaxIOSize);
-                TnfsResult<byte[]> result = _client.Read(_fileHandle, (ushort)requestCount);
-                if (!result.Success)
-                {
-                    if (result.ReturnCode == TnfsReturnCode.EOF)
-                        return 0;
-                    throw new IOException($"TNFS read failed: {result.ErrorMessage}");
-                }
-
-                if (result.Data == null || result.Data.Length == 0)
-                    return 0;
-
-                int bytesToCopy = Math.Min(result.Data.Length, count);
-                Array.Copy(result.Data, 0, buffer, offset, bytesToCopy);
-                _position += bytesToCopy;
-                return bytesToCopy;
-            }
-
-            public override long Seek(long offset, SeekOrigin origin)
-            {
-                if (_disposed)
-                    throw new ObjectDisposedException(nameof(TnfsReadStream));
-
-                byte whence = origin switch
-                {
-                    SeekOrigin.Begin => 0,
-                    SeekOrigin.Current => 1,
-                    SeekOrigin.End => 2,
-                    _ => throw new ArgumentException("Invalid seek origin", nameof(origin))
-                };
-
-                TnfsResult<bool> result = _client.Lseek(_fileHandle, (int)offset, whence);
-                if (!result.Success)
-                    throw new IOException($"TNFS lseek failed: {result.ErrorMessage}");
-
-                // Update local position based on seek operation
-                _position = origin switch
-                {
-                    SeekOrigin.Begin => offset,
-                    SeekOrigin.Current => _position + offset,
-                    SeekOrigin.End => throw new NotSupportedException("TNFS does not support seeking from end without file size"),
-                    _ => throw new ArgumentException("Invalid seek origin", nameof(origin))
-                };
-
-                return _position;
-            }
-
-            public override void Flush()
-            {
-                // No-op for read-only stream
-            }
-
-            public override void SetLength(long value)
-            {
-                throw new NotSupportedException("TNFS read stream does not support setting length.");
-            }
-
-            public override void Write(byte[] buffer, int offset, int count)
-            {
-                throw new NotSupportedException("TNFS read stream is read-only.");
-            }
-
-            protected override void Dispose(bool disposing)
-            {
-                if (!_disposed && disposing)
-                {
-                    try
-                    {
-                        _client.Close(_fileHandle);
-                    }
-                    catch
-                    {
-                        // Ignore close errors during dispose
-                    }
-                    _disposed = true;
-                }
-                base.Dispose(disposing);
-            }
         }
     }
 }

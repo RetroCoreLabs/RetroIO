@@ -115,5 +115,32 @@ namespace RetroIO.Storage.Core.FileSources
         /// Gets the source's own error code (for example a SINTRAN error number), or null.
         /// </summary>
         public int? SourceCode { get; }
+
+        /// <summary>
+        /// Gives the .NET exception the older storage interfaces promise for this failure
+        /// (<see cref="IVolumeProvider"/> callers pick their answer by exception type), with this
+        /// one kept inside.
+        /// </summary>
+        /// <returns>
+        /// A file-not-found, access, not-supported, argument or I/O exception.
+        /// </returns>
+        public Exception ToIoException()
+        {
+            switch (Error)
+            {
+                case FileSourceError.NotFound:
+                    return new System.IO.FileNotFoundException(Message, Path, this);
+                case FileSourceError.ReadOnly:
+                case FileSourceError.AccessDenied:
+                case FileSourceError.PasswordNeeded:
+                    return new UnauthorizedAccessException(Message, this);
+                case FileSourceError.NotSupported:
+                    return new NotSupportedException(Message, this);
+                case FileSourceError.InvalidValue:
+                    return new ArgumentException(Message, this);
+                default:
+                    return new System.IO.IOException(Message, this);
+            }
+        }
     }
 }

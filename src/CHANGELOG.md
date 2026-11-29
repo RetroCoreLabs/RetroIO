@@ -17,6 +17,15 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   A driver can give the form a person reads (`IPropertyTextForm`): NDFS dates come out as dates
   (empty when not set) and NDFS access is shown and changed in SINTRAN's PUBLIC,FRIEND,OWN letters,
   while the side file keeps the stored words. `OptionDescription` gains `Hint` and `FormCheck`.
+- `RetroIO.Storage.Core`: **kinds of source as metadata** (`IFileSourceKind`, `FileSourceKindRegistry`):
+  id, name, group (local, server, disk image), whether a file manager offers it, and the
+  connection settings as option descriptions (`ConnectionSettings` holds the shared ones: host,
+  port, user, password marked secret, folder, read-only). Opening a kind connects at once, so a
+  wrong host or password shows when the user presses Connect.
+- `RetroIO.Storage.Providers`: **FTP, FTPS and TNFS as file sources** (`FtpFileSource`,
+  `TnfsFileSource`) with their kinds. TNFS now deletes, renames and makes and removes folders
+  (UNLINK, RENAME, MKDIR, RMDIR), which the old provider refused; checked against RetroIO's own
+  TNFS server (`TnfsFileSourceTests`). The old FTP and TNFS providers run on them.
 - **Breaking:** `BlankImageOption` is now `OptionDescription` and `BlankImageOptionKind` is
   `OptionKind` (with a new `Date` kind); it gains a meaning, a secret flag, "can be changed",
   choice labels and `ToText`. `ExtendedAttributeValues.ReadOnly` takes the descriptions.
@@ -144,6 +153,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- `RetroIO.Protocols.Tnfs`: the client called every refusal from the server "Invalid response"
+  (EIO) on open, open folder, stat and write, because it wanted the success answer's length before
+  reading the status; an error answer is only the 5-byte header with its status. A missing file is
+  now ENOENT, as the server sent it.
 - `RetroIO.Storage.Local`: CP/M delete and rename left a CP/M 3 password entry behind; it is now
   freed or renamed with the file, as the CP/M 3 BDOS does, and the mode copy in the stamp slot is
   zeroed on delete. Writing over a file removes its password, as a delete does.

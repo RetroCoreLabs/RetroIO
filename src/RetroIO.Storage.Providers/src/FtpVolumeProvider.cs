@@ -12,6 +12,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using FluentFTP;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Storage.Providers
 {
@@ -145,18 +147,7 @@ namespace RetroIO.Storage.Providers
             // FTPS servers with self-signed certificates; still validated by default otherwise.
             bool allowInvalidCertificate = ParseQueryFlag(ftpUri.Query, "allowInvalidCertificate");
 
-            // Create FTP client
-            AsyncFtpClient client = new AsyncFtpClient(host, username, password, port);
-
-            if (useFtps)
-            {
-                client.Config.EncryptionMode = FtpEncryptionMode.Explicit;
-                client.Config.ValidateAnyCertificate = allowInvalidCertificate;
-            }
-
-            client.Config.ConnectTimeout = 30000; // 30 seconds
-            client.Config.DataConnectionType = FtpDataConnectionType.AutoPassive;
-
+            // The connection itself is the one FtpFileSource; this provider only keeps the mounts.
             FtpMount mount = new FtpMount
             {
                 VolumeId = volumeId,
@@ -165,7 +156,7 @@ namespace RetroIO.Storage.Providers
                 Username = username,
                 RemotePath = remotePath,
                 IsReadOnly = readOnly,
-                Client = client,
+                Source = new FtpFileSource(host, port, username, password, remotePath, useFtps, allowInvalidCertificate, readOnly),
                 UseFtps = useFtps
             };
 
@@ -227,7 +218,7 @@ namespace RetroIO.Storage.Providers
             if (!_mounts.TryGetValue(volumeId, out FtpMount? mount))
                 throw new ArgumentException($"Volume ID '{volumeId}' not found.", nameof(volumeId));
 
-            mount.Client?.Dispose();
+            mount.Source.Dispose();
             _mounts.Remove(volumeId);
         }
 
@@ -308,12 +299,9 @@ namespace RetroIO.Storage.Providers
         private async Task<byte[]> ReadFileAsync(UrnContext context, string path)
         {
             FtpMount mount = GetMount(context.VolumeId);
-            string fullPath = GetFullPath(mount, path);
-
-            await EnsureConnectedAsync(mount);
-
+            using Stream stream = await LegacyCalls.Await(() => mount.Source.OpenReadAsync(path)).ConfigureAwait(false);
             using MemoryStream ms = new MemoryStream();
-            await mount.Client.DownloadStream(ms, fullPath);
+            await stream.CopyToAsync(ms).ConfigureAwait(false);
             return ms.ToArray();
         }
 
@@ -347,12 +335,8 @@ namespace RetroIO.Storage.Providers
             if (mount.IsReadOnly || context.ReadOnly)
                 throw new UnauthorizedAccessException("Volume is mounted read-only.");
 
-            string fullPath = GetFullPath(mount, path);
-
-            await EnsureConnectedAsync(mount);
-
             using MemoryStream ms = new MemoryStream(data);
-            await mount.Client.UploadStream(ms, fullPath, FtpRemoteExists.Overwrite);
+            await LegacyCalls.Await(() => mount.Source.WriteAsync(path, ms)).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -382,10 +366,7 @@ namespace RetroIO.Storage.Providers
             if (mount.IsReadOnly || context.ReadOnly)
                 throw new UnauthorizedAccessException("Volume is mounted read-only.");
 
-            string fullPath = GetFullPath(mount, path);
-
-            await EnsureConnectedAsync(mount);
-            await mount.Client.DeleteFile(fullPath);
+            await LegacyCalls.Await(() => mount.Source.DeleteAsync(path)).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -411,27 +392,11 @@ namespace RetroIO.Storage.Providers
         private async Task<DirectoryEntry[]> ListDirectoryInternalAsync(UrnContext context, string path)
         {
             FtpMount mount = GetMount(context.VolumeId);
-            string fullPath = GetFullPath(mount, path);
-
-            await EnsureConnectedAsync(mount);
-
-            FtpListItem[] items = await mount.Client.GetListing(fullPath);
-            DirectoryEntry[] entries = new DirectoryEntry[items.Length];
-
-            for (int i = 0; i < items.Length; i++)
+            IReadOnlyList<FileMetadata> items = await LegacyCalls.Await(() => mount.Source.ListAsync(path)).ConfigureAwait(false);
+            DirectoryEntry[] entries = new DirectoryEntry[items.Count];
+            for (int i = 0; i < items.Count; i++)
             {
-                FtpListItem item = items[i];
-                entries[i] = new DirectoryEntry
-                {
-                    Name = item.Name,
-                    Metadata = new FileMetadata
-                    {
-                        Name = item.Name,
-                        Size = item.Size,
-                        IsDirectory = item.Type == FtpObjectType.Directory,
-                        ModifiedTime = item.Modified
-                    }
-                };
+                entries[i] = new DirectoryEntry { Name = items[i].Name, Metadata = items[i] };
             }
 
             return entries;
@@ -460,21 +425,7 @@ namespace RetroIO.Storage.Providers
         private async Task<FileMetadata?> GetMetadataInternalAsync(UrnContext context, string path)
         {
             FtpMount mount = GetMount(context.VolumeId);
-            string fullPath = GetFullPath(mount, path);
-
-            await EnsureConnectedAsync(mount);
-
-            FtpListItem? item = await mount.Client.GetObjectInfo(fullPath);
-            if (item == null)
-                return null;
-
-            return new FileMetadata
-            {
-                Name = item.Name,
-                Size = item.Size,
-                IsDirectory = item.Type == FtpObjectType.Directory,
-                ModifiedTime = item.Modified
-            };
+            return await LegacyCalls.Await(() => mount.Source.GetEntryAsync(path)).ConfigureAwait(false);
         }
 
         // VFS Async methods
@@ -499,12 +450,7 @@ namespace RetroIO.Storage.Providers
         public async Task<Stream> OpenReadAsync(UrnContext context, string path, CancellationToken cancellationToken)
         {
             FtpMount mount = GetMount(context.VolumeId);
-            string fullPath = GetFullPath(mount, path);
-
-            await EnsureConnectedAsync(mount);
-
-            Stream stream = await mount.Client.OpenRead(fullPath, FtpDataType.Binary, token: cancellationToken);
-            return stream;
+            return await LegacyCalls.Await(() => mount.Source.OpenReadAsync(path, cancellationToken)).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -538,10 +484,7 @@ namespace RetroIO.Storage.Providers
             if (mount.IsReadOnly || context.ReadOnly)
                 throw new UnauthorizedAccessException("Volume is mounted read-only.");
 
-            string fullPath = GetFullPath(mount, path);
-
-            await EnsureConnectedAsync(mount);
-            await mount.Client.UploadStream(data, fullPath, FtpRemoteExists.Overwrite, createRemoteDir: true, token: cancellationToken);
+            await LegacyCalls.Await(() => mount.Source.WriteAsync(path, data, null, cancellationToken)).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -650,23 +593,6 @@ namespace RetroIO.Storage.Providers
             return mount;
         }
 
-        private string GetFullPath(FtpMount mount, string path)
-        {
-            if (string.IsNullOrEmpty(path) || path == "/")
-                return mount.RemotePath;
-
-            string normalizedPath = path.TrimStart('/');
-            return mount.RemotePath.TrimEnd('/') + "/" + normalizedPath;
-        }
-
-        private async Task EnsureConnectedAsync(FtpMount mount)
-        {
-            if (!mount.Client.IsConnected)
-            {
-                await mount.Client.Connect();
-            }
-        }
-
         /// <summary>
         /// Unmounts every mounted volume.
         /// </summary>
@@ -709,7 +635,7 @@ namespace RetroIO.Storage.Providers
             public string RemotePath { get; set; } = "/";
             public bool IsReadOnly { get; set; }
             public bool UseFtps { get; set; }
-            public AsyncFtpClient Client { get; set; } = null!;
+            public FtpFileSource Source { get; set; } = null!;
         }
     }
 }
