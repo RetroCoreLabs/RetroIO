@@ -5,6 +5,8 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using System;
+
 namespace RetroIO.Storage.Core
 {
     /// <summary>
@@ -42,7 +44,7 @@ namespace RetroIO.Storage.Core
             {
                 Id = ModeKey,
                 Label = "Mode",
-                Description = "The permission bits of the inode: owner, group and others, each read, write and execute, with set-user-id, set-group-id and sticky. Shown as a number; in octal it is the familiar 0755 form.",
+                Description = "The permission bits of the inode: owner, group and others, each read, write and execute, with set-user-id, set-group-id and sticky. Shown as ls -l shows it, for example rwxr-xr-x for 0755.",
                 Kind = OptionKind.Number,
                 Minimum = 0,
                 Maximum = 4095,
@@ -69,5 +71,45 @@ namespace RetroIO.Storage.Core
                 CanChange = false,
             },
         };
+
+        /// <summary>
+        /// Gives the permission bits as ls -l shows them, nine letters.
+        /// </summary>
+        /// <param name="mode">
+        /// The low twelve bits of the inode mode.
+        /// </param>
+        /// <returns>
+        /// The letters, for example rwxr-xr-x for 0755.
+        /// </returns>
+        /// <remarks>
+        /// The POSIX ls page, long format: r, w and x for owner, group and others in that order; the
+        /// set-user-id bit (04000) shows as s in the owner's execute place, or S when that x is not
+        /// set; set-group-id (02000) the same in the group's place; the sticky bit (01000) as t in
+        /// the others' place, or T without x.
+        /// </remarks>
+        public static string ModeText(long mode)
+        {
+            Span<char> c = stackalloc char[9];
+            c[0] = (mode & 0x100) != 0 ? 'r' : '-';
+            c[1] = (mode & 0x080) != 0 ? 'w' : '-';
+            c[2] = Execute((mode & 0x040) != 0, (mode & 0x800) != 0, 's');
+            c[3] = (mode & 0x020) != 0 ? 'r' : '-';
+            c[4] = (mode & 0x010) != 0 ? 'w' : '-';
+            c[5] = Execute((mode & 0x008) != 0, (mode & 0x400) != 0, 's');
+            c[6] = (mode & 0x004) != 0 ? 'r' : '-';
+            c[7] = (mode & 0x002) != 0 ? 'w' : '-';
+            c[8] = Execute((mode & 0x001) != 0, (mode & 0x200) != 0, 't');
+            return new string(c);
+        }
+
+        private static char Execute(bool x, bool special, char letter)
+        {
+            if (special)
+            {
+                return x ? letter : char.ToUpperInvariant(letter);
+            }
+
+            return x ? 'x' : '-';
+        }
     }
 }

@@ -22,7 +22,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// Thin wrapper that composes GenericBlockDevice + FfsFileSystem.
     /// Supports SunOS 3.4 / 4.2BSD filesystem format with BSD Disk Label partitions.
     /// </summary>
-    public sealed class FfsDriver : IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider, IVolumeInfoProvider
+    public sealed class FfsDriver : IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider, IVolumeInfoProvider, IPropertyTextForm
     {
         private GenericBlockDevice? _blockDevice;
         private FfsFileSystem? _filesystem;
@@ -224,6 +224,21 @@ namespace RetroIO.Storage.Local.Drivers
         public IDictionary<string, object>? GetFileProperties(string path)
         {
             return ExtendedAttributeValues.FromMetadata(GetMetadata(path), UnixFileProperties.Keys);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The mode as ls -l shows it (<see cref="UnixFileProperties.ModeText"/>); the owner and
+        /// group stay numbers, since the disk holds no names for them here.
+        /// </remarks>
+        public string? PropertyText(string key, IDictionary<string, object> properties)
+        {
+            if (key == UnixFileProperties.ModeKey && ExtendedAttributeValues.TryGetLong(properties, key, out long mode))
+            {
+                return UnixFileProperties.ModeText(mode);
+            }
+
+            return null;
         }
 
         /// <summary>

@@ -19,7 +19,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// Driver for UNIX V7 filesystem images (1979).
     /// Thin wrapper that composes GenericBlockDevice + V7FileSystem.
     /// </summary>
-    public sealed class V7Driver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider
+    public sealed class V7Driver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider, IPropertyTextForm
     {
         private GenericBlockDevice? _blockDevice;
         private V7FileSystem? _filesystem;
@@ -198,6 +198,21 @@ namespace RetroIO.Storage.Local.Drivers
         public IDictionary<string, object>? GetFileProperties(string path)
         {
             return ExtendedAttributeValues.FromMetadata(GetMetadata(path), UnixFileProperties.Keys);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The mode as ls -l shows it (<see cref="UnixFileProperties.ModeText"/>); the owner and
+        /// group stay numbers, since the disk holds no names for them here.
+        /// </remarks>
+        public string? PropertyText(string key, IDictionary<string, object> properties)
+        {
+            if (key == UnixFileProperties.ModeKey && ExtendedAttributeValues.TryGetLong(properties, key, out long mode))
+            {
+                return UnixFileProperties.ModeText(mode);
+            }
+
+            return null;
         }
 
         /// <summary>

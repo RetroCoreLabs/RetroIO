@@ -70,6 +70,30 @@ namespace RetroIO.Protocols.Xmsg.Fa
     /// fixed-width window over the typed specification rather than a self-describing string. Where
     /// exactly the window starts is UNKNOWN.
     /// </para>
+    /// <para>
+    /// MEASURED 2026-11-29 on a live D100 (SINTRAN K), D100 as the client listing files on a
+    /// RetroIO node, with LIST-FILES and FILE-STAT and the remote prefix D19999.(SYSTEM)name,,:
+    /// </para>
+    /// <para>
+    /// The 62 bytes are a buffer SINTRAN never clears between commands. Each command writes only
+    /// the front:
+    ///  - at offset 0, the directory and file part as typed, without the system prefix, ended by
+    ///    0x27; call its length n, the terminator counted;
+    ///  - at offset n, a copy of the last 7 bytes of that same string;
+    ///  - nothing else. Bytes from n + 7 to 61 are what an earlier command, or memory from before,
+    ///    left there.
+    /// </para>
+    /// <para>
+    /// So the words B5DC and 48FF above are left-over memory, not fields: a long name overwrote
+    /// them and they never came back. The left-truncated window is the same overlay. The block is
+    /// byte-identical through one walk and across a repeat of the same command. The user in it is
+    /// the remote user typed, not the one logged in. A server reads the string up to the first
+    /// 0x27 and nothing past it.
+    /// </para>
+    /// <para>
+    /// Still unknown: why the copy is 7 bytes and which routine makes it, and one sample (the
+    /// first after the start, typed D19999(SYSTEM). without the dot) whose copy was longer.
+    /// </para>
     /// </remarks>
     public static class FaListFilesCodec
     {
