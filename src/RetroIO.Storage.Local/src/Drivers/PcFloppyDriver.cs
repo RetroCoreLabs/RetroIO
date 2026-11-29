@@ -25,7 +25,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// disk labels.
     /// Thin wrapper that composes GenericBlockDevice + Fat12FileSystem/Fat16FileSystem/Fat32FileSystem.
     /// </summary>
-    public sealed class PcFloppyDriver : IFileSystemDriver, IPartitionProvider, IExtendedAttributeSupport
+    public sealed class PcFloppyDriver : ISpaceReport, IFileSystemDriver, IPartitionProvider, IExtendedAttributeSupport
     {
         private GenericBlockDevice? _blockDevice;
         private IBlockFileSystem? _filesystem;
@@ -44,6 +44,14 @@ namespace RetroIO.Storage.Local.Drivers
         /// Gets the type of the mounted FAT file system (<c>FAT12</c>, <c>FAT16</c> or <c>FAT32</c>), or <c>FAT</c> when nothing is mounted.
         /// </summary>
         public string FileSystemType => _filesystem?.FileSystemType ?? "FAT";
+
+        /// <inheritdoc/>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            return _filesystem is ISpaceReport space && space.TryGetSpace(out freeBytes, out totalBytes);
+        }
         /// <summary>
         /// Gets the volume label of the mounted FAT file system, or an empty string when nothing is mounted.
         /// </summary>

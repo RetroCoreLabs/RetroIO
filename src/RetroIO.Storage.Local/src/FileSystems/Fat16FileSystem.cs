@@ -17,7 +17,7 @@ namespace RetroIO.Storage.Local.FileSystems
     /// FAT16 filesystem implementation for hard disks and large floppy disks.
     /// Supports volumes up to 2GB. Full read/write, including arbitrary-depth subdirectories.
     /// </summary>
-    public class Fat16FileSystem : IBlockFileSystem
+    public class Fat16FileSystem : IBlockFileSystem, ISpaceReport
     {
         private const int DirEntrySize = 32;
         private const int EndOfDirectoryMarker = 0x00;
@@ -506,6 +506,27 @@ namespace RetroIO.Storage.Local.FileSystems
                 metadata.Path = "/";
             }
             return metadata;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Counted from the FAT: a cluster whose entry is 0 is free. The total is every data cluster
+        /// after the reserved sectors, the FATs and the root directory, so a freshly formatted
+        /// 1.44 MB disk has 2847 clusters of 512 bytes (1,457,664 bytes, the bytes free MS-DOS
+        /// CHKDSK shows) and a 720 KB disk 713 clusters of 1024 bytes (730,112).
+        /// </remarks>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_bootSector == null)
+            {
+                return false;
+            }
+
+            freeBytes = (long)GetBlocksFree() * _bootSector.BytesPerSector;
+            totalBytes = (long)GetTotalDataClusters() * _bootSector.SectorsPerCluster * _bootSector.BytesPerSector;
+            return true;
         }
 
         /// <summary>

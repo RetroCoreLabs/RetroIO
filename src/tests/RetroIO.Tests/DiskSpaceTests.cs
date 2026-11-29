@@ -44,6 +44,20 @@ namespace RetroIO.Tests
             Assert.That(d.FreeBytes, Is.EqualTo((664 - 3) * 256L));
         }
 
+        // The bytes free MS-DOS CHKDSK shows on a freshly formatted disk.
+        [TestCase("pc-720k", 730112L)]
+        [TestCase("pc-1440k", 1457664L)]
+        public void ABlankDosFloppy_IsAllFree_AsChkdskSays(string layout, long bytes)
+        {
+            using DriverFileSource source = Open(new PcFloppyDriverProvider(), layout);
+            FileSourceDescription d = source.Describe();
+            Assert.That(d.TotalBytes, Is.EqualTo(bytes));
+            Assert.That(d.FreeBytes, Is.EqualTo(bytes));
+            source.WriteAsync("/A.TXT", new MemoryStream(new byte[1])).GetAwaiter().GetResult();
+            long cluster = layout == "pc-720k" ? 1024 : 512;
+            Assert.That(source.Describe().FreeBytes, Is.EqualTo(bytes - cluster), "one byte takes one cluster");
+        }
+
         private static DriverFileSource Open(IBlankImageProvider provider, string layout)
         {
             byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());
