@@ -43,7 +43,7 @@ namespace RetroIO.Storage.Core
         /// <summary>
         /// Gets the options the user can set when creating the image.
         /// </summary>
-        public IReadOnlyList<BlankImageOption> Options { get; init; } = Array.Empty<BlankImageOption>();
+        public IReadOnlyList<OptionDescription> Options { get; init; } = Array.Empty<OptionDescription>();
 
         /// <summary>
         /// Gets the ids of other layouts whose blank image is the same bytes as this one.

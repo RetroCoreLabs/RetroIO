@@ -5,6 +5,18 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- `RetroIO.Storage.Core`: **`IFileSource`, one shape for anything with files in it** (see
+  FILE-SOURCES.md): describe, list, read, write, delete, rename, folders, and properties read and
+  changed as text; every failure is one `FileSourceException` that keeps its cause.
+  `DriverFileSource` puts any mounted disk driver behind it.
+- `RetroIO.Storage.Core`: **file property descriptions** (`FileSystemCapabilities.PropertyDescriptions`)
+  on every driver with properties: label, meaning, kind, choices with labels, limits, and whether it
+  can be changed. **One general change call**, `IExtendedAttributeSupport.SetFileProperties`, which
+  changes properties in place and refuses a bad change before touching the disk. The CP/M password
+  is changed through it too. Checked for every blank layout by `PropertyDescriptionRuleTests`.
+- **Breaking:** `BlankImageOption` is now `OptionDescription` and `BlankImageOptionKind` is
+  `OptionKind` (with a new `Date` kind); it gains a meaning, a secret flag, "can be changed",
+  choice labels and `ToText`. `ExtendedAttributeValues.ReadOnly` takes the descriptions.
 - `RetroIO.Storage.Local`: **CP/M 3 passwords**, read, shown and written. `CpmFile.PasswordMode`
   (read, write or delete protection) and `Password` (unscrambled: the key is stored beside it, so it
   is a scramble, not a hash), `CpmFileSystem.PasswordsEnabled` and `LabelPassword`; `SetPassword`,

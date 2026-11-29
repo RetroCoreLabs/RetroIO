@@ -42,7 +42,7 @@ namespace RetroIO.Storage.Core
         /// The <see cref="BlankImageLayout.Id"/> of the layout.
         /// </param>
         /// <param name="options">
-        /// Option values by <see cref="BlankImageOption.Id"/>; a missing option takes its default.
+        /// Option values by <see cref="OptionDescription.Id"/>; a missing option takes its default.
         /// </param>
         /// <returns>
         /// The whole image, as the real machine would have formatted it.
@@ -65,7 +65,7 @@ namespace RetroIO.Storage.Core
         /// The <see cref="BlankImageLayout.Id"/> of the layout.
         /// </param>
         /// <param name="options">
-        /// Option values by <see cref="BlankImageOption.Id"/>; a missing option takes its default.
+        /// Option values by <see cref="OptionDescription.Id"/>; a missing option takes its default.
         /// </param>
         /// <param name="output">
         /// Where the image goes, written from its current position; it is not closed.

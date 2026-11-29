@@ -79,5 +79,34 @@ namespace RetroIO.Storage.Core
         /// Thrown when file does not exist
         /// </exception>
         byte[] ReadFileWithProperties(string path, IDictionary<string, object> propertyBag);
+
+        /// <summary>
+        /// Changes properties of a file in place, without writing its contents again.
+        /// </summary>
+        /// <remarks>
+        /// The one general way to change a property, for every driver. Only keys whose description
+        /// says <see cref="OptionDescription.CanChange"/> are taken; a value may be given as text,
+        /// in the form <see cref="OptionDescription.ToText"/> gives. Keys not given are left as they
+        /// are. Nothing is changed when any key or value is refused.
+        /// </remarks>
+        /// <param name="path">
+        /// Filesystem path.
+        /// </param>
+        /// <param name="changes">
+        /// The new values by property key.
+        /// </param>
+        /// <exception cref="System.IO.FileNotFoundException">
+        /// Thrown when the file does not exist.
+        /// </exception>
+        /// <exception cref="System.NotSupportedException">
+        /// Thrown when a key cannot be changed in place, naming the key.
+        /// </exception>
+        /// <exception cref="System.ArgumentException">
+        /// Thrown when a value is not allowed, with the message its description's check gives.
+        /// </exception>
+        /// <exception cref="System.UnauthorizedAccessException">
+        /// Thrown when the filesystem is mounted read-only.
+        /// </exception>
+        void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes);
     }
 }

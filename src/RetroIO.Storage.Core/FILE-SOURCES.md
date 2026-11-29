@@ -116,7 +116,7 @@ Every driver must describe every key it declares. One rule test holds them all t
 `ExtendedAttributeRuleTests` does today.
 
 **One option description is shared everywhere.** It covers blank-disk options, connection options,
-a typed-in disk layout and property descriptions alike: today's `BlankImageOption`, made general
+a typed-in disk layout and property descriptions alike: the old `BlankImageOption`, made general
 and renamed (`OptionDescription`), with an id, a label, a kind, a default, limits, choices and its
 own check. It also has a **secret** flag, for a password: the window hides what is typed and never
 saves it. One window-building routine in RetroCommander then serves all four.
@@ -200,13 +200,36 @@ RetroCommander's Core uses the same code instead of its own copy.
 **ZIP archives:** `ZipFsPlugin` becomes a read-only source kind: a ZIP file opens like a disk image
 (Ronny, 2026-11-29). `RetroVFS` and `VfsCore` go once the servers no longer use them.
 
+## Built
+
+Step 1, 2026-11-29, in `src/FileSources/` and the drivers:
+- `IFileSource`, `FileSourceDescription`, `FileSourceException` with `FileSourceError`, and
+  `FileSourceBase` (one path form, the ability check, the error mapping that keeps the cause).
+- `DriverFileSource`: any mounted driver as an `IFileSource`. Folder delete answers "not supported",
+  because the driver contract has no folder delete yet.
+- `OptionDescription` (was `BlankImageOption`): adds a meaning, a secret flag, "can be changed",
+  labels for choices, a date kind, and `ToText`, the one text form of a value.
+- `FileSystemCapabilities.PropertyDescriptions`, and `IExtendedAttributeSupport.SetFileProperties`,
+  the one general change call. `ExtendedAttributeValues.CheckChanges` refuses a bad change before
+  anything is touched.
+- Descriptions on every driver with properties. Changed in place:
+  - Commodore: type and lock;
+  - CP/M: the three attributes, and the password with its mode;
+  - FAT: the four attributes;
+  - OS-9: attributes and owner;
+  - DragonDOS: protect;
+  - NDFS: the access word.
+
+  Shown but not changed in place: Unix (read-only drivers), the DECB type and ASCII flag (there is
+  no call that rewrites them without writing the file again), and the NDFS facts the disk decides.
+- Tests: `PropertyDescriptionRuleTests` (every key described once, real values pass their own check,
+  every changeable key changes and stays changed on the saved image, refusals leave the file as it
+  was) and `DriverFileSourceTests`.
+
 ## Order of work
 
 Each step ships with its tests, and RetroCommander moves with it:
 
-1. `IFileSource`, `FileSourceException`, `OptionDescription`, the property descriptions and their
-   rule test; `DriverFileSource`; property descriptions for every driver (part 2d: Commodore and
-   CP/M first, since they have the most properties); `SetPropertiesAsync`.
 2. `IFileSourceKind` and the registry with connection options (part 2b); FTP, FTPS, SFTP, TNFS,
    Econet and local on `FileSourceBase`; Azure marked as not offered in RetroCommander.
 3. Choosing a layout (part 2f) for the disk-image kinds.

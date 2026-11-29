@@ -43,7 +43,7 @@ namespace RetroIO.Storage.Core
         /// The bytes as read from the image.
         /// </param>
         /// <param name="options">
-        /// Option values by <see cref="BlankImageOption.Id"/>, or <c>null</c>; a missing option takes
+        /// Option values by <see cref="OptionDescription.Id"/>, or <c>null</c>; a missing option takes
         /// its default.
         /// </param>
         /// <returns>
@@ -65,7 +65,7 @@ namespace RetroIO.Storage.Core
         /// The bytes of the host file.
         /// </param>
         /// <param name="options">
-        /// Option values by <see cref="BlankImageOption.Id"/>, or <c>null</c>; a missing option takes
+        /// Option values by <see cref="OptionDescription.Id"/>, or <c>null</c>; a missing option takes
         /// its default.
         /// </param>
         /// <returns>

@@ -350,7 +350,39 @@ namespace RetroIO.Storage.Ndfs.Drivers
                 SupportsExtendedAttributes = true,
                 SupportedPropertyKeys = (string[])PropertyBags.NdfsPropertyBagSerializer.FileKeys.Clone(),
                 WritablePropertyKeys = (string[])PropertyBags.NdfsPropertyBagSerializer.PortableKeys.Clone(),
+                PropertyDescriptions = PropertyBags.NdfsPropertyBagSerializer.FileDescriptions,
             };
+        }
+
+        /// <summary>
+        /// Changes a file's properties in place: the access word, in its object entry.
+        /// </summary>
+        /// <param name="path">
+        /// <c>USER/NAME:TYPE</c>.
+        /// </param>
+        /// <param name="changes">
+        /// The new values by key; only the access word can be changed.
+        /// </param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when there is no such file.
+        /// </exception>
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
+        {
+            NdfsFileSystem fs = _filesystem ?? throw new System.InvalidOperationException("No image is mounted.");
+            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
+            Dictionary<string, object> given = new Dictionary<string, object>(System.StringComparer.Ordinal);
+            using (IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator())
+            {
+                while (e.MoveNext())
+                {
+                    given[e.Current.Key] = e.Current.Value;
+                }
+            }
+
+            if (ExtendedAttributeValues.TryGetLong(given, PropertyBags.NdfsPropertyBagKeys.AccessBits, out long access))
+            {
+                fs.SetFileAccess(path, (ushort)access);
+            }
         }
 
         /// <summary>

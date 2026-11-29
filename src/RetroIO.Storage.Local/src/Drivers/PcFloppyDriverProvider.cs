@@ -23,8 +23,8 @@ namespace RetroIO.Storage.Local.Drivers
         private static readonly string[] MachineList = new[] { "IBM PC" };
 
         // The volume label of the boot sector and root directory: 11 characters, as FORMAT /V takes it.
-        private static readonly BlankImageOption VolumeLabel = new BlankImageOption { Id = "volumeLabel", Label = "Volume label", Kind = BlankImageOptionKind.Text, Default = string.Empty, MaxLength = 11, PrintableAsciiOnly = true };
-        private static readonly BlankImageOption[] LabelOnly = { VolumeLabel };
+        private static readonly OptionDescription VolumeLabel = new OptionDescription { Id = "volumeLabel", Label = "Volume label", Kind = OptionKind.Text, Default = string.Empty, MaxLength = 11, PrintableAsciiOnly = true };
+        private static readonly OptionDescription[] LabelOnly = { VolumeLabel };
 
         // FAT12 floppies with the cluster size and root directory size MS-DOS used (PcImageFactory).
         private static readonly BlankImageLayout[] Layouts =

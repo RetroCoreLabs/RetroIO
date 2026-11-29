@@ -23,9 +23,9 @@ namespace RetroIO.Storage.Local.Drivers
 
         // Disk name (up to 16 characters) and ID of the BAM header, as the drive's NEW command takes
         // them ("N:name,id"). The drive does a full format only when the ID is given, two characters.
-        private static readonly BlankImageOption DiskName = new BlankImageOption { Id = "diskName", Label = "Disk name", Kind = BlankImageOptionKind.Text, Default = "BLANK", MaxLength = 16, PrintableAsciiOnly = true };
-        private static readonly BlankImageOption DiskId = new BlankImageOption { Id = "diskId", Label = "Disk ID", Kind = BlankImageOptionKind.Text, Default = "00", MinLength = 2, MaxLength = 2, PrintableAsciiOnly = true };
-        private static readonly BlankImageOption[] NameAndId = { DiskName, DiskId };
+        private static readonly OptionDescription DiskName = new OptionDescription { Id = "diskName", Label = "Disk name", Kind = OptionKind.Text, Default = "BLANK", MaxLength = 16, PrintableAsciiOnly = true };
+        private static readonly OptionDescription DiskId = new OptionDescription { Id = "diskId", Label = "Disk ID", Kind = OptionKind.Text, Default = "00", MinLength = 2, MaxLength = 2, PrintableAsciiOnly = true };
+        private static readonly OptionDescription[] NameAndId = { DiskName, DiskId };
 
         private static readonly BlankImageLayout[] Layouts =
         {

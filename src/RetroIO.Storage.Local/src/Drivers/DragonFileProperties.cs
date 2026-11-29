@@ -70,13 +70,134 @@ namespace RetroIO.Storage.Local.Drivers
                 DragonDosFileSystem => new[] { DragonDosWriteProtectedKey },
                 _ => Array.Empty<string>(),
             };
+            OptionDescription[] descriptions = fileSystem switch
+            {
+                Os9RbfFileSystem => new[] { Os9AttributesDescription, Os9OwnerDescription },
+                DecbFileSystem => new[] { DecbFileTypeDescription, DecbAsciiDescription },
+                DragonDosFileSystem => new[] { DragonDosWriteProtectedDescription },
+                _ => Array.Empty<OptionDescription>(),
+            };
             return new FileSystemCapabilities
             {
                 SupportsExtendedAttributes = keys.Length > 0,
                 SupportedPropertyKeys = keys,
                 WritablePropertyKeys = (string[])keys.Clone(),
+                PropertyDescriptions = descriptions,
             };
         }
+
+        /// <summary>
+        /// Changes a file's properties in place, in its directory entry or file descriptor.
+        /// </summary>
+        /// <remarks>
+        /// The OS-9 attributes and owner are rewritten in the file descriptor, and the DragonDOS
+        /// protect flag in the directory entry. The DECB type and ASCII flag are described as not
+        /// changeable: the DECB file system has no call that rewrites them without writing the file
+        /// again, so the check refuses them.
+        /// </remarks>
+        /// <param name="fileSystem">
+        /// The mounted file system.
+        /// </param>
+        /// <param name="path">
+        /// The file's path.
+        /// </param>
+        /// <param name="changes">
+        /// The new values by key; a key not given keeps its value.
+        /// </param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when there is no such file.
+        /// </exception>
+        public static void Set(IBlockFileSystem fileSystem, string path, IReadOnlyDictionary<string, object> changes)
+        {
+            ExtendedAttributeValues.CheckChanges(Capabilities(fileSystem), changes);
+            if (fileSystem.GetMetadata(path) == null)
+            {
+                throw new FileNotFoundException("File not found: " + path);
+            }
+
+            Dictionary<string, object> given = new Dictionary<string, object>(StringComparer.Ordinal);
+            using (IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator())
+            {
+                while (e.MoveNext())
+                {
+                    given[e.Current.Key] = e.Current.Value;
+                }
+            }
+
+            switch (fileSystem)
+            {
+                case Os9RbfFileSystem os9:
+                    os9.GetDescriptorFields(path, out byte attributes, out ushort owner);
+                    long a = ExtendedAttributeValues.TryGetLong(given, Os9AttributesKey, out long na) ? na : attributes & 0x7F;
+                    long o = ExtendedAttributeValues.TryGetLong(given, Os9OwnerKey, out long no) ? no : owner;
+                    os9.SetDescriptorFields(path, (byte)a, (ushort)o);
+                    return;
+                case DragonDosFileSystem dragonDos:
+                    if (ExtendedAttributeValues.TryGetBool(given, DragonDosWriteProtectedKey, out bool protect))
+                    {
+                        dragonDos.SetWriteProtected(path, protect);
+                    }
+
+                    return;
+                default:
+                    return;
+            }
+        }
+
+        // The descriptions. OS-9 attribute bits are from the RBF file descriptor (FD.ATT: bit 0 read,
+        // 1 write, 2 execute, 3 public read, 4 public write, 5 public execute, 6 single user); DECB
+        // types from the Disk Extended Color BASIC directory entry (byte 11: 0 BASIC, 1 data,
+        // 2 machine code, 3 text editor; byte 12: 00h binary, FFh ASCII).
+        private static readonly OptionDescription Os9AttributesDescription = new OptionDescription
+        {
+            Id = Os9AttributesKey,
+            Label = "Attributes",
+            Description = "The OS-9 attribute byte of the file descriptor: bit 0 read, 1 write, 2 execute, 3 public read, 4 public write, 5 public execute, 6 single user.",
+            Kind = OptionKind.Number,
+            Minimum = 0,
+            Maximum = 127,
+        };
+
+        private static readonly OptionDescription Os9OwnerDescription = new OptionDescription
+        {
+            Id = Os9OwnerKey,
+            Label = "Owner",
+            Description = "The OS-9 user number of the file's owner, from the file descriptor.",
+            Kind = OptionKind.Number,
+            Minimum = 0,
+            Maximum = 65535,
+        };
+
+        private static readonly OptionDescription DecbFileTypeDescription = new OptionDescription
+        {
+            Id = DecbFileTypeKey,
+            Label = "File type",
+            Description = "The DECB file type in the directory entry. Given when a file is written; not changed in place.",
+            Kind = OptionKind.Choice,
+            Default = "2",
+            Choices = new[] { "0", "1", "2", "3" },
+            ChoiceLabels = new[] { "BASIC program", "BASIC data", "Machine code", "Text editor source" },
+            CanChange = false,
+        };
+
+        private static readonly OptionDescription DecbAsciiDescription = new OptionDescription
+        {
+            Id = DecbAsciiKey,
+            Label = "ASCII",
+            Description = "The DECB ASCII flag: the file is plain text rather than tokenised or binary. Given when a file is written; not changed in place.",
+            Kind = OptionKind.Flag,
+            Default = "false",
+            CanChange = false,
+        };
+
+        private static readonly OptionDescription DragonDosWriteProtectedDescription = new OptionDescription
+        {
+            Id = DragonDosWriteProtectedKey,
+            Label = "Protected",
+            Description = "The DragonDOS protect flag in the directory entry: the file cannot be overwritten or killed.",
+            Kind = OptionKind.Flag,
+            Default = "false",
+        };
 
         /// <summary>
         /// Gets the properties of one file.

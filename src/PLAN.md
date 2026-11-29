@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2a first: catalog and one proposed shape, sent to RetroCommander before building. Then the Amstrad check (1b).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2b: source kinds and their connection options. Then the Amstrad check (1b).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -40,12 +40,8 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    RetroCommander hard-codes nothing. Every format, server, option and file property comes from
    RetroIO metadata, so its windows can be built from that metadata, both to show things and to
    change them. Tell RetroCommander when each part is pushed.
-   - **2a. One shape for "something with files in it".** List what the top layer has (the
-     server volume providers for FTP, SFTP, TNFS, Econet, the local disk and Azure; the disk-image
-     drivers and their factory; the virtual file system and ZIP plugin; the mount registry and
-     mount settings; the COSMOS file server pieces), find duplicated code and parallel interfaces,
-     and propose ONE shape, with a shared base class where code repeats. Send the proposal to
-     RetroCommander BEFORE building.
+   - The shape is agreed and written down in `RetroIO.Storage.Core/FILE-SOURCES.md`, which also
+     says what is built. Its "Order of work" is the order of the parts below.
    - **2b. Server kinds as metadata**, the way blank disks are described: an id, a name and the
      connection options each needs (host, port, user, password, path, the SFTP server key
      fingerprint, "trust a new server the first time"), each with its kind, default and value
@@ -55,14 +51,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      list folders, read, write and delete files, built from the existing COSMOS file server code,
      not a second copy. Test it against RetroIO's own COSMOS file server in a test, then on the real
      D100 machine before calling it done.
-   - **2d. File property descriptions, complete**: for every property key a driver declares, a
-     label, what it means, its kind (yes/no, text, number, date, choice), the allowed values of a
-     choice (such as Commodore file types), its limits, and whether it can be changed. Missing
-     today: the Commodore and CP/M drivers give no description, and a property description has no
-     list of allowed values. Changing a property must go through ONE general call for any driver
-     (today only WriteFileWithProperties exists, which rewrites the file); RetroCommander will not
-     call driver methods by name, so the CP/M password is changed this way too (SetPassword stays as
-     the CP/M code behind it).
    - **2e. Side files for extended attributes**: where RetroIO itself copies files in or out of a
      disk format that has extended attributes (servers, command-line tools), use the extended
      attribute side-file (.xat) rule, through one shared piece of code (RetroCommander's Core has

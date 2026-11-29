@@ -932,13 +932,13 @@ namespace RetroIO.Storage.Local.Drivers
 
         /// <summary>
         /// The property key of what a file's CP/M 3 password protects: "none", "read", "write" or
-        /// "delete". Read only here; <see cref="SetPassword"/> changes it.
+        /// "delete". <see cref="SetFileProperties"/> or <see cref="SetPassword"/> changes it.
         /// </summary>
         public const string PasswordModeKey = "cpm.password_mode";
 
         /// <summary>
         /// The property key of a file's CP/M 3 password, unscrambled; an empty string when the file
-        /// has none. Read only here; <see cref="SetPassword"/> changes it.
+        /// has none. <see cref="SetFileProperties"/> or <see cref="SetPassword"/> changes it.
         /// </summary>
         public const string PasswordKey = "cpm.password";
 
@@ -1022,8 +1022,159 @@ namespace RetroIO.Storage.Local.Drivers
                 SupportsExtendedAttributes = true,
                 SupportedPropertyKeys = new[] { UserKey, ReadOnlyKey, SystemKey, ArchiveKey, PasswordModeKey, PasswordKey },
                 WritablePropertyKeys = new[] { ReadOnlyKey, SystemKey, ArchiveKey },
+                PropertyDescriptions = PropertyDescriptionList,
             };
         }
+
+        /// <summary>
+        /// Changes a file's attributes and CP/M 3 password in place, in its directory entries, and
+        /// saves the image.
+        /// </summary>
+        /// <remarks>
+        /// The attributes are set with <see cref="CpmFileSystem.SetAttributes"/> and the password with
+        /// <see cref="CpmFileSystem.SetPassword"/>. A password given without a mode, on a file that
+        /// had none, gets read protection, the mode CP/M 3 gives a new password when none is named
+        /// (BDOS30.ASM, make: "default password mode is read protect"). The mode "none", or an empty
+        /// password, removes the password.
+        /// </remarks>
+        /// <param name="path">
+        /// "/NAME.TYP" or "/USERn/NAME.TYP".
+        /// </param>
+        /// <param name="changes">
+        /// New values by key; a key not given keeps its value.
+        /// </param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when there is no such file.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when a mode other than none is given for a file with no password and no password
+        /// is given with it.
+        /// </exception>
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
+        {
+            CpmFileSystem fs = EnsureWritable();
+            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
+            CpmFile file = Find(fs, path) ?? throw new FileNotFoundException("File not found: " + path);
+            Dictionary<string, object> given = new Dictionary<string, object>(StringComparer.Ordinal);
+            using (IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator())
+            {
+                while (e.MoveNext())
+                {
+                    given[e.Current.Key] = e.Current.Value;
+                }
+            }
+
+            bool readOnly = ExtendedAttributeValues.TryGetBool(given, ReadOnlyKey, out bool ro) ? ro : file.ReadOnly;
+            bool system = ExtendedAttributeValues.TryGetBool(given, SystemKey, out bool sys) ? sys : file.System;
+            bool archive = ExtendedAttributeValues.TryGetBool(given, ArchiveKey, out bool arc) ? arc : file.Archive;
+            bool modeGiven = ExtendedAttributeValues.TryGetString(given, PasswordModeKey, out string modeText);
+            bool passwordGiven = ExtendedAttributeValues.TryGetString(given, PasswordKey, out string password);
+            CpmPasswordMode mode = modeGiven ? ModeFromName(modeText) : file.PasswordMode;
+            if (!passwordGiven)
+            {
+                password = file.Password ?? string.Empty;
+            }
+
+            if (passwordGiven && password.Length > 0 && mode == CpmPasswordMode.None && !modeGiven)
+            {
+                mode = CpmPasswordMode.Read;
+            }
+
+            if (mode != CpmPasswordMode.None && password.Length == 0 && modeGiven)
+            {
+                throw new ArgumentException("A password mode needs a password: " + file.Name + " has none.", nameof(changes));
+            }
+
+            ParsePath(path, out int user, out string name);
+            if (readOnly != file.ReadOnly || system != file.System || archive != file.Archive)
+            {
+                fs.SetAttributes(user, name, readOnly, system, archive);
+            }
+
+            if (modeGiven || passwordGiven)
+            {
+                fs.SetPassword(user, name, password, mode);
+            }
+
+            Save(fs);
+        }
+
+        // The property value of a password mode, back to the mode.
+        private static CpmPasswordMode ModeFromName(string name)
+        {
+            switch (name)
+            {
+                case "read":
+                    return CpmPasswordMode.Read;
+                case "write":
+                    return CpmPasswordMode.Write;
+                case "delete":
+                    return CpmPasswordMode.Delete;
+                default:
+                    return CpmPasswordMode.None;
+            }
+        }
+
+        // The six properties. The attributes are bit 7 of the three type bytes (CP/M 2.2 Interface
+        // Guide; the archive bit is CP/M 3's); the password rules are in CpmPasswords.
+        private static readonly OptionDescription[] PropertyDescriptionList =
+        {
+            new OptionDescription
+            {
+                Id = UserKey,
+                Label = "User",
+                Description = "The CP/M user area, 0 to 15. It is part of the path (/USERn/), so it is changed by moving the file, not here.",
+                Kind = OptionKind.Number,
+                Minimum = 0,
+                Maximum = 15,
+                CanChange = false,
+            },
+            new OptionDescription
+            {
+                Id = ReadOnlyKey,
+                Label = "Read-only",
+                Description = "The R/O attribute: CP/M refuses to change or erase the file (\"File R/O\").",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = SystemKey,
+                Label = "System",
+                Description = "The SYS attribute: DIR does not list the file, and in CP/M 3 a file of user 0 can be run from any user area.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = ArchiveKey,
+                Label = "Archived",
+                Description = "The CP/M 3 archive attribute: set by a backup program, cleared by CP/M when the file changes.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = PasswordModeKey,
+                Label = "Password protects",
+                Description = "What the CP/M 3 password guards. Banked CP/M 3 checks it only while the disk label has passwords switched on.",
+                Kind = OptionKind.Choice,
+                Default = "none",
+                Choices = new[] { "none", "read", "write", "delete" },
+                ChoiceLabels = new[] { "No password", "Reading, changing and deleting", "Changing and deleting", "Deleting only" },
+            },
+            new OptionDescription
+            {
+                Id = PasswordKey,
+                Label = "Password",
+                Description = "The CP/M 3 password, up to 8 characters, made upper case. CP/M 3 stores it scrambled with a key kept beside it, so it can be shown; it is not encryption. Empty removes it.",
+                Kind = OptionKind.Text,
+                MaxLength = 8,
+                PrintableAsciiOnly = true,
+                ForbiddenCharacters = " <>.,;:=?*[]",
+                Secret = true,
+            },
+        };
 
         /// <summary>
         /// Gets a file's user number and attributes.

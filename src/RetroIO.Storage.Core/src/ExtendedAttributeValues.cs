@@ -184,20 +184,77 @@ namespace RetroIO.Storage.Core
         }
 
         /// <summary>
+        /// Checks property changes against the driver's descriptions before anything is changed.
+        /// </summary>
+        /// <remarks>
+        /// Shared by every driver's <see cref="IExtendedAttributeSupport.SetFileProperties"/>: each
+        /// key must be described and changeable, and its value, in text form, must pass the
+        /// description's check. Call it first, so a refused change leaves the disk as it was.
+        /// </remarks>
+        /// <param name="capabilities">
+        /// The driver's capabilities, with its property descriptions.
+        /// </param>
+        /// <param name="changes">
+        /// The new values by key.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="changes"/> is null.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// Thrown when a key is not described or cannot be changed in place.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when a value does not pass its description's check.
+        /// </exception>
+        public static void CheckChanges(FileSystemCapabilities capabilities, IReadOnlyDictionary<string, object> changes)
+        {
+            if (changes == null)
+            {
+                throw new ArgumentNullException(nameof(changes));
+            }
+
+            using IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator();
+            while (e.MoveNext())
+            {
+                string key = e.Current.Key;
+                OptionDescription? description = capabilities.Describe(key);
+                if (description == null)
+                {
+                    throw new NotSupportedException("This file system has no property " + key + ".");
+                }
+
+                if (!description.CanChange)
+                {
+                    throw new NotSupportedException(description.Label + " (" + key + ") cannot be changed here.");
+                }
+
+                string? problem = description.Check(OptionDescription.ToText(e.Current.Value));
+                if (problem != null)
+                {
+                    throw new ArgumentException(problem, nameof(changes));
+                }
+            }
+        }
+
+        /// <summary>
         /// Capabilities of a read-only driver: these keys are read, none is written.
         /// </summary>
         /// <param name="keys">
         /// The keys.
         /// </param>
+        /// <param name="descriptions">
+        /// Their descriptions, each with <see cref="OptionDescription.CanChange"/> false.
+        /// </param>
         /// <returns>
         /// The capabilities.
         /// </returns>
-        public static FileSystemCapabilities ReadOnly(string[] keys)
+        public static FileSystemCapabilities ReadOnly(string[] keys, OptionDescription[] descriptions)
         {
             return new FileSystemCapabilities
             {
                 SupportsExtendedAttributes = keys.Length > 0,
                 SupportedPropertyKeys = (string[])keys.Clone(),
+                PropertyDescriptions = descriptions,
             };
         }
     }

@@ -170,7 +170,7 @@ comes back unchanged through copy in and copy out under every option choice.
 | Block access | `IBlockDevice`, `BlockAddress`, `BlockAddressMode`, `BlockDeviceInfo` |
 | Capabilities | `DriverCapabilities`, `FileSystemCapabilities`, `IExtendedAttributeSupport` |
 | Detection | `DiskImageDetector`, `DiskImageAnalysisResult`, `DetectionHints` |
-| Blank disks and copy conversions | `IBlankImageProvider`, `BlankImageLayout`, `BlankImageOption`, `ITransferConversionProvider`, `TransferConversion`, `TransferText` |
+| Blank disks and copy conversions | `IBlankImageProvider`, `BlankImageLayout`, `OptionDescription`, `ITransferConversionProvider`, `TransferConversion`, `TransferText` |
 | Partitions | `PartitionDetector`, `PartitionMetadata`, `PartitionTableType`, `IPartitionProvider` |
 | The VFS | `RetroVFS`, `VfsCore`, `VfsResolver`, `VfsDentryCache`, `VfsMetadataCache`, `VfsPluginRegistry` |
 | Plugins | `IExtFsPlugin`, `ZipFsPlugin` |

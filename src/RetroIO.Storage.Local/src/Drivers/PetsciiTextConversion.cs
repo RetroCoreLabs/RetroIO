@@ -52,21 +52,21 @@ namespace RetroIO.Storage.Local.Drivers
                 Name = "PETSCII text",
                 Description = "For SEQ text files: PETSCII letters to ASCII and back, and the PETSCII line end CR to the host line end. Colour codes, graphics and other bytes with no ASCII meaning are refused.",
                 DefaultForText = true,
-                Options = new BlankImageOption[]
+                Options = new OptionDescription[]
                 {
-                    new BlankImageOption
+                    new OptionDescription
                     {
                         Id = "charset",
                         Label = "Character set",
-                        Kind = BlankImageOptionKind.Choice,
+                        Kind = OptionKind.Choice,
                         Choices = new[] { LowerUpper, UpperGraphics },
                         Default = LowerUpper,
                     },
-                    new BlankImageOption
+                    new OptionDescription
                     {
                         Id = "hostLineEnds",
                         Label = "Line ends on the host",
-                        Kind = BlankImageOptionKind.Choice,
+                        Kind = OptionKind.Choice,
                         Choices = new[] { "LF", "CR LF" },
                         Default = "LF",
                     },

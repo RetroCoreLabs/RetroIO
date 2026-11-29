@@ -315,8 +315,68 @@ namespace RetroIO.Storage.Local.Drivers
                 SupportsExtendedAttributes = true,
                 SupportedPropertyKeys = new[] { FileTypeKey, LockedKey },
                 WritablePropertyKeys = new[] { FileTypeKey, LockedKey },
+                PropertyDescriptions = PropertyDescriptionList,
             };
         }
+
+        /// <summary>
+        /// Changes a file's type and locked flag in place, in its directory entry; the file's blocks
+        /// are not touched.
+        /// </summary>
+        /// <param name="path">
+        /// Name of the file.
+        /// </param>
+        /// <param name="changes">
+        /// New values for <see cref="FileTypeKey"/> and <see cref="LockedKey"/>; a key not given
+        /// keeps its value.
+        /// </param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when there is no such file.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the type is not DEL, SEQ, PRG or USR.
+        /// </exception>
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
+        {
+            EnsureMounted();
+            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
+            IDictionary<string, object> current = GetFileProperties(path) ?? throw new FileNotFoundException("File not found: " + path);
+            Dictionary<string, object> merged = new Dictionary<string, object>(current, StringComparer.Ordinal);
+            using IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator();
+            while (e.MoveNext())
+            {
+                merged[e.Current.Key] = e.Current.Value;
+            }
+
+            ExtendedAttributeValues.TryGetString(merged, FileTypeKey, out string type);
+            ExtendedAttributeValues.TryGetBool(merged, LockedKey, out bool locked);
+            _filesystem!.SetFileType(path, type, locked);
+        }
+
+        // The two properties. The type's choices are the four a file can be given (CBM DOS 2.6:
+        // DEL, SEQ, PRG, USR); a REL or CBM file reads as such but is not made one here, because a
+        // relative file needs side sectors and a CBM partition a block range.
+        private static readonly OptionDescription[] PropertyDescriptionList =
+        {
+            new OptionDescription
+            {
+                Id = FileTypeKey,
+                Label = "File type",
+                Description = "The type in the directory entry, shown after the name in a listing. Changing it rewrites only the directory entry.",
+                Kind = OptionKind.Choice,
+                Default = "PRG",
+                Choices = new[] { "DEL", "SEQ", "PRG", "USR" },
+                ChoiceLabels = new[] { "DEL (deleted)", "SEQ (sequential data)", "PRG (program)", "USR (user)" },
+            },
+            new OptionDescription
+            {
+                Id = LockedKey,
+                Label = "Locked",
+                Description = "Bit 6 of the type byte: a locked file cannot be scratched, and the listing shows it with a less-than sign after the type.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+        };
 
         /// <summary>
         /// Gets a file's type and locked flag.

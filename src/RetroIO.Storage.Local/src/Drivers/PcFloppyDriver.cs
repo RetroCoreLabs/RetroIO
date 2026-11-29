@@ -357,8 +357,97 @@ namespace RetroIO.Storage.Local.Drivers
                 SupportsExtendedAttributes = true,
                 SupportedPropertyKeys = keys,
                 WritablePropertyKeys = (string[])keys.Clone(),
+                PropertyDescriptions = PropertyDescriptionList,
             };
         }
+
+        /// <summary>
+        /// Changes a file's attributes in place, in its directory entry; the other bits of the
+        /// attribute byte (directory, volume label) are kept.
+        /// </summary>
+        /// <param name="path">
+        /// Path of the file.
+        /// </param>
+        /// <param name="changes">
+        /// The new values by key; a key not given keeps its value.
+        /// </param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when there is no such file.
+        /// </exception>
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
+        {
+            EnsureMounted();
+            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
+            int attributes = Attributes(path);
+            Dictionary<string, object> given = new Dictionary<string, object>(StringComparer.Ordinal);
+            using (IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator())
+            {
+                while (e.MoveNext())
+                {
+                    given[e.Current.Key] = e.Current.Value;
+                }
+            }
+
+            attributes = Bit(given, ReadOnlyKey, attributes, 0x01);
+            attributes = Bit(given, HiddenKey, attributes, 0x02);
+            attributes = Bit(given, SystemKey, attributes, 0x04);
+            attributes = Bit(given, ArchiveKey, attributes, 0x20);
+            switch (_filesystem)
+            {
+                case Fat12FileSystem fat12: fat12.SetFileAttributes(path, (byte)attributes); break;
+                case Fat16FileSystem fat16: fat16.SetFileAttributes(path, (byte)attributes); break;
+                case Fat32FileSystem fat32: fat32.SetFileAttributes(path, (byte)attributes); break;
+            }
+        }
+
+        // One attribute bit: set or cleared when its key is given, kept when not.
+        private static int Bit(Dictionary<string, object> given, string key, int attributes, int mask)
+        {
+            if (!ExtendedAttributeValues.TryGetBool(given, key, out bool on))
+            {
+                return attributes;
+            }
+
+            return on ? attributes | mask : attributes & ~mask;
+        }
+
+        // The four attributes of a FAT directory entry, byte 11 (Microsoft FAT specification:
+        // ATTR_READ_ONLY 01h, ATTR_HIDDEN 02h, ATTR_SYSTEM 04h, ATTR_ARCHIVE 20h).
+        private static readonly OptionDescription[] PropertyDescriptionList =
+        {
+            new OptionDescription
+            {
+                Id = ReadOnlyKey,
+                Label = "Read-only",
+                Description = "DOS refuses to change or delete the file.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = HiddenKey,
+                Label = "Hidden",
+                Description = "DIR does not list the file.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = SystemKey,
+                Label = "System",
+                Description = "A file of the operating system itself, such as IO.SYS; hidden from DIR like a hidden file.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = ArchiveKey,
+                Label = "Archive",
+                Description = "Set by DOS whenever the file is written; cleared by a backup program once it has copied the file.",
+                Kind = OptionKind.Flag,
+                Default = "true",
+            },
+        };
 
         /// <summary>
         /// Gets a file's attributes.

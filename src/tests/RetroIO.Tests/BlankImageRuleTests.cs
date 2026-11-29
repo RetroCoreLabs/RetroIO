@@ -107,19 +107,19 @@ namespace RetroIO.Tests
         [Test]
         public void OptionCheck_GivesTheRuleThatWasBroken()
         {
-            BlankImageOption id = FindOption("cbm-d64", "diskId");
+            OptionDescription id = FindOption("cbm-d64", "diskId");
             Assert.That(id.Check("A"), Is.EqualTo("Disk ID: must be exactly 2 characters"));
             Assert.That(id.Check("42"), Is.Null);
 
-            BlankImageOption name = FindOption("ndfs-floppy-360k", "directoryName");
+            OptionDescription name = FindOption("ndfs-floppy-360k", "directoryName");
             Assert.That(name.Check("PACK'ONE"), Is.EqualTo("Directory name: must not contain '"));
             Assert.That(name.Check("SIXTEEN-CHARS-XX"), Is.EqualTo("Directory name: at most 15 characters"));
             Assert.That(name.Check("PACK-ONE"), Is.Null);
 
-            BlankImageOption system = FindOption("ndfs-smd-75m", "systemNumber");
+            OptionDescription system = FindOption("ndfs-smd-75m", "systemNumber");
             Assert.That(system.Check("65536"), Is.EqualTo("System number (in the extended information): must be from 0 to 65535"));
 
-            BlankImageOption label = FindOption("pc-1440k", "volumeLabel");
+            OptionDescription label = FindOption("pc-1440k", "volumeLabel");
             Assert.That(label.Check("TWELVE-CHARS"), Is.EqualTo("Volume label: at most 11 characters"));
         }
 
@@ -131,7 +131,7 @@ namespace RetroIO.Tests
             Assert.Throws<ArgumentException>(() => cbm.CreateBlank("cbm-d64", options));
         }
 
-        private static BlankImageOption FindOption(string layoutId, string optionId)
+        private static OptionDescription FindOption(string layoutId, string optionId)
         {
             IFileSystemDriverProvider[] providers = AllProviders();
             for (int p = 0; p < providers.Length; p++)

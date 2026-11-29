@@ -43,13 +43,13 @@ namespace RetroIO.Storage.Local.Drivers
                 Name = "CP/M text",
                 Description = "Copy out stops at the first Ctrl-Z (1Ah), the end of a CP/M text file. Copy in refuses a Ctrl-Z inside the text; the driver fills the last 128-byte record with Ctrl-Z.",
                 DefaultForText = true,
-                Options = new BlankImageOption[]
+                Options = new OptionDescription[]
                 {
-                    new BlankImageOption
+                    new OptionDescription
                     {
                         Id = "hostLineEnds",
                         Label = "Line ends on the host",
-                        Kind = BlankImageOptionKind.Choice,
+                        Kind = OptionKind.Choice,
                         Choices = new[] { "CR LF", "LF" },
                         Default = "CR LF",
                     },

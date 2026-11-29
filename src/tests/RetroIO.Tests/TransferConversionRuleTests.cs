@@ -43,7 +43,7 @@ namespace RetroIO.Tests
                 IReadOnlyList<TransferConversion> conversions = providers[p].Conversions;
                 for (int c = 0; c < conversions.Count; c++)
                 {
-                    IReadOnlyList<BlankImageOption> options = conversions[c].Options;
+                    IReadOnlyList<OptionDescription> options = conversions[c].Options;
                     yield return new TestCaseData(p, conversions[c].Id, null, null).SetName("Convert " + conversions[c].Id + " defaults");
                     for (int o = 0; o < options.Count; o++)
                     {

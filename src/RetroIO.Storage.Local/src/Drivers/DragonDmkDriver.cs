@@ -156,6 +156,21 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <summary>
+        /// Changes a file's properties in place and saves the DMK file.
+        /// </summary>
+        /// <param name="path">
+        /// The file's path.
+        /// </param>
+        /// <param name="changes">
+        /// The new values by key.
+        /// </param>
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
+        {
+            _inner.SetFileProperties(path, changes);
+            SaveToFile();
+        }
+
+        /// <summary>
         /// Reads a file and its properties.
         /// </summary>
         /// <param name="path">

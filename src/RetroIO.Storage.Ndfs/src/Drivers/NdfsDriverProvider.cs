@@ -27,24 +27,24 @@ namespace RetroIO.Storage.Ndfs.Drivers
         // The directory name in the master block. The image creator keeps at most 15 characters and
         // ends the name with an apostrophe (27h), so a name holds 1 to 15 printable characters and no
         // apostrophe.
-        private static readonly BlankImageOption DirectoryName = new BlankImageOption { Id = "directoryName", Label = "Directory name", Kind = BlankImageOptionKind.Text, Default = "EMPTY-DISK", MinLength = 1, MaxLength = 15, PrintableAsciiOnly = true, ForbiddenCharacters = "'" };
+        private static readonly OptionDescription DirectoryName = new OptionDescription { Id = "directoryName", Label = "Directory name", Kind = OptionKind.Text, Default = "EMPTY-DISK", MinLength = 1, MaxLength = 15, PrintableAsciiOnly = true, ForbiddenCharacters = "'" };
 
         // The extended information page, with the system number and flag word in it; the image
         // creator writes it on hard disks only.
-        private static readonly BlankImageOption ExtendedInfo = new BlankImageOption { Id = "includeExtendedInfo", Label = "Extended information (hard disks only)", Kind = BlankImageOptionKind.Flag, Default = "true" };
-        private static readonly BlankImageOption SystemNumber = new BlankImageOption { Id = "systemNumber", Label = "System number (in the extended information)", Kind = BlankImageOptionKind.Number, Default = "0", Minimum = 0, Maximum = 65535 };
-        private static readonly BlankImageOption FlagWord = new BlankImageOption { Id = "flagWord", Label = "Flag word (in the extended information)", Kind = BlankImageOptionKind.Number, Default = "0", Minimum = 0, Maximum = 65535 };
+        private static readonly OptionDescription ExtendedInfo = new OptionDescription { Id = "includeExtendedInfo", Label = "Extended information (hard disks only)", Kind = OptionKind.Flag, Default = "true" };
+        private static readonly OptionDescription SystemNumber = new OptionDescription { Id = "systemNumber", Label = "System number (in the extended information)", Kind = OptionKind.Number, Default = "0", Minimum = 0, Maximum = 65535 };
+        private static readonly OptionDescription FlagWord = new OptionDescription { Id = "flagWord", Label = "Flag word (in the extended information)", Kind = OptionKind.Number, Default = "0", Minimum = 0, Maximum = 65535 };
 
         // A disk of any size: the page count (default the 1.2 MB floppy's 616 pages; at least the
         // smallest template's 154, at most what fits in one image in memory) and the controller,
         // which decides the spare area after the NDFS pages.
-        private static readonly BlankImageOption CustomPages = new BlankImageOption { Id = "customPages", Label = "NDFS pages (2 KB each)", Kind = BlankImageOptionKind.Number, Default = "616", Minimum = 154, Maximum = int.MaxValue / 2048 };
-        private static readonly BlankImageOption Controller = new BlankImageOption { Id = "controller", Label = "Controller", Kind = BlankImageOptionKind.Choice, Default = "Floppy", Choices = new[] { "Floppy", "SMD", "Winchester", "SCSI" } };
+        private static readonly OptionDescription CustomPages = new OptionDescription { Id = "customPages", Label = "NDFS pages (2 KB each)", Kind = OptionKind.Number, Default = "616", Minimum = 154, Maximum = int.MaxValue / 2048 };
+        private static readonly OptionDescription Controller = new OptionDescription { Id = "controller", Label = "Controller", Kind = OptionKind.Choice, Default = "Floppy", Choices = new[] { "Floppy", "SMD", "Winchester", "SCSI" } };
 
         // The boot loader written to the first page; the disk type's own one unless another is picked.
-        private static readonly BlankImageOption BootLoader = new BlankImageOption { Id = "bootLoader", Label = "Boot loader", Kind = BlankImageOptionKind.Choice, Default = "Disk type default", Choices = new[] { "Disk type default", "None", "Floppy", "SMD", "Winchester", "SCSI" } };
-        private static readonly BlankImageOption[] NdfsOptions = { DirectoryName, BootLoader, ExtendedInfo, SystemNumber, FlagWord };
-        private static readonly BlankImageOption[] CustomOptions = { CustomPages, Controller, DirectoryName, BootLoader, ExtendedInfo, SystemNumber, FlagWord };
+        private static readonly OptionDescription BootLoader = new OptionDescription { Id = "bootLoader", Label = "Boot loader", Kind = OptionKind.Choice, Default = "Disk type default", Choices = new[] { "Disk type default", "None", "Floppy", "SMD", "Winchester", "SCSI" } };
+        private static readonly OptionDescription[] NdfsOptions = { DirectoryName, BootLoader, ExtendedInfo, SystemNumber, FlagWord };
+        private static readonly OptionDescription[] CustomOptions = { CustomPages, Controller, DirectoryName, BootLoader, ExtendedInfo, SystemNumber, FlagWord };
 
         // The fixed layouts: one per disk template of the image creator, then the any-size disk.
         private static readonly BlankImageLayout[] TemplateLayouts =

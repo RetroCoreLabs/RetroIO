@@ -49,7 +49,7 @@ namespace RetroIO.Storage.Core
         /// <summary>
         /// Gets the values the user can set, checked the same way as a blank image's options.
         /// </summary>
-        public IReadOnlyList<BlankImageOption> Options { get; init; } = Array.Empty<BlankImageOption>();
+        public IReadOnlyList<OptionDescription> Options { get; init; } = Array.Empty<OptionDescription>();
     }
 
     /// <summary>

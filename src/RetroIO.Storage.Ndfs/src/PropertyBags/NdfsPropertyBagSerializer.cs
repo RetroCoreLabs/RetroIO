@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using RetroIO.Storage.Core;
 using System.Text;
 using RetroIO.Storage.Ndfs.Elements;
 using RetroIO.Storage.Ndfs.Security;
@@ -34,6 +35,39 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             NdfsPropertyBagKeys.DateCreated, NdfsPropertyBagKeys.LastDateOpenedForRead,
             NdfsPropertyBagKeys.LastDateOpenedForWrite, NdfsPropertyBagKeys.PagesInFile,
             NdfsPropertyBagKeys.BytesInFile, NdfsPropertyBagKeys.Holes,
+        };
+
+        /// <summary>
+        /// The description of every key in <see cref="FileKeys"/>, in the same order. Only the access
+        /// word can be changed in place (NdfsFileSystem.SetFileAccess); the name and type change by
+        /// renaming, and the rest is decided by the disk.
+        /// </summary>
+        public static readonly OptionDescription[] FileDescriptions =
+        {
+            new OptionDescription { Id = NdfsPropertyBagKeys.Header, Label = "Entry header", Description = "The 16-bit header word of the object entry: bit 15 in use, bit 14 open for write, bit 12 modified, bits 10-0 the terminal of the last user.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.ObjectIndex, Label = "Object slot", Description = "The slot of the file in the object table; given by the directory, not by the file.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.ObjectName, Label = "Name", Description = "The file name, up to 16 characters. Changed by renaming the file.", Kind = OptionKind.Text, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.Type, Label = "Type", Description = "The type text after the colon in a SINTRAN file name, such as DATA or SYMB. Changed by renaming the file.", Kind = OptionKind.Text, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.UserName, Label = "Owner", Description = "The name of the user that owns the file; it is part of the path.", Kind = OptionKind.Text, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.UserIndex, Label = "Owner index", Description = "The owning user's index in the user table.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.ObjectEntryNextVersion, Label = "Next version", Description = "The object slot of the next version of the file, or 0.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.ObjectEntryPrevVersion, Label = "Previous version", Description = "The object slot of the previous version of the file, or 0.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.IsVersioned, Label = "Has versions", Description = "The file has an older or newer version.", Kind = OptionKind.Flag, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.AccessBits, Label = "Access", Description = "The access word: public access in bits 14-9 and friend access in bits 8-3, then the owner's own; within each, from high to low, delete, common, append, write, read, list. Changed in place in the object entry.", Kind = OptionKind.Number, CanChange = true, Minimum = 0, Maximum = 32767 },
+            new OptionDescription { Id = NdfsPropertyBagKeys.AccessPermissionString, Label = "Access (text)", Description = "The access word in letters, one group for each of public, friend and owner.", Kind = OptionKind.Text, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.FileTypeFlags, Label = "File kind flags", Description = "The file kind word: 1 terminal, 2 peripheral, 4 spooling, 8 indexed, 16 contiguous, 32 allocated, 64 magnetic tape, 128 library.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.FileTypeString, Label = "File kind", Description = "The file kind flags in words.", Kind = OptionKind.Text, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.FileType, Label = "Type code", Description = "The old numeric type code: 0 DATA, 1 PROG, 2 SYMB, 3 TEXT.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.DeviceNumber, Label = "Device number", Description = "The device a peripheral file stands for.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.UserIndexOfReservingUser, Label = "Reserved by", Description = "The index of the user that has the file reserved.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.CurrentOpenCount, Label = "Open now", Description = "How many times the file was open when the pack was last used.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.TotalOpenCount, Label = "Times opened", Description = "How many times the file has been opened in all.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.DateCreated, Label = "Created", Description = "When the file was created, in the ND date word as stored.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.LastDateOpenedForRead, Label = "Last read", Description = "When the file was last opened for reading, in the ND date word as stored.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.LastDateOpenedForWrite, Label = "Last written", Description = "When the file was last opened for writing, in the ND date word as stored.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.PagesInFile, Label = "Pages", Description = "The pages of 2048 bytes the file has on the disk; fewer than its length when it has holes.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.BytesInFile, Label = "Length", Description = "The file's length in bytes.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.Holes, Label = "Holes", Description = "The page numbers that have no block on the disk (a sparse file), separated by commas; empty for a solid file.", Kind = OptionKind.Text, CanChange = false },
         };
 
         /// <summary>

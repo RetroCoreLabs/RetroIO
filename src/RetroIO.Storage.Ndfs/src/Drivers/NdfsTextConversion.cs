@@ -41,21 +41,21 @@ namespace RetroIO.Storage.Ndfs.Drivers
                 Name = "SINTRAN text",
                 Description = "Copy out clears bit 7, the ND parity bit. Copy in writes seven-bit text, with bit 7 clear or with ND even parity, and refuses a byte above 7Fh.",
                 DefaultForText = true,
-                Options = new BlankImageOption[]
+                Options = new OptionDescription[]
                 {
-                    new BlankImageOption
+                    new OptionDescription
                     {
                         Id = "parity",
                         Label = "Bit 7 on copy in",
-                        Kind = BlankImageOptionKind.Choice,
+                        Kind = OptionKind.Choice,
                         Choices = new[] { "clear", "even parity" },
                         Default = "clear",
                     },
-                    new BlankImageOption
+                    new OptionDescription
                     {
                         Id = "hostLineEnds",
                         Label = "Line ends on the host",
-                        Kind = BlankImageOptionKind.Choice,
+                        Kind = OptionKind.Choice,
                         Choices = new[] { "CR LF", "LF" },
                         Default = "CR LF",
                     },

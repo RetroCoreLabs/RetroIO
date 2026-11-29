@@ -43,6 +43,40 @@ namespace RetroIO.Storage.Core
         public string[] WritablePropertyKeys { get; set; } = System.Array.Empty<string>();
 
         /// <summary>
+        /// Gets or sets the description of every key in <see cref="SupportedPropertyKeys"/>: label,
+        /// meaning, kind, allowed values, limits, and whether
+        /// <see cref="IExtendedAttributeSupport.SetFileProperties"/> can change it in place.
+        /// </summary>
+        /// <remarks>
+        /// A program builds its property view and editor from these alone. A rule test checks that
+        /// every supported key has exactly one description, and that every key described as
+        /// changeable really changes in place.
+        /// </remarks>
+        public System.Collections.Generic.IReadOnlyList<OptionDescription> PropertyDescriptions { get; set; } = System.Array.Empty<OptionDescription>();
+
+        /// <summary>
+        /// Gives the description of one property key.
+        /// </summary>
+        /// <param name="propertyKey">
+        /// The key.
+        /// </param>
+        /// <returns>
+        /// The description, or null when the key has none.
+        /// </returns>
+        public OptionDescription? Describe(string propertyKey)
+        {
+            for (int i = 0; i < PropertyDescriptions.Count; i++)
+            {
+                if (PropertyDescriptions[i].Id == propertyKey)
+                {
+                    return PropertyDescriptions[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Gets a default capabilities instance for filesystems without extended attributes.
         /// </summary>
         public static FileSystemCapabilities Basic => new FileSystemCapabilities

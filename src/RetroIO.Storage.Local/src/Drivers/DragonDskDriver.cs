@@ -705,6 +705,23 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <summary>
+        /// Changes a file's properties in place and writes the changed sectors to the image; see
+        /// <see cref="DragonFileProperties.Set"/>.
+        /// </summary>
+        /// <param name="path">
+        /// The file's path.
+        /// </param>
+        /// <param name="changes">
+        /// The new values by key.
+        /// </param>
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
+        {
+            EnsureWritable();
+            DragonFileProperties.Set(_filesystem!, path, changes);
+            _blockDevice!.Flush();
+        }
+
+        /// <summary>
         /// Reads a file and its properties.
         /// </summary>
         /// <param name="path">

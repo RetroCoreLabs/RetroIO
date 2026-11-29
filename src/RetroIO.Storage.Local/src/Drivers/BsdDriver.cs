@@ -176,7 +176,7 @@ namespace RetroIO.Storage.Local.Drivers
         /// </returns>
         public FileSystemCapabilities GetCapabilities()
         {
-            return ExtendedAttributeValues.ReadOnly(UnixFileProperties.Keys);
+            return ExtendedAttributeValues.ReadOnly(UnixFileProperties.Keys, UnixFileProperties.Descriptions);
         }
 
         /// <summary>
@@ -191,6 +191,24 @@ namespace RetroIO.Storage.Local.Drivers
         public IDictionary<string, object>? GetFileProperties(string path)
         {
             return ExtendedAttributeValues.FromMetadata(GetMetadata(path), UnixFileProperties.Keys);
+        }
+
+        /// <summary>
+        /// Refuses every change: this driver reads the file system only, so no property can be
+        /// changed (each description says so).
+        /// </summary>
+        /// <param name="path">
+        /// The file.
+        /// </param>
+        /// <param name="changes">
+        /// The changes; any key is refused.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for any key.
+        /// </exception>
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
+        {
+            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
         }
 
         /// <summary>

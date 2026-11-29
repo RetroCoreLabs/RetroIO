@@ -1,0 +1,312 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace RetroIO.Storage.Core
+{
+    /// <summary>
+    /// Describes one value a program shows or asks for: a blank-disk option, a connection setting, a
+    /// typed-in disk layout or a file property.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// One description for all four, so a program builds every such window with one routine: a
+    /// label, the kind of value, its limits and choices, and <see cref="Check"/>, which says whether
+    /// a value is allowed and, when not, the message to show. Values travel as text: a flag is
+    /// <c>true</c> or <c>false</c>, a number is written with invariant digits, a date as
+    /// <c>yyyy-MM-ddTHH:mm:ss</c> (see <see cref="ToText"/>).
+    /// </para>
+    /// <para>
+    /// Named BlankImageOption before 2026-11-29, when it was used only for blank disks.
+    /// </para>
+    /// </remarks>
+    public sealed class OptionDescription
+    {
+        /// <summary>
+        /// The text form of a date value: local date and time, to the second.
+        /// </summary>
+        public const string DateFormat = "yyyy-MM-ddTHH:mm:ss";
+
+        /// <summary>
+        /// Gets the stable id of the option: the key in the values passed with it, such as the
+        /// options of
+        /// <see cref="IBlankImageProvider.CreateBlank(string, System.Collections.Generic.IReadOnlyDictionary{string, string})"/>
+        /// or a file property key.
+        /// </summary>
+        public required string Id { get; init; }
+
+        /// <summary>
+        /// Gets what the value means, in a sentence or two for a tooltip or help text; empty when the
+        /// label says it all.
+        /// </summary>
+        public string Description { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets a value indicating whether the value is secret, such as a password: a window hides
+        /// what is typed and never saves it.
+        /// </summary>
+        public bool Secret { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether the value can be changed. For a file property: whether
+        /// <see cref="IExtendedAttributeSupport.SetFileProperties"/> changes it in place. A value that
+        /// cannot be changed is shown, not edited.
+        /// </summary>
+        public bool CanChange { get; init; } = true;
+
+        /// <summary>
+        /// Gets the text shown for each of <see cref="Choices"/>, in the same order; empty to show the
+        /// choices themselves.
+        /// </summary>
+        public IReadOnlyList<string> ChoiceLabels { get; init; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Gets the label shown to the user.
+        /// </summary>
+        public required string Label { get; init; }
+
+        /// <summary>
+        /// Gets what kind of value the option takes.
+        /// </summary>
+        public required OptionKind Kind { get; init; }
+
+        /// <summary>
+        /// Gets the default value, as text (<c>true</c> or <c>false</c> for a flag).
+        /// </summary>
+        public string Default { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets the longest text allowed, or 0 for no limit.
+        /// </summary>
+        public int MaxLength { get; init; }
+
+        /// <summary>
+        /// Gets the allowed values of a <see cref="OptionKind.Choice"/> option.
+        /// </summary>
+        public IReadOnlyList<string> Choices { get; init; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Gets the shortest text allowed, or 0 for none.
+        /// </summary>
+        public int MinLength { get; init; }
+
+        /// <summary>
+        /// Gets whether text may only hold printable ASCII characters (20h to 7Eh).
+        /// </summary>
+        public bool PrintableAsciiOnly { get; init; }
+
+        /// <summary>
+        /// Gets characters text must not hold, for example the end mark of a name on disk.
+        /// </summary>
+        public string ForbiddenCharacters { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets the smallest value of a <see cref="OptionKind.Number"/> option.
+        /// </summary>
+        public long Minimum { get; init; } = long.MinValue;
+
+        /// <summary>
+        /// Gets the largest value of a <see cref="OptionKind.Number"/> option.
+        /// </summary>
+        public long Maximum { get; init; } = long.MaxValue;
+
+        /// <summary>
+        /// Checks a value the user typed or picked.
+        /// </summary>
+        /// <param name="value">
+        /// The value.
+        /// </param>
+        /// <returns>
+        /// <c>null</c> when the value is allowed, otherwise the message to show.
+        /// </returns>
+        public string? Check(string value)
+        {
+            if (value == null)
+            {
+                return Label + ": no value";
+            }
+
+            switch (Kind)
+            {
+                case OptionKind.Number:
+                    if (!long.TryParse(value, out long number))
+                    {
+                        return Label + ": must be a whole number";
+                    }
+
+                    if (number < Minimum || number > Maximum)
+                    {
+                        return Label + ": must be from " + Minimum + " to " + Maximum;
+                    }
+
+                    return null;
+                case OptionKind.Flag:
+                    return value == "true" || value == "false" ? null : Label + ": must be true or false";
+                case OptionKind.Date:
+                    return DateTime.TryParseExact(value, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                        ? null
+                        : Label + ": must be a date and time written " + DateFormat;
+                case OptionKind.Choice:
+                    for (int i = 0; i < Choices.Count; i++)
+                    {
+                        if (Choices[i] == value)
+                        {
+                            return null;
+                        }
+                    }
+
+                    return Label + ": not one of the choices";
+            }
+
+            if (MinLength > 0 && MinLength == MaxLength && value.Length != MinLength)
+            {
+                return Label + ": must be exactly " + MinLength + " characters";
+            }
+
+            if (value.Length < MinLength)
+            {
+                return Label + ": at least " + MinLength + " characters";
+            }
+
+            if (MaxLength > 0 && value.Length > MaxLength)
+            {
+                return Label + ": at most " + MaxLength + " characters";
+            }
+
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (PrintableAsciiOnly && (value[i] < ' ' || value[i] > '~'))
+                {
+                    return Label + ": printable ASCII only";
+                }
+
+                if (ForbiddenCharacters.IndexOf(value[i]) >= 0)
+                {
+                    return Label + ": must not contain " + value[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Gives the text form of a value read from a disk or a server.
+        /// </summary>
+        /// <param name="value">
+        /// The value: a flag, a whole number, a date and time, or anything else (shown as text).
+        /// </param>
+        /// <returns>
+        /// <c>true</c> or <c>false</c>, invariant digits, <see cref="DateFormat"/>, or the value's
+        /// invariant text; empty for null.
+        /// </returns>
+        public static string ToText(object? value)
+        {
+            switch (value)
+            {
+                case null:
+                    return string.Empty;
+                case bool b:
+                    return b ? "true" : "false";
+                case DateTime d:
+                    return d.ToString(DateFormat, CultureInfo.InvariantCulture);
+                case DateTimeOffset o:
+                    return o.LocalDateTime.ToString(DateFormat, CultureInfo.InvariantCulture);
+                case int[] numbers:
+                    // A list of numbers, such as the page numbers of a sparse file's holes.
+                    string[] parts = new string[numbers.Length];
+                    for (int i = 0; i < numbers.Length; i++)
+                    {
+                        parts[i] = numbers[i].ToString(CultureInfo.InvariantCulture);
+                    }
+
+                    return string.Join(',', parts);
+                default:
+                    return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Gives the label shown for a choice.
+        /// </summary>
+        /// <param name="value">
+        /// One of <see cref="Choices"/>.
+        /// </param>
+        /// <returns>
+        /// Its label from <see cref="ChoiceLabels"/>, or the value itself when there is none.
+        /// </returns>
+        public string ChoiceLabel(string value)
+        {
+            for (int i = 0; i < Choices.Count && i < ChoiceLabels.Count; i++)
+            {
+                if (Choices[i] == value)
+                {
+                    return ChoiceLabels[i];
+                }
+            }
+
+            return value;
+        }
+
+        /// <summary>
+        /// Gives this option's value from the values the user set, or its default.
+        /// </summary>
+        /// <param name="options">
+        /// Option values by id, or <c>null</c> for all defaults.
+        /// </param>
+        /// <returns>
+        /// The value, checked with <see cref="Check"/>.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the value set in <paramref name="options"/> is not allowed.
+        /// </exception>
+        public string ValueIn(IReadOnlyDictionary<string, string>? options)
+        {
+            string value = options != null && options.TryGetValue(Id, out string? set) && set != null ? set : Default;
+            string? problem = Check(value);
+            if (problem != null)
+            {
+                throw new ArgumentException(problem, nameof(options));
+            }
+
+            return value;
+        }
+    }
+
+    /// <summary>
+    /// The kind of value an <see cref="OptionDescription"/> takes.
+    /// </summary>
+    public enum OptionKind
+    {
+        /// <summary>
+        /// Free text, up to <see cref="OptionDescription.MaxLength"/> characters.
+        /// </summary>
+        Text,
+
+        /// <summary>
+        /// A whole number.
+        /// </summary>
+        Number,
+
+        /// <summary>
+        /// One of <see cref="OptionDescription.Choices"/>.
+        /// </summary>
+        Choice,
+
+        /// <summary>
+        /// On or off.
+        /// </summary>
+        Flag,
+
+        /// <summary>
+        /// A date and time, as text in <see cref="OptionDescription.DateFormat"/>.
+        /// </summary>
+        Date,
+    }
+}
