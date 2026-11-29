@@ -21,7 +21,7 @@ namespace RetroIO.Storage.Ndfs.Drivers
     /// Thin wrapper composing GenericBlockDevice + NdfsFileSystem.
     /// Implements IExtendedAttributeSupport for .xat (Extended Attribute) file support.
     /// </summary>
-    public sealed class NdfsDriver : IFileSystemDriver, IExtendedAttributeSupport, IPropertyTextForm, IVolumeInfoProvider
+    public sealed class NdfsDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IPropertyTextForm, IVolumeInfoProvider
     {
         private GenericBlockDevice? _blockDevice;
         private NdfsFileSystem? _filesystem;
@@ -39,6 +39,27 @@ namespace RetroIO.Storage.Ndfs.Drivers
         /// The type reported by the mounted filesystem, or <c>"NDFS"</c> when nothing is mounted.
         /// </value>
         public string FileSystemType => _filesystem?.FileSystemType ?? "NDFS";
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Pages of 2048 bytes, counted in the bit file over the window the allocator uses: from
+        /// page 7 (the master block, its copy and the roots are before it) up to the capacity the
+        /// directory declares, which can be less than the pack (36945 of 38400 pages on PACK-ONE).
+        /// </remarks>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_filesystem == null)
+            {
+                return false;
+            }
+
+            uint total = _filesystem.CountFilePages(out uint free);
+            freeBytes = free * 2048L;
+            totalBytes = total * 2048L;
+            return true;
+        }
         /// <summary>
         /// Gets the volume label of the mounted filesystem.
         /// </summary>

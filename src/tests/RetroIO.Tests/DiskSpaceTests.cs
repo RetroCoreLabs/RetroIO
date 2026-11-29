@@ -58,6 +58,22 @@ namespace RetroIO.Tests
             Assert.That(source.Describe().FreeBytes, Is.EqualTo(bytes - cluster), "one byte takes one cluster");
         }
 
+        [Test]
+        public void AnNdfsFile_TakesItsPagesFromTheFreeSpace()
+        {
+            RetroIO.Storage.Ndfs.Drivers.NdfsDriverProvider provider = new RetroIO.Storage.Ndfs.Drivers.NdfsDriverProvider();
+            using DriverFileSource source = Open(provider, provider.BlankLayouts[0].Id);
+            FileSourceDescription before = source.Describe();
+            Assert.That(before.TotalBytes, Is.GreaterThan(0));
+            Assert.That(before.FreeBytes, Is.LessThan(before.TotalBytes), "a blank pack already holds its user's directory pages");
+            string folder = "/" + source.ListAsync("/").GetAwaiter().GetResult()[0].Name + "/";
+            // 5000 bytes are 3 pages of 2048; a file of more than one page also takes an index page.
+            source.WriteAsync(folder + "A:DATA", new MemoryStream(new byte[5000])).GetAwaiter().GetResult();
+            FileSourceDescription after = source.Describe();
+            Assert.That(after.TotalBytes, Is.EqualTo(before.TotalBytes));
+            Assert.That(before.FreeBytes - after.FreeBytes, Is.EqualTo(4 * 2048L), "3 data pages and the file's index block, as SINTRAN charges them (NdfsFileSystem, the index block comment)");
+        }
+
         private static DriverFileSource Open(IBlankImageProvider provider, string layout)
         {
             byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());

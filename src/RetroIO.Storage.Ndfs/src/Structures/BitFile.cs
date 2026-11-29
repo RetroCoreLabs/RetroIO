@@ -208,6 +208,34 @@ namespace RetroIO.Storage.Ndfs.Structures
         }
 
         /// <summary>
+        /// Counts the pages the allocator can hand out to files, and how many of them are free.
+        /// </summary>
+        /// <param name="free">
+        /// The free pages in that window.
+        /// </param>
+        /// <returns>
+        /// The pages from the first allocatable page (7) up to the declared capacity, the same
+        /// window the allocator scans (see <see cref="TopScanIndex"/>).
+        /// </returns>
+        public uint CountAllocatable(out uint free)
+        {
+            free = 0;
+            uint top = TopScanIndex();
+            if (TotalPages == 0 || top < FIRST_ALLOC_BLOCK)
+            {
+                return 0;
+            }
+
+            for (uint i = FIRST_ALLOC_BLOCK; i <= top; i++)
+            {
+                if (!IsBlockUsed(i))
+                    free++;
+            }
+
+            return top + 1 - FIRST_ALLOC_BLOCK;
+        }
+
+        /// <summary>
         /// Gets the number of free pages.
         /// </summary>
         public uint GetFreePages()

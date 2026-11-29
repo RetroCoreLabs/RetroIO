@@ -673,6 +673,21 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         }
 
         /// <summary>
+        /// Counts the pages of 2048 bytes the allocator can give to files, and the free ones.
+        /// </summary>
+        /// <param name="freePages">
+        /// The free pages in the allocator's window.
+        /// </param>
+        /// <returns>
+        /// The pages in that window: page 7 up to the directory's declared capacity.
+        /// </returns>
+        public uint CountFilePages(out uint freePages)
+        {
+            EnsureInitialized();
+            return _bitFile.CountAllocatable(out freePages);
+        }
+
+        /// <summary>
         /// Creates a user. A root-level path names the new user, and the user gets a default quota of at least 100 pages.
         /// </summary>
         /// <param name="path">
