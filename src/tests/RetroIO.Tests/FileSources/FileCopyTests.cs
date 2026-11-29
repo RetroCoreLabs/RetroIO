@@ -94,6 +94,19 @@ namespace RetroIO.Tests.FileSources
         }
 
         [Test]
+        public async Task CarryProperties_AfterTheCallerWroteTheFileItself()
+        {
+            using IFileSource a = CpmDisk();
+            await a.WriteAsync("/X.COM", new MemoryStream(new byte[128]));
+            await a.SetPropertiesAsync("/X.COM", new Dictionary<string, string> { { CpmDriver.SystemKey, "true" } });
+            using IFileSource folder = new LocalFolderFileSource(_folder, false);
+            await folder.WriteAsync("/x.com", new MemoryStream(new byte[128]));
+            FileCopyResult result = await FileCopy.CarryPropertiesAsync(a, "/X.COM", folder, "/x.com");
+            Assert.That(result.SideFilePath, Is.EqualTo("/x.com.xat"));
+            Assert.That(File.Exists(Path.Combine(_folder, "x.com.xat")), Is.True);
+        }
+
+        [Test]
         public void TheNameRule_IsTheSameEverywhere()
         {
             Assert.That(SideFile.NameFor("HELLO.TXT"), Is.EqualTo("HELLO.TXT.xat"));

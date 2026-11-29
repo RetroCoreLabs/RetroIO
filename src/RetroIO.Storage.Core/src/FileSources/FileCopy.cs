@@ -82,18 +82,55 @@ namespace RetroIO.Storage.Core.FileSources
         {
             ArgumentNullException.ThrowIfNull(from);
             ArgumentNullException.ThrowIfNull(to);
+            Stream content = await from.OpenReadAsync(fromPath, cancellationToken).ConfigureAwait(false);
+            await using (content.ConfigureAwait(false))
+            {
+                await to.WriteAsync(toPath, content, null, cancellationToken).ConfigureAwait(false);
+            }
+
+            return await CarryPropertiesAsync(from, fromPath, to, toPath, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Carries a file's properties onto a copy that is already written, by the same rule as
+        /// <see cref="CopyWithPropertiesAsync"/>.
+        /// </summary>
+        /// <param name="from">
+        /// The source the file came from.
+        /// </param>
+        /// <param name="fromPath">
+        /// The file's path there.
+        /// </param>
+        /// <param name="to">
+        /// The source the copy is on.
+        /// </param>
+        /// <param name="toPath">
+        /// The path the copy is stored under there (the path the target really used, which can
+        /// differ from the name asked for).
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the operation.
+        /// </param>
+        /// <returns>
+        /// What happened to the properties.
+        /// </returns>
+        /// <remarks>
+        /// For a caller that writes the content itself (to report progress, convert text, or pick a
+        /// name), so the property rule is still written once, here.
+        /// </remarks>
+        /// <exception cref="FileSourceException">
+        /// Thrown when reading or setting a property fails, or a side file is there but cannot be read.
+        /// </exception>
+        public static async Task<FileCopyResult> CarryPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(from);
+            ArgumentNullException.ThrowIfNull(to);
             FileSystemCapabilities fromCaps = from.Describe().Properties;
             FileSystemCapabilities toCaps = to.Describe().Properties;
 
             IReadOnlyDictionary<string, string>? properties = Holds(fromCaps)
                 ? await from.GetPropertiesAsync(fromPath, cancellationToken).ConfigureAwait(false)
                 : await SideFile.ReadAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
-
-            Stream content = await from.OpenReadAsync(fromPath, cancellationToken).ConfigureAwait(false);
-            await using (content.ConfigureAwait(false))
-            {
-                await to.WriteAsync(toPath, content, null, cancellationToken).ConfigureAwait(false);
-            }
 
             if (properties == null || properties.Count == 0)
             {
