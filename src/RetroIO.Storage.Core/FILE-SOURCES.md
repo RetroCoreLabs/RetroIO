@@ -3,7 +3,16 @@
 Proposal, 2026-11-29, for the job Ronny gave through the RetroCommander session: RetroCommander
 hard-codes nothing. Every format, server, option and file property comes from RetroIO, as
 descriptions a program can build its windows from, both to show things and to change them. Status:
-**proposed, not built.** It is sent to RetroCommander before building.
+**agreed** with RetroCommander on 2026-11-29; built step by step (see the end).
+
+Decided on 2026-11-29:
+- **ZIP:** a ZIP file stays, as a read-only source kind (Ronny).
+- **The old shapes:** everything moves to `IFileSource`, then `IVolumeProvider` and
+  `IFileSystemBackend` are deleted, so there is one way only (Ronny).
+- **RetroCommander:** it uses neither block access, `IVolumeProvider`, `MountInfo`, `RetroVFS` nor
+  `VfsCore`. It asked for: total size and free space in `Describe()`; a general read-only list of
+  information about the source (which lets it drop its NDFS-only info code); a "secret" flag on an
+  option; and the inner exception kept in `FileSourceException`.
 
 ## What there is today
 
@@ -80,7 +89,8 @@ keys are the source's described keys.
 **Errors:** one exception type, `FileSourceException`. It carries a reason a program can act on
 (not found, already exists, read-only, not supported, disk or directory full, access refused,
 password needed, protocol error), the path, and the source's own message and code (for example the
-SINTRAN error number) for showing to the user.
+SINTRAN error number) for showing to the user. The exception underneath is kept as the inner
+exception.
 
 ### 2. Descriptions a program builds its windows from
 
@@ -88,6 +98,11 @@ SINTRAN error number) for showing to the user.
 
 - **What it can do:** read, write, delete, rename, folders, set properties, block access. A program
   greys out a menu item from these instead of catching an exception.
+- **Total size and free space**, each optional (a server that cannot tell leaves it out).
+- **Information about the source:** a list of read-only label and value pairs. Examples: the NDFS
+  directory name, users and quotas, whether the disk can boot, the checksum state, the CP/M layout,
+  whether passwords are switched on. A program shows them as they are, with no code of its own for
+  the format.
 - **Its property descriptions.** These replace `IFileSystemMetadataDescriptor`, which nothing
   implements. For each key:
   - a label and what it means;
@@ -103,7 +118,8 @@ Every driver must describe every key it declares. One rule test holds them all t
 **One option description is shared everywhere.** It covers blank-disk options, connection options,
 a typed-in disk layout and property descriptions alike: today's `BlankImageOption`, made general
 and renamed (`OptionDescription`), with an id, a label, a kind, a default, limits, choices and its
-own check. One window-building routine in RetroCommander then serves all four.
+own check. It also has a **secret** flag, for a password: the window hides what is typed and never
+saves it. One window-building routine in RetroCommander then serves all four.
 
 ### 3. Source kinds: how a program finds and opens one
 
@@ -181,8 +197,8 @@ RetroCommander's Core uses the same code instead of its own copy.
 `IVolumeProvider` and `IFileSystemBackend` are retired once everything has moved to `IFileSource`
 (steps below), not kept as a second way.
 
-**ZIP archives:** `ZipFsPlugin` is used only by tests. Either it becomes a source kind (a ZIP file
-opened like a disk image, read-only) or it is removed. Ronny decides.
+**ZIP archives:** `ZipFsPlugin` becomes a read-only source kind: a ZIP file opens like a disk image
+(Ronny, 2026-11-29). `RetroVFS` and `VfsCore` go once the servers no longer use them.
 
 ## Order of work
 
