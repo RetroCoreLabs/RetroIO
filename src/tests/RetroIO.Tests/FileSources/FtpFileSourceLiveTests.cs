@@ -29,10 +29,12 @@ namespace RetroIO.Tests.FileSources
     [Category("Integration")]
     public sealed class FtpFileSourceLiveTests
     {
-        [Test]
-        public async Task AgainstARealServer_WriteListReadRenameDelete()
+        // Plain FTP and FTPS (explicit TLS); the FTPS run accepts the test server's own certificate.
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task AgainstARealServer_WriteListReadRenameDelete(bool ftps)
         {
-            using IFileSource source = await new FtpFileSourceKind(false).OpenAsync(ServerOptions(null));
+            using IFileSource source = await new FtpFileSourceKind(ftps).OpenAsync(ServerOptions(null, ftps, ftps));
             string folder = Base() + "/retroio-ftp-" + Environment.ProcessId;
             await source.CreateFolderAsync(folder);
             try
@@ -86,19 +88,35 @@ namespace RetroIO.Tests.FileSources
             await source.DeleteFolderAsync(folder);
         }
 
-        [Test]
-        public void AgainstARealServer_AWrongPassword_IsRefused()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AgainstARealServer_AWrongPassword_IsRefused(bool ftps)
         {
             // Read before the call that expects the error, so a skip is a skip and not a wrong error.
-            Dictionary<string, string> options = ServerOptions("not-the-password-" + Environment.ProcessId);
-            FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => new FtpFileSourceKind(false).OpenAsync(options));
+            Dictionary<string, string> options = ServerOptions("not-the-password-" + Environment.ProcessId, ftps, ftps);
+            FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => new FtpFileSourceKind(ftps).OpenAsync(options));
             Assert.That(error!.Error, Is.EqualTo(FileSourceError.LoginRefused));
+        }
+
+        // A certificate the computer does not trust (the test server's is self-signed) is refused
+        // unless the connection allows it. Skipped when RETROIO_TEST_FTPS_TRUSTED says the
+        // server's certificate is trusted here.
+        [Test]
+        public void AgainstARealServer_AnUntrustedCertificate_IsRefusedUnlessAllowed()
+        {
+            Dictionary<string, string> options = ServerOptions(null, true, false);
+            if (Environment.GetEnvironmentVariable("RETROIO_TEST_FTPS_TRUSTED") == "true")
+            {
+                Assert.Ignore("The server's certificate is trusted on this computer.");
+            }
+
+            Assert.ThrowsAsync<FileSourceException>(() => new FtpFileSourceKind(true).OpenAsync(options));
         }
 
         // The folder the test may write in, without a trailing slash; empty for the top.
         private static string Base() => (Environment.GetEnvironmentVariable("RETROIO_TEST_FTP_FOLDER") ?? string.Empty).TrimEnd('/');
 
-        private static Dictionary<string, string> ServerOptions(string? passwordOverride)
+        private static Dictionary<string, string> ServerOptions(string? passwordOverride, bool ftps, bool allowAnyCertificate)
         {
             string? host = Environment.GetEnvironmentVariable("RETROIO_TEST_FTP_HOST");
             string? port = Environment.GetEnvironmentVariable("RETROIO_TEST_FTP_PORT");
@@ -109,13 +127,21 @@ namespace RetroIO.Tests.FileSources
                 Assert.Ignore("Set RETROIO_TEST_FTP_HOST, _PORT, _USER and _PASSWORD to run these tests against a real server.");
             }
 
-            return new Dictionary<string, string>
+            Dictionary<string, string> options = new Dictionary<string, string>
             {
                 { ConnectionSettings.HostId, host! },
                 { ConnectionSettings.PortId, port! },
                 { ConnectionSettings.UserId, user! },
                 { ConnectionSettings.PasswordId, passwordOverride ?? password! },
             };
+
+            // Only FTPS has the certificate setting.
+            if (ftps)
+            {
+                options[FtpFileSourceKind.AllowInvalidCertificateId] = allowAnyCertificate ? "true" : "false";
+            }
+
+            return options;
         }
     }
 }

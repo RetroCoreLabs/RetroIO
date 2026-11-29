@@ -1771,7 +1771,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
         // Attribute bits: 0 read, 1 write, 2 execute, 3 public read, 4 public write, 5 public execute, 6 sharable, 7 directory.
         // Shown the way OS-9 listings show them: directory, sharable, then public execute, write, read and owner execute, write, read.
-        private static string FormatAttributes(byte attributes)
+        internal static string FormatAttributes(byte attributes)
         {
             char[] text = new char[8];
             string letters = "dsewrewr";

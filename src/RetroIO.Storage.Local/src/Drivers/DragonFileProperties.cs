@@ -53,6 +53,12 @@ namespace RetroIO.Storage.Local.Drivers
         public const string Os9OwnerKey = "os9.owner";
 
         /// <summary>
+        /// The OS-9 attribute byte as the letters OS-9 listings show (read only; change the
+        /// attributes number instead).
+        /// </summary>
+        public const string Os9AccessKey = "os9.access";
+
+        /// <summary>
         /// Gets the property keys of a mounted file system.
         /// </summary>
         /// <param name="fileSystem">
@@ -65,14 +71,14 @@ namespace RetroIO.Storage.Local.Drivers
         {
             string[] keys = fileSystem switch
             {
-                Os9RbfFileSystem => new[] { Os9AttributesKey, Os9OwnerKey },
+                Os9RbfFileSystem => new[] { Os9AttributesKey, Os9OwnerKey, Os9AccessKey },
                 DecbFileSystem => new[] { DecbFileTypeKey, DecbAsciiKey },
                 DragonDosFileSystem => new[] { DragonDosWriteProtectedKey },
                 _ => Array.Empty<string>(),
             };
             OptionDescription[] descriptions = fileSystem switch
             {
-                Os9RbfFileSystem => new[] { Os9AttributesDescription, Os9OwnerDescription },
+                Os9RbfFileSystem => new[] { Os9AttributesDescription, Os9OwnerDescription, Os9AccessDescription },
                 DecbFileSystem => new[] { DecbFileTypeDescription, DecbAsciiDescription },
                 DragonDosFileSystem => new[] { DragonDosWriteProtectedDescription },
                 _ => Array.Empty<OptionDescription>(),
@@ -81,7 +87,7 @@ namespace RetroIO.Storage.Local.Drivers
             {
                 SupportsExtendedAttributes = keys.Length > 0,
                 SupportedPropertyKeys = keys,
-                WritablePropertyKeys = (string[])keys.Clone(),
+                WritablePropertyKeys = Writable(keys),
                 PropertyDescriptions = descriptions,
             };
         }
@@ -158,6 +164,44 @@ namespace RetroIO.Storage.Local.Drivers
             Maximum = 127,
         };
 
+        // The letters are the form the file system already gives in its listings: directory,
+        // sharable, then public execute, write, read and owner execute, write, read, a dash for a
+        // clear bit. The number stays the one to change.
+        private static readonly OptionDescription Os9AccessDescription = new OptionDescription
+        {
+            Id = Os9AccessKey,
+            Label = "Access",
+            Description = "The attribute byte as OS-9 listings show it: d directory, s sharable, then e w r for everyone and e w r for the owner; a dash where the bit is clear. Change the Attributes number to change it.",
+            Kind = OptionKind.Text,
+            CanChange = false,
+            ReadableFormOf = Os9AttributesKey,
+        };
+
+        // Every key but the readable letters, which a write never takes.
+        private static string[] Writable(string[] keys)
+        {
+            int n = 0;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (keys[i] != Os9AccessKey)
+                {
+                    n++;
+                }
+            }
+
+            string[] w = new string[n];
+            n = 0;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (keys[i] != Os9AccessKey)
+                {
+                    w[n++] = keys[i];
+                }
+            }
+
+            return w;
+        }
+
         private static readonly OptionDescription Os9OwnerDescription = new OptionDescription
         {
             Id = Os9OwnerKey,
@@ -226,6 +270,7 @@ namespace RetroIO.Storage.Local.Drivers
                     {
                         { Os9AttributesKey, attributes & 0x7F },
                         { Os9OwnerKey, (int)owner },
+                        { Os9AccessKey, Os9RbfFileSystem.FormatAttributes(attributes) },
                     };
                 case DecbFileSystem decb:
                     decb.GetFileType(path, out byte fileType, out byte ascii);
