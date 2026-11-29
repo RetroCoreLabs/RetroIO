@@ -226,12 +226,25 @@ Step 1, 2026-11-29, in `src/FileSources/` and the drivers:
   every changeable key changes and stays changed on the saved image, refusals leave the file as it
   was) and `DriverFileSourceTests`.
 
+Step 2, 2026-11-29:
+- `IFileSourceKind`, `FileSourceKindRegistry` and `ConnectionSettings` (the shared host, port,
+  user, password, folder and read-only settings, and `Resolve`, which refuses an unknown or bad
+  setting before anything is sent). `FileSourceKinds.AddTo` in Storage.Providers adds local, FTP,
+  FTPS, SFTP, TNFS and Econet; `AzureBlobFileSourceKind.AddTo` adds Azure, marked not offered in a
+  file manager.
+- Sources: `LocalFolderFileSource`, `FtpFileSource` (FTP and FTPS), `SftpFileSource` (host key
+  checked by `SftpHostKeyPolicy`, password or key), `TnfsFileSource` (now with delete, rename and
+  folders), `EconetFileSource` (read-only: the AUN client cannot save yet) and `AzureBlobFileSource`
+  (no folders of its own and no rename, so those are refused).
+- The old FTP and TNFS providers run on their sources; the other old providers are left for step 6.
+- Tested: TNFS against RetroIO's own TNFS server, Econet against RetroIO's own Econet server, Azure
+  on the Azurite emulator, the local folder. FTP and SFTP have no server on this computer: the SFTP
+  server tests skip unless `RETROIO_TEST_SFTP_*` name one, and FTP has no server test yet.
+
 ## Order of work
 
 Each step ships with its tests, and RetroCommander moves with it:
 
-2. `IFileSourceKind` and the registry with connection options (part 2b); FTP, FTPS, SFTP, TNFS,
-   Econet and local on `FileSourceBase`; Azure marked as not offered in RetroCommander.
 3. Choosing a layout (part 2f) for the disk-image kinds.
 4. `CosmosFileSource` (part 2c), tested against RetroIO's own server, then on D100.
 5. The shared side-file code and `CopyWithProperties` (part 2e).

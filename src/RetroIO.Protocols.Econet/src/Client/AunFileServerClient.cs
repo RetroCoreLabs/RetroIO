@@ -79,8 +79,10 @@ public sealed class AunFileServerClient : IDisposable
     _clientPort = clientPort;
     _clientAddress = IPAddress.Loopback;
 
+    // Bound to every interface: a socket bound to loopback can only reach a server on this
+    // computer, so a file server elsewhere on the network never answered.
     _udpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-    _udpSocket.Bind(new IPEndPoint(_clientAddress, _clientPort));
+    _udpSocket.Bind(new IPEndPoint(IPAddress.Any, _clientPort));
     _udpSocket.ReceiveTimeout = ReceiveTimeoutMs;
 
     IPAddress[] addresses = Dns.GetHostAddresses(host);

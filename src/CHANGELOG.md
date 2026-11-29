@@ -26,6 +26,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   `TnfsFileSource`) with their kinds. TNFS now deletes, renames and makes and removes folders
   (UNLINK, RENAME, MKDIR, RMDIR), which the old provider refused; checked against RetroIO's own
   TNFS server (`TnfsFileSourceTests`). The old FTP and TNFS providers run on them.
+- `RetroIO.Storage.Providers`, `RetroIO.Storage.Azure`: the rest of the source kinds:
+  `LocalFolderFileSource`, `SftpFileSource` (password or key, host key checked, a pinned key or
+  "trust the first time"), `EconetFileSource` (list and read only), `AzureBlobFileSource`, and
+  `FileSourceKinds.AddTo` / `AzureBlobFileSourceKind.AddTo` to fill a registry. Azure is marked not
+  offered in a file manager.
 - **Breaking:** `BlankImageOption` is now `OptionDescription` and `BlankImageOptionKind` is
   `OptionKind` (with a new `Date` kind); it gains a meaning, a secret flag, "can be changed",
   choice labels and `ToText`. `ExtendedAttributeValues.ReadOnly` takes the descriptions.
@@ -153,6 +158,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- `RetroIO.Protocols.Econet`: the AUN client bound its socket to the loopback address, so it
+  could only reach a file server on the same computer. It now binds to every interface.
 - `RetroIO.Protocols.Tnfs`: the client called every refusal from the server "Invalid response"
   (EIO) on open, open folder, stat and write, because it wanted the success answer's length before
   reading the status; an error answer is only the 5-byte header with its status. A missing file is

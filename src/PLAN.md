@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2b: source kinds and their connection options. Then the Amstrad check (1b).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2f: choosing a layout when opening a disk image. Then 2c, 2e, the servers on file sources, 2g, and the Amstrad check (1b).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -42,11 +42,13 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    change them. Tell RetroCommander when each part is pushed.
    - The shape is agreed and written down in `RetroIO.Storage.Core/FILE-SOURCES.md`, which also
      says what is built. Its "Order of work" is the order of the parts below.
-   - **2b. Server kinds as metadata**, the way blank disks are described: an id, a name and the
-     connection options each needs (host, port, user, password, path, the SFTP server key
-     fingerprint, "trust a new server the first time"), each with its kind, default and value
-     check. One list: FTP, FTPS, SFTP, TNFS, Econet, COSMOS. Azure is marked so RetroCommander can
-     leave it out (Ronny does not want it offered there).
+   - **2h. FTP and SFTP not yet tried against a server.** Their sources are built and their
+     settings tested, but this computer has no FTP or SFTP server. FTP needs a server test (none
+     is written); the SFTP ones skip unless `RETROIO_TEST_SFTP_*` name a server.
+   - **2i. Econet is read-only.** The AUN client logs in, examines folders and loads files; it
+     cannot save, delete or rename, so `EconetFileSource` refuses those. Needs the Acorn file
+     server SAVE, DELETE and RENAME calls added to the client, from the Acorn file server
+     documentation, tested against RetroIO's own Econet server.
    - **2c. COSMOS file server as a server to browse**: connect to a SINTRAN machine over XMSG,
      list folders, read, write and delete files, built from the existing COSMOS file server code,
      not a second copy. Test it against RetroIO's own COSMOS file server in a test, then on the real

@@ -260,4 +260,31 @@ public sealed class EconetVolumeProviderTests
         Assert.That(_provider.SupportedSchemes, Does.Contain("aun"));
         Assert.That(_provider.IsRemote, Is.True);
     }
+
+    [Test]
+    public async Task FileSource_ListsAndReads_AndRefusesChanges()
+    {
+        using RetroIO.Storage.Core.FileSources.IFileSource source = RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "SYST", string.Empty, "test");
+        System.Collections.Generic.IReadOnlyList<FileMetadata> top = await source.ListAsync("/");
+        Assert.That(top.Count, Is.GreaterThan(0));
+        using (System.IO.Stream s = await source.OpenReadAsync("/HELLO"))
+        using (System.IO.StreamReader r = new System.IO.StreamReader(s, Encoding.ASCII))
+        {
+            Assert.That(await r.ReadToEndAsync(), Does.Contain("Hello from RetroFS Econet"));
+        }
+
+        Assert.That((await source.GetEntryAsync("/hello"))!.Name, Is.EqualTo("HELLO").IgnoreCase, "Acorn names match without regard to case");
+        RetroIO.Storage.Core.FileSources.FileSourceException? error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.OpenReadAsync("/NOSUCH"));
+        Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.NotFound));
+        error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.DeleteAsync("/HELLO"));
+        Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.ReadOnly));
+        Assert.That(source.Describe().IsReadOnly, Is.True);
+    }
+
+    [Test]
+    public void FileSource_AWrongUser_IsAccessDenied()
+    {
+        RetroIO.Storage.Core.FileSources.FileSourceException? error = Assert.Throws<RetroIO.Storage.Core.FileSources.FileSourceException>(() => RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "NOBODY", "x", "test"));
+        Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.AccessDenied));
+    }
 }
