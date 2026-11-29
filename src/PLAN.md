@@ -45,10 +45,10 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - **2h. FTP and SFTP not yet tried against a server.** Their sources are built and their
      settings tested, but this computer has no FTP or SFTP server. FTP needs a server test (none
      is written); the SFTP ones skip unless `RETROIO_TEST_SFTP_*` name a server.
-   - **2i. Econet is read-only.** The AUN client logs in, examines folders and loads files; it
-     cannot save, delete or rename, so `EconetFileSource` refuses those. Needs the Acorn file
-     server SAVE, DELETE and RENAME calls added to the client, from the Acorn file server
-     documentation, tested against RetroIO's own Econet server.
+   - **2i. Econet: attributes and one red test.** Saving, deleting, renaming and folders are done
+     (2026-11-29, 0b9cec1 and 576adcc, tested against RetroIO's own server). Left: changing a
+     file's attributes (Set object info, function 19) and the folder-or-file defect in BUGS.md,
+     which needs a real Acorn file server's Examine reply before it is fixed.
    - **2c. COSMOS file server as a server to browse**: connect to a SINTRAN machine over XMSG,
      list folders, read, write and delete files, built from the existing COSMOS file server code,
      not a second copy. Test it against RetroIO's own COSMOS file server in a test, then on the real
