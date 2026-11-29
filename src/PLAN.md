@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29): the servers on file sources, then 2g, and the Amstrad check (1b).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29): the servers on file sources, and the Amstrad check (1b).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -42,9 +42,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    change them. Tell RetroCommander when each part is pushed.
    - The shape is agreed and written down in `RetroIO.Storage.Core/FILE-SOURCES.md`, which also
      says what is built. Its "Order of work" is the order of the parts below.
-   - **2h. FTP and SFTP not yet tried against a server.** Their sources are built and their
-     settings tested, but this computer has no FTP or SFTP server. FTP needs a server test (none
-     is written); the SFTP ones skip unless `RETROIO_TEST_SFTP_*` name a server.
    - **2i. Econet: attributes and one red test.** Saving, deleting, renaming and folders are done
      (2026-11-29, 0b9cec1 and 576adcc, tested against RetroIO's own server). Left: changing a
      file's attributes (Set object info, function 19) and the folder-or-file defect in BUGS.md,
@@ -53,8 +50,11 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      have not been run against a machine; a test against RetroIO's own COSMOS file server is not
      written (only the live D100 tests exist). See BUGS.md for reading an older file version.
    - **2g. Coded numbers still shown as bare numbers** (RetroCommander's rule, 2026-11-29: a
-     value people read in another form is not a bare number). Left: the Unix mode (people read
-     0755 or rwxr-xr-x), the OS-9 attribute byte (a set of flags, changeable today as a number),
-     the NDFS entry header and file kind flags (the kind flags have a text key beside them). Each
-     needs its form taken from its manual, not guessed, then a text form through the driver as
-     NDFS dates and access have.
+     value people read in another form is not a bare number). Done: the Unix mode (rwxr-xr-x)
+     and the OS-9 attributes (os9.access letters beside the number). Left, blocked on a source:
+     the NDFS entry header word and the numeric type code. The System Supervisor manual
+     (ND-30.003.007, appendix F.6, Figure 56) names the header's flags (U entry used, V opened for
+     write, R reserved peripheral file, M modified since last backup, C opened for common access),
+     but the OCR copy has lost the bit positions, and the code marks bit 14 UNVERIFIED and bit 13
+     UNKNOWN (FaObjectHeaderFlags). The manual does not give the 0 DATA, 1 PROG, 2 SYMB, 3 TEXT
+     codes. Needs the original scan of that figure, or a SINTRAN listing that sets the bits.
