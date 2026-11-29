@@ -393,7 +393,8 @@ public sealed class DirectoryCommandHandler
         try
         {
             // Create directory with default permissions (0755)
-            Directory.CreateDirectory(fullPath);
+            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
+            _fileSystem.CreateDirectory(fullPath);
             _logger.LogDebug("MKDIR: Success - {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS);
         }
@@ -462,7 +463,8 @@ public sealed class DirectoryCommandHandler
         try
         {
             // Remove directory (must be empty)
-            Directory.Delete(fullPath, false); // recursive = false
+            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
+            _fileSystem.DeleteDirectory(fullPath); // an empty folder only
             _logger.LogDebug("RMDIR: Success - {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS);
         }

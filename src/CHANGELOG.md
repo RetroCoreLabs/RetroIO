@@ -35,6 +35,12 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   `LayoutCertainty`): the layouts that fit an image with how sure each is and why, opening with one,
   and a layout typed in from described settings. The CP/M provider has it: a 200 KB plain image
   lists Kaypro II, Osborne 1 and TIKI-100.
+- `RetroIO.Storage.Providers`: **`FileSourceFileSystemBackend`**, so RetroIO's file servers can
+  serve any file source (a disk image, FTP, SFTP, Azure), not only a host folder.
+- `RetroIO.Protocols.Tnfs`: **fix** - the server's delete, rename, make-folder and remove-folder
+  went to the host's disk directly instead of through its backend.
+- `RetroIO.Storage.Core`: **fix** - a disk image source now gives an entry for its top folder "/".
+- `RetroIO.Storage.Core`: `FileCopy.CarryPropertiesAsync`, the property half of a copy on its own.
 - `RetroIO.Storage.Core`: **side files and copying with properties** (`SideFile`, `FileCopy`,
   `FileCopyResult`): one rule for the .xat file beside a file, and a copy between any two sources
   that keeps a file's properties, on the file or in its side file. `NdfsXatSerializer` and

@@ -67,7 +67,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// Stops the operation.
         /// </param>
         /// <returns>
-        /// Its details, or null when it is not there.
+        /// Its details, or null when it is not there. The top folder "/" is always there.
         /// </returns>
         Task<FileMetadata?> GetEntryAsync(string path, CancellationToken cancellationToken = default);
 

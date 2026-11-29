@@ -114,7 +114,9 @@ namespace RetroIO.Storage.Core.FileSources
         public Task<FileMetadata?> GetEntryAsync(string path, CancellationToken cancellationToken = default)
         {
             string p = NormalizePath(path);
-            return Run(p, () => _driver.GetMetadata(p));
+            // The top folder of a mounted disk is always there, and a driver need not describe it
+            // (most give no entry for "/"): a server checks it before it serves anything.
+            return Run(p, () => _driver.GetMetadata(p) ?? (p == "/" ? new FileMetadata { Name = "/", Path = "/", IsDirectory = true } : null));
         }
 
         /// <inheritdoc/>

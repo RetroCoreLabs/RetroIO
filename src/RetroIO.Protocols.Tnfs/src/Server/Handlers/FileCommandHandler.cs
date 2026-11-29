@@ -740,7 +740,8 @@ public class FileCommandHandler
         var stopwatch = Stopwatch.StartNew();
         try
         {
-            File.Delete(fullPath);
+            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
+            _fileSystem.DeleteFile(fullPath);
             stopwatch.Stop();
 
             _logger.LogDebug("UNLINK: Success - {Path}", fullPath);
@@ -844,10 +845,11 @@ public class FileCommandHandler
             }
 
             // Perform rename
+            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
             if (isDirectory)
-                Directory.Move(fullSourcePath, fullDestPath);
+                _fileSystem.MoveDirectory(fullSourcePath, fullDestPath);
             else
-                File.Move(fullSourcePath, fullDestPath);
+                _fileSystem.MoveFile(fullSourcePath, fullDestPath);
 
             stopwatch.Stop();
 

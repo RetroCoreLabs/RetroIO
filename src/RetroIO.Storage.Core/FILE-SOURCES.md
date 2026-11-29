@@ -263,6 +263,19 @@ Step 5, 2026-11-29 (built before step 4, which is larger):
   side file into one that does not. It reports which properties could not be carried.
 - Not done yet: the servers' copy paths still call `XatSidecar` on `IFileSystemBackend`; they move
   to `SideFile` with step 6, when the servers run on `IFileSource`. Tests: `FileCopyTests`.
+- `FileCopy.CarryPropertiesAsync`: the property half alone, for a caller that writes the content
+  itself (RetroCommander: progress, text conversion, the name the target really stored).
+
+Step 6, first part, 2026-11-29:
+- `FileSourceFileSystemBackend` (Storage.Providers): any `IFileSource` served by a server written
+  on `IFileSystemBackend`. Reads and writes go through temporary files that are deleted when the
+  stream closes; properties stay on the file when the source holds them, else in the side file.
+- Found by its test and fixed: the TNFS server deleted, renamed and made or removed folders with
+  the host's own calls, not its backend, so it could do those only in a host folder. And a disk
+  image source gave no entry for its top folder "/", so a server refused to serve it.
+- Not done yet: the hosting code (`EconetVfsDiscs`, `XmsgFileServerStore`) still builds the old
+  VFS bridge; the Econet free-space answer still asks the host drive. Tests:
+  `FileSourceFileSystemBackendTests` (a CP/M disk served over TNFS).
 
 ## Order of work
 
