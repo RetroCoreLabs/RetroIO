@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: Ronny picks which CP/M items (2a to 2d) to do and in what order; 2a waits only on the RetroCommander session running.
+Next: CP/M 3 passwords (item 2c), then the Amstrad check (2b), decided by Ronny 2026-11-29. 2a waits only on the RetroCommander session running.
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -8,13 +8,15 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
 
 RetroCore master (local, not pushed; the user pushes RetroCore) has the Dragon 64 and CoCo 3 boot work, the MOOH cartridge, the Becker port and `Nuget/BUGS.md`. The Dragon items (quick load for `.cas`, Dragon 32 graphics bands with Juxtaposition) are in `Machines.Dragon/TODO.md`; the Becker port is on all five 6809 machines (CoCo 1/2/3, Dragon 32/64); the CoCo 1/2 has a cartridge slot and boots HDB-DOS from the port (`Coco2BeckerDiskBasicTests`). DriveWire is done; the bit-banger serial line is not being built (owner's decision, 2026-10-31).
 
+CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-29): RetroIO reads and writes Kaypro, Osborne and Amstrad CP/M disks, but RetroCore cannot boot them. RetroCore has one simple 8080 CP/M machine, the C128 and an x86 machine for CP/M-86. Each new Z80 machine (CPU there, plus its video, keyboard and floppy controller, from its manuals and ROM) is days of work, planned and done in RetroCore. Nothing in RetroIO waits on it.
+
 ## RetroIO
 
 1. **NuGet publish**: needs the `NUGET_API_KEY` secret and tag `v0.1.0`; the user said "not yet".
 2. **CP/M disks: what is left.** Reading and writing is done for every planned machine (C128 and C64
    on Commodore images, CP/M-86 160/320 KB, Kaypro, Osborne, Amstrad CPC and PCW, TIKI-100, the
    8-inch IBM 3740, Epson QX-10), with CP/M 3 date stamps and new blank disks; each layout's source is
-   in its code comments and tests. Four pieces are open. **Ronny decides which, and in what order.**
+   in its code comments and tests. Three pieces are open; order decided 2026-11-29: 2c, then 2b. 2a when the RetroCommander session runs.
 
    **2a. Tell RetroCommander (the sibling file manager) that CP/M disks are ready.**
    - *What it is:* RetroIO reads the disks; RetroCommander is the program a person uses to open
@@ -78,14 +80,11 @@ RetroCore master (local, not pushed; the user pushes RetroCore) has the Dragon 6
         so it goes in BUGS.md first with a failing test);
      3. show the protection and mode on a file;
      4. optionally write passwords (set, change, remove).
-   - *For Ronny to decide:* should RetroIO ask for the password before copying out a protected file,
-     or ignore it (it is a scramble anyone can undo, not encryption; RetroIO is not CP/M)? And: write
-     passwords, or only keep and show them?
+   - *Decided by Ronny 2026-11-29:*
+     - the listing shows that a file (and the disk label) is protected, and its mode;
+     - RetroIO can decode and show the password. It is not a one-way hash: the key is stored on the
+       disk beside the scrambled bytes, so XOR with the key and reverse gives the password back;
+     - full set, change and remove of file passwords, the label password and the disk's protection
+       switch, each case checked against a disk real CP/M 3 made;
+     - copying a protected file out is not blocked (follows from the above; not asked separately).
    - *Cost:* about a day; z80pack is set up again in WSL in minutes.
-
-   **2d. Boot these disks in RetroCore (the sibling emulator).**
-   - *What it is:* RetroCore today has one simple 8080 CP/M machine, the C128 and an x86 machine for
-     CP/M-86. A Kaypro, Osborne or Amstrad disk can be read and written by RetroIO but not booted.
-   - *The work:* each machine is its own job in RetroCore (Z80 CPU there, plus the machine's video,
-     keyboard and floppy controller, from its manuals and ROM), planned in RetroCore, not here.
-   - *Cost:* days per machine. Nothing in RetroIO waits on it.
