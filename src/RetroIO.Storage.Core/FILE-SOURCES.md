@@ -285,6 +285,10 @@ Step 6, second part, 2026-11-29:
   shutdown (the container disposes only what it creates); it is now registered by a factory.
 - `ZipFileSource` and the `zip` kind: a ZIP file on this computer, read-only. A folder is there
   with or without its own entry; a backslash in a name is a folder. Tests: `ZipFileSourceTests`.
+- Removed, 2026-11-29: `VfsResolver`, `VfsPluginRegistry`, `IExtFsPlugin` and `ZipFsPlugin` (the
+  ZIP source replaces them), the Storage.Local `MountConfigStore`, and `IFileSystemMetadataDescriptor`
+  with `IFileSystemDriver.GetMetadataDescriptor` (every driver returned null; the property
+  descriptions in `FileSystemCapabilities` do that job).
 - Not done yet: removing `VfsFileSystemBackend`, the VFS core and the old providers once nothing
   uses them (checked 2026-11-29: no other RetroCore Labs repository uses them); the Econet
   free-space answer still asks the host drive.

@@ -656,14 +656,6 @@ namespace RetroIO.Storage.Local.Drivers
         public static CpmDiskParameters C1581Parameters() => CpmDiskParameters.FromCpm3Macro(1024, 5, 159, 2048, 128, 0);
 
         /// <summary>
-        /// Returns <c>null</c>: there is no metadata descriptor for CP/M yet.
-        /// </summary>
-        /// <returns>
-        /// Always <c>null</c>.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor() => null;
-
-        /// <summary>
         /// Mounts a raw image with a given layout, without detecting one.
         /// </summary>
         /// <remarks>

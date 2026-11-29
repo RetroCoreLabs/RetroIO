@@ -66,14 +66,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => false;
 
         /// <summary>
-        /// Returns null, because this driver has no metadata descriptor.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor() => null;
-
-        /// <summary>
         /// Checks whether the data starts with the C64File signature and is long enough to hold the P00 header.
         /// </summary>
         /// <param name="data">

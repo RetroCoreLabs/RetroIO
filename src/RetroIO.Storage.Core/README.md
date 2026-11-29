@@ -35,8 +35,7 @@ Three problems this package solves that are easy to underestimate:
 - Reading partitioned images: BSD disk labels, MBR and GPT (`PartitionDetector`).
 - Describing a volume for a UI: `VolumeInfo` with titled sections, and `VolumeAllocationMap` for a
   "one pixel per unit" usage strip.
-- Extending the VFS with archive support — `ZipFsPlugin` reads ZIP, JAR and APK read-only through
-  `IExtFsPlugin`.
+- Opening a ZIP file read-only as a file source: `ZipFileSource` in RetroIO.Storage.Providers.
 - Persisting what was mounted: `UnifiedMountConfigStore` saves every provider's mounts to one JSON file.
 
 ## Prerequisites
@@ -172,12 +171,11 @@ comes back unchanged through copy in and copy out under every option choice.
 | Detection | `DiskImageDetector`, `DiskImageAnalysisResult`, `DetectionHints` |
 | Blank disks and copy conversions | `IBlankImageProvider`, `BlankImageLayout`, `OptionDescription`, `ITransferConversionProvider`, `TransferConversion`, `TransferText` |
 | Partitions | `PartitionDetector`, `PartitionMetadata`, `PartitionTableType`, `IPartitionProvider` |
-| The VFS | `RetroVFS`, `VfsCore`, `VfsResolver`, `VfsDentryCache`, `VfsMetadataCache`, `VfsPluginRegistry` |
-| Plugins | `IExtFsPlugin`, `ZipFsPlugin` |
+| The VFS | `RetroVFS`, `VfsCore`, `VfsDentryCache`, `VfsMetadataCache` |
 | Mounting | `IVolumeProvider`, `MountInfo`, `MountRegistry`, `UnifiedMountConfig`, `UnifiedMountConfigStore` |
 | Naming and safety | `UrnIdentifier`, `UrnContext`, `PathNormalizer`, `PathCleaner`, `FileSystemScheme` |
 | Security | `ISecurityContext`, `AnonymousSecurityContext`, `UserSecurityContext`, `SystemSecurityContext` |
-| Metadata | `FileMetadata`, `DirectoryEntry`, `PropertyDescriptor`, `IFileSystemMetadataDescriptor` |
+| Metadata | `FileMetadata`, `DirectoryEntry`, `PropertyDescriptor` |
 | Describing a volume | `VolumeInfo`, `VolumeInfoSection`, `VolumeInfoField`, `VolumeAllocationMap`, `IVolumeInfoProvider`, `VolumeInfoBuilder` |
 
 ## Two details worth knowing

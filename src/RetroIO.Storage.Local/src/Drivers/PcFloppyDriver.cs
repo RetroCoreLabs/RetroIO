@@ -105,18 +105,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => true;
 
         /// <summary>
-        /// Returns null, because this driver has no metadata descriptor yet.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            // TODO: Implement PC FAT12 metadata descriptor
-            return null;
-        }
-
-        /// <summary>
         /// Mounts the image, or the selected MBR partition, as a block device and initializes a FAT12, FAT16 or FAT32 file system, chosen from the cluster count in the boot sector.
         /// </summary>
         /// <param name="imageStream">

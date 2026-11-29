@@ -74,18 +74,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => false; // T64 is not a block device
 
         /// <summary>
-        /// Returns null, because this driver has no metadata descriptor yet.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            // TODO: Implement T64 metadata descriptor
-            return null;
-        }
-
-        /// <summary>
         /// Reads the whole image into memory and parses the header and the directory.
         /// </summary>
         /// <param name="imageStream">

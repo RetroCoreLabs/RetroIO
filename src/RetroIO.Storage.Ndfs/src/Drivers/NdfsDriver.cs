@@ -114,18 +114,6 @@ namespace RetroIO.Storage.Ndfs.Drivers
         public bool HasBlockAccess => true;
 
         /// <summary>
-        /// Returns null, because this driver has no NDFS metadata descriptor yet.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            // TODO: Implement NDFS metadata descriptor (user, pages, type)
-            return null;
-        }
-
-        /// <summary>
         /// Mounts an NDFS filesystem from the provided stream.
         /// </summary>
         /// <remarks>

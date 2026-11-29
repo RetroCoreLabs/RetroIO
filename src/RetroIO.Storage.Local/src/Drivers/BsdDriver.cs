@@ -82,18 +82,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => true;
 
         /// <summary>
-        /// Returns null, because this driver has no metadata descriptor yet.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            // TODO: Implement BSD metadata descriptor (permissions, uid/gid, timestamps)
-            return null;
-        }
-
-        /// <summary>
         /// Sets the partition letter to mount (a-h). Must be called before Mount().
         /// </summary>
         public void SetPartition(char partitionLetter)

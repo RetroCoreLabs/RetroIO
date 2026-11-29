@@ -119,17 +119,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => true;
 
         /// <summary>
-        /// Returns null, because this driver has no metadata descriptor.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            return null;
-        }
-
-        /// <summary>
         /// Reads the optional JVC header, checks the geometry, mounts the data part of the image as a block device and initializes the file system.
         /// </summary>
         /// <remarks>

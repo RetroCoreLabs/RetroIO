@@ -67,17 +67,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => _inner.HasBlockAccess;
 
         /// <summary>
-        /// Gets no metadata descriptor.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            return _inner.GetMetadataDescriptor();
-        }
-
-        /// <summary>
         /// Decodes the DMK image and mounts the volume on it.
         /// </summary>
         /// <param name="imageStream">

@@ -94,18 +94,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => true;
 
         /// <summary>
-        /// Returns null, because this driver has no metadata descriptor yet.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            // TODO: Implement Commodore metadata descriptor (file type, record length, locked flag)
-            return null;
-        }
-
-        /// <summary>
         /// Picks the disk format from the image size, mounts the block device and initializes the CBM DOS file system.
         /// </summary>
         /// <param name="imageStream">

@@ -36,8 +36,6 @@ Two design decisions shape the whole package, and both were corrections:
   listing.
 - Reading a partition out of a larger image: BSD disk labels, MBR, GPT and **Sun VTOC**.
 - Caching for speed: `LruBlockCache` uses `ArrayPool` for zero-copy, with selectable write strategy.
-- Remembering mounts across restarts (`MountConfigStore`, to `~/.retrofs/mounts.json` or
-  `%APPDATA%\RetroFS\mounts.json`).
 
 ## Prerequisites
 

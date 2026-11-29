@@ -58,13 +58,6 @@ namespace RetroIO.Storage.Local.Drivers
         /// Gets false, because a CRT image is a container and not a block device.
         /// </summary>
         public bool HasBlockAccess => false;
-        /// <summary>
-        /// Returns null, because this driver has no metadata descriptor.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor() => null;
 
         /// <summary>
         /// Checks whether the data starts with the CRT cartridge signature.

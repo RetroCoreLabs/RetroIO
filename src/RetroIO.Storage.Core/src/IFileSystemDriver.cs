@@ -40,15 +40,6 @@ namespace RetroIO.Storage.Core
         string ExtensionSeparator { get; }
 
         /// <summary>
-        /// Gets the metadata descriptor for this filesystem.
-        /// Describes what metadata properties this filesystem supports.
-        /// </summary>
-        /// <returns>
-        /// Metadata descriptor, or null if filesystem has no extended metadata
-        /// </returns>
-        IFileSystemMetadataDescriptor? GetMetadataDescriptor();
-
-        /// <summary>
         /// Gets the volume label/name from the filesystem.
         /// </summary>
         string VolumeLabel { get; }

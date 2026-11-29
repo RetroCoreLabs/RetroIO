@@ -109,18 +109,6 @@ namespace RetroIO.Storage.Local.Drivers
         public bool HasBlockAccess => true;
 
         /// <summary>
-        /// Returns null, because this driver has no metadata descriptor yet.
-        /// </summary>
-        /// <returns>
-        /// Always null.
-        /// </returns>
-        public IFileSystemMetadataDescriptor? GetMetadataDescriptor()
-        {
-            // TODO: Implement Dragon/CoCo VDK metadata descriptor
-            return null;
-        }
-
-        /// <summary>
         /// Checks the VDK header, picks the disk geometry from it, mounts the data part of the image as a block device and initializes the OS-9, DragonDOS or DECB file system found on it.
         /// </summary>
         /// <param name="imageStream">
