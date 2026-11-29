@@ -11,8 +11,9 @@ using System.Collections.Generic;
 using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Core.VFS;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Providers;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Server.Hosting;
 
@@ -24,8 +25,8 @@ namespace RetroIO.Server.Hosting;
 /// <para>
 /// A plain local folder is served straight from disk (<see cref="FaUserFolders(string)"/>), so it keeps
 /// the file sharing rules of an open <c>FileStream</c>; the storage layer has no share mode. Everything
-/// else - TNFS, a read-only folder, a referenced mount - goes through one <see cref="VfsCore"/> mount, the
-/// way the Econet discs do (<see cref="EconetVfsDiscs"/>).
+/// else - TNFS, a read-only folder, a referenced mount - is opened as a file source and served through
+/// <see cref="FileSourceFileSystemBackend"/>.
 /// </para>
 /// <para>
 /// A TNFS mount connects at once, so an unreachable server fails here, at start-up, with its reason.
@@ -33,11 +34,6 @@ namespace RetroIO.Server.Hosting;
 /// </remarks>
 public static class XmsgFileServerStore
 {
-    /// <summary>
-    /// The volume id of the file server's mount inside its own <see cref="VfsCore"/>.
-    /// </summary>
-    public const string VolumeId = "xmsg-fa-server";
-
     /// <summary>
     /// The path the mount is seen at by the store; any fixed path works, the store is rooted there.
     /// </summary>
@@ -56,8 +52,8 @@ public static class XmsgFileServerStore
     /// The entries of <c>mounts.json</c>; needed only when <see cref="XmsgNodeServerConfiguration.FileServerMountRef"/>
     /// is set.
     /// </param>
-    /// <param name="vfs">
-    /// Receives the storage layer the store reads through, which the caller must dispose at shutdown;
+    /// <param name="keepOpen">
+    /// Receives the file source the store reads through, which the caller must dispose at shutdown;
     /// null for a plain local folder.
     /// </param>
     /// <returns>
@@ -73,14 +69,14 @@ public static class XmsgFileServerStore
         XmsgNodeServerConfiguration config,
         string tempCacheDir,
         IReadOnlyList<UnifiedMountEntry>? registryMounts,
-        out VfsCore? vfs)
+        out IDisposable? keepOpen)
     {
         if (config == null)
         {
             throw new ArgumentNullException(nameof(config));
         }
 
-        vfs = null;
+        keepOpen = null;
         if (!config.FileServerEnabled)
         {
             return null;
@@ -100,21 +96,19 @@ public static class XmsgFileServerStore
             return new FaUserFolders(uri);
         }
 
-        VfsCore core = new VfsCore(enablePersistence: false);
+        // Every other case is served through a file source: a read-only folder, or a TNFS server.
+        ServedSources sources = new ServedSources();
         try
         {
-            core.RegisterProvider(new NativeVolumeProvider());
-            core.RegisterProvider(new TnfsVolumeProvider());
-            core.Mount(provider, uri, VolumeId, readOnly);
-            VfsFileSystemBackend backend = new VfsFileSystemBackend(
-                core, provider, VolumeId, MountPath, tempCacheDir, readOnly: readOnly);
+            IFileSource source = sources.Open(provider, uri, readOnly);
+            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, tempCacheDir);
             FaUserFolders store = new FaUserFolders(backend, MountPath, provider + ":" + uri);
-            vfs = core;
+            keepOpen = sources;
             return store;
         }
         catch
         {
-            core.Dispose();
+            sources.Dispose();
             throw;
         }
     }

@@ -243,11 +243,13 @@ public static class RetroServerComposition
                                 ? null
                                 : RetroIO.Storage.Core.UnifiedMountConfigStore.Load(null).Mounts;
                         fileStore = XmsgFileServerStore.Build(
-                            nodeConfig, Path.Combine(retroFsPath, "xmsg", "fa-cache"), registry, out RetroIO.Storage.Core.VFS.VfsCore? fileVfs);
-                        if (fileVfs != null)
+                            nodeConfig, Path.Combine(retroFsPath, "xmsg", "fa-cache"), registry, out IDisposable? fileSource);
+                        if (fileSource != null)
                         {
-                            // DI owns the storage layer so it is disposed at shutdown.
-                            services.AddSingleton(fileVfs);
+                            // DI owns the file source so it is disposed at shutdown. It is made by a
+                            // factory on purpose: the container disposes only what it creates, never an
+                            // instance handed to it ready-made.
+                            services.AddSingleton(_ => new OwnedFileSource(fileSource));
                         }
                     }
                     catch (Exception ex) when (ex is InvalidOperationException || ex is NotSupportedException

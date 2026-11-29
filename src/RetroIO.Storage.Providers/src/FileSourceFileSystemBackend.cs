@@ -48,6 +48,7 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     private readonly long _maxBytes;
     private readonly FileSystemCapabilities _properties;
     private readonly bool _holdsProperties;
+    private readonly bool _readOnly;
 
     /// <summary>
     /// Creates the bridge over one source.
@@ -75,6 +76,7 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
         _maxBytes = maxBytes;
         _properties = source.Describe().Properties;
         _holdsProperties = _properties.SupportsExtendedAttributes && _properties.SupportedPropertyKeys.Length > 0;
+        _readOnly = source.Describe().IsReadOnly;
         Directory.CreateDirectory(_tempFolder);
     }
 
@@ -162,6 +164,13 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
 
             string readCopy = CopyOut(sourcePath, entry);
             return new FileStream(readCopy, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.DeleteOnClose);
+        }
+
+        // A read-only source refuses the write when the file is opened, so the server can answer the
+        // client's open with the reason; sending at close would come after the client was told yes.
+        if (_readOnly)
+        {
+            throw new UnauthorizedAccessException("The source is read-only: " + sourcePath + " cannot be written.");
         }
 
         if (mode == FileMode.CreateNew && entry != null)

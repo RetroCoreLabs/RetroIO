@@ -273,9 +273,18 @@ Step 6, first part, 2026-11-29:
 - Found by its test and fixed: the TNFS server deleted, renamed and made or removed folders with
   the host's own calls, not its backend, so it could do those only in a host folder. And a disk
   image source gave no entry for its top folder "/", so a server refused to serve it.
-- Not done yet: the hosting code (`EconetVfsDiscs`, `XmsgFileServerStore`) still builds the old
-  VFS bridge; the Econet free-space answer still asks the host drive. Tests:
-  `FileSourceFileSystemBackendTests` (a CP/M disk served over TNFS).
+- Tests: `FileSourceFileSystemBackendTests` (a CP/M disk served over TNFS).
+
+Step 6, second part, 2026-11-29:
+- The start-up code of the Econet discs and of the COSMOS file server opens file sources
+  (`ServedSources` in Server.Hosting) and serves them through `FileSourceFileSystemBackend`;
+  neither builds a `VfsCore` any more. A TNFS address is read by one shared rule,
+  `TnfsFileSourceKind.SettingsFromAddress`, which the old TNFS provider now also uses; a port that
+  is not a number is refused instead of quietly becoming the default.
+- Fixed on the way: the storage handed to the service container at start-up was never closed at
+  shutdown (the container disposes only what it creates); it is now registered by a factory.
+- Not done yet: removing `VfsFileSystemBackend`, the VFS core and the old providers once nothing
+  uses them; the Econet free-space answer still asks the host drive; ZIP as a read-only kind.
 
 ## Order of work
 

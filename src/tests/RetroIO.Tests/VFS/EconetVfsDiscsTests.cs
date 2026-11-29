@@ -32,7 +32,7 @@ public sealed class EconetVfsDiscsTests
     private string _baseDir = null!;
     private string _disc0Dir = null!;
     private string _disc1Dir = null!;
-    private VfsCore? _vfs;
+    private ServedSources? _vfs;
 
     [SetUp]
     public void SetUp()
@@ -66,7 +66,7 @@ public sealed class EconetVfsDiscsTests
     [Test]
     public void BuildComposite_TwoNativeDiscs_RoutesByDiscDir()
     {
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) =
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) =
             EconetVfsDiscs.BuildComposite(ConfigWithTwoDiscs(), Path.Combine(_baseDir, "cache"));
         _vfs = vfs;
 
@@ -97,7 +97,7 @@ public sealed class EconetVfsDiscsTests
             },
         };
 
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) =
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) =
             EconetVfsDiscs.BuildComposite(config, Path.Combine(_baseDir, "cache"));
         _vfs = vfs;
 
@@ -137,7 +137,7 @@ public sealed class EconetVfsDiscsTests
             },
         };
 
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) =
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) =
             EconetVfsDiscs.BuildComposite(config, Path.Combine(_baseDir, "cache"), registry);
         _vfs = vfs;
 
@@ -163,7 +163,7 @@ public sealed class EconetVfsDiscsTests
             },
         };
 
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) =
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) =
             EconetVfsDiscs.BuildComposite(config, Path.Combine(_baseDir, "cache"), registry);
         _vfs = vfs;
 

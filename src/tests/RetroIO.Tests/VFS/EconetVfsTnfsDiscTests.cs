@@ -48,7 +48,7 @@ public sealed class EconetVfsTnfsDiscTests
     private IHost _host = null!;
     private string _tnfsRoot = null!;
     private string _cacheDir = null!;
-    private VfsCore? _vfs;
+    private ServedSources? _vfs;
 
     [OneTimeSetUp]
     public async Task StartTnfsServer()
@@ -136,7 +136,7 @@ public sealed class EconetVfsTnfsDiscTests
         };
 
         // BuildComposite mounts the tnfs disc — this CONNECTS to the TNFS server.
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) = EconetVfsDiscs.BuildComposite(config, _cacheDir);
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) = EconetVfsDiscs.BuildComposite(config, _cacheDir);
         _vfs = vfs;
 
         // The disc dir is "0NET" (Index + AcornName). Its contents come from the TNFS server root.
@@ -169,7 +169,7 @@ public sealed class EconetVfsTnfsDiscTests
             },
         };
 
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) = EconetVfsDiscs.BuildComposite(config, _cacheDir);
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) = EconetVfsDiscs.BuildComposite(config, _cacheDir);
         _vfs = vfs;
 
         // Content larger than one 512-byte TNFS block, to exercise the chunked write loop.
@@ -211,7 +211,7 @@ public sealed class EconetVfsTnfsDiscTests
             },
         };
 
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) = EconetVfsDiscs.BuildComposite(config, _cacheDir);
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) = EconetVfsDiscs.BuildComposite(config, _cacheDir);
         _vfs = vfs;
 
         Assert.Throws<UnauthorizedAccessException>(

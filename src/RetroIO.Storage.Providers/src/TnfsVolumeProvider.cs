@@ -534,55 +534,14 @@ namespace RetroIO.Storage.Providers
             out string? username,
             out string? password)
         {
-            if (string.IsNullOrEmpty(uri))
-                throw new ArgumentException("URI cannot be null or empty.", nameof(uri));
-
-            string working = uri;
-            username = configUsername;
-            password = configPassword;
-
-            // Accept an optional "tnfs://" scheme so the natural URI form (tnfs://host:port/) works, not
-            // just the bare "host[:port]". Stripped before the '@' auth split so credentials are still
-            // parsed. The trailing "/path" is removed later (after the host is isolated) — the TNFS mount
-            // is always the server root, so any path component is advisory.
-            if (working.StartsWith("tnfs://", StringComparison.OrdinalIgnoreCase))
-                working = working.Substring("tnfs://".Length);
-
-            if (working.Contains('@'))
-            {
-                string[] authParts = working.Split('@', 2);
-                string userInfo = authParts[0];
-                working = authParts[1];
-
-                if (userInfo.Contains(':'))
-                {
-                    string[] credentials = userInfo.Split(':', 2);
-                    username = credentials[0];
-                    password = credentials[1];
-                }
-                else
-                {
-                    username = userInfo;
-                }
-            }
-
-            // Drop any trailing "/path" now that credentials are handled — leaves "host[:port]".
-            int pathSlash = working.IndexOf('/');
-            if (pathSlash >= 0)
-                working = working.Substring(0, pathSlash);
-
-            port = TnfsConstants.DEFAULT_PORT;
-            if (working.Contains(':'))
-            {
-                string[] parts = working.Split(':');
-                server = parts[0];
-                if (parts.Length > 1 && int.TryParse(parts[1], out int parsedPort))
-                    port = parsedPort;
-            }
-            else
-            {
-                server = working;
-            }
+            // One reading of a TNFS address, shared with the file source kind.
+            Dictionary<string, string> settings = RetroIO.Storage.Providers.FileSources.TnfsFileSourceKind.SettingsFromAddress(uri, configUsername, configPassword);
+            server = settings[RetroIO.Storage.Core.FileSources.ConnectionSettings.HostId];
+            port = settings.TryGetValue(RetroIO.Storage.Core.FileSources.ConnectionSettings.PortId, out string? portText)
+                ? int.Parse(portText, System.Globalization.CultureInfo.InvariantCulture)
+                : TnfsConstants.DEFAULT_PORT;
+            username = settings.TryGetValue(RetroIO.Storage.Core.FileSources.ConnectionSettings.UserId, out string? u) ? u : null;
+            password = settings.TryGetValue(RetroIO.Storage.Core.FileSources.ConnectionSettings.PasswordId, out string? pw) ? pw : null;
         }
 
         /// <summary>

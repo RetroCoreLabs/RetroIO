@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Core.VFS;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Providers;
 
 namespace RetroIO.Server.Hosting;
@@ -60,9 +60,11 @@ public static class EconetVfsDiscs
             registryMounts = registry.Mounts;
         }
 
-        (CompositeVfsFileSystemBackend composite, VfsCore vfs) = BuildComposite(config, tempCacheDir, registryMounts);
+        (CompositeVfsFileSystemBackend composite, ServedSources sources) = BuildComposite(config, tempCacheDir, registryMounts);
 
-        services.AddSingleton(vfs); // DI owns the VfsCore so it disposes on shutdown
+        // DI owns the sources so they are closed at shutdown. A factory on purpose: the container
+        // disposes only what it creates, never an instance handed to it ready-made.
+        services.AddSingleton(_ => sources);
         services.AddSingleton(new EconetFileSystem(composite));
         return services;
     }
@@ -81,8 +83,8 @@ public static class EconetVfsDiscs
     }
 
     /// <summary>
-    /// Builds the composite backend and its shared <see cref="VfsCore"/> from the configured discs.
-    /// Pure (no DI) so it can be unit-tested directly. Caller owns/dispose the returned <see cref="VfsCore"/>.
+    /// Builds the composite backend and the file sources it serves from the configured discs.
+    /// Pure (no DI) so it can be unit-tested directly. The caller closes the returned <see cref="ServedSources"/>.
     /// </summary>
     /// <param name="config">
     /// The loaded Econet configuration (its <c>Discs[]</c> drive the composite).
@@ -95,17 +97,15 @@ public static class EconetVfsDiscs
     /// <c>MountRef</c> into a concrete provider/uri/read-only definition. May be null when no disc uses a
     /// <c>MountRef</c>; a <c>MountRef</c> with a null or non-matching registry throws.
     /// </param>
-    public static (CompositeVfsFileSystemBackend Composite, VfsCore Vfs) BuildComposite(
+    public static (CompositeVfsFileSystemBackend Composite, ServedSources Sources) BuildComposite(
         EconetServerConfiguration config,
         string tempCacheDir,
         IReadOnlyList<UnifiedMountEntry>? registryMounts = null)
     {
-        // One shared VfsCore holds every disc's mount. Register every provider we can serve; a provider
-        // does no work until a disc actually mounts through it (TNFS connects eagerly at mount time).
-        VfsCore vfs = new VfsCore(enablePersistence: false);
-        vfs.RegisterProvider(new NativeVolumeProvider());
-        vfs.RegisterProvider(new TnfsVolumeProvider());
-
+        // One set holds every disc's open source, closed together.
+        ServedSources sources = new ServedSources();
+        try
+        {
         List<CompositeVfsFileSystemBackend.DiscMount> mounts = new List<CompositeVfsFileSystemBackend.DiscMount>();
         List<EconetDiscConfiguration> discs = config.Discs!;
         for (int i = 0; i < discs.Count; i++)
@@ -117,31 +117,27 @@ public static class EconetVfsDiscs
             // treats uniformly, so a referenced mount and an inline mount go through the same support gate.
             (string provider, string uri, bool readOnly) = ResolveDiscMount(disc, registryMounts);
 
-            if (provider != "native" && provider != "tnfs")
-                throw new NotSupportedException(
-                    $"Econet disc provider '{provider}' is not wired yet (native and tnfs supported; ftp/sftp are a follow-up).");
-
             string dirName = disc.ResolveDirName();
-            string volumeId = "econet-disc-" + disc.Index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-            // Mounting a tnfs disc CONNECTS eagerly (TnfsVolumeProvider opens a TnfsClient here). A dead
-            // or unreachable server therefore fails BuildComposite — and thus server startup — loudly,
-            // rather than a disc silently vanishing. Graceful per-disc degradation is a documented
-            // follow-up (needs a logger threaded into this pure builder).
-            vfs.Mount(provider, uri, volumeId, readOnly);
+            // Opening a tnfs disc CONNECTS at once. A dead or unreachable server therefore fails
+            // here, and so server start-up, with its reason, rather than a disc silently vanishing.
+            IFileSource source = sources.Open(provider, uri, readOnly);
 
-            // Each disc's adapter is rooted at that disc's on-root path under the logical Econet root.
-            // Pass ReadOnly through so the adapter rejects writes up front (matches the mount's own
-            // read-only enforcement, but fails fast before materializing a temp).
+            // Each disc's bridge is rooted at that disc's path under the logical Econet root.
             string hostRoot = config.RootDirectory.Replace('\\', '/').TrimEnd('/') + "/" + dirName;
-            VfsFileSystemBackend backend = new VfsFileSystemBackend(
-                vfs, provider, volumeId, hostRoot, tempCacheDir, readOnly: readOnly);
+            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, hostRoot, tempCacheDir);
             mounts.Add(new CompositeVfsFileSystemBackend.DiscMount(dirName, backend));
         }
 
         CompositeVfsFileSystemBackend composite =
             new CompositeVfsFileSystemBackend(config.RootDirectory, mounts.ToArray());
-        return (composite, vfs);
+        return (composite, sources);
+        }
+        catch
+        {
+            sources.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

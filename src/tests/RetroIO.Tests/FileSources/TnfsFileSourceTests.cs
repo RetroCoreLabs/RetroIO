@@ -72,6 +72,23 @@ namespace RetroIO.Tests.FileSources
         }
 
         [Test]
+        public void AnAddress_ReadsIntoTheKindsSettings()
+        {
+            Dictionary<string, string> s = TnfsFileSourceKind.SettingsFromAddress("tnfs://ann:p@ss@host.example:16384/games");
+            Assert.That(s[ConnectionSettings.HostId], Is.EqualTo("host.example"));
+            Assert.That(s[ConnectionSettings.PortId], Is.EqualTo("16384"));
+            Assert.That(s[ConnectionSettings.UserId], Is.EqualTo("ann"));
+            Assert.That(s[ConnectionSettings.PasswordId], Is.EqualTo("p@ss"), "a password may hold an at sign");
+
+            Dictionary<string, string> bare = TnfsFileSourceKind.SettingsFromAddress("host", "bob", null);
+            Assert.That(bare.ContainsKey(ConnectionSettings.PortId), Is.False, "no port named, so the kind's default applies");
+            Assert.That(bare[ConnectionSettings.UserId], Is.EqualTo("bob"));
+
+            Assert.Throws<ArgumentException>(() => TnfsFileSourceKind.SettingsFromAddress("host:abc"), "a port that is not a number is refused, not replaced by the default");
+            Assert.Throws<ArgumentException>(() => TnfsFileSourceKind.SettingsFromAddress("tnfs://:16384"));
+        }
+
+        [Test]
         public async Task TheKind_DescribesItsSettings_AndRefusesABadOne()
         {
             TnfsFileSourceKind kind = new TnfsFileSourceKind();
