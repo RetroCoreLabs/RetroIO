@@ -299,6 +299,70 @@ public sealed class AunFileServerClient : IDisposable
   }
 
   /// <summary>
+  /// Deletes a file or an empty directory (Delete object, function 20).
+  /// </summary>
+  /// <remarks>
+  /// Request: the Tx header, then the object name ending in CR (RISC OS PRM volume 2, chapter 48,
+  /// Delete object). The reply's return code (byte 2) is 0 when it worked.
+  /// </remarks>
+  /// <param name="path">
+  /// The object, as a path from the user's root directory.
+  /// </param>
+  /// <exception cref="AunFileServerException">
+  /// Thrown with the server's error number and text when it refuses.
+  /// </exception>
+  public void Delete(string path)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    EnsureLoggedIn();
+    byte[] name = Encoding.ASCII.GetBytes(ToAcornFilePath(path) + "\r");
+    CheckReply(SendFileServerCommand(FileServerOpcodes.Delete, name, loggedIn: true), "Delete " + path);
+  }
+
+  /// <summary>
+  /// Makes a directory (Create directory, function 27).
+  /// </summary>
+  /// <remarks>
+  /// Request: the Tx header, the most sectors to give it (byte 6), then the name ending in CR
+  /// (RISC OS PRM volume 2, chapter 48). 0 sectors leaves the size to the server.
+  /// </remarks>
+  /// <param name="path">
+  /// The new directory, as a path from the user's root directory.
+  /// </param>
+  /// <exception cref="AunFileServerException">
+  /// Thrown with the server's error number and text when it refuses.
+  /// </exception>
+  public void CreateDirectory(string path)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    EnsureLoggedIn();
+    byte[] name = Encoding.ASCII.GetBytes(ToAcornFilePath(path) + "\r");
+    byte[] parameters = new byte[1 + name.Length];
+    name.CopyTo(parameters, 1);
+    CheckReply(SendFileServerCommand(FileServerOpcodes.CreateDir, parameters, loggedIn: true), "Create directory " + path);
+  }
+
+  /// <summary>
+  /// Renames or moves an object with the <c>*RENAME</c> command line (function 0).
+  /// </summary>
+  /// <param name="fromPath">
+  /// The object, as a path from the user's root directory.
+  /// </param>
+  /// <param name="toPath">
+  /// Its new path.
+  /// </param>
+  /// <exception cref="AunFileServerException">
+  /// Thrown with the server's error number and text when it refuses (for example Bad rename, B0h).
+  /// </exception>
+  public void Rename(string fromPath, string toPath)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    EnsureLoggedIn();
+    byte[] command = Encoding.ASCII.GetBytes("RENAME " + ToAcornFilePath(fromPath) + " " + ToAcornFilePath(toPath) + "\r");
+    CheckReply(SendFileServerCommand(FileServerOpcodes.OsCli, command, loggedIn: true), "Rename " + fromPath);
+  }
+
+  /// <summary>
   /// Logs out and releases the UDP socket. Does nothing if the client is already disposed.
   /// </summary>
   public void Dispose()
@@ -458,6 +522,21 @@ public sealed class AunFileServerClient : IDisposable
     };
 
     SendMessage(ack);
+  }
+
+  // The Rx header: command code (byte 1), return code (byte 2), then on an error its text ending in CR.
+  private static void CheckReply(EconetMessage response, string what)
+  {
+    ValidateFsResponse(response);
+    byte code = response.Payload[1];
+    if (code == 0)
+      return;
+
+    int end = 2;
+    while (end < response.Payload.Length && response.Payload[end] != 0x0D)
+      end++;
+    string text = Encoding.ASCII.GetString(response.Payload, 2, end - 2);
+    throw new AunFileServerException(code, what + ": " + text + " (" + code.ToString("X2", System.Globalization.CultureInfo.InvariantCulture) + "h)");
   }
 
   private static void ValidateFsResponse(EconetMessage response)

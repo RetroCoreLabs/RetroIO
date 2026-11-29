@@ -13,19 +13,21 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using RetroIO.Protocols.Econet.Client;
+using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Storage.Providers.FileSources
 {
     /// <summary>
-    /// An Acorn Econet file server, reached over AUN (Econet over UDP), as a read-only
+    /// An Acorn Econet file server, reached over AUN (Econet over UDP), as an
     /// <see cref="IFileSource"/>.
     /// </summary>
     /// <remarks>
-    /// Read-only because the AUN client can only log in, examine a folder and load a file; saving,
-    /// deleting and renaming are not in the client yet (PLAN.md). The source says so in
-    /// <see cref="Describe"/>, and every change is refused with <see cref="FileSourceError.ReadOnly"/>.
+    /// The AUN client logs in, examines a folder, loads a file, deletes, renames and makes folders.
+    /// Saving a file and changing its attributes are not in the client yet (PLAN.md), so
+    /// <see cref="Describe"/> leaves Write out and those two calls are refused with
+    /// <see cref="FileSourceError.NotSupported"/>.
     /// </remarks>
     public sealed class EconetFileSource : FileSourceBase, IFileSource
     {
@@ -128,8 +130,10 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 Kind = "econet",
                 Name = _name,
-                IsReadOnly = true,
-                Abilities = DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.Subdirectories,
+                IsReadOnly = false,
+                Abilities = DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.Subdirectories
+                    | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.RenameDirectory
+                    | DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory,
             };
         }
 
@@ -211,16 +215,34 @@ namespace RetroIO.Storage.Providers.FileSources
         public Task WriteAsync(string path, Stream content, IReadOnlyDictionary<string, string>? properties = null, CancellationToken cancellationToken = default) => Refuse(path);
 
         /// <inheritdoc/>
-        public Task DeleteAsync(string path, CancellationToken cancellationToken = default) => Refuse(path);
+        public Task DeleteAsync(string path, CancellationToken cancellationToken = default)
+        {
+            string p = NormalizePath(path);
+            return RunAsync(p, () => { _client.Delete(p); return true; }, cancellationToken);
+        }
 
         /// <inheritdoc/>
-        public Task RenameAsync(string fromPath, string toPath, CancellationToken cancellationToken = default) => Refuse(fromPath);
+        public Task RenameAsync(string fromPath, string toPath, CancellationToken cancellationToken = default)
+        {
+            string from = NormalizePath(fromPath);
+            string to = NormalizePath(toPath);
+            return RunAsync(from, () => { _client.Rename(from, to); return true; }, cancellationToken);
+        }
 
         /// <inheritdoc/>
-        public Task CreateFolderAsync(string path, CancellationToken cancellationToken = default) => Refuse(path);
+        public Task CreateFolderAsync(string path, CancellationToken cancellationToken = default)
+        {
+            string p = NormalizePath(path);
+            return RunAsync(p, () => { _client.CreateDirectory(p); return true; }, cancellationToken);
+        }
 
         /// <inheritdoc/>
-        public Task DeleteFolderAsync(string path, CancellationToken cancellationToken = default) => Refuse(path);
+        public Task DeleteFolderAsync(string path, CancellationToken cancellationToken = default)
+        {
+            // Delete object (function 20) takes a directory as well as a file.
+            string p = NormalizePath(path);
+            return RunAsync(p, () => { _client.Delete(p); return true; }, cancellationToken);
+        }
 
         /// <inheritdoc/>
         public Task SetPropertiesAsync(string path, IReadOnlyDictionary<string, string> changes, CancellationToken cancellationToken = default) => Refuse(path);
@@ -251,7 +273,27 @@ namespace RetroIO.Storage.Providers.FileSources
 
         private static Task Refuse(string path)
         {
-            return Task.FromException(new FileSourceException(FileSourceError.ReadOnly, path ?? string.Empty, "This Econet source is read-only: the AUN client cannot save, delete or rename yet."));
+            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, path ?? string.Empty, "The AUN client cannot save a file or change its attributes yet."));
+        }
+
+        // The server's return codes (FileServerErrors) as file source errors.
+        private static FileSourceError FromServer(byte code)
+        {
+            switch (code)
+            {
+                case FileServerErrors.NotFound:
+                    return FileSourceError.NotFound;
+                case FileServerErrors.InsufficientAccess:
+                case FileServerErrors.Locked:
+                case FileServerErrors.WrongPassword:
+                case FileServerErrors.WhoAreYou:
+                    return FileSourceError.AccessDenied;
+                case FileServerErrors.BadPath:
+                case FileServerErrors.BadAttribute:
+                    return FileSourceError.InvalidValue;
+                default:
+                    return FileSourceError.Other;
+            }
         }
 
         private Task<T> RunAsync<T>(string path, Func<T> work, CancellationToken cancellationToken)
@@ -268,6 +310,10 @@ namespace RetroIO.Storage.Providers.FileSources
                     catch (Exception e) when (e is SocketException || e is TimeoutException)
                     {
                         throw new FileSourceException(FileSourceError.Protocol, path, e.Message, null, e);
+                    }
+                    catch (AunFileServerException e)
+                    {
+                        throw new FileSourceException(FromServer(e.Code), path, e.Message, null, e);
                     }
                     catch (Exception e) when (e is not OperationCanceledException && e is not FileSourceException)
                     {

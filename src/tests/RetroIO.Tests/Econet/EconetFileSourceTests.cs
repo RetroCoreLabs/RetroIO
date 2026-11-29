@@ -221,9 +221,32 @@ public sealed class EconetFileSourceTests
         Assert.That((await source.GetEntryAsync("/hello"))!.Name, Is.EqualTo("HELLO").IgnoreCase, "Acorn names match without regard to case");
         RetroIO.Storage.Core.FileSources.FileSourceException? error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.OpenReadAsync("/NOSUCH"));
         Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.NotFound));
-        error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.DeleteAsync("/HELLO"));
-        Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.ReadOnly));
-        Assert.That(source.Describe().IsReadOnly, Is.True);
+        error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.WriteAsync("/NEW", new System.IO.MemoryStream(new byte[] { 1 })));
+        Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.NotSupported), "saving is not in the client yet");
+    }
+
+    [Test]
+    public async Task FileSource_MakesRenamesAndDeletes_OnTheServersOwnStorage()
+    {
+        string home = EconetSampleCatalogFixture.UserDirectory;
+        using RetroIO.Storage.Core.FileSources.IFileSource source = RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "SYST", string.Empty, "test");
+
+        await source.CreateFolderAsync("/BOX");
+        Assert.That(_fileSystem.DirectoryExists(home + "/BOX"), Is.True, "made through Create directory");
+
+        await source.RenameAsync("/HELLO", "/BOX/GREET");
+        Assert.That(_fileSystem.FileExists(home + "/HELLO"), Is.False);
+        Assert.That(_fileSystem.FileExists(home + "/BOX/GREET"), Is.True, "moved by *RENAME");
+
+        await source.DeleteAsync("/BOX/GREET");
+        Assert.That(_fileSystem.FileExists(home + "/BOX/GREET"), Is.False, "gone through Delete object");
+        await source.DeleteFolderAsync("/BOX");
+        Assert.That(_fileSystem.DirectoryExists(home + "/BOX"), Is.False);
+
+        // The server's own refusal comes back with its meaning.
+        RetroIO.Storage.Core.FileSources.FileSourceException? error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.DeleteAsync("/NOSUCH"));
+        Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.NotFound));
+        Assert.That(source.Describe().IsReadOnly, Is.False);
     }
 
     [Test]
