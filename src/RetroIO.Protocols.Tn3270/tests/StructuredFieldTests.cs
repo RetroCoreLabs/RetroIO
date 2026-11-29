@@ -448,7 +448,7 @@ namespace RetroIO.Protocols.Tn3270.Tests
             Assert.Single(sent);
             d.Reset();
             Assert.Equal(KeyboardLock.QueryReplySent, d.Lock);
-            Assert.Equal("X Wait", StatusLine3270.Message(d, StatusLineConnection.Connected));
+            Assert.Equal("X " + StatusLine3270.ClockSymbol, StatusLine3270.Message(d, StatusLineConnection.Connected));
         }
 
         [Fact]

@@ -12,9 +12,10 @@ using Xunit;
 namespace RetroIO.Protocols.Tn3270.Tests
 {
     /// <summary>
-    /// Line 25 against the layout wc3270 draws (x3270 source, wc3270\screen.c, draw_oia): on an
-    /// 80-column screen rmargin is 79, so the message starts at 7, insert is at 48, the LU name at
-    /// 54 and the cursor at 72.
+    /// Line 25 against the columns IBM gives in SY27-2512-6 p. 2-3, figures 2-4 and 2-5, with the
+    /// symbols of figures 2-6, 2-7 and 2-10. IBM counts positions from 1, so position N is index
+    /// N-1 here: the 4 at 0, A or B at 1, the box at 2, the Do Not Enter X at 8 and its reason
+    /// from 10, insert at 51 with extended data stream.
     /// </summary>
     public class StatusLine3270Tests
     {
@@ -27,90 +28,103 @@ namespace RetroIO.Protocols.Tn3270.Tests
             Order3270.InsertCursor,
         };
 
-        private static string Line(Display3270 d, StatusLineConnection connection, string? lu = null)
+        private static string Line(Display3270 d, StatusLineConnection connection, bool tn3270e = false, bool extended = false)
         {
             Span<char> line = stackalloc char[80];
-            StatusLine3270.Build(d, connection, lu, line);
+            StatusLine3270.Build(d, connection, tn3270e, extended, line);
             return new string(line);
         }
 
-        private static string Expected(string box, string message, string cursor, bool insert = false, string lu = "")
+        // An 80-column line with IBM positions (counted from 1) filled in.
+        private static string Expected(char online, char box, string inhibit = "", int insertPosition = 0)
         {
             char[] line = new string(' ', 80).ToCharArray();
             line[0] = '4';
-            line[1] = 'A';
-            line[2] = box[0];
-            message.CopyTo(0, line, 7, message.Length);
-            if (insert)
+            line[1] = online;
+            line[2] = box;
+            inhibit.CopyTo(0, line, 8, inhibit.Length);
+            if (insertPosition != 0)
             {
-                line[48] = 'I';
+                line[insertPosition - 1] = '^';
             }
 
-            lu.CopyTo(0, line, 54, lu.Length);
-            cursor.CopyTo(0, line, 72, cursor.Length);
             return new string(line);
         }
 
         [Fact]
-        public void UnderTn3270eColumnOneIsBAndTheLuNameIsShown()
+        public void AnUnlockedConnectedScreenShowsOnlyTheReadinessSymbols()
         {
-            // wc3270 draw_oia: addch(IN_E? 'B': 'A'), and the LU at rmargin-25.
             var d = new Display3270();
             d.ProcessOutbound(OneInputField);
-            Span<char> line = stackalloc char[80];
 
-            StatusLine3270.Build(d, StatusLineConnection.Connected, "TCP00034", tn3270e: true, line);
-
-            char[] expected = Expected(" ", string.Empty, "001/002", lu: "TCP00034").ToCharArray();
-            expected[1] = 'B';
-            Assert.Equal(new string(expected), new string(line));
+            // No LU name and no cursor position: IBM's line 25 has neither.
+            Assert.Equal(Expected('A', ' '), Line(d, StatusLineConnection.Connected));
         }
 
         [Fact]
-        public void WhileTheSscpOwnsTheScreenColumnTwoShowsTheSystemOperatorSymbol()
+        public void UnderTn3270ePositionTwoIsB()
         {
-            // GA23-0061-2 p. 5-35: when ownership passes to the SSCP-SLU session "the System
-            // Operator symbol appears in column 3"; Appendix B p. B-2 draws it.
             var d = new Display3270();
-            Assert.True(d.ProcessSscpLuData(new byte[] { 0xC9, 0xD2, 0xD1 }));
-            Span<char> line = stackalloc char[80];
+            d.ProcessOutbound(OneInputField);
 
-            StatusLine3270.Build(d, StatusLineConnection.Connected, null, tn3270e: true, line);
-
-            Assert.Equal(StatusLine3270.SystemOperatorSymbol, line[StatusLine3270.BoxColumn]);
-
-            // 3270 data gives the screen back to the application: My Job, the solid box.
-            d.LeaveSscpLuMode();
-            StatusLine3270.Build(d, StatusLineConnection.Connected, null, tn3270e: true, line);
-            Assert.Equal(' ', line[StatusLine3270.BoxColumn]);
+            Assert.Equal(Expected('B', ' '), Line(d, StatusLineConnection.Connected, tn3270e: true));
         }
 
         [Fact]
-        public void AnUnlockedConnectedScreenShowsTheReadySymbolsAndTheCursor()
+        public void TheCursorIsAvailableAsRowAndColumnFromOne()
         {
             var d = new Display3270();
             d.ProcessOutbound(OneInputField);
 
             // Cursor at address 1: row 1, column 2.
-            Assert.Equal(Expected(" ", string.Empty, "001/002"), Line(d, StatusLineConnection.Connected));
+            Assert.Equal(1, d.CursorRow);
+            Assert.Equal(2, d.CursorColumn);
+            d.MoveCursor(80 + 5);
+            Assert.Equal(2, d.CursorRow);
+            Assert.Equal(6, d.CursorColumn);
         }
 
         [Fact]
-        public void EnterShowsXWaitThenAWriteWithoutRestoreShowsXSystem()
+        public void WhileTheSscpOwnsTheScreenPositionThreeShowsTheSystemOperatorSymbol()
+        {
+            // GA23-0061-2 p. 5-35: when ownership passes to the SSCP-SLU session "the System
+            // Operator symbol appears in column 3"; SY27-2512-6 figure 2-6, position 3.
+            var d = new Display3270();
+            Assert.True(d.ProcessSscpLuData(new byte[] { 0xC9, 0xD2, 0xD1 }));
+            Span<char> line = stackalloc char[80];
+
+            StatusLine3270.Build(d, StatusLineConnection.Connected, tn3270e: true, extendedDataStream: false, line);
+
+            Assert.Equal(StatusLine3270.SystemOperatorSymbol, line[StatusLine3270.BoxColumn]);
+
+            // 3270 data gives the screen back to the application: My Job, the solid box.
+            d.LeaveSscpLuMode();
+            StatusLine3270.Build(d, StatusLineConnection.Connected, tn3270e: true, extendedDataStream: false, line);
+            Assert.Equal(' ', line[StatusLine3270.BoxColumn]);
+        }
+
+        [Fact]
+        public void EnterShowsXAndTheClockThenAWriteWithoutRestoreShowsXSystem()
         {
             var d = new Display3270();
             d.ProcessOutbound(OneInputField);
 
             d.Attention(Aid.Enter);
-            Assert.Equal("X Wait", StatusLine3270.Message(d, StatusLineConnection.Connected));
+            Assert.Equal("X " + StatusLine3270.ClockSymbol, StatusLine3270.Message(d, StatusLineConnection.Connected));
+            Assert.Equal(Expected('A', ' ', "X " + StatusLine3270.ClockSymbol), Line(d, StatusLineConnection.Connected));
 
             d.ProcessOutbound(new byte[] { Command3270.Write, Wcc.ResetMdt });
             Assert.Equal("X SYSTEM", StatusLine3270.Message(d, StatusLineConnection.Connected));
-            Assert.Equal(Expected(" ", "X SYSTEM", "001/002"), Line(d, StatusLineConnection.Connected));
+
+            // X at position 9, SYSTEM from position 11 (figure 2-7).
+            string line = Line(d, StatusLineConnection.Connected);
+            Assert.Equal(Expected('A', ' ', "X SYSTEM"), line);
+            Assert.Equal('X', line[8]);
+            Assert.Equal("SYSTEM", line.Substring(10, 6));
         }
 
         [Fact]
-        public void TypingOnAProtectedPositionShowsXProtected()
+        public void TypingOnAProtectedPositionShowsGoElsewhere()
         {
             var d = new Display3270();
             d.ProcessOutbound(OneInputField);
@@ -118,35 +132,50 @@ namespace RetroIO.Protocols.Tn3270.Tests
 
             Assert.False(d.Type('x'));
 
-            Assert.Equal("X Protected", StatusLine3270.Message(d, StatusLineConnection.Connected));
+            // Figure 2-7: X, then the operator figure between two arrows.
+            Assert.Equal("X ←" + StatusLine3270.OperatorSymbol + "→", StatusLine3270.Message(d, StatusLineConnection.Connected));
         }
 
         [Fact]
-        public void InsertModeShowsIInColumn48()
+        public void InsertModeIsACaretAtPosition52WithExtendedDataStream()
         {
             var d = new Display3270();
             d.ProcessOutbound(OneInputField);
             d.ToggleInsert();
 
-            Assert.Equal(Expected(" ", string.Empty, "001/002", insert: true), Line(d, StatusLineConnection.Connected));
+            Assert.Equal(Expected('A', ' ', insertPosition: 52), Line(d, StatusLineConnection.Connected, extended: true));
         }
 
         [Fact]
-        public void NotConnectedShowsAQuestionMarkBoxAndNoCursor()
-        {
-            var d = new Display3270();
-
-            Assert.Equal(Expected("?", "X Not Connected", string.Empty), Line(d, StatusLineConnection.NotConnected));
-            Assert.Equal(Expected("?", "X [TCP]", string.Empty), Line(d, StatusLineConnection.Connecting));
-        }
-
-        [Fact]
-        public void TheLuNameIsShownAtColumn54CutToEightCharacters()
+        public void InsertModeIsAmongTheShiftsAndModesWithoutExtendedDataStream()
         {
             var d = new Display3270();
             d.ProcessOutbound(OneInputField);
+            d.ToggleInsert();
 
-            Assert.Equal(Expected(" ", string.Empty, "001/002", lu: "TCP00001"), Line(d, StatusLineConnection.Connected, "TCP000012345"));
+            string line = Line(d, StatusLineConnection.Connected);
+
+            // Figure 2-4: shifts and modes are positions 32 to 41.
+            Assert.Equal(Expected('A', ' ', insertPosition: 41), line);
+            Assert.Equal(' ', line[51]);
+        }
+
+        [Fact]
+        public void NotConnectedShowsNoOnlineSymbolAndTheDoNotEnterX()
+        {
+            var d = new Display3270();
+
+            Assert.Equal(Expected(' ', ' ', "X"), Line(d, StatusLineConnection.NotConnected));
+            Assert.Equal(Expected(' ', ' ', "X"), Line(d, StatusLineConnection.Connecting));
+        }
+
+        [Fact]
+        public void ALineNarrowerThanThePrinterStatusFieldIsRefused()
+        {
+            var d = new Display3270();
+            char[] line = new char[63];
+
+            Assert.Throws<ArgumentException>(() => StatusLine3270.Build(d, StatusLineConnection.Connected, line));
         }
     }
 }

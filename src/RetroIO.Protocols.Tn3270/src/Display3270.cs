@@ -1118,6 +1118,24 @@ namespace RetroIO.Protocols.Tn3270
         }
 
         /// <summary>
+        /// Gets the cursor's row in the active partition's presentation space, counted from 1.
+        /// </summary>
+        /// <remarks>
+        /// IBM's line 25 has no cursor position (SY27-2512-6 p. 2-3, figures 2-4 and 2-5), so
+        /// <see cref="StatusLine3270"/> does not draw it; this is here for a terminal program that
+        /// wants to show it somewhere else, such as its own status bar.
+        /// </remarks>
+        public int CursorRow => (_p.Cursor / _p.Columns) + 1;
+
+        /// <summary>
+        /// Gets the cursor's column in the active partition's presentation space, counted from 1.
+        /// </summary>
+        /// <remarks>
+        /// Not drawn on line 25, for the reason given at <see cref="CursorRow"/>.
+        /// </remarks>
+        public int CursorColumn => (_p.Cursor % _p.Columns) + 1;
+
+        /// <summary>
         /// Gets a value indicating whether the display is in explicit partitioned state: the host
         /// has created partitions with Create Partition (GA23-0059-4 p. 2-7). False means implicit
         /// partition state, one implicit partition 0 that is the whole screen.
