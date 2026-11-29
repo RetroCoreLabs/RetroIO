@@ -11,17 +11,17 @@ Because the gap between "the libraries are composed" and "a server is running" i
 they need to be somewhere.
 
 **Configuration.** `ProtocolConfigurationLoader` reads `econet-config.json` and the TNFS configuration and turns
-them into typed options. `EconetDiscConfiguration` is the interesting one: a disc either defines a mount inline
-(a provider plus a URI) or references an existing RetroVFS mount by id — and the code says plainly that the
-reference form is **reserved and not wired yet**, which is exactly the kind of thing that should be written down
-rather than discovered.
+them into typed options. `EconetDiscConfiguration` is the interesting one: a disc either defines its storage inline
+(a provider plus an address) or names a mount in the shared `mounts.json` by id (`MountRef`). A referenced mount
+that carries a user name or password is refused, because the servers open a disc from its address alone.
 
 **Bootstrap.** `RetroIdpBootstrap` makes sure there is a usable identity store on first run. A server whose very
 first start requires a manual user-creation step is a server nobody gets working.
 
 **Composition of discs.** `EconetVfsDiscs` builds the Econet file server's backend from the `Discs[]` array: one
-VFS mount per disc, wrapped in a `CompositeVfsFileSystemBackend` so **one server can mix discs from different
-providers** — a local directory, a disk image, a remote share.
+file source per disc (`ServedSources`), each behind a `FileSourceFileSystemBackend`, all under one
+`CompositeVfsFileSystemBackend`, so **one server can mix discs from different places**: a folder on this computer
+and a remote TNFS share. Those two are the providers a disc can name today (`native` and `tnfs`).
 
 **Binding.** `EconetMachineWireProfile` exists because the thing it configures,
 `WireProfileResolver.MachineOverride`, is a `readonly struct` and JSON binding does not work well with those. A
@@ -42,7 +42,7 @@ separate bindable type is the honest fix, and the reason is recorded where it is
 | .NET SDK as pinned in `global.json` | Everything | |
 | `RetroIO.Server`, `.Server.Core` | Composition and the backend | |
 | `RetroIO.Protocols.Tnfs`, `.Econet`, `.DriveWire` | The servers being hosted | |
-| `RetroIO.Storage.Providers` | The VFS-backed discs | |
+| `RetroIO.Storage.Providers` | The file sources behind the discs | |
 | `econet-config.json` | Econet | Defines the discs |
 | A TNFS configuration | TNFS | |
 | `drivewire-config.json` | DriveWire | The drives; written with the defaults (port 65504, loopback, no drives) when missing |
@@ -56,7 +56,7 @@ flowchart TB
     LOADER["ProtocolConfigurationLoader"]
     ECOCFG["EconetServerConfiguration<br/>Discs[], wire profiles"]
     TNFSCFG["TnfsServerConfiguration"]
-    DISCS["EconetVfsDiscs<br/>one VFS mount per disc"]
+    DISCS["EconetVfsDiscs<br/>one file source per disc"]
     COMPOSITE["CompositeVfsFileSystemBackend<br/>several discs as ONE backend"]
     IDP["RetroIdpBootstrap<br/>a usable identity store on first run"]
     EXT["RetroServerHostingExtensions<br/>register with the host"]
@@ -91,7 +91,7 @@ flowchart LR
     SRV["The Econet file server"]
     COMP["CompositeVfsFileSystemBackend"]
     D1["Disc 0<br/>a local directory"]
-    D2["Disc 1<br/>a disk image"]
+    D2["Disc 1<br/>another local folder"]
     D3["Disc 2<br/>a remote TNFS share"]
 
     BBC --> SRV --> COMP

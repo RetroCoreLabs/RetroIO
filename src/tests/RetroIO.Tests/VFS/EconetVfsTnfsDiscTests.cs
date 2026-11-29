@@ -20,7 +20,6 @@ using RetroIO.Protocols.Tnfs.Server.Transport;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
-using RetroIO.Storage.Core.VFS;
 using RetroIO.Storage.Providers;
 
 namespace RetroIO.Tests.VFS;
@@ -33,7 +32,7 @@ namespace RetroIO.Tests.VFS;
 /// </summary>
 /// <remarks>
 /// Uses a real TCP socket to a self-hosted TNFS server (the same pattern as
-/// <c>TnfsClientTcpIntegrationTests</c>), because <see cref="TnfsVolumeProvider"/>'s client connects
+/// <c>TnfsClientTcpIntegrationTests</c>), because the TNFS file source's client connects
 /// over a real socket — there is no in-memory shortcut. Categorised Integration so it can be filtered
 /// out of a fast unit-only run.
 /// </remarks>

@@ -139,7 +139,7 @@ host's order.
 ## Related
 
 - [`tnfs-stress`](../tools/RetroIO.Tools.TnfsStress/README.md) — load and soak a server.
-- `TnfsVolumeProvider` in [`RetroIO.Storage.Providers`](../RetroIO.Storage.Providers/README.md) — the
-  client side, as a mountable volume.
+- `TnfsFileSource` in [`RetroIO.Storage.Providers`](../RetroIO.Storage.Providers/README.md) — the
+  client side, as a file source.
 - The management API exposes the live statistics; see
   [`RetroIO.Management.Api`](../RetroIO.Management.Api/README.md).

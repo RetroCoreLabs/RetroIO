@@ -206,46 +206,16 @@ namespace RetroIO.Tests
 
             var driverFactory = new DriverFactory();
             driverFactory.Register(new RetroIO.Storage.Local.Drivers.FfsDriverProvider());  // Register FFS driver for Sun partitions
-            var volumeProvider = new DiskImageVolumeProvider(driverFactory);
-
-            // Act
+            // Act: open the first partition through the disk image source.
             var firstPartition = partitions[0];
-            string volumeId = Guid.NewGuid().ToString();
+            using RetroIO.Storage.Core.FileSources.IFileSource source =
+                DiskImageFileSource.Open(driverFactory, SunDiskImagePath, readOnly: true, fileSystemType: null, partition: firstPartition.Id);
 
-            try
-            {
-                // Try mounting first partition using recommended URN
-                var mountInfo = volumeProvider.Mount(
-                    firstPartition.RecommendedUrn,
-                    volumeId,
-                    readOnly: true
-                );
-
-                // Assert
-                Assert.That(mountInfo, Is.Not.Null, "Mount should succeed");
-                Assert.That(mountInfo.VolumeId, Is.EqualTo(volumeId));
-                Assert.That(mountInfo.Type, Is.EqualTo("diskimage"));
-
-                TestContext.Out.WriteLine($"Successfully mounted Sun disk partition:");
-                TestContext.Out.WriteLine($"  Partition ID: {firstPartition.Id}");
-                TestContext.Out.WriteLine($"  Filesystem: {mountInfo.FileSystemType}");
-                TestContext.Out.WriteLine($"  Volume label: {mountInfo.VolumeLabel}");
-                TestContext.Out.WriteLine($"  Read-only: {mountInfo.IsReadOnly}");
-                TestContext.Out.WriteLine($"  URN used: {firstPartition.RecommendedUrn}");
-
-                // Cleanup
-                volumeProvider.Unmount(volumeId);
-            }
-            catch (Exception ex)
-            {
-                TestContext.Out.WriteLine($"Partition mount failed: {ex.Message}");
-                TestContext.Out.WriteLine("This may indicate partition support needs additional work for Sun disks.");
-                throw;
-            }
-            finally
-            {
-                volumeProvider.Dispose();
-            }
+            // Assert
+            RetroIO.Storage.Core.FileSources.FileSourceDescription description = source.Describe();
+            Assert.That(description.IsReadOnly, Is.True);
+            Assert.That(source.ListAsync("/").GetAwaiter().GetResult(), Is.Not.Null, "the partition's top folder lists");
+            TestContext.Out.WriteLine($"Opened Sun disk partition {firstPartition.Id} as {description.Kind}: {description.Name}");
         }
 
         [Test]

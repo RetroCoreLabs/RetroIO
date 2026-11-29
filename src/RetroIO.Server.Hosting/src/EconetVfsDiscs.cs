@@ -93,7 +93,7 @@ public static class EconetVfsDiscs
     /// Directory for the adapters' materialized temp files.
     /// </param>
     /// <param name="registryMounts">
-    /// The shared RetroVFS mount registry (the entries from <c>mounts.json</c>), used to resolve a disc's
+    /// The shared mount registry (the entries from <c>mounts.json</c>), used to resolve a disc's
     /// <c>MountRef</c> into a concrete provider/uri/read-only definition. May be null when no disc uses a
     /// <c>MountRef</c>; a <c>MountRef</c> with a null or non-matching registry throws.
     /// </param>

@@ -224,7 +224,7 @@ namespace RetroIO.Storage.Local
                 if (driver != null)
                 {
                     // Return driver WITHOUT pre-configuring partition
-                    // DiskImageVolumeProvider will call SelectPartition() with user's choice
+                    // DiskImageFileSource.Open calls SelectPartition() with the user's choice
                     return driver;
                 }
             }

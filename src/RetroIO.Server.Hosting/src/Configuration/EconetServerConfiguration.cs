@@ -121,7 +121,7 @@ public sealed class EconetServerConfiguration
 
 /// <summary>
 /// One VFS-backed Econet disc. Either defines a mount inline (<see cref="Provider"/> + <see cref="Uri"/>)
-/// or references an existing RetroVFS mount by id (<see cref="MountRef"/> — reserved; not wired yet).
+/// or references a mount in the shared <c>mounts.json</c> by id (<see cref="MountRef"/> — reserved; not wired yet).
 /// </summary>
 public sealed class EconetDiscConfiguration
 {
@@ -157,7 +157,7 @@ public sealed class EconetDiscConfiguration
     public bool ReadOnly { get; set; }
 
     /// <summary>
-    /// Reference to a mount in the shared RetroVFS registry (<c>mounts.json</c>) by its VolumeId. When set,
+    /// Reference to a mount in the shared registry (<c>mounts.json</c>) by its VolumeId. When set,
     /// the disc's provider/uri/read-only come from that registry entry instead of inline Provider/Uri
     /// (the two are mutually exclusive). Referenced mounts must be a supported provider (native/tnfs).
     /// </summary>

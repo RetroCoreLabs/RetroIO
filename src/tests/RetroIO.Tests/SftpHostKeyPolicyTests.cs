@@ -16,7 +16,7 @@ using RetroIO.Storage.Providers;
 namespace RetroIO.Tests
 {
     /// <summary>
-    /// Tests for <see cref="SftpHostKeyPolicy"/> and for how <see cref="SftpVolumeProvider"/> uses it.
+    /// Tests for <see cref="SftpHostKeyPolicy"/>; how the SFTP file source uses it is in SftpFileSourceTests.
     /// The policy is pure decision logic, so no SFTP server is needed.
     /// </summary>
     [TestFixture]
@@ -147,51 +147,6 @@ namespace RetroIO.Tests
         {
             Assert.Throws<ArgumentException>(() => SftpHostKeyPolicy.FromQuery("?hostKeyCheck=maybe"));
             Assert.Throws<ArgumentException>(() => SftpHostKeyPolicy.FromQuery("?hostKeyCheck=off&hostKey=" + KeyA));
-        }
-
-        [Test]
-        public void Mount_AttachesTheHostKeyHandler_SoTheClientNoLongerTrustsEveryServer()
-        {
-            // SSH.NET trusts any host key when nothing is subscribed to HostKeyReceived. Mount does not
-            // connect, so look for the subscriber on the client it built.
-            string keyPath = Path.Combine(_dir, "id_rsa_test");
-            using (RSA rsa = RSA.Create(2048))
-                File.WriteAllText(keyPath, rsa.ExportRSAPrivateKeyPem());
-
-            using SftpVolumeProvider provider = new SftpVolumeProvider();
-            provider.Mount("sftp://tester@files.example:22/data?keyFile=" + Uri.EscapeDataString(keyPath), "vol1", readOnly: true);
-
-            Delegate? subscribers = HostKeyReceivedSubscribers(provider, "vol1");
-
-            Assert.That(subscribers, Is.Not.Null, "no handler is attached to HostKeyReceived");
-        }
-
-        [Test]
-        public void Mount_WithABadHostKeyOption_FailsBeforeAnythingIsCreated()
-        {
-            using SftpVolumeProvider provider = new SftpVolumeProvider();
-
-            Assert.Throws<ArgumentException>(() => provider.Mount("sftp://tester:pw@files.example/data?hostKeyCheck=maybe", "vol1", readOnly: true));
-            Assert.That(provider.ListMounts(), Is.Empty);
-        }
-
-        // Finds the SftpClient inside the provider's mount table and returns its HostKeyReceived delegate.
-        private static Delegate? HostKeyReceivedSubscribers(SftpVolumeProvider provider, string volumeId)
-        {
-            FieldInfo? mountsField = typeof(SftpVolumeProvider).GetField("_mounts", BindingFlags.NonPublic | BindingFlags.Instance);
-            Assert.That(mountsField, Is.Not.Null, "SftpVolumeProvider no longer has a _mounts field; update this test");
-            object mounts = mountsField!.GetValue(provider)!;
-
-            object?[] args = new object?[] { volumeId, null };
-            MethodInfo tryGet = mounts.GetType().GetMethod("TryGetValue")!;
-            Assert.That((bool)tryGet.Invoke(mounts, args)!, Is.True);
-
-            object mount = args[1]!;
-            SftpClient client = (SftpClient)mount.GetType().GetProperty("Client")!.GetValue(mount)!;
-
-            FieldInfo? eventField = typeof(BaseClient).GetField("HostKeyReceived", BindingFlags.NonPublic | BindingFlags.Instance);
-            Assert.That(eventField, Is.Not.Null, "SSH.NET no longer has a HostKeyReceived backing field; update this test");
-            return (Delegate?)eventField!.GetValue(client);
         }
     }
 }

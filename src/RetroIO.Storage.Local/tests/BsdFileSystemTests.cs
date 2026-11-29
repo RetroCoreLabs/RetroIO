@@ -905,7 +905,7 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(FileSystemSchemeExtensions.ParseScheme("v7"), Is.EqualTo(FileSystemScheme.V7));
             Assert.That(FileSystemSchemeExtensions.ParseScheme("bsd").ToSchemeString(), Is.EqualTo("v7"));
             // Driver type name must match V7DriverProvider.FileSystemType exactly ("V7"), because
-            // DiskImageVolumeProvider looks the provider up by this string. "BSD-V7" would find
+            // the disk image source looks the driver up by this string. "BSD-V7" would find
             // no provider at all.
             Assert.That(FileSystemScheme.V7.ToDriverTypeName(), Is.EqualTo("V7"));
             Assert.That(FileSystemScheme.V7.IsLocalDiskImage(), Is.True);

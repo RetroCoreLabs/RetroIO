@@ -222,6 +222,29 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     /// <inheritdoc/>
     public FileSystemCapabilities GetAttributeCapabilities() => _holdsProperties ? _properties : FileSystemCapabilities.Basic;
 
+    /// <summary>
+    /// Gives the source's own free and total space, from its description.
+    /// </summary>
+    /// <param name="path">
+    /// Any path served from the source; the whole source has one answer.
+    /// </param>
+    /// <param name="freeBytes">
+    /// The free space, in bytes.
+    /// </param>
+    /// <param name="totalBytes">
+    /// The total space, in bytes.
+    /// </param>
+    /// <returns>
+    /// True when the source gives both.
+    /// </returns>
+    public bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    {
+        FileSourceDescription d = _source.Describe();
+        freeBytes = d.FreeBytes ?? 0;
+        totalBytes = d.TotalBytes ?? 0;
+        return d.FreeBytes.HasValue && d.TotalBytes.HasValue;
+    }
+
     /// <inheritdoc/>
     public IDictionary<string, object>? GetObjectProperties(string path)
     {

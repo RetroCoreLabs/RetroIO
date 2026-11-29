@@ -10,6 +10,7 @@ using System.Buffers.Binary;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Local.Drivers;
 using RetroIO.Storage.Local.Images;
 
@@ -58,29 +59,24 @@ namespace RetroIO.Storage.Local.Tests
         {
             string path = MakeDisk("DISK" + extension, extension == ".vhd");
 
-            using DiskImageVolumeProvider provider = NewProvider();
-            provider.Mount("file:///" + path + "#0", "v", readOnly: false);
-            UrnContext v = new UrnContext { VolumeId = "v" };
-
-            Assert.That(provider.GetMountInfo("v")!.FileSystemType, Is.EqualTo("FAT16"));
-            Assert.That(provider.ListDirectory(v, "/"), Is.Empty);
-
             byte[] first = Pattern(5000, 1);
             byte[] second = Pattern(3000, 7);
-            provider.WriteFile(v, "/HELLO.TXT", first);
-            Assert.That(provider.ReadFile(v, "/HELLO.TXT"), Is.EqualTo(first));
-            provider.WriteFile(v, "/HELLO.TXT", second);
-            Assert.That(provider.ReadFile(v, "/HELLO.TXT"), Is.EqualTo(second));
-            provider.WriteFile(v, "/GONE.BIN", first);
-            provider.DeleteFile(v, "/GONE.BIN");
-            provider.Unmount("v");
+            using (IFileSource v = Open(path, readOnly: false))
+            {
+                Assert.That(((DriverFileSource)v).Driver.FileSystemType, Is.EqualTo("FAT16"));
+                Assert.That(v.ListAsync("/").GetAwaiter().GetResult(), Is.Empty);
+                Write(v, "/HELLO.TXT", first);
+                Assert.That(Read(v, "/HELLO.TXT"), Is.EqualTo(first));
+                Write(v, "/HELLO.TXT", second);
+                Assert.That(Read(v, "/HELLO.TXT"), Is.EqualTo(second));
+                Write(v, "/GONE.BIN", first);
+                v.DeleteAsync("/GONE.BIN").GetAwaiter().GetResult();
+            }
 
-            // Mount again: what was written is on the file.
-            provider.Mount("file:///" + path + "#0", "w", readOnly: true);
-            UrnContext w = new UrnContext { VolumeId = "w" };
-            DirectoryEntry[] entries = provider.ListDirectory(w, "/");
-            Assert.That(entries.Length, Is.EqualTo(1));
-            Assert.That(provider.ReadFile(w, "/HELLO.TXT"), Is.EqualTo(second));
+            // Open again: what was written is on the file.
+            using IFileSource w = Open(path, readOnly: true);
+            Assert.That(w.ListAsync("/").GetAwaiter().GetResult().Count, Is.EqualTo(1));
+            Assert.That(Read(w, "/HELLO.TXT"), Is.EqualTo(second));
         }
 
         [Test]
@@ -105,15 +101,12 @@ namespace RetroIO.Storage.Local.Tests
             string path = MakeDisk("DISK.vhd", vhd: true);
             byte[] footerBefore = Tail(path, FixedVhd.FooterBytes);
 
-            using (DiskImageVolumeProvider provider = NewProvider())
+            using (IFileSource v = Open(path, readOnly: false))
             {
-                provider.Mount("file:///" + path + "#0", "v", readOnly: false);
-                UrnContext v = new UrnContext { VolumeId = "v" };
                 for (int i = 0; i < 20; i++)
                 {
-                    provider.WriteFile(v, "/F" + i + ".BIN", Pattern(20000, i));
+                    Write(v, "/F" + i + ".BIN", Pattern(20000, i));
                 }
-                provider.Unmount("v");
             }
 
             Assert.That(Tail(path, FixedVhd.FooterBytes), Is.EqualTo(footerBefore));
@@ -200,8 +193,7 @@ namespace RetroIO.Storage.Local.Tests
         {
             string path = MakeDisk("DISK.vhd", vhd: true);
             PatchFooterByte(path, 63, 3, fixChecksum: true);
-            using DiskImageVolumeProvider provider = NewProvider();
-            IOException ex = Assert.Throws<IOException>(() => provider.Mount("file:///" + path + "#0", "v", readOnly: true))!;
+            FileSourceException ex = Assert.Throws<FileSourceException>(() => Open(path, readOnly: true))!;
             Assert.That(ex.Message, Does.Contain("dynamic"));
         }
 
@@ -274,19 +266,16 @@ namespace RetroIO.Storage.Local.Tests
         {
             string raw = MakeDisk("DISK.img", vhd: false);
             byte[] data = Pattern(12345, 9);
-            using (DiskImageVolumeProvider provider = NewProvider())
+            using (IFileSource v = Open(raw, readOnly: false))
             {
-                provider.Mount("file:///" + raw + "#0", "v", readOnly: false);
-                provider.WriteFile(new UrnContext { VolumeId = "v" }, "/KEEP.DAT", data);
-                provider.Unmount("v");
+                Write(v, "/KEEP.DAT", data);
             }
 
             string vhd = Path.Combine(_dir, "OUT.vhd");
             DiskImageConverter.RawToFixedVhd(raw, vhd, null);
-            using (DiskImageVolumeProvider provider = NewProvider())
+            using (IFileSource w = Open(vhd, readOnly: true))
             {
-                provider.Mount("file:///" + vhd + "#0", "w", readOnly: true);
-                Assert.That(provider.ReadFile(new UrnContext { VolumeId = "w" }, "/KEEP.DAT"), Is.EqualTo(data));
+                Assert.That(Read(w, "/KEEP.DAT"), Is.EqualTo(data));
             }
         }
 
@@ -459,11 +448,25 @@ namespace RetroIO.Storage.Local.Tests
         private const int TestSectors = 17;
         private static readonly long TestDiskBytes = PcImageFactory.CreateBlankHardDisk(PcHddPreset.At20MB).Length;
 
-        private static DiskImageVolumeProvider NewProvider()
+        // Opens the image's first MBR partition through the disk image source, as a program would.
+        private static IFileSource Open(string path, bool readOnly)
         {
             DriverFactory factory = new DriverFactory();
             factory.Register(new PcFloppyDriverProvider());
-            return new DiskImageVolumeProvider(factory);
+            return DiskImageFileSource.Open(factory, path, readOnly, null, "0");
+        }
+
+        private static void Write(IFileSource source, string path, byte[] data)
+        {
+            source.WriteAsync(path, new MemoryStream(data)).GetAwaiter().GetResult();
+        }
+
+        private static byte[] Read(IFileSource source, string path)
+        {
+            using Stream s = source.OpenReadAsync(path).GetAwaiter().GetResult();
+            using MemoryStream copy = new MemoryStream();
+            s.CopyTo(copy);
+            return copy.ToArray();
         }
 
         private string MakeDisk(string name, bool vhd)

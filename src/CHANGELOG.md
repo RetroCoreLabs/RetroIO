@@ -44,6 +44,27 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   `ZipFileSource`), the Storage.Local `MountConfigStore` (use `UnifiedMountConfigStore`), and
   `IFileSystemMetadataDescriptor` with `IFileSystemDriver.GetMetadataDescriptor` (use the property
   descriptions in `FileSystemCapabilities`).
+- **Removed (breaking)**: the old storage layer, now that everything runs on file sources:
+  `RetroVFS`, `VfsCore` and its caches, `MountRegistry`, `IVolumeProvider` with `MountInfo`, the
+  volume providers (`NativeVolumeProvider`, `TnfsVolumeProvider`, `FtpVolumeProvider`,
+  `SftpVolumeProvider`, `EconetVolumeProvider`, `DiskImageVolumeProvider`,
+  `AzureBlobVolumeProvider`), `VfsFileSystemBackend` and `VfsWriteBackFileStream`. Use the file
+  source of each kind, `FileSourceFileSystemBackend` to serve one, and `DiskImageFileSource` for an
+  image.
+- `RetroIO.Storage.Local`: **`DiskImageFileSource`** and the `diskimage` kind: an image file opened
+  with its format found or named, and a partition picked (`raw` or empty for the whole image, `a` to
+  `h` for a BSD or Sun label, `0` to `3` for an MBR entry); the format choice lists the factory's
+  formats. This is the opening rule of the removed disk image provider, kept whole.
+- `RetroIO.Protocols.DriveWire`: an image's format is found from its contents by the drivers'
+  detection, not from its file name; a VDK image saved as `.dsk` now opens as VDK. A file no format
+  knows is refused. **Breaking** for a file the old rule opened only because of its name.
+- `RetroIO.Protocols.Econet`: **fix** - the disc free-space answer (`*FREE`) read the drive of the
+  path the server computed, so a disc served from a file source got the server's "unknown" answer
+  or a drive of this computer. It now asks the disc's own storage (`IFileSystemBackend.TryGetSpace`,
+  new, with a "not known" default).
+- `RetroIO.Demo`: rewritten on file sources. Every menu comes from the kind descriptions and the
+  driver factory, so it names no format and no kind; it browses, shows properties, reads raw blocks,
+  and copies with properties in both directions.
 - `RetroIO.Storage.Providers`: **ZIP files as a read-only source** (`ZipFileSource`, kind `zip`,
   added by `FileSourceKinds.AddTo`).
 - `RetroIO.Server.Hosting`: the Econet discs and the COSMOS file server are served through file

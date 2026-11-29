@@ -47,7 +47,7 @@ rather than links because a relative link across repositories would 404 on GitHu
 - Bulk transfer on dynamic Econet ports (SAVE inbound, LOAD outbound with client ACK)
 - Disc layout bootstrap (`0{DiscName}/USER`)
 - Login via `*I AM` / `LOGIN` / `LOGON` through **RetroIDP** (`EconetUserDirectory`)
-- **AUN client** (`AunFileServerClient`) and **RetroVFS volume provider** (`EconetVolumeProvider` in `RetroIO.Storage.Providers`)
+- **AUN client** (`AunFileServerClient`) and **file source** (`EconetFileSource` in `RetroIO.Storage.Providers`, read-only for now)
 - Rate limiting and audit hooks on inbound AUN (when host registers `InMemoryRateLimiter` / `SecurityEventEmitter`)
 - Core file ops: examine/catalogue, load, save, open, close, delete, mkdir, bye
 - Disc catalogue (`0NAME` directories), read disc names, read version
@@ -690,7 +690,7 @@ For load/save, the DFS client uses FS opcodes + bulk ports after login — not p
 | Boot option (`0x16`) | **Done** | `BootOptionTests` | Persisted to user record; reported at login |
 | Multi-user | **Partial** | RetroIDP users + 256 session slots | |
 | AUN client library | **Done** | `AunFileServerClient`, `AunFileServerClientTests` | |
-| RetroVFS volume provider | **Done** | `EconetVolumeProvider`, `EconetVolumeProviderTests` | |
+| File source | **Partial** | `EconetFileSource`, `EconetFileSourceTests` | Lists and reads; saving is not written yet |
 | Rate limiting on AUN | **Done** | `EconetFileServerService` | When host wires `InMemoryRateLimiter` |
 | Bridge | **Missing** | No bridge code | |
 | Physical wire | **Missing** | No GPIO/ADLC | |

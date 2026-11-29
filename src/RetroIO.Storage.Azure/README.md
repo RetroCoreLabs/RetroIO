@@ -68,7 +68,7 @@ Blob storage is not a seekable device, so this package trades bandwidth for comp
 
 | Type | Role |
 |---|---|
-| `AzureBlobVolumeProvider` | Mounts a container as a RetroFS volume |
+| `AzureBlobFileSource` | A container as a file source, with its kind (`AzureBlobFileSourceKind`) |
 | `AzureBlobFileSystemBackend` | `IFileSystemBackend` over blobs, with directories simulated |
 | `AzureBlobFileStream` | Staged locally, uploaded on close |
 | `AzureBlobOptions` | Account, container and credentials |

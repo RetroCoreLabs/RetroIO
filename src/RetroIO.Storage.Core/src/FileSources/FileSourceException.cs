@@ -118,7 +118,7 @@ namespace RetroIO.Storage.Core.FileSources
 
         /// <summary>
         /// Gives the .NET exception the older storage interfaces promise for this failure
-        /// (<see cref="IVolumeProvider"/> callers pick their answer by exception type), with this
+        /// (callers written on <c>IFileSystemBackend</c>, such as the file servers, pick their answer by exception type), with this
         /// one kept inside.
         /// </summary>
         /// <returns>

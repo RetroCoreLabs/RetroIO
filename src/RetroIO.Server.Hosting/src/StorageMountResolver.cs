@@ -82,7 +82,7 @@ public static class StorageMountResolver
                     $"{what} references mount '{mountRef}', but that registry entry has no ProviderType/SourceUri.");
 
             // Credentials on a referenced mount are not propagated through the mount path yet
-            // (VfsCore.Mount takes no credential args). Fail loud rather than silently authenticate as
+            // (ServedSources.Open takes the address only, no user or password). Fail loud rather than silently authenticate as
             // anonymous — embed creds in the URI or use an inline mount until credential plumbing lands.
             if (!string.IsNullOrEmpty(entry.Username) || !string.IsNullOrEmpty(entry.Password))
                 throw new NotSupportedException(

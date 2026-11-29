@@ -186,4 +186,31 @@ public interface IFileSystemBackend
     /// The path the object had.
     /// </param>
     void DeleteObjectProperties(string path);
+
+    /// <summary>
+    /// Gives the free and the total space of the storage that holds a path, when the storage knows it.
+    /// </summary>
+    /// <remarks>
+    /// The answer belongs to the storage behind the path (a disk image, a server, a host drive), never to
+    /// whatever drive this computer happens to run on. The default says "not known", which is the honest
+    /// answer for a backend that cannot find out.
+    /// </remarks>
+    /// <param name="path">
+    /// A path in the backend's own form.
+    /// </param>
+    /// <param name="freeBytes">
+    /// The free space, in bytes.
+    /// </param>
+    /// <param name="totalBytes">
+    /// The total space, in bytes.
+    /// </param>
+    /// <returns>
+    /// True when both are known.
+    /// </returns>
+    bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    {
+        freeBytes = 0;
+        totalBytes = 0;
+        return false;
+    }
 }

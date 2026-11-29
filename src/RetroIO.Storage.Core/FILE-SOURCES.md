@@ -289,14 +289,38 @@ Step 6, second part, 2026-11-29:
   ZIP source replaces them), the Storage.Local `MountConfigStore`, and `IFileSystemMetadataDescriptor`
   with `IFileSystemDriver.GetMetadataDescriptor` (every driver returned null; the property
   descriptions in `FileSystemCapabilities` do that job).
-- Not done yet: removing `VfsFileSystemBackend`, the VFS core and the old providers once nothing
-  uses them (checked 2026-11-29: no other RetroCore Labs repository uses them); the Econet
-  free-space answer still asks the host drive.
+
+Step 6, third part, 2026-11-29:
+- `DiskImageFileSource` and the `diskimage` kind (Storage.Local): the old disk image provider's
+  opening rule (format named or detected, partition raw, a to h or 0 to 3, a fixed VHD without its
+  footer, the FFS image path), with the image streams closed after the driver, because not every
+  driver closes its own. Tests: `DiskImageFileSourceTests`, and `FixedVhdTests` moved onto it.
+- The demo program rewritten on file sources, built only from the kind descriptions and the
+  driver factory.
+- Removed: `RetroVFS`, `VfsCore` and its caches, `MountRegistry`, `IVolumeProvider`, `MountInfo`,
+  every old provider, `VfsFileSystemBackend`, `VfsWriteBackFileStream`, and their tests. Tests of
+  things that still exist were moved onto file sources: the Econet server over a folder source,
+  the two-disc composite, the COSMOS folder store over a served source, the host folder path
+  rules, the FTPS certificate rule, the SFTP host key rules against a real server and the key file
+  checks, and the Azure bulk test (now reading every file back byte for byte).
+- DriveWire picks the driver by the drivers' own detection among the Dragon/CoCo formats, not by
+  the file extension. Test: a VDK saved as `.dsk` opens as VDK (fails on the old rule).
+- With this, every row of section 6 is done and `IVolumeProvider` is gone.
+- The Econet free-space answer (`*FREE`) comes from the disc's own storage
+  (`IFileSystemBackend.TryGetSpace`: a host folder's drive, a served source's `Describe()`, the
+  disc a path is on in the composite), no longer from the drive of whatever path the server
+  computed. Test: `DiscFreeSpace_IsTheSourcesOwn_NotTheHostDrives` (fails on the old code, which
+  answered its "unknown" value).
+- Not done yet: `IFileSystemBackend` is still the shape the TNFS, Econet and COSMOS servers are
+  written on, with `FileSourceFileSystemBackend` between them and a source. Only the folder source
+  gives its size in `Describe()`; a disk image source gives none, because the drivers have no
+  free-space call (see Order of work).
 
 ## Order of work
 
 Each step ships with its tests, and RetroCommander moves with it:
 
 4. `CosmosFileSource` (part 2c), tested against RetroIO's own server, then on D100.
-6. The servers on `IFileSource`, then remove what section 6 lists, and retire `IVolumeProvider` and
-   `IFileSystemBackend`.
+6. Retire `IFileSystemBackend`: the TNFS, Econet and COSMOS servers call `IFileSource` directly.
+7. Free and total space from every disk driver, counted from its own allocation table (the BAM,
+   the FAT, the bit map), given by `DriverFileSource.Describe()`. RetroCommander asked for it.

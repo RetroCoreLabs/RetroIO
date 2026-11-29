@@ -28,13 +28,13 @@ ANFS at once.
 - **Serving files to real Acorn hardware** or an emulator, as a Level-3 file server.
 - Logging users in against **RetroIDP** — `*I AM` resolves to a `RetroUser`, so Econet shares the identity
   system with everything else.
-- Serving **several discs**, including a mix of local directories, disk images and remote mounts, through
+- Serving **several discs**, a mix of local folders and remote TNFS shares, through
   `CompositeVfsFileSystemBackend`.
 - Controlling which discs a user can see (`*DISCMASK`), and System-user operations like setting another
   user's password or the server clock.
 - **Being a client**: `AunFileServerClient` does `*I AM`, examine and load against somebody else's
   Level-3 server.
-- Mounting a remote Econet server as a volume, through `EconetVolumeProvider`.
+- Opening a remote Econet server as a file source, through `EconetFileSource` (read-only for now).
 - **Analysing interop**: `EconetProtocolDiagnostics` traces requests and replies, and
   `EconetServerJsonLog` writes structured JSONL — which is how `*CAT` differences against BeebEm/DNFS were
   found.

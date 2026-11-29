@@ -15,7 +15,6 @@ using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Core.VFS;
 
 namespace RetroIO.Tests.Server.Hosting;
 

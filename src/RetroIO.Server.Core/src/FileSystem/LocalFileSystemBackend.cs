@@ -210,6 +210,43 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     public string GetFullPath(string path) => Path.GetFullPath(path);
 
     /// <summary>
+    /// Gives the free and total space of the host drive that holds the path.
+    /// </summary>
+    /// <param name="path">
+    /// A folder on this computer.
+    /// </param>
+    /// <param name="freeBytes">
+    /// The space free to this user, in bytes.
+    /// </param>
+    /// <param name="totalBytes">
+    /// The drive's size, in bytes.
+    /// </param>
+    /// <returns>
+    /// True when the folder is there and its drive is ready.
+    /// </returns>
+    public bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    {
+        freeBytes = 0;
+        totalBytes = 0;
+        string full = Path.GetFullPath(path);
+        string? root = Path.GetPathRoot(full);
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(full))
+        {
+            return false;
+        }
+
+        DriveInfo drive = new DriveInfo(root);
+        if (!drive.IsReady)
+        {
+            return false;
+        }
+
+        freeBytes = drive.AvailableFreeSpace;
+        totalBytes = drive.TotalSize;
+        return true;
+    }
+
+    /// <summary>
     /// Combines path segments, using <see cref="Path.Combine(string[])"/>.
     /// </summary>
     /// <param name="paths">

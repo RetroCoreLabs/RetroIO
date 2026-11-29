@@ -7,1555 +7,449 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
-using System.Threading.Tasks;
-using RetroIO.Server.Core.FileSystem;
+using System.Text;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Local;
 using RetroIO.Storage.Local.Drivers;
 using RetroIO.Storage.Ndfs.Drivers;
-using RetroIO.Storage.Providers;
-using RetroIO.Storage.Utilities;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Demo
 {
-    class Program
+    /// <summary>
+    /// A console walk through the RetroIO file sources: open anything with files in it, browse it,
+    /// read a file or a raw block, and copy files out and in with their properties.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Nothing is named here</b></para>
+    /// The list of things to open is the registry of source kinds, and each kind's questions are its
+    /// own setting descriptions; the formats are the driver factory's. A new kind or driver shows up
+    /// here without a change to this program.
+    /// </remarks>
+    internal static class Program
     {
-        private static RetroVFS? _vfs;
+        private static readonly List<IFileSource> s_open = new List<IFileSource>();
+        private static readonly List<string> s_openNames = new List<string>();
+        private static FileSourceKindRegistry s_kinds = null!;
+        private static DriverFactory s_drivers = null!;
 
-        static void Main(string[] args)
+        private static void Main()
         {
-            PrintBanner();
+            s_drivers = new DriverFactory();
+            s_drivers.Register(new CommodoreDiskDriverProvider());
+            s_drivers.Register(new T64DriverProvider());
+            s_drivers.Register(new PcFloppyDriverProvider());
+            s_drivers.Register(new DragonVdkDriverProvider());
+            s_drivers.Register(new DragonDskDriverProvider());
+            s_drivers.Register(new DragonDmkDriverProvider());
+            s_drivers.Register(new NdfsDriverProvider());
+            s_drivers.Register(new V7DriverProvider());
+            s_drivers.Register(new FfsDriverProvider());
+            s_drivers.Register(new CpmDriverProvider());
 
-            // Initialize
-            TestImagesSetup.CreateDirectoryStructure();
-            string testImagesRoot = PathHelper.GetTestImagesPath();
-            Console.WriteLine($"Test images directory: {testImagesRoot}");
-            Console.WriteLine();
+            s_kinds = new FileSourceKindRegistry();
+            s_kinds.Add(new DiskImageFileSourceKind(s_drivers));
+            FileSourceKinds.AddTo(s_kinds);
+            RetroIO.Storage.Azure.AzureBlobFileSourceKind.AddTo(s_kinds);
 
-            // Setup mount manager with unified persistence
-            _vfs = new RetroVFS(enablePersistence: true);
-
-            // Setup factory and register providers
-            DriverFactory factory = new DriverFactory();
-            factory.Register(new CommodoreDiskDriverProvider());  // Handles D64/D71/D81
-            factory.Register(new T64DriverProvider());
-            factory.Register(new PcFloppyDriverProvider());       // Handles PC floppies (360K-2.88M, FAT12)
-            factory.Register(new DragonVdkDriverProvider());      // Handles Dragon/CoCo VDK (DragonDOS)
-            factory.Register(new DragonDskDriverProvider());      // Handles Dragon/CoCo DSK/JVC (DragonDOS)
-            factory.Register(new DragonDmkDriverProvider());      // Handles Dragon/CoCo DMK (DragonDOS, DECB, OS-9)
-            factory.Register(new NdfsDriverProvider());           // Handles NDFS (Nord Disk File System)
-            factory.Register(new V7DriverProvider());             // Handles UNIX V7 filesystem (1979)
-            factory.Register(new FfsDriverProvider());            // Handles Berkeley Fast File System (FFS/UFS)
-
-            _vfs.RegisterProvider(new DiskImageVolumeProvider(factory));
-            _vfs.RegisterProvider(new NativeVolumeProvider());
-            _vfs.RegisterProvider(new TnfsVolumeProvider());
-            _vfs.RegisterProvider(new RetroIO.Storage.Azure.AzureBlobVolumeProvider());
-            _vfs.RegisterProvider(new FtpVolumeProvider());
-            _vfs.RegisterProvider(new SftpVolumeProvider());
-
-            // Load all persisted mounts
-            _vfs.LoadPersistedMounts();
-
-            // Main menu loop
-            bool running = true;
-            while (running)
-            {
-                ShowMainMenu();
-                string? choice = Console.ReadLine();
-
-                switch (choice)
-                {
-                    case "1":
-                        MountLocalImage();
-                        break;
-                    case "2":
-                        MountTnfsServer();
-                        break;
-                    case "3":
-                        MountLocalDirectory();
-                        break;
-                    case "4":
-                        MountAzureBlobStorage();
-                        break;
-                    case "5":
-                        MountFtpServer();
-                        break;
-                    case "6":
-                        MountSftpServer();
-                        break;
-                    case "7":
-                        ListAllMounts();
-                        break;
-                    case "8":
-                        BrowseMount();
-                        break;
-                    case "9":
-                        UnmountVolume();
-                        break;
-                    case "10":
-                        CompareFormats();
-                        break;
-                    case "11":
-                        ReadFileDemo();
-                        break;
-                    case "12":
-                        ReadBlockDemo();
-                        break;
-                    case "13":
-                        ShowStatistics();
-                        break;
-                    case "0":
-                        running = false;
-                        break;
-                    default:
-                        Console.WriteLine("Invalid choice. Please try again.");
-                        PressAnyKey();
-                        break;
-                }
-            }
-
-            // Cleanup
-            Cleanup();
-            Console.WriteLine();
-            Console.WriteLine("Thank you for using RetroFS!");
-        }
-
-        static void PrintBanner()
-        {
-            Console.Clear();
-            Console.WriteLine("╔═══════════════════════════════════════════════════════════════════════╗");
-            Console.WriteLine("║                        RETROFS DEMO v1.0                              ║");
-            Console.WriteLine("║              Accessing yesterday's data with today's standards       ║");
-            Console.WriteLine("╠═══════════════════════════════════════════════════════════════════════╣");
-            Console.WriteLine("║  Multi-Protocol Retro Filesystem Access                              ║");
-            Console.WriteLine("║  • Commodore: D64, D71, D81 (CBM DOS), T64 (Tape Archive)            ║");
-            Console.WriteLine("║  • PC Floppy: 360K-2.88M (FAT12/FAT16)                               ║");
-            Console.WriteLine("║  • Dragon/CoCo: VDK, DSK/JVC (DragonDOS)                             ║");
-            Console.WriteLine("║  • Nord Data: NDFS (Nord Disk File System) with user management      ║");
-            Console.WriteLine("║  • Amiga: ADF 880KB/1.76MB (OFS/FFS) [planned]                       ║");
-            Console.WriteLine("║  • Network: TNFS, FTP/FTPS, SFTP/SSH                                 ║");
-            Console.WriteLine("║  • Archives: ZIP, TAR (plugin-based)                                 ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-        }
-
-        static void ShowMainMenu()
-        {
-            Console.Clear();
-            PrintBanner();
-
-            Console.WriteLine("╔════════════════════════ MAIN MENU ═══════════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  MOUNTING                                                             ║");
-            Console.WriteLine("║    1. Mount local disk image (D64/D71/D81/T64/IMG/VDK)               ║");
-            Console.WriteLine("║    2. Mount TNFS server (network)                                    ║");
-            Console.WriteLine("║    3. Mount local directory (Windows/Linux/UNC)                      ║");
-            Console.WriteLine("║    4. Mount Azure Blob Storage (cloud - Azurite)                    ║");
-            Console.WriteLine("║    5. Mount FTP/FTPS server (network)                                ║");
-            Console.WriteLine("║    6. Mount SFTP/SSH server (network)                                ║");
-            Console.WriteLine("║    7. List all mounted volumes                                       ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  OPERATIONS                                                           ║");
-            Console.WriteLine("║    8. Browse mounted volume                                          ║");
-            Console.WriteLine("║    9. Unmount volume                                                 ║");
-            Console.WriteLine("║   10. Compare filesystem formats                                     ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  ADVANCED                                                             ║");
-            Console.WriteLine("║   11. Read file (hex dump)                                           ║");
-            Console.WriteLine("║   12. Read block/sector (low-level)                                  ║");
-            Console.WriteLine("║   13. Show statistics                                                ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║    0. Exit                                                           ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-            Console.Write("Enter choice: ");
-        }
-
-        static void MountLocalImage()
-        {
-            Console.Clear();
-            Console.WriteLine("╔══════════════════════ MOUNT LOCAL IMAGE ═════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Commodore:  D64 (170KB), D71 (340KB), D81 (800KB), T64 (tape)       ║");
-            Console.WriteLine("║  PC Floppy:  IMG/IMA/VFD/FLP (360KB, 720KB, 1.2MB, 1.44MB, 2.88MB)   ║");
-            Console.WriteLine("║  Dragon:     VDK/DSK/JVC (160KB-720KB, DragonDOS)                    ║");
-            Console.WriteLine("║  Nord Data:  ND/NDFS/NORD (Nord Disk File System, multi-user)        ║");
-            Console.WriteLine("║  Amiga:      ADF (880KB, 1.76MB) [planned]                           ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-
-            Console.Write("Enter path or filename: ");
-            string? input = Console.ReadLine();
-
-            if (string.IsNullOrEmpty(input))
-            {
-                Console.WriteLine("Cancelled.");
-                PressAnyKey();
-                return;
-            }
-
-            // Try to resolve path
-            string imagePath = ResolvePath(input);
-            if (!File.Exists(imagePath))
-            {
-                Console.WriteLine($"Error: File not found: {imagePath}");
-                PressAnyKey();
-                return;
-            }
-
-            Console.Write("Volume ID (unique identifier): ");
-            string? volumeId = Console.ReadLine();
-            if (string.IsNullOrEmpty(volumeId))
-            {
-                volumeId = $"local-{_vfs!.GetAllMounts().Length + 1}";
-                Console.WriteLine($"Using default: {volumeId}");
-            }
-
-            Console.Write("Read-only? (Y/n): ");
-            bool readOnly = (Console.ReadLine()?.ToLower() != "n");
-
+            Console.WriteLine("RetroIO demo - open anything with files in it.");
             try
             {
-                Console.WriteLine();
-                Console.WriteLine("Mounting...");
-
-                MountInfo mount = _vfs!.Mount("diskimage", imagePath, volumeId, readOnly);
-
-                Console.WriteLine();
-                Console.WriteLine("✓ Mount successful!");
-                Console.WriteLine($"  Volume ID:     {mount.VolumeId}");
-                Console.WriteLine($"  Filesystem:    {mount.FileSystemType}");
-                Console.WriteLine($"  Label:         {mount.VolumeLabel}");
-                Console.WriteLine($"  Volume Type:   {mount.Type}");
-                Console.WriteLine($"  Read-Only:     {mount.IsReadOnly}");
-                Console.WriteLine($"  Block Access:  {mount.HasBlockAccess}");
-                if (mount.TotalSize.HasValue)
+                while (true)
                 {
-                    Console.WriteLine($"  Total Size:    {FormatBytes(mount.TotalSize.Value)}");
-                }
-                if (mount.FreeSpace.HasValue)
-                {
-                    Console.WriteLine($"  Free Space:    {FormatBytes(mount.FreeSpace.Value)}");
+                    Console.WriteLine();
+                    Console.WriteLine("1. Open a source       2. List open sources   3. Browse a source");
+                    Console.WriteLine("4. Close a source      5. Formats the drivers know");
+                    Console.WriteLine("0. Exit");
+                    string choice = Ask("Choice");
+                    if (choice == "0")
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        switch (choice)
+                        {
+                            case "1": OpenSource(); break;
+                            case "2": ListOpen(); break;
+                            case "3": Browse(); break;
+                            case "4": CloseSource(); break;
+                            case "5": ListFormats(); break;
+                            default: Console.WriteLine("No such choice."); break;
+                        }
+                    }
+                    catch (FileSourceException e)
+                    {
+                        Console.WriteLine("Refused (" + e.Error + "): " + e.Message);
+                    }
                 }
             }
-            catch (Exception ex)
+            finally
             {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Mount failed: {ex.Message}");
-
-                if (ex.InnerException != null)
+                for (int i = 0; i < s_open.Count; i++)
                 {
-                    Console.WriteLine($"  Inner error: {ex.InnerException.Message}");
+                    s_open[i].Dispose();
                 }
-
-                Console.WriteLine($"  Error type: {ex.GetType().Name}");
-                Console.WriteLine($"  Stack trace:");
-                Console.WriteLine($"  {ex.StackTrace?.Replace(Environment.NewLine, Environment.NewLine + "  ")}");
             }
-
-            PressAnyKey();
         }
 
-        static void MountTnfsServer()
+        private static void OpenSource()
         {
-            Console.Clear();
-            Console.WriteLine("╔════════════════════ MOUNT TNFS SERVER ═══════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  TNFS (Trivial Network File System) - Network protocol for retro    ║");
-            Console.WriteLine("║  computers. Public servers host thousands of disk images.            ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Popular servers:                                                     ║");
-            Console.WriteLine("║    • fujinet.online (FujiNet project - Atari, Commodore, Apple)     ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-
-            Console.Write("Enter server address (or press Enter for fujinet.online): ");
-            string? server = Console.ReadLine();
-            if (string.IsNullOrEmpty(server))
+            IReadOnlyList<IFileSourceKind> kinds = s_kinds.Kinds;
+            for (int i = 0; i < kinds.Count; i++)
             {
-                server = "fujinet.online";
-                Console.WriteLine($"Using default: {server}");
+                Console.WriteLine((i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(3) + ". " + kinds[i].Name + " - " + kinds[i].Description);
             }
 
-            Console.Write("Volume ID (unique identifier): ");
-            string? volumeId = Console.ReadLine();
-            if (string.IsNullOrEmpty(volumeId))
+            int pick = AskNumber("Kind", 1, kinds.Count) - 1;
+            IFileSourceKind kind = kinds[pick];
+            Dictionary<string, string> settings = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < kind.ConnectionOptions.Count; i++)
             {
-                volumeId = $"tnfs-{_vfs!.GetAllMounts().Length + 1}";
-                Console.WriteLine($"Using default: {volumeId}");
+                OptionDescription option = kind.ConnectionOptions[i];
+                string value = AskSetting(option);
+                if (value.Length != 0)
+                {
+                    settings[option.Id] = value;
+                }
             }
 
-            try
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Connecting to {server}...");
-                Console.WriteLine("(This may take a few seconds)");
-
-                MountInfo mount = _vfs!.Mount("tnfs", server, volumeId, readOnly: true);
-
-                Console.WriteLine();
-                Console.WriteLine("✓ Connected successfully!");
-                Console.WriteLine($"  Volume ID:     {mount.VolumeId}");
-                Console.WriteLine($"  Server:        {mount.VolumeLabel}");
-                Console.WriteLine($"  Volume Type:   {mount.Type}");
-                Console.WriteLine($"  Source URI:    {mount.SourceUri}");
-                Console.WriteLine($"  Read-Only:     {mount.IsReadOnly}");
-                Console.WriteLine();
-                Console.WriteLine("Note: Most public TNFS servers are read-only.");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Connection failed: {ex.Message}");
-                Console.WriteLine();
-                Console.WriteLine("Troubleshooting:");
-                Console.WriteLine("  • Check internet connection");
-                Console.WriteLine("  • Verify server address");
-                Console.WriteLine("  • Some servers may be offline");
-            }
-
-            PressAnyKey();
+            IFileSource source = kind.OpenAsync(settings).GetAwaiter().GetResult();
+            s_open.Add(source);
+            s_openNames.Add(kind.Name);
+            FileSourceDescription d = source.Describe();
+            Console.WriteLine("Opened " + d.Name + " (" + d.Kind + (d.IsReadOnly ? ", read-only" : string.Empty) + ").");
         }
 
-        static void MountLocalDirectory()
+        private static void ListOpen()
         {
-            Console.Clear();
-            Console.WriteLine("╔═════════════════ MOUNT LOCAL DIRECTORY ══════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Mount a local Windows/Linux directory or UNC network share          ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Supported paths:                                                     ║");
-            Console.WriteLine("║    • Windows drive:     <drive letter>:\\folder                      ║");
-            Console.WriteLine("║    • Linux path:        /folder/subfolder                           ║");
-            Console.WriteLine("║    • UNC share:         \\\\server\\share\\folder                         ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  NOTE: All file operations run under application identity            ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-
-            Console.Write("Enter directory path: ");
-            string? path = Console.ReadLine();
-
-            if (string.IsNullOrEmpty(path))
+            if (s_open.Count == 0)
             {
-                Console.WriteLine("Cancelled.");
-                PressAnyKey();
+                Console.WriteLine("Nothing is open.");
                 return;
             }
 
-            if (!Directory.Exists(path))
+            for (int i = 0; i < s_open.Count; i++)
             {
-                Console.WriteLine($"Error: Directory not found: {path}");
-                PressAnyKey();
+                FileSourceDescription d = s_open[i].Describe();
+                string space = d.TotalBytes.HasValue ? "  " + Bytes(d.FreeBytes ?? 0) + " free of " + Bytes(d.TotalBytes.Value) : string.Empty;
+                Console.WriteLine((i + 1).ToString(CultureInfo.InvariantCulture).PadLeft(3) + ". " + d.Name + " [" + s_openNames[i] + "]" + (d.IsReadOnly ? " read-only" : string.Empty) + space);
+            }
+        }
+
+        private static void CloseSource()
+        {
+            IFileSource? source = PickOpen();
+            if (source != null)
+            {
+                int at = s_open.IndexOf(source);
+                source.Dispose();
+                s_open.RemoveAt(at);
+                s_openNames.RemoveAt(at);
+                Console.WriteLine("Closed.");
+            }
+        }
+
+        private static void ListFormats()
+        {
+            string[] types = s_drivers.GetRegisteredTypes();
+            for (int i = 0; i < types.Length; i++)
+            {
+                IFileSystemDriverProvider? provider = s_drivers.GetProvider(types[i]);
+                Console.WriteLine(types[i].PadRight(12) + (provider == null ? string.Empty : provider.Description));
+            }
+        }
+
+        private static void Browse()
+        {
+            IFileSource? source = PickOpen();
+            if (source == null)
+            {
                 return;
             }
 
-            Console.Write("Volume ID (unique identifier): ");
-            string? volumeId = Console.ReadLine();
-            if (string.IsNullOrEmpty(volumeId))
+            string folder = "/";
+            Console.WriteLine("Commands: ls, cd NAME, cd .., cat NAME, hex NAME, props NAME, get NAME HOSTFOLDER,");
+            Console.WriteLine("          put HOSTFILE, mkdir NAME, rm NAME, block N or block T S, q");
+            while (true)
             {
-                volumeId = $"localfs-{_vfs!.GetAllMounts().Length + 1}";
-                Console.WriteLine($"Using default: {volumeId}");
-            }
-
-            try
-            {
-                Console.WriteLine();
-                Console.WriteLine("Mounting...");
-
-                // Mount using RetroVFS
-                MountInfo mount = _vfs!.Mount("native", path, volumeId, readOnly: false);
-
-                Console.WriteLine();
-                Console.WriteLine("✓ Mount successful!");
-                Console.WriteLine($"  Volume ID:     {mount.VolumeId}");
-                Console.WriteLine($"  Filesystem:    {mount.FileSystemType}");
-                Console.WriteLine($"  Root Path:     {mount.VolumeLabel}");
-                Console.WriteLine($"  Volume Type:   {mount.Type}");
-                Console.WriteLine();
-                Console.WriteLine("You can now browse this directory using option 6.");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Mount failed: {ex.Message}");
-
-                if (ex.InnerException != null)
+                string line = Ask(folder);
+                int space = line.IndexOf(' ');
+                string command = space < 0 ? line : line.Substring(0, space);
+                string rest = space < 0 ? string.Empty : line.Substring(space + 1).Trim();
+                try
                 {
-                    Console.WriteLine($"  Inner error: {ex.InnerException.Message}");
+                    switch (command)
+                    {
+                        case "q":
+                            return;
+                        case "ls":
+                            List(source, folder);
+                            break;
+                        case "cd":
+                            folder = rest == ".." ? Parent(folder) : Folder(source, Join(folder, rest));
+                            break;
+                        case "cat":
+                            Console.WriteLine(Encoding.ASCII.GetString(Read(source, Join(folder, rest))));
+                            break;
+                        case "hex":
+                            Hex(Read(source, Join(folder, rest)));
+                            break;
+                        case "props":
+                            Properties(source, Join(folder, rest));
+                            break;
+                        case "get":
+                            CopyOut(source, folder, rest);
+                            break;
+                        case "put":
+                            CopyIn(source, folder, rest);
+                            break;
+                        case "mkdir":
+                            source.CreateFolderAsync(Join(folder, rest)).GetAwaiter().GetResult();
+                            break;
+                        case "rm":
+                            source.DeleteAsync(Join(folder, rest)).GetAwaiter().GetResult();
+                            break;
+                        case "block":
+                            Block(source, rest);
+                            break;
+                        default:
+                            Console.WriteLine("No such command.");
+                            break;
+                    }
                 }
-
-                Console.WriteLine($"  Error type: {ex.GetType().Name}");
-                Console.WriteLine($"  Stack trace:");
-                Console.WriteLine($"  {ex.StackTrace?.Replace(Environment.NewLine, Environment.NewLine + "  ")}");
+                catch (FileSourceException e)
+                {
+                    Console.WriteLine("Refused (" + e.Error + "): " + e.Message);
+                }
             }
-
-            PressAnyKey();
         }
 
-        static void MountAzureBlobStorage()
+        private static void List(IFileSource source, string folder)
         {
-            Console.Clear();
-            Console.WriteLine("╔══════════════ MOUNT AZURE BLOB STORAGE ══════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Azure Blob Storage provides cloud-based file storage                ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Local Development (Azurite):                                        ║");
-            Console.WriteLine("║    1. Install: npm install -g azurite                                ║");
-            Console.WriteLine("║    2. Run: azurite --silent                                          ║");
-            Console.WriteLine("║    3. Default connection string configured automatically             ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Production Azure:                                                    ║");
-            Console.WriteLine("║    • Enter your Azure Storage connection string                      ║");
-            Console.WriteLine("║    • Format: DefaultEndpointsProtocol=https;AccountName=...         ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-
-            Console.WriteLine("Connection options:");
-            Console.WriteLine("  1. Azurite (local emulator) - Default");
-            Console.WriteLine("  2. Azure Storage (production)");
-            Console.WriteLine();
-            Console.Write("Choose (1/2) or press Enter for Azurite: ");
-            string? option = Console.ReadLine();
-
-            string connectionString;
-            string containerName = "retrofs";
-
-            if (option == "2")
+            IReadOnlyList<FileMetadata> entries = source.ListAsync(folder).GetAwaiter().GetResult();
+            for (int i = 0; i < entries.Count; i++)
             {
-                Console.Write("Enter Azure Storage connection string: ");
-                connectionString = Console.ReadLine() ?? "";
-                if (string.IsNullOrEmpty(connectionString))
-                {
-                    Console.WriteLine("Cancelled.");
-                    PressAnyKey();
-                    return;
-                }
+                FileMetadata e = entries[i];
+                string when = e.ModifiedTime.HasValue ? e.ModifiedTime.Value.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : string.Empty;
+                Console.WriteLine((e.IsDirectory ? "<folder>" : e.Size.ToString(CultureInfo.InvariantCulture)).PadLeft(10) + "  " + when.PadRight(16) + "  " + e.Name);
+            }
 
-                Console.Write("Container name (default: retrofs): ");
-                string? container = Console.ReadLine();
-                if (!string.IsNullOrEmpty(container))
-                {
-                    containerName = container;
-                }
+            Console.WriteLine(entries.Count + " entries.");
+        }
+
+        private static string Folder(IFileSource source, string path)
+        {
+            FileMetadata? entry = source.GetEntryAsync(path).GetAwaiter().GetResult();
+            if (entry == null || !entry.IsDirectory)
+            {
+                throw new FileSourceException(FileSourceError.NotFound, path, "There is no folder " + path + ".");
+            }
+
+            return path;
+        }
+
+        private static void Properties(IFileSource source, string path)
+        {
+            // The labels come from the source's own descriptions of its properties.
+            FileSystemCapabilities described = source.Describe().Properties;
+            IReadOnlyDictionary<string, string> values = source.GetPropertiesAsync(path).GetAwaiter().GetResult();
+            using IEnumerator<KeyValuePair<string, string>> e = values.GetEnumerator();
+            while (e.MoveNext())
+            {
+                OptionDescription? d = described.Describe(e.Current.Key);
+                Console.WriteLine((d == null ? e.Current.Key : d.Label).PadRight(24) + e.Current.Value);
+            }
+
+            if (values.Count == 0)
+            {
+                Console.WriteLine("This source holds no properties for it.");
+            }
+        }
+
+        private static void CopyOut(IFileSource source, string folder, string rest)
+        {
+            int cut = rest.IndexOf(' ');
+            if (cut < 0)
+            {
+                Console.WriteLine("Give the name and the host folder: get NAME HOSTFOLDER");
+                return;
+            }
+
+            string name = rest.Substring(0, cut);
+            using LocalFolderFileSource host = new LocalFolderFileSource(rest.Substring(cut + 1).Trim(), false);
+            FileCopyResult result = FileCopy.CopyWithPropertiesAsync(source, Join(folder, name), host, "/" + name).GetAwaiter().GetResult();
+            Console.WriteLine("Copied." + (result.SideFilePath.Length == 0 ? string.Empty : " Properties kept in " + result.SideFilePath + "."));
+        }
+
+        private static void CopyIn(IFileSource source, string folder, string hostFile)
+        {
+            string full = Path.GetFullPath(hostFile);
+            using LocalFolderFileSource host = new LocalFolderFileSource(Path.GetDirectoryName(full)!, true);
+            string name = Path.GetFileName(full);
+            FileCopyResult result = FileCopy.CopyWithPropertiesAsync(host, "/" + name, source, Join(folder, name)).GetAwaiter().GetResult();
+            Console.WriteLine("Copied." + (result.NotCarried.Count == 0 ? string.Empty : " Not carried: " + string.Join(", ", result.NotCarried) + "."));
+        }
+
+        private static void Block(IFileSource source, string number)
+        {
+            // Raw blocks are a disk image's own; other sources have none.
+            if (source is not DriverFileSource disk || !disk.Driver.HasBlockAccess)
+            {
+                Console.WriteLine("This source has no raw blocks.");
+                return;
+            }
+
+            // One number is a linear block; two are a track and a sector, as Commodore disks count.
+            string[] parts = number.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            BlockAddress address;
+            if (parts.Length == 1 && uint.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out uint lba))
+            {
+                address = BlockAddress.FromLBA(lba);
+            }
+            else if (parts.Length == 2 && byte.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out byte track)
+                && byte.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out byte sector))
+            {
+                address = BlockAddress.FromTrackSector(track, sector);
             }
             else
             {
-                // Azurite default
-                connectionString = "UseDevelopmentStorage=true";
-                Console.WriteLine();
-                Console.WriteLine("Using Azurite (local emulator)");
-                Console.WriteLine($"Connection: {connectionString}");
-                Console.WriteLine($"Container: {containerName}");
-            }
-
-            // Build URI for Azure mount (format: connection_string|container_name)
-            string uri = $"{connectionString}|{containerName}";
-
-            Console.Write("Volume ID (unique identifier): ");
-            string? volumeId = Console.ReadLine();
-            if (string.IsNullOrEmpty(volumeId))
-            {
-                volumeId = $"azure-{_vfs!.GetAllMounts().Length + 1}";
-                Console.WriteLine($"Using default: {volumeId}");
-            }
-
-            try
-            {
-                Console.WriteLine();
-                Console.WriteLine("Mounting Azure Blob Storage...");
-
-                if (connectionString == "UseDevelopmentStorage=true")
-                {
-                    Console.WriteLine();
-                    Console.WriteLine("NOTE: Using Azurite (local emulator)");
-                    Console.WriteLine("Make sure Azurite is running:");
-                    Console.WriteLine("  azurite --silent");
-                    Console.WriteLine();
-                    Console.Write("Press Enter when Azurite is ready...");
-                    Console.ReadLine();
-                }
-
-                MountInfo mount = _vfs!.Mount("azure", uri, volumeId, readOnly: false);
-
-                Console.WriteLine();
-                Console.WriteLine("✓ Mount successful!");
-                Console.WriteLine($"  Volume ID:     {mount.VolumeId}");
-                Console.WriteLine($"  Filesystem:    {mount.FileSystemType}");
-                Console.WriteLine($"  Container:     {mount.VolumeLabel}");
-                Console.WriteLine($"  Volume Type:   {mount.Type}");
-                Console.WriteLine($"  Source URI:    {mount.SourceUri}");
-                Console.WriteLine();
-                Console.WriteLine("You can now browse this Azure container using option 6.");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Mount failed: {ex.Message}");
-
-                if (ex.InnerException != null)
-                {
-                    Console.WriteLine($"  Inner error: {ex.InnerException.Message}");
-                }
-
-                if (connectionString == "UseDevelopmentStorage=true")
-                {
-                    Console.WriteLine();
-                    Console.WriteLine("Troubleshooting:");
-                    Console.WriteLine("  • Make sure Azurite is running: azurite --silent");
-                    Console.WriteLine("  • Check if port 10000 is available");
-                    Console.WriteLine("  • Try: azurite --location <a folder of your choice> --silent");
-                }
-            }
-
-            PressAnyKey();
-        }
-
-        static void MountFtpServer()
-        {
-            Console.Clear();
-            Console.WriteLine("╔════════════════ MOUNT FTP/FTPS SERVER ═══════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  FTP (File Transfer Protocol) provides network file access           ║");
-            Console.WriteLine("║  FTPS adds TLS/SSL encryption for secure transfers                   ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  URN Format: ftp://user:pass@host:port/path                          ║");
-            Console.WriteLine("║              ftps://user:pass@host:port/path                         ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-
-            Console.Write("Enter FTP server (e.g., ftp://user:pass@ftp.example.com/path): ");
-            string? server = Console.ReadLine();
-            if (string.IsNullOrWhiteSpace(server))
-            {
-                Console.WriteLine("Cancelled.");
-                PressAnyKey();
+                Console.WriteLine("Give a block number, or a track and a sector: block N, block T S");
                 return;
             }
 
-            Console.Write("Enter Volume ID (e.g., 'my-ftp-server'): ");
-            string? volumeId = Console.ReadLine();
-            if (string.IsNullOrWhiteSpace(volumeId))
-            {
-                Console.WriteLine("Cancelled.");
-                PressAnyKey();
-                return;
-            }
-
-            try
-            {
-                Console.WriteLine();
-                Console.WriteLine("Mounting...");
-
-                MountInfo mount = _vfs!.Mount("ftp", server, volumeId, readOnly: false);
-
-                Console.WriteLine();
-                Console.WriteLine("✓ Mount successful!");
-                Console.WriteLine($"  Volume ID:     {mount.VolumeId}");
-                Console.WriteLine($"  Filesystem:    {mount.FileSystemType}");
-                Console.WriteLine($"  Server:        {mount.VolumeLabel}");
-                Console.WriteLine($"  Volume Type:   {mount.Type}");
-                Console.WriteLine();
-                Console.WriteLine("You can now browse this FTP server using option 8.");
-                Console.WriteLine();
-                Console.WriteLine("Tip: Use 'ftps://' for secure FTPS connections.");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Mount failed: {ex.Message}");
-
-                if (ex.InnerException != null)
-                {
-                    Console.WriteLine($"  Inner error: {ex.InnerException.Message}");
-                }
-
-                Console.WriteLine();
-                Console.WriteLine("Troubleshooting:");
-                Console.WriteLine("  • Check server address and port");
-                Console.WriteLine("  • Verify username and password");
-                Console.WriteLine("  • Ensure firewall allows FTP (port 21)");
-                Console.WriteLine("  • Try passive mode if behind NAT/firewall");
-            }
-
-            PressAnyKey();
+            byte[] buffer = new byte[4096];
+            int read = disk.Driver.ReadBlock(address, buffer);
+            Hex(buffer.AsSpan(0, read).ToArray());
         }
 
-        static void MountSftpServer()
+        private static byte[] Read(IFileSource source, string path)
         {
-            Console.Clear();
-            Console.WriteLine("╔═══════════════ MOUNT SFTP/SSH SERVER ════════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  SFTP (SSH File Transfer Protocol) provides secure file access       ║");
-            Console.WriteLine("║  Uses SSH encryption for all transfers                               ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  URN Format: sftp://user:pass@host:port/path                         ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  Note: SSH key authentication not yet implemented in demo            ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            Console.WriteLine();
-
-            Console.Write("Enter SFTP server (e.g., sftp://user:pass@ssh.example.com:22/path): ");
-            string? server = Console.ReadLine();
-            if (string.IsNullOrWhiteSpace(server))
-            {
-                Console.WriteLine("Cancelled.");
-                PressAnyKey();
-                return;
-            }
-
-            Console.Write("Enter Volume ID (e.g., 'my-sftp-server'): ");
-            string? volumeId = Console.ReadLine();
-            if (string.IsNullOrWhiteSpace(volumeId))
-            {
-                Console.WriteLine("Cancelled.");
-                PressAnyKey();
-                return;
-            }
-
-            try
-            {
-                Console.WriteLine();
-                Console.WriteLine("Mounting...");
-
-                MountInfo mount = _vfs!.Mount("sftp", server, volumeId, readOnly: false);
-
-                Console.WriteLine();
-                Console.WriteLine("✓ Mount successful!");
-                Console.WriteLine($"  Volume ID:     {mount.VolumeId}");
-                Console.WriteLine($"  Filesystem:    {mount.FileSystemType}");
-                Console.WriteLine($"  Server:        {mount.VolumeLabel}");
-                Console.WriteLine($"  Volume Type:   {mount.Type}");
-                Console.WriteLine();
-                Console.WriteLine("You can now browse this SFTP server using option 8.");
-                Console.WriteLine();
-                Console.WriteLine("Tip: SSH uses port 22 by default.");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Mount failed: {ex.Message}");
-
-                if (ex.InnerException != null)
-                {
-                    Console.WriteLine($"  Inner error: {ex.InnerException.Message}");
-                }
-
-                Console.WriteLine();
-                Console.WriteLine("Troubleshooting:");
-                Console.WriteLine("  • Check server address and port (default: 22)");
-                Console.WriteLine("  • Verify username and password");
-                Console.WriteLine("  • Ensure SSH server is running");
-                Console.WriteLine("  • Check firewall allows SSH (port 22)");
-                Console.WriteLine("  • Password authentication must be enabled on server");
-            }
-
-            PressAnyKey();
+            using Stream s = source.OpenReadAsync(path).GetAwaiter().GetResult();
+            using MemoryStream copy = new MemoryStream();
+            s.CopyTo(copy);
+            return copy.ToArray();
         }
 
-        static void ListAllMounts()
+        private static void Hex(byte[] data)
         {
-            Console.Clear();
-            Console.WriteLine("╔════════════════════ MOUNTED VOLUMES ═════════════════════════════════╗");
-            Console.WriteLine();
-
-            MountInfo[] mounts = _vfs!.GetAllMounts();
-
-            if (mounts.Length == 0)
+            for (int i = 0; i < data.Length; i += 16)
             {
-                Console.WriteLine("  No volumes mounted.");
-                Console.WriteLine();
-                Console.WriteLine("  Use menu options 1 or 2 to mount volumes.");
-            }
-            else
-            {
-                for (int i = 0; i < mounts.Length; i++)
+                StringBuilder line = new StringBuilder(i.ToString("X6", CultureInfo.InvariantCulture) + "  ");
+                StringBuilder text = new StringBuilder();
+                for (int j = 0; j < 16; j++)
                 {
-                    MountInfo mount = mounts[i];
-                    Console.WriteLine($"  [{i + 1}] {mount.VolumeId}");
-                    Console.WriteLine($"      Filesystem:   {mount.FileSystemType}");
-                    Console.WriteLine($"      Label:        {mount.VolumeLabel}");
-                    Console.WriteLine($"      Volume Type:  {mount.Type}");
-                    Console.WriteLine($"      Source:       {mount.SourceUri ?? "(local)"}");
-                    Console.WriteLine($"      Access:       {(mount.IsReadOnly ? "Read-Only" : "Read-Write")}");
-                    Console.WriteLine();
-                }
-            }
-
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            PressAnyKey();
-        }
-
-        static void BrowseMount()
-        {
-            MountInfo? mount = SelectMount("Browse");
-            if (mount == null)
-            {
-                return;
-            }
-
-            try
-            {
-                UrnContext context = new UrnContext { VolumeId = mount.VolumeId };
-                IVolumeProvider? provider = _vfs!.GetProvider(mount.VolumeId);
-                if (provider == null)
-                {
-                    Console.WriteLine("Error: Provider not found.");
-                    PressAnyKey();
-                    return;
-                }
-
-                string currentPath = "/";
-                bool browsing = true;
-
-                while (browsing)
-                {
-                    Console.Clear();
-                    string header = $"BROWSE: {mount.VolumeId}";
-                    int padding = 71 - header.Length;
-                    int leftPad = padding / 2;
-                    int rightPad = padding - leftPad;
-                    Console.WriteLine($"╔═{new string('═', leftPad)}{header}{new string('═', rightPad)}╗");
-                    Console.WriteLine($"  Path: {currentPath}");
-                    Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-                    Console.WriteLine();
-
-                    DirectoryEntry[] entries = provider.ListDirectory(context, currentPath);
-
-                    if (entries.Length == 0)
-                    {
-                        Console.WriteLine("  (empty directory)");
-                    }
-                    else
-                    {
-                        Console.WriteLine("  #   Type  Name                            Size         ");
-                        Console.WriteLine("  ─────────────────────────────────────────────────────────");
-
-                        for (int i = 0; i < entries.Length; i++)
-                        {
-                            DirectoryEntry entry = entries[i];
-                            string type = entry.Metadata.IsDirectory ? "[DIR]" : entry.Metadata.FileType ?? "[???]";
-                            string name = entry.Name.PadRight(30);
-                            if (name.Length > 30) name = name.Substring(0, 27) + "...";
-                            string size = entry.Metadata.IsDirectory ? "" : FormatBytes(entry.Metadata.Size);
-
-                            Console.WriteLine($"  {(i + 1),2}  {type,-5} {name}  {size,10}");
-                        }
-                    }
-
-                    Console.WriteLine();
-                    if (mount.IsReadOnly)
-                    {
-                        Console.WriteLine("Commands: [#] Read, [d#] Enter dir, [..] Parent, [q] Quit");
-                    }
-                    else
-                    {
-                        Console.WriteLine("Commands: [#] Read, [d#] Enter dir, [..] Parent");
-                        Console.WriteLine("          [mkdir] Create dir, [mkfile] Create file, [upload] Upload file, [q] Quit");
-                    }
-                    Console.Write("> ");
-
-                    string? cmd = Console.ReadLine();
-                    if (string.IsNullOrEmpty(cmd))
-                    {
-                        continue;
-                    }
-
-                    cmd = cmd.ToLower().Trim();  // Make case-insensitive and remove whitespace
-
-                    if (cmd == "q" || cmd == "quit")
-                    {
-                        browsing = false;
-                    }
-                    else if (cmd == "..")
-                    {
-                        // Go to parent directory
-                        if (currentPath != "/")
-                        {
-                            int lastSlash = currentPath.LastIndexOf('/');
-                            currentPath = lastSlash > 0 ? currentPath.Substring(0, lastSlash) : "/";
-                        }
-                        else
-                        {
-                            Console.WriteLine("Already at root directory.");
-                            PressAnyKey();
-                        }
-                    }
-                    else if (cmd.StartsWith("d") && int.TryParse(cmd.Substring(1), out int dirIndex))
-                    {
-                        // Enter directory
-                        if (dirIndex > 0 && dirIndex <= entries.Length)
-                        {
-                            DirectoryEntry entry = entries[dirIndex - 1];
-                            if (entry.Metadata.IsDirectory)
-                            {
-                                currentPath = currentPath == "/"
-                                    ? "/" + entry.Name
-                                    : currentPath + "/" + entry.Name;
-                            }
-                            else
-                            {
-                                Console.WriteLine("Not a directory.");
-                                PressAnyKey();
-                            }
-                        }
-                    }
-                    else if (cmd == "mkdir" || cmd.StartsWith("mkdir "))
-                    {
-                        if (mount.IsReadOnly)
-                        {
-                            Console.WriteLine("Error: Volume is read-only.");
-                            PressAnyKey();
-                        }
-                        else
-                        {
-                            string? dirName = null;
-                            if (cmd.Length > 6)
-                            {
-                                dirName = cmd.Substring(6).Trim();
-                            }
-                            CreateDirectory(provider, context, currentPath, dirName);
-                        }
-                    }
-                    else if (cmd == "mkfile" || cmd.StartsWith("mkfile "))
-                    {
-                        if (mount.IsReadOnly)
-                        {
-                            Console.WriteLine("Error: Volume is read-only.");
-                            PressAnyKey();
-                        }
-                        else
-                        {
-                            string? fileName = null;
-                            int? fileSize = null;
-
-                            if (cmd.Length > 7)
-                            {
-                                string[] parts = cmd.Substring(7).Trim().Split(' ', 2);
-                                fileName = parts[0];
-                                if (parts.Length > 1 && int.TryParse(parts[1], out int size))
-                                {
-                                    fileSize = size;
-                                }
-                            }
-                            CreateFile(provider, context, currentPath, fileName, fileSize);
-                        }
-                    }
-                    else if (cmd == "upload" || cmd.StartsWith("upload "))
-                    {
-                        if (mount.IsReadOnly)
-                        {
-                            Console.WriteLine("Error: Volume is read-only.");
-                            PressAnyKey();
-                        }
-                        else
-                        {
-                            string? localPath = null;
-                            if (cmd.Length > 7)
-                            {
-                                localPath = cmd.Substring(7).Trim();
-                            }
-                            UploadFile(provider, context, currentPath, localPath);
-                        }
-                    }
-                    else if (int.TryParse(cmd, out int fileIndex))
-                    {
-                        // Read file
-                        if (fileIndex > 0 && fileIndex <= entries.Length)
-                        {
-                            DirectoryEntry entry = entries[fileIndex - 1];
-                            if (!entry.Metadata.IsDirectory)
-                            {
-                                ShowFileContents(provider, context, currentPath, entry);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // Unknown command
-                        Console.WriteLine();
-                        Console.WriteLine($"Unknown command: '{cmd}'");
-                        Console.WriteLine();
-                        Console.WriteLine("Valid commands:");
-                        Console.WriteLine("  q, quit            - Exit browse mode");
-                        Console.WriteLine("  ..                 - Go to parent directory");
-                        Console.WriteLine("  d#                 - Enter directory (e.g., d1)");
-                        Console.WriteLine("  #                  - Read file (e.g., 3)");
-                        if (!mount.IsReadOnly)
-                        {
-                            Console.WriteLine("  mkdir [name]       - Create directory");
-                            Console.WriteLine("  mkfile [name] [size] - Create file with random data");
-                            Console.WriteLine("  upload [path]      - Upload local file");
-                        }
-                        PressAnyKey();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Error: {ex.Message}");
-                PressAnyKey();
-            }
-        }
-
-        static void ShowFileContents(IVolumeProvider provider, UrnContext context, string path, DirectoryEntry entry)
-        {
-            try
-            {
-                string filePath = path == "/" ? "/" + entry.Name : path + "/" + entry.Name;
-
-                Console.WriteLine();
-                Console.WriteLine($"Reading: {filePath}");
-
-                byte[] data = provider.ReadFile(context, filePath);
-
-                Console.WriteLine($"Size: {data.Length} bytes");
-                Console.WriteLine();
-                Console.WriteLine("Hex dump (first 512 bytes):");
-                Console.WriteLine("Offset   00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  ASCII");
-                Console.WriteLine("───────────────────────────────────────────────────────────────────");
-
-                int displayBytes = Math.Min(data.Length, 512);
-                for (int i = 0; i < displayBytes; i += 16)
-                {
-                    Console.Write($"{i:X6}   ");
-
-                    // Hex values
-                    for (int j = 0; j < 16; j++)
-                    {
-                        if (i + j < displayBytes)
-                        {
-                            Console.Write($"{data[i + j]:X2} ");
-                        }
-                        else
-                        {
-                            Console.Write("   ");
-                        }
-                    }
-
-                    Console.Write(" ");
-
-                    // ASCII representation
-                    for (int j = 0; j < 16 && i + j < displayBytes; j++)
+                    if (i + j < data.Length)
                     {
                         byte b = data[i + j];
-                        char c = (b >= 32 && b <= 126) ? (char)b : '.';
-                        Console.Write(c);
+                        line.Append(b.ToString("X2", CultureInfo.InvariantCulture)).Append(' ');
+                        text.Append(b >= 32 && b <= 126 ? (char)b : '.');
                     }
-
-                    Console.WriteLine();
-                }
-
-                Console.WriteLine();
-                Console.Write("Save to file? (y/N): ");
-                if (Console.ReadLine()?.ToLower() == "y")
-                {
-                    Console.Write("Output filename: ");
-                    string? outFile = Console.ReadLine();
-                    if (!string.IsNullOrEmpty(outFile))
+                    else
                     {
-                        File.WriteAllBytes(outFile, data);
-                        Console.WriteLine($"✓ Saved to {outFile}");
+                        line.Append("   ");
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Error reading file: {ex.Message}");
-            }
 
-            PressAnyKey();
+                Console.WriteLine(line.Append(' ').Append(text).ToString());
+            }
         }
 
-        static void CreateDirectory(IVolumeProvider provider, UrnContext context, string currentPath, string? dirName = null)
+        private static IFileSource? PickOpen()
         {
-            if (string.IsNullOrEmpty(dirName))
+            if (s_open.Count == 0)
             {
-                Console.WriteLine();
-                Console.Write("Directory name: ");
-                dirName = Console.ReadLine();
-
-                if (string.IsNullOrEmpty(dirName))
-                {
-                    Console.WriteLine("Cancelled.");
-                    PressAnyKey();
-                    return;
-                }
-            }
-
-            try
-            {
-                string dirPath = currentPath == "/" ? "/" + dirName : currentPath + "/" + dirName;
-                string placeholderPath = dirPath + "/.placeholder";
-                byte[] emptyData = new byte[0];
-
-                provider.WriteFile(context, placeholderPath, emptyData);
-
-                Console.WriteLine();
-                Console.WriteLine($"✓ Created directory: {dirPath}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Error creating directory: {ex.Message}");
-            }
-
-            PressAnyKey();
-        }
-
-        static void CreateFile(IVolumeProvider provider, UrnContext context, string currentPath, string? fileName = null, int? fileSize = null)
-        {
-            if (string.IsNullOrEmpty(fileName))
-            {
-                Console.WriteLine();
-                Console.Write("File name: ");
-                fileName = Console.ReadLine();
-
-                if (string.IsNullOrEmpty(fileName))
-                {
-                    Console.WriteLine("Cancelled.");
-                    PressAnyKey();
-                    return;
-                }
-            }
-
-            int size;
-            if (fileSize.HasValue)
-            {
-                size = fileSize.Value;
-            }
-            else
-            {
-                Console.Write("File size (bytes): ");
-                string? sizeStr = Console.ReadLine();
-
-                if (!int.TryParse(sizeStr, out size) || size < 0)
-                {
-                    Console.WriteLine("Invalid size.");
-                    PressAnyKey();
-                    return;
-                }
-            }
-
-            if (size > 10 * 1024 * 1024)
-            {
-                Console.WriteLine("Size too large (max 10 MB for demo).");
-                PressAnyKey();
-                return;
-            }
-
-            try
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Creating {size} bytes of random data...");
-
-                byte[] data = new byte[size];
-                Random random = new Random();
-                random.NextBytes(data);
-
-                string filePath = currentPath == "/" ? "/" + fileName : currentPath + "/" + fileName;
-                provider.WriteFile(context, filePath, data);
-
-                Console.WriteLine();
-                Console.WriteLine($"✓ Created file: {filePath}");
-                Console.WriteLine($"  Size: {FormatBytes(size)}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Error creating file: {ex.Message}");
-            }
-
-            PressAnyKey();
-        }
-
-        static void UploadFile(IVolumeProvider provider, UrnContext context, string currentPath, string? localPath = null)
-        {
-            if (string.IsNullOrEmpty(localPath))
-            {
-                Console.WriteLine();
-                Console.Write("Local file path: ");
-                localPath = Console.ReadLine();
-
-                if (string.IsNullOrEmpty(localPath))
-                {
-                    Console.WriteLine("Cancelled.");
-                    PressAnyKey();
-                    return;
-                }
-            }
-
-            if (!File.Exists(localPath))
-            {
-                Console.WriteLine($"Error: File not found: {localPath}");
-                PressAnyKey();
-                return;
-            }
-
-            try
-            {
-                FileInfo fileInfo = new FileInfo(localPath);
-                string fileName = fileInfo.Name;
-
-                Console.WriteLine();
-                Console.WriteLine($"File: {fileName}");
-                Console.WriteLine($"Size: {FormatBytes(fileInfo.Length)}");
-                Console.Write("Upload? (Y/n): ");
-
-                string? confirm = Console.ReadLine();
-                if (confirm?.ToLower() == "n")
-                {
-                    Console.WriteLine("Cancelled.");
-                    PressAnyKey();
-                    return;
-                }
-
-                Console.WriteLine();
-                Console.WriteLine("Uploading...");
-
-                byte[] data = File.ReadAllBytes(localPath);
-                string remotePath = currentPath == "/" ? "/" + fileName : currentPath + "/" + fileName;
-                provider.WriteFile(context, remotePath, data);
-
-                Console.WriteLine();
-                Console.WriteLine($"✓ Uploaded to: {remotePath}");
-                Console.WriteLine($"  Size: {FormatBytes(data.Length)}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"✗ Error uploading file: {ex.Message}");
-            }
-
-            PressAnyKey();
-        }
-
-        static void UnmountVolume()
-        {
-            MountInfo? mount = SelectMount("Unmount");
-            if (mount == null)
-            {
-                return;
-            }
-
-            try
-            {
-                _vfs!.Unmount(mount.VolumeId);
-
-                Console.WriteLine();
-                Console.WriteLine($"✓ Unmounted: {mount.VolumeId}");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Error: {ex.Message}");
-            }
-
-            PressAnyKey();
-        }
-
-        static void CompareFormats()
-        {
-            Console.Clear();
-            Console.WriteLine("╔══════════════════ FILESYSTEM COMPARISON ═════════════════════════════╗");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  COMMODORE FORMATS                                                    ║");
-            Console.WriteLine("║  ─────────────────────────────────────────────────────────────────── ║");
-            Console.WriteLine("║  D64     35 trk   683 sec    170 KB   CBM DOS  Block: T/S (ZBR)      ║");
-            Console.WriteLine("║  D71     70 trk  1366 sec    340 KB   CBM DOS  Block: T/S (ZBR)      ║");
-            Console.WriteLine("║  D81     80 trk  3200 sec    800 KB   CBM DOS  Block: T/S (Flat)     ║");
-            Console.WriteLine("║  T64     N/A     N/A         Variable  Archive  No block access      ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  PC FLOPPY FORMATS                                                    ║");
-            Console.WriteLine("║  ─────────────────────────────────────────────────────────────────── ║");
-            Console.WriteLine("║  360K    40 cyl   720 blk    360 KB   FAT12    Block: CHS (9 SPT)    ║");
-            Console.WriteLine("║  720K    80 cyl  1440 blk    720 KB   FAT12    Block: CHS (9 SPT)    ║");
-            Console.WriteLine("║  1.2M    80 cyl  2400 blk    1.2 MB   FAT12    Block: CHS (15 SPT)   ║");
-            Console.WriteLine("║  1.44M   80 cyl  2880 blk    1.44 MB  FAT12    Block: CHS (18 SPT)   ║");
-            Console.WriteLine("║  2.88M   80 cyl  5760 blk    2.88 MB  FAT12    Block: CHS (36 SPT)   ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  DRAGON/COCO FORMATS                                                  ║");
-            Console.WriteLine("║  ─────────────────────────────────────────────────────────────────── ║");
-            Console.WriteLine("║  VDK SS40  40 trk   720 blk    180 KB   DragonOS Block: CHS (18 SPT)║");
-            Console.WriteLine("║  VDK DS40  40 trk  1440 blk    360 KB   DragonOS Block: CHS (36 SPT)║");
-            Console.WriteLine("║  VDK SS80  80 trk  1440 blk    360 KB   DragonOS Block: CHS (18 SPT)║");
-            Console.WriteLine("║  VDK DS80  80 trk  2880 blk    720 KB   DragonOS Block: CHS (36 SPT)║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  NORD DATA FORMATS                                                    ║");
-            Console.WriteLine("║  ─────────────────────────────────────────────────────────────────── ║");
-            Console.WriteLine("║  NDFS    N/A      Variable  Variable  NDFS      Block: LBA (2KB)     ║");
-            Console.WriteLine("║          Multi-user support, quotas, bitmap allocation               ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  OTHER FORMATS (planned)                                              ║");
-            Console.WriteLine("║  ─────────────────────────────────────────────────────────────────── ║");
-            Console.WriteLine("║  ADF     80 cyl  1760 blk    880 KB   OFS/FFS  Block: CHS (11 SPT)   ║");
-            Console.WriteLine("║  TNFS    N/A     N/A         Variable  Network  No block access      ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╠═══════════════════════════════════════════════════════════════════════╣");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  ADDRESSING MODES:                                                    ║");
-            Console.WriteLine("║    T/S (Track/Sector)  - Commodore formats with variable geometry    ║");
-            Console.WriteLine("║    CHS (Cyl/Head/Sect) - PC, Amiga, Dragon with uniform geometry     ║");
-            Console.WriteLine("║    LBA (Linear Block)  - Modern sequential addressing                ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  GEOMETRY TYPES:                                                      ║");
-            Console.WriteLine("║    ZBR (Zone Bit Recording) - Variable sectors/track (D64: 21/19/18) ║");
-            Console.WriteLine("║    Flat Geometry            - Fixed sectors/track (D81: 40, PC: 9-36)║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("║  ARCHITECTURE:                                                        ║");
-            Console.WriteLine("║    • Generic Block Device with configuration descriptors             ║");
-            Console.WriteLine("║    • Filesystem layer separated from block device layer              ║");
-            Console.WriteLine("║    • Single GenericBlockDevice handles all geometries                ║");
-            Console.WriteLine("║    • Adding new format = adding descriptor data, not code            ║");
-            Console.WriteLine("║                                                                       ║");
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            PressAnyKey();
-        }
-
-        static void ReadFileDemo()
-        {
-            MountInfo? mount = SelectMount("Read file from");
-            if (mount == null)
-            {
-                return;
-            }
-
-            Console.Write("Enter file path: ");
-            string? path = Console.ReadLine();
-            if (string.IsNullOrEmpty(path))
-            {
-                return;
-            }
-
-            try
-            {
-                UrnContext context = new UrnContext { VolumeId = mount.VolumeId };
-                IVolumeProvider? provider = _vfs!.GetProvider(mount.VolumeId);
-                if (provider == null)
-                {
-                    Console.WriteLine("Error: Provider not found.");
-                    PressAnyKey();
-                    return;
-                }
-
-                byte[] data = provider.ReadFile(context, path);
-
-                Console.WriteLine();
-                Console.WriteLine($"File: {path}");
-                Console.WriteLine($"Size: {data.Length} bytes");
-                Console.WriteLine();
-
-                // Show hex dump (first 256 bytes)
-                int displayBytes = Math.Min(data.Length, 256);
-                Console.WriteLine("Hex dump (first 256 bytes):");
-                Console.WriteLine("Offset   00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  ASCII");
-                Console.WriteLine("───────────────────────────────────────────────────────────────────");
-
-                for (int i = 0; i < displayBytes; i += 16)
-                {
-                    Console.Write($"{i:X6}   ");
-
-                    // Hex values
-                    for (int j = 0; j < 16; j++)
-                    {
-                        if (i + j < displayBytes)
-                        {
-                            Console.Write($"{data[i + j]:X2} ");
-                        }
-                        else
-                        {
-                            Console.Write("   ");
-                        }
-                    }
-
-                    Console.Write(" ");
-
-                    // ASCII representation
-                    for (int j = 0; j < 16 && i + j < displayBytes; j++)
-                    {
-                        byte b = data[i + j];
-                        char c = (b >= 32 && b <= 126) ? (char)b : '.';
-                        Console.Write(c);
-                    }
-
-                    Console.WriteLine();
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Error: {ex.Message}");
-            }
-
-            PressAnyKey();
-        }
-
-        static void ReadBlockDemo()
-        {
-            MountInfo? mount = SelectMount("Read block from");
-            if (mount == null)
-            {
-                return;
-            }
-
-            if (!mount.HasBlockAccess)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Error: {mount.FileSystemType} does not support block-level access.");
-                Console.WriteLine("Block access is available for D64, D71, D81, PC floppy, and Dragon VDK/DSK formats.");
-                PressAnyKey();
-                return;
-            }
-
-            Console.Write("Enter track number: ");
-            if (!byte.TryParse(Console.ReadLine(), out byte track))
-            {
-                return;
-            }
-
-            Console.Write("Enter sector number: ");
-            if (!byte.TryParse(Console.ReadLine(), out byte sector))
-            {
-                return;
-            }
-
-            try
-            {
-                UrnContext context = new UrnContext { VolumeId = mount.VolumeId };
-                IVolumeProvider? provider = _vfs!.GetProvider(mount.VolumeId);
-                if (provider == null)
-                {
-                    Console.WriteLine("Error: Provider not found.");
-                    PressAnyKey();
-                    return;
-                }
-
-                BlockAddress address = BlockAddress.FromTrackSector(track, sector);
-                byte[] buffer = new byte[256];
-                int bytesRead = provider.ReadBlock(context, address, buffer);
-
-                Console.WriteLine();
-                Console.WriteLine($"Block T:{track} S:{sector}");
-                Console.WriteLine($"Bytes read: {bytesRead}");
-                Console.WriteLine();
-
-                // Show hex dump
-                Console.WriteLine("Hex dump:");
-                Console.WriteLine("Offset   00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  ASCII");
-                Console.WriteLine("───────────────────────────────────────────────────────────────────");
-
-                for (int i = 0; i < bytesRead; i += 16)
-                {
-                    Console.Write($"{i:X6}   ");
-
-                    // Hex values
-                    for (int j = 0; j < 16; j++)
-                    {
-                        if (i + j < bytesRead)
-                        {
-                            Console.Write($"{buffer[i + j]:X2} ");
-                        }
-                        else
-                        {
-                            Console.Write("   ");
-                        }
-                    }
-
-                    Console.Write(" ");
-
-                    // ASCII representation
-                    for (int j = 0; j < 16 && i + j < bytesRead; j++)
-                    {
-                        byte b = buffer[i + j];
-                        char c = (b >= 32 && b <= 126) ? (char)b : '.';
-                        Console.Write(c);
-                    }
-
-                    Console.WriteLine();
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine();
-                Console.WriteLine($"Error: {ex.Message}");
-            }
-
-            PressAnyKey();
-        }
-
-        static void ShowStatistics()
-        {
-            Console.Clear();
-            Console.WriteLine("╔════════════════════════ STATISTICS ══════════════════════════════════╗");
-            Console.WriteLine();
-
-            MountInfo[] mounts = _vfs!.GetAllMounts();
-            Console.WriteLine($"  Total mounts:       {mounts.Length}");
-
-            int localCount = 0;
-            int tnfsCount = 0;
-            int readOnlyCount = 0;
-            long totalSize = 0;
-
-            for (int i = 0; i < mounts.Length; i++)
-            {
-                MountInfo mount = mounts[i];
-                if (mount.Type == "diskimage") localCount++;
-                if (mount.Type == "tnfs") tnfsCount++;
-                if (mount.IsReadOnly) readOnlyCount++;
-                if (mount.TotalSize.HasValue) totalSize += mount.TotalSize.Value;
-            }
-
-            Console.WriteLine($"    Local:            {localCount}");
-            Console.WriteLine($"    TNFS:             {tnfsCount}");
-            Console.WriteLine($"  Read-only:          {readOnlyCount}");
-            Console.WriteLine($"  Total capacity:     {FormatBytes(totalSize)}");
-            Console.WriteLine();
-
-            Console.WriteLine("  Supported formats:");
-            Console.WriteLine($"    Commodore:");
-            Console.WriteLine($"      D64:            1541 disk (170 KB)");
-            Console.WriteLine($"      D71:            1571 disk (340 KB)");
-            Console.WriteLine($"      D81:            1581 disk (800 KB)");
-            Console.WriteLine($"      T64:            Tape archive (variable)");
-            Console.WriteLine($"    PC Floppy:");
-            Console.WriteLine($"      360K-2.88M:     FAT12/FAT16 (5.25\"/3.5\")");
-            Console.WriteLine($"    Dragon/CoCo:");
-            Console.WriteLine($"      VDK:            DragonDOS (180KB-720KB)");
-            Console.WriteLine($"    Network:");
-            Console.WriteLine($"      TNFS:           Network filesystem");
-            Console.WriteLine();
-
-            Console.WriteLine("  Features:");
-            Console.WriteLine($"    Automatic detection:     ✓");
-            Console.WriteLine($"    Forced driver override:  ✓");
-            Console.WriteLine($"    Block-level access:      ✓ (D64/D71/D81/PC/Dragon VDK/DSK)");
-            Console.WriteLine($"    Network access:          ✓ (TNFS)");
-            Console.WriteLine($"    URN-based addressing:    ✓");
-            Console.WriteLine();
-            Console.WriteLine("  Architecture:");
-            Console.WriteLine($"    Generic block device with configuration descriptors");
-            Console.WriteLine($"    Filesystem layer separated from block device layer");
-            Console.WriteLine($"    Configuration-driven: add formats via data, not code");
-            Console.WriteLine();
-            Console.WriteLine("╚═══════════════════════════════════════════════════════════════════════╝");
-            PressAnyKey();
-        }
-
-        // Helper methods
-
-        static MountInfo? SelectMount(string action)
-        {
-            MountInfo[] mounts = _vfs!.GetAllMounts();
-
-            if (mounts.Length == 0)
-            {
-                Console.WriteLine();
-                Console.WriteLine("No volumes mounted. Please mount a volume first.");
-                PressAnyKey();
+                Console.WriteLine("Nothing is open.");
                 return null;
             }
 
-            Console.WriteLine();
-            Console.WriteLine($"═══ {action} ═══");
-            Console.WriteLine();
+            ListOpen();
+            return s_open[AskNumber("Source", 1, s_open.Count) - 1];
+        }
 
-            for (int i = 0; i < mounts.Length; i++)
+        private static string AskSetting(OptionDescription option)
+        {
+            Console.WriteLine(option.Label + ": " + option.Description);
+            if (option.Kind == OptionKind.Choice)
             {
-                MountInfo mount = mounts[i];
-                string displayName = mount.VolumeId;
-
-                if (!string.IsNullOrEmpty(mount.VolumeLabel))
+                for (int i = 0; i < option.Choices.Count; i++)
                 {
-                    displayName = $"{mount.VolumeId} - {mount.VolumeLabel}";
+                    string label = i < option.ChoiceLabels.Count ? option.ChoiceLabels[i] : option.Choices[i];
+                    Console.WriteLine("    " + (label.Length == 0 ? "(empty)" : label));
+                }
+            }
+
+            string shown = option.Secret || option.Default.Length == 0 ? string.Empty : " [" + option.Default + "]";
+            string answer = option.Secret ? AskHidden(option.Label) : Ask(option.Label + shown);
+            return answer;
+        }
+
+        private static string Ask(string prompt)
+        {
+            Console.Write(prompt + "> ");
+            return (Console.ReadLine() ?? string.Empty).Trim();
+        }
+
+        private static string AskHidden(string prompt)
+        {
+            Console.Write(prompt + " (not shown)> ");
+            StringBuilder typed = new StringBuilder();
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(intercept: true);
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return typed.ToString();
                 }
 
-                Console.WriteLine($"  [{i + 1}] {displayName} ({mount.FileSystemType})");
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (typed.Length > 0)
+                    {
+                        typed.Length--;
+                    }
+                }
+                else
+                {
+                    typed.Append(key.KeyChar);
+                }
             }
-
-            Console.WriteLine();
-            Console.Write($"Select volume (1-{mounts.Length}): ");
-
-            if (int.TryParse(Console.ReadLine(), out int choice) && choice >= 1 && choice <= mounts.Length)
-            {
-                return mounts[choice - 1];
-            }
-
-            return null;
         }
 
-
-        static string ResolvePath(string input)
+        private static int AskNumber(string prompt, int low, int high)
         {
-            if (Path.IsPathRooted(input) && File.Exists(input))
+            while (true)
             {
-                return input;
+                if (int.TryParse(Ask(prompt + " " + low + "-" + high), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= low && n <= high)
+                {
+                    return n;
+                }
+
+                Console.WriteLine("Give a number from " + low + " to " + high + ".");
             }
-
-            string testImagesRoot = PathHelper.GetTestImagesPath();
-
-            // Try combining with test images root
-            string testPath = Path.Combine(testImagesRoot, input);
-            if (File.Exists(testPath))
-            {
-                return testPath;
-            }
-
-            // Try d64 subdirectory
-            string d64Path = Path.Combine(testImagesRoot, "d64", input);
-            if (File.Exists(d64Path))
-            {
-                return d64Path;
-            }
-
-            // Return original if nothing found
-            return input;
         }
 
-        static string FormatBytes(long bytes)
+        private static string Join(string folder, string name)
         {
-            if (bytes < 1024)
+            if (name.StartsWith('/'))
             {
-                return $"{bytes} B";
+                return name;
             }
-            else if (bytes < 1024 * 1024)
-            {
-                return $"{bytes / 1024.0:F1} KB";
-            }
-            else if (bytes < 1024 * 1024 * 1024)
-            {
-                return $"{bytes / (1024.0 * 1024.0):F1} MB";
-            }
-            else
-            {
-                return $"{bytes / (1024.0 * 1024.0 * 1024.0):F1} GB";
-            }
+
+            return folder == "/" ? "/" + name : folder + "/" + name;
         }
 
-        static void PressAnyKey()
+        private static string Parent(string folder)
         {
-            Console.WriteLine();
-            Console.Write("Press any key to continue...");
-            Console.ReadKey(true);
-            Console.WriteLine();
+            int cut = folder.LastIndexOf('/');
+            return cut <= 0 ? "/" : folder.Substring(0, cut);
         }
 
-        static void Cleanup()
-        {
-            // Dispose RetroVFS - it will unmount all volumes cleanly
-            // Persistence is preserved for next startup
-            _vfs?.Dispose();
-        }
+        private static string Bytes(long n) => n >= 1024 * 1024 ? (n / (1024.0 * 1024)).ToString("0.0", CultureInfo.InvariantCulture) + " MB" : (n / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " KB";
     }
 }

@@ -7,6 +7,7 @@
 
 using RetroIO.Protocols.DriveWire.Protocol;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Local;
 using RetroIO.Storage.Local.Drivers;
 
 namespace RetroIO.Protocols.DriveWire.Drives;
@@ -17,9 +18,9 @@ namespace RetroIO.Protocols.DriveWire.Drives;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The driver is chosen by the file extension: .vdk opens with <see cref="DragonVdkDriver"/>, .dmk with
-/// <see cref="DragonDmkDriver"/>, and every other name (.dsk, .jvc, .os9, .img and so on) with <see cref="DragonDskDriver"/>,
-/// which also mounts the headerless OS-9 hard disk volumes NitrOS-9 builds for DriveWire. The DriveWire LSN is the
+/// The driver is chosen by the drivers' own detection, from the file's contents and not its name (see CreateDriver):
+/// <see cref="DragonVdkDriver"/>, <see cref="DragonDmkDriver"/>, or <see cref="DragonDskDriver"/>, which also mounts the
+/// headerless OS-9 hard disk volumes NitrOS-9 builds for DriveWire. The DriveWire LSN is the
 /// driver's linear block number (<see cref="BlockAddress.FromLBA"/>), which for a floppy image is the sector order of the
 /// file: cylinder, then side, then sector.
 /// </para>
@@ -43,6 +44,9 @@ namespace RetroIO.Protocols.DriveWire.Drives;
 /// </remarks>
 public sealed class DriveWireImageDrive : IDriveWireDrive
 {
+    // The drivers an image can be opened with; see CreateDriver.
+    private static readonly DriverFactory s_drivers = NewDriverFactory();
+
     private const int SectorSize = 256;
 
     private readonly object _gate = new object();
@@ -103,7 +107,7 @@ public sealed class DriveWireImageDrive : IDriveWireDrive
     /// Thrown when the file does not exist.
     /// </exception>
     /// <exception cref="InvalidDataException">
-    /// Thrown when the driver mounts the image with a sector size other than 256 bytes.
+    /// Thrown when no image format knows the file, or the driver mounts it with a sector size other than 256 bytes.
     /// </exception>
     /// <remarks>
     /// Any exception the driver throws while mounting (an image it does not recognise, a bad header) is passed on, and the
@@ -122,13 +126,23 @@ public sealed class DriveWireImageDrive : IDriveWireDrive
             throw new FileNotFoundException("The DriveWire image file does not exist: " + fullPath, fullPath);
         }
 
-        FileStream stream = new FileStream(
-            fullPath,
-            FileMode.Open,
-            readOnly ? FileAccess.Read : FileAccess.ReadWrite,
-            FileShare.Read);
-
+        // The driver is picked before the file is opened, so a file no driver knows is never left open.
         IFileSystemDriver driver = CreateDriver(fullPath);
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(
+                fullPath,
+                FileMode.Open,
+                readOnly ? FileAccess.Read : FileAccess.ReadWrite,
+                FileShare.Read);
+        }
+        catch
+        {
+            driver.Dispose();
+            throw;
+        }
+
         try
         {
             driver.Mount(stream, readOnly);
@@ -273,19 +287,30 @@ public sealed class DriveWireImageDrive : IDriveWireDrive
         }
     }
 
+    /// <summary>
+    /// Picks the driver for an image by the drivers' own detection, as every other part of RetroIO does.
+    /// </summary>
+    /// <remarks>
+    /// Only the Dragon/CoCo container drivers are asked (DSK and JVC, VDK, DMK), because DriveWire moves 256-byte
+    /// sectors and those are the formats that hold them. Their detection reads the file, not its name: a VDK by its
+    /// header, a DSK or JVC by its size, JVC header or DragonDOS geometry, and a headerless OS-9 volume by its
+    /// identification sector, which is what a DriveWire image usually is.
+    /// </remarks>
+    /// <exception cref="InvalidDataException">
+    /// Thrown when none of them knows the file.
+    /// </exception>
     private static IFileSystemDriver CreateDriver(string path)
     {
-        string extension = Path.GetExtension(path);
-        if (string.Equals(extension, ".vdk", StringComparison.OrdinalIgnoreCase))
-        {
-            return new DragonVdkDriver();
-        }
+        return s_drivers.Detect(path)
+            ?? throw new InvalidDataException("No DriveWire image format (DSK, JVC, VDK, DMK, or an OS-9 volume) knows " + path + ".");
+    }
 
-        if (string.Equals(extension, ".dmk", StringComparison.OrdinalIgnoreCase))
-        {
-            return new DragonDmkDriver();
-        }
-
-        return new DragonDskDriver();
+    private static DriverFactory NewDriverFactory()
+    {
+        DriverFactory factory = new DriverFactory();
+        factory.Register(new DragonDskDriverProvider());
+        factory.Register(new DragonVdkDriverProvider());
+        factory.Register(new DragonDmkDriverProvider());
+        return factory;
     }
 }

@@ -9,7 +9,8 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Server.Core.FileSystem;
-using RetroIO.Storage.Core.VFS;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 using RetroIO.Storage.Providers;
 
 namespace RetroIO.Tests.VFS;
@@ -25,13 +26,14 @@ public sealed class GetFullPathTests
     private const string Root = "/econet-root";
 
     private string _cacheDir = null!;
-    private VfsCore _vfs = null!;
+    private IFileSource _vfs = null!;
 
     [SetUp]
     public void SetUp()
     {
         _cacheDir = Path.Combine(Path.GetTempPath(), "retrofs-fullpath-" + Guid.NewGuid().ToString("N"));
-        _vfs = new VfsCore(enablePersistence: false);
+        Directory.CreateDirectory(_cacheDir);
+        _vfs = new LocalFolderFileSource(_cacheDir, false);
     }
 
     [TearDown]
@@ -45,7 +47,7 @@ public sealed class GetFullPathTests
     private IFileSystemBackend Make(int kind)
     {
         if (kind == 0)
-            return new VfsFileSystemBackend(_vfs, "native", "vol0", Root, _cacheDir);
+            return new FileSourceFileSystemBackend(_vfs, Root, Path.Combine(_cacheDir, "temp"));
 
         return new CompositeVfsFileSystemBackend(Root, Array.Empty<CompositeVfsFileSystemBackend.DiscMount>());
     }

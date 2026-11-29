@@ -43,7 +43,7 @@ flowchart TB
     VAL["PathValidator<br/>runs BEFORE anything opens"]
     BACK["IFileSystemBackend"]
     LOCAL["LocalFileSystemBackend<br/>System.IO"]
-    VFS["VfsFileSystemBackend<br/>(Storage.Providers)"]
+    VFS["FileSourceFileSystemBackend<br/>(Storage.Providers)"]
     MOCK["A mock, in a test"]
 
     TNFS --> VAL
@@ -80,5 +80,5 @@ that forgot would be a hole.
 
 - [`RetroIO.Protocols.Tnfs`](../RetroIO.Protocols.Tnfs/README.md) and
   [`RetroIO.Protocols.Econet`](../RetroIO.Protocols.Econet/README.md) — the servers that use this.
-- `VfsFileSystemBackend` in [`RetroIO.Storage.Providers`](../RetroIO.Storage.Providers/README.md) — the backend
-  that serves mounted volumes.
+- `FileSourceFileSystemBackend` in [`RetroIO.Storage.Providers`](../RetroIO.Storage.Providers/README.md) — the
+  backend that serves any file source.

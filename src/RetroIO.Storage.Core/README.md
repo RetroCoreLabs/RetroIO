@@ -3,8 +3,8 @@
 ## What it is
 
 The storage abstractions — the interfaces and shared machinery every filesystem driver implements, plus
-the virtual filesystem (**RetroVFS**) that presents all of them through one namespace, and the
-detection that works out what an unknown image actually is.
+the **file source** contract (`IFileSource`) that presents a disk image, a folder or a server in one
+shape, and the detection that works out what an unknown image actually is.
 
 ## Why you need it
 
@@ -29,14 +29,17 @@ Three problems this package solves that are easy to underestimate:
 
 - Writing a driver for a new format: implement `IFileSystemDriver` and a provider, and every RetroIO
   app supports it.
-- **Mounting anything under one namespace**: `RetroVFS` with `MountRegistry`, across disk images,
-  native directories and TNFS servers at once.
+- **Opening anything with files in it the same way**: `IFileSource`, with each kind
+  (`IFileSourceKind`) describing its own settings in a `FileSourceKindRegistry`, so a program builds its
+  windows from the descriptions. The design is in [FILE-SOURCES.md](FILE-SOURCES.md).
+- Copying between any two sources with their properties: `FileCopy`, and a side file
+  (`NAME.EXT.xat`, `SideFile`) where the target cannot hold them.
 - Detecting a format and its partitions in **one call** (`DiskImageDetector`).
 - Reading partitioned images: BSD disk labels, MBR and GPT (`PartitionDetector`).
 - Describing a volume for a UI: `VolumeInfo` with titled sections, and `VolumeAllocationMap` for a
   "one pixel per unit" usage strip.
 - Opening a ZIP file read-only as a file source: `ZipFileSource` in RetroIO.Storage.Providers.
-- Persisting what was mounted: `UnifiedMountConfigStore` saves every provider's mounts to one JSON file.
+- Persisting what was mounted: `UnifiedMountConfigStore` keeps the mounts the servers share (`mounts.json`).
 
 ## Prerequisites
 
@@ -51,15 +54,15 @@ Three problems this package solves that are easy to underestimate:
 ```mermaid
 flowchart TB
     APP["RetroCommander, RetroServer,<br/>a TNFS or Econet server"]
-    VFS["RetroVFS<br/>one namespace over everything"]
-    REG["MountRegistry<br/>what is mounted, from every provider"]
+    SRC["IFileSource<br/>one shape for images, folders and servers"]
+    REG["FileSourceKindRegistry<br/>every kind, with its settings described"]
     DRIVER["IFileSystemDriver<br/>the shape every format implements"]
     FACTORY["DriverFactory<br/>confidence-scored detection"]
     BLOCK["IBlockDevice<br/>sectors, with an addressing mode"]
     IMAGE["A disk image file"]
 
-    APP --> VFS --> REG
-    VFS --> DRIVER
+    APP --> REG --> SRC
+    SRC --> DRIVER
     FACTORY --> DRIVER
     DRIVER --> BLOCK --> IMAGE
 
@@ -69,7 +72,7 @@ flowchart TB
     classDef media fill:#9C27B0,stroke:#7B1FA2,stroke-width:2px,color:#fff
 
     class APP app
-    class VFS,REG,DRIVER core
+    class SRC,REG,DRIVER core
     class FACTORY q
     class BLOCK,IMAGE media
 ```
@@ -171,8 +174,9 @@ comes back unchanged through copy in and copy out under every option choice.
 | Detection | `DiskImageDetector`, `DiskImageAnalysisResult`, `DetectionHints` |
 | Blank disks and copy conversions | `IBlankImageProvider`, `BlankImageLayout`, `OptionDescription`, `ITransferConversionProvider`, `TransferConversion`, `TransferText` |
 | Partitions | `PartitionDetector`, `PartitionMetadata`, `PartitionTableType`, `IPartitionProvider` |
-| The VFS | `RetroVFS`, `VfsCore`, `VfsDentryCache`, `VfsMetadataCache` |
-| Mounting | `IVolumeProvider`, `MountInfo`, `MountRegistry`, `UnifiedMountConfig`, `UnifiedMountConfigStore` |
+| File sources | `IFileSource`, `FileSourceBase`, `IFileSourceKind`, `FileSourceKindRegistry`, `ConnectionSettings`, `FileSourceDescription`, `FileSourceException`, `DriverFileSource` |
+| Copying | `FileCopy`, `FileCopyResult`, `SideFile` |
+| Saved mounts | `UnifiedMountConfig`, `UnifiedMountConfigStore` |
 | Naming and safety | `UrnIdentifier`, `UrnContext`, `PathNormalizer`, `PathCleaner`, `FileSystemScheme` |
 | Security | `ISecurityContext`, `AnonymousSecurityContext`, `UserSecurityContext`, `SystemSecurityContext` |
 | Metadata | `FileMetadata`, `DirectoryEntry`, `PropertyDescriptor` |

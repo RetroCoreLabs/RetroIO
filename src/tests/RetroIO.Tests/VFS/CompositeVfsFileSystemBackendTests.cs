@@ -10,7 +10,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
-using RetroIO.Storage.Core.VFS;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 using RetroIO.Storage.Providers;
 
 namespace RetroIO.Tests.VFS;
@@ -30,7 +31,7 @@ public sealed class CompositeVfsFileSystemBackendTests
     private string _disc0Dir = null!;
     private string _disc1Dir = null!;
     private string _cacheDir = null!;
-    private VfsCore _vfs = null!;
+    private ServedSourcesForTest _vfs = null!;
     private CompositeVfsFileSystemBackend _composite = null!;
 
     [SetUp]
@@ -45,14 +46,11 @@ public sealed class CompositeVfsFileSystemBackendTests
         File.WriteAllText(Path.Combine(_disc0Dir, "HELLO"), "disc0");
         File.WriteAllText(Path.Combine(_disc1Dir, "WORLD"), "disc1");
 
-        _vfs = new VfsCore(enablePersistence: false);
-        _vfs.RegisterProvider(new NativeVolumeProvider());
-        _vfs.Mount("native", _disc0Dir, "vol0", readOnly: false);
-        _vfs.Mount("native", _disc1Dir, "vol1", readOnly: false);
+        _vfs = new ServedSourcesForTest(new LocalFolderFileSource(_disc0Dir, false), new LocalFolderFileSource(_disc1Dir, false));
 
-        // Each disc's sub-backend is rooted at that disc's on-root path; its mount root is the temp dir.
-        VfsFileSystemBackend b0 = new VfsFileSystemBackend(_vfs, "native", "vol0", Root + "/0AAA", _cacheDir);
-        VfsFileSystemBackend b1 = new VfsFileSystemBackend(_vfs, "native", "vol1", Root + "/1BBB", _cacheDir);
+        // Each disc's sub-backend is rooted at that disc's on-root path; its source's top is the temp dir.
+        FileSourceFileSystemBackend b0 = new FileSourceFileSystemBackend(_vfs.First, Root + "/0AAA", _cacheDir);
+        FileSourceFileSystemBackend b1 = new FileSourceFileSystemBackend(_vfs.Second, Root + "/1BBB", _cacheDir);
 
         _composite = new CompositeVfsFileSystemBackend(Root, new[]
         {
@@ -134,5 +132,27 @@ public sealed class CompositeVfsFileSystemBackendTests
     public void OpenFile_AtRoot_Throws()
     {
         Assert.Throws<UnauthorizedAccessException>(() => _composite.OpenFile(Root, FileMode.Open, FileAccess.Read));
+    }
+}
+
+/// <summary>
+/// Two folder sources for one test, closed together.
+/// </summary>
+internal sealed class ServedSourcesForTest : System.IDisposable
+{
+    public ServedSourcesForTest(IFileSource first, IFileSource second)
+    {
+        First = first;
+        Second = second;
+    }
+
+    public IFileSource First { get; }
+
+    public IFileSource Second { get; }
+
+    public void Dispose()
+    {
+        First.Dispose();
+        Second.Dispose();
     }
 }

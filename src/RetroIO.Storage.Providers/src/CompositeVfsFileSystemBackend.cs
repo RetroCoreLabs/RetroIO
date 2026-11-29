@@ -19,7 +19,7 @@ namespace RetroIO.Storage.Providers;
 /// The Econet server uses a single backend for all discs, but each disc can live on a different VFS
 /// mount (native / azureblob / ftp / sftp / tnfs). This façade routes each host path by its disc-
 /// directory prefix (e.g. <c>/econet-root/0RetroFS/...</c>) to that disc's own single-mount
-/// <see cref="VfsFileSystemBackend"/>, and synthesises the virtual disc-root listing (the mount set is
+/// <see cref="FileSourceFileSystemBackend"/>, and synthesises the virtual disc-root listing (the mount set is
 /// not a real directory in any one provider). This is the composition model chosen in the Phase 2
 /// review: per-disc settings (transport, read-only, size cap, cache) stay encapsulated in each per-disc
 /// backend, and the tested single-mount adapter is reused unchanged.
@@ -372,6 +372,34 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Gives the free and total space of the disc a path is on, as that disc's own storage reports it.
+    /// </summary>
+    /// <param name="path">
+    /// A path on one of the discs.
+    /// </param>
+    /// <param name="freeBytes">
+    /// The free space, in bytes.
+    /// </param>
+    /// <param name="totalBytes">
+    /// The total space, in bytes.
+    /// </param>
+    /// <returns>
+    /// True when the path is on a disc whose storage knows both.
+    /// </returns>
+    public bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    {
+        IFileSystemBackend? backend = Route(path);
+        if (backend == null)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            return false;
+        }
+
+        return backend.TryGetSpace(path, out freeBytes, out totalBytes);
     }
 
     private IFileSystemBackend? Route(string path)

@@ -32,6 +32,7 @@ namespace RetroIO.Storage.Core.FileSources
     /// </remarks>
     public sealed class DriverFileSource : FileSourceBase, IFileSource
     {
+        private readonly IDisposable? _alsoClose;
         private readonly IFileSystemDriver _driver;
         private readonly string _name;
         private readonly string _imagePath;
@@ -58,7 +59,36 @@ namespace RetroIO.Storage.Core.FileSources
         /// Thrown when <paramref name="driver"/> is null.
         /// </exception>
         public DriverFileSource(IFileSystemDriver driver, string name, string imagePath, bool readOnly)
+            : this(driver, name, imagePath, readOnly, null)
         {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="DriverFileSource"/> class around a driver
+        /// that is already mounted, and closes what it was mounted from as well.
+        /// </summary>
+        /// <param name="driver">
+        /// The mounted driver; disposing this source disposes it.
+        /// </param>
+        /// <param name="name">
+        /// The name to show, such as the image file name.
+        /// </param>
+        /// <param name="imagePath">
+        /// The image file's path for the information list, or empty when it came from a stream.
+        /// </param>
+        /// <param name="readOnly">
+        /// Whether it was mounted read-only.
+        /// </param>
+        /// <param name="alsoClose">
+        /// Closed after the driver, or null. Not every driver closes the stream it was mounted on,
+        /// so whoever opened the image file passes it here.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="driver"/> is null.
+        /// </exception>
+        public DriverFileSource(IFileSystemDriver driver, string name, string imagePath, bool readOnly, IDisposable? alsoClose)
+        {
+            _alsoClose = alsoClose;
             _driver = driver ?? throw new ArgumentNullException(nameof(driver));
             _name = name ?? string.Empty;
             _imagePath = imagePath ?? string.Empty;
@@ -272,6 +302,7 @@ namespace RetroIO.Storage.Core.FileSources
             {
                 _disposed = true;
                 _driver.Dispose();
+                _alsoClose?.Dispose();
             }
         }
 

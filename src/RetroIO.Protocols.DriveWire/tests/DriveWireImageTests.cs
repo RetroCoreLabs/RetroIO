@@ -235,6 +235,33 @@ public class DriveWireImageTests
     }
 
     [Test]
+    public void ImageDrive_TheFormatIsFoundFromTheContents_NotTheName()
+    {
+        // A VDK image saved under a .dsk name. The old rule picked the driver by the extension, so this
+        // opened with the DSK driver, which reads the 12-byte VDK header as sector data.
+        string? folder = Environment.GetEnvironmentVariable("RETROIO_TEST_IMAGES");
+        string vdk = Path.Combine(folder ?? string.Empty, "vdk", "6809EXPR.VDK");
+        if (string.IsNullOrEmpty(folder) || !File.Exists(vdk))
+        {
+            Assert.Ignore("RETROIO_TEST_IMAGES is not set or has no vdk/6809EXPR.VDK");
+        }
+
+        string path = CopyToTemp(vdk);
+        using DriveWireImageDrive drive = DriveWireImageDrive.Open(path, true);
+        Assert.That(drive.FileSystemType, Is.EqualTo(new DragonVdkDriverProvider().FileSystemType));
+    }
+
+    [Test]
+    public void ImageDrive_AFileNoFormatKnows_IsRefused_AndLeftClosed()
+    {
+        string path = WriteTemp(new byte[1000]);
+        Assert.Throws<InvalidDataException>(() => DriveWireImageDrive.Open(path, false));
+
+        // Opening it for writing proves no handle was left behind.
+        using FileStream again = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    [Test]
     public void ImageDrive_WriteAtDdTot_IsRefusedAsPastTheEnd()
     {
         string path = WriteTemp(Os9VolumeBuilder.Build(400, false, out _));

@@ -12,8 +12,8 @@ using System.Text;
 
 using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Server.Core.FileSystem;
-using RetroIO.Storage.Core.VFS;
 using RetroIO.Storage.Providers;
+using RetroIO.Storage.Providers.FileSources;
 
 using Xunit;
 
@@ -264,10 +264,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
     }
 
     /// <summary>
-    /// The same tests through the real storage stack a TNFS endpoint uses: a <see cref="VfsCore"/>
-    /// mount and <see cref="VfsFileSystemBackend"/>, which copies each file to a local temporary file
-    /// on open and writes it back on close. The mount here is a local folder (the native provider), so
-    /// no TNFS server is needed; the copy-and-write-back path is the same.
+    /// The same tests through the real storage stack a server uses for a file source:
+    /// <see cref="FileSourceFileSystemBackend"/>, which copies each file to a local temporary file on
+    /// open and sends it back on close. The source here is a host folder, so no TNFS server is
+    /// needed; the copy-and-send-back path is the same.
     /// </summary>
     public sealed class FolderFileStoreOverVfsTests : FolderFileStoreTests
     {
@@ -296,14 +296,11 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
         private static FolderFileStore OverVfs(string folder)
         {
             Directory.CreateDirectory(folder);
-            VfsCore vfs = new VfsCore(enablePersistence: false);
-            vfs.RegisterProvider(new NativeVolumeProvider());
-            vfs.Mount("native", folder, "fa-test", readOnly: false);
+            LocalFolderFileSource source = new LocalFolderFileSource(folder, false);
 
             // The temporary copies live in a subfolder of the test folder, so the test's own clean-up
             // removes them. The store lists files only, never folders, so it is not seen.
-            VfsFileSystemBackend backend = new VfsFileSystemBackend(
-                vfs, "native", "fa-test", MountPath, Path.Combine(folder, "cache"));
+            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, Path.Combine(folder, "cache"));
             return new FolderFileStore(backend, MountPath, "native:" + folder);
         }
     }

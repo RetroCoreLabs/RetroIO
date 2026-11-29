@@ -97,17 +97,13 @@ public sealed class FreeSpaceCommandHandler
         extent = 0;
         try
         {
-            string fullPath = _context.FileSystem.GetFullPath(discPath);
-            string? root = Path.GetPathRoot(fullPath);
-            if (string.IsNullOrEmpty(root) || !Directory.Exists(fullPath))
+            // The disc's own storage answers (a host folder's drive, a disk image, a TNFS share), not
+            // the drive this computer runs on.
+            if (!_context.FileSystem.TryGetSpace(discPath, out long freeBytes, out long totalBytes))
                 return false;
 
-            DriveInfo drive = new DriveInfo(root);
-            if (!drive.IsReady)
-                return false;
-
-            long freeUnits = drive.AvailableFreeSpace / 256;
-            long extentUnits = drive.TotalSize / 256;
+            long freeUnits = freeBytes / 256;
+            long extentUnits = totalBytes / 256;
             if (freeUnits > 0x7FFFFF)
                 freeUnits = 0x7FFFFF;
             if (extentUnits > 0x7FFFFF)

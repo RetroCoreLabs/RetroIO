@@ -8,8 +8,9 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Providers;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Tests
 {
@@ -67,20 +68,18 @@ namespace RetroIO.Tests
             }
         }
 
-        // Mounts "/" of the server with the given host key options and tries to list it, which opens the connection.
-        private void ListRoot(string hostKeyOptions)
+        // Opens "/" of the server with the given host key rule, which connects and checks the key.
+        private void ListRoot(SftpHostKeyMode mode, string? pin = null)
         {
-            string uri = "sftp://" + _user + "@" + _host + ":" + _port + "/?keyFile=" + Uri.EscapeDataString(_keyFile) +
-                         "&knownHosts=" + Uri.EscapeDataString(_knownHosts) + hostKeyOptions;
-            using SftpVolumeProvider provider = new SftpVolumeProvider();
-            provider.Mount(uri, "vol1", readOnly: true);
-            provider.ListDirectory(new UrnContext { VolumeId = "vol1" }, "/");
+            SftpHostKeyPolicy policy = new SftpHostKeyPolicy(mode, pin == null ? null : new[] { pin }, _knownHosts);
+            using SftpFileSource source = SftpFileSource.OpenAsync(_host, int.Parse(_port, System.Globalization.CultureInfo.InvariantCulture), _user, string.Empty, _keyFile, string.Empty, policy, "/", readOnly: true).GetAwaiter().GetResult();
+            source.ListAsync("/").GetAwaiter().GetResult();
         }
 
         [Test]
         public void Strict_UnknownServer_IsRefused_AndTheMessageShowsTheFingerprintThatSshPrints()
         {
-            IOException ex = Assert.Throws<IOException>(() => ListRoot(""))!;
+            FileSourceException ex = Assert.Throws<FileSourceException>(() => ListRoot(SftpHostKeyMode.Strict))!;
 
             Assert.That(ex.Message, Does.Contain("refused"));
             Assert.That(ex.Message, Does.Contain(_fingerprint), "SSH.NET must report the fingerprint in the form ssh-keygen prints");
@@ -90,7 +89,7 @@ namespace RetroIO.Tests
         [Test]
         public void PinnedCorrectFingerprint_Connects()
         {
-            Assert.DoesNotThrow(() => ListRoot("&hostKey=" + Uri.EscapeDataString(_fingerprint)));
+            Assert.DoesNotThrow(() => ListRoot(SftpHostKeyMode.Strict, _fingerprint));
         }
 
         [Test]
@@ -98,7 +97,7 @@ namespace RetroIO.Tests
         {
             string wrong = "SHA256:" + new string('A', 43);
 
-            IOException ex = Assert.Throws<IOException>(() => ListRoot("&hostKey=" + Uri.EscapeDataString(wrong)))!;
+            FileSourceException ex = Assert.Throws<FileSourceException>(() => ListRoot(SftpHostKeyMode.Strict, wrong))!;
 
             Assert.That(ex.Message, Does.Contain("does not match"));
         }
@@ -106,15 +105,15 @@ namespace RetroIO.Tests
         [Test]
         public void AcceptNew_RemembersTheServer_ThenStrictConnects_ThenAChangedKeyIsRefused()
         {
-            ListRoot("&hostKeyCheck=accept-new");
+            ListRoot(SftpHostKeyMode.AcceptNew);
             Assert.That(File.ReadAllText(_knownHosts), Does.Contain(_fingerprint));
 
-            Assert.DoesNotThrow(() => ListRoot(""), "strict, now that the server is known");
+            Assert.DoesNotThrow(() => ListRoot(SftpHostKeyMode.Strict), "strict, now that the server is known");
 
             // Pretend the server's key changed: the recorded fingerprint is no longer the one it presents.
             string recorded = File.ReadAllText(_knownHosts);
             File.WriteAllText(_knownHosts, recorded.Replace(_fingerprint, "SHA256:" + new string('B', 43)));
-            IOException ex = Assert.Throws<IOException>(() => ListRoot(""))!;
+            FileSourceException ex = Assert.Throws<FileSourceException>(() => ListRoot(SftpHostKeyMode.Strict))!;
             Assert.That(ex.Message, Does.Contain("HAS CHANGED"));
         }
     }

@@ -13,7 +13,6 @@ using NUnit.Framework;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Core.VFS;
 using RetroIO.Storage.Providers;
 
 namespace RetroIO.Tests.VFS;

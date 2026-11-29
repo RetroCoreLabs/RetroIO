@@ -20,13 +20,14 @@ using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
-using RetroIO.Storage.Core.VFS;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 using RetroIO.Storage.Providers;
 
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// End-to-end proof that the Econet file server is transparent over a <see cref="VfsFileSystemBackend"/>:
+/// End-to-end proof that the Econet file server is transparent over a <see cref="FileSourceFileSystemBackend"/>:
 /// the whole stack (disc catalogue, path resolver, login, ReadUserEnv, GetObjectInfo) runs against a
 /// real <c>native</c> VFS mount instead of the local/mock backend, and produces the expected replies.
 /// The logical Econet root (<c>/econet-root</c>) is mapped by the adapter onto a real temp directory
@@ -40,7 +41,13 @@ public sealed class VfsBackedEconetTests
 
     private string _diskRoot = null!;   // the real dir the native mount points at (== logical /econet-root)
     private string _cacheDir = null!;
-    private VfsCore _vfs = null!;
+    private IFileSource _vfs = null!;
+
+    // A size no real drive has: 1234 free and 56789 total sectors of 256 bytes.
+    private const uint FreeSectors = 1234;
+    private const uint TotalSectors = 56789;
+    private const long FreeBytes = FreeSectors * 256L;
+    private const long TotalBytes = TotalSectors * 256L;
     private FileServerCommandHandler _handler = null!;
 
     [SetUp]
@@ -53,13 +60,12 @@ public sealed class VfsBackedEconetTests
         Directory.CreateDirectory(Path.Combine(_diskRoot, "0RetroFS", "USER"));
         File.WriteAllText(Path.Combine(_diskRoot, "0RetroFS", "USER", "DATA"), "hello vfs");
 
-        _vfs = new VfsCore(enablePersistence: false);
-        _vfs.RegisterProvider(new NativeVolumeProvider());
-        _vfs.Mount("native", _diskRoot, "vol0", readOnly: false);
+        // The folder source, with a made-up size, so a free-space answer can only be right if it came
+        // from the source and not from a drive of this computer.
+        _vfs = new SizedSource(new LocalFolderFileSource(_diskRoot, false), FreeBytes, TotalBytes);
 
-        // The adapter maps the logical /econet-root onto the native mount (whose root is _diskRoot).
-        VfsFileSystemBackend backend =
-            new VfsFileSystemBackend(_vfs, "native", "vol0", hostRoot: EconetRoot, tempCacheDir: _cacheDir);
+        // The bridge maps the logical /econet-root onto the folder source (whose top is _diskRoot).
+        FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(_vfs, EconetRoot, _cacheDir);
 
         EconetUserDirectory users = EconetTestUsers.CreateDirectory(out _);
         DiscCatalog discs = new DiscCatalog(backend, EconetRoot, "RetroFS");
@@ -91,6 +97,17 @@ public sealed class VfsBackedEconetTests
         _handler.Handle(EconetFsTestHarness.CreateLoggedInRequest(opcode, p))!;
 
     [Test]
+    public void DiscFreeSpace_IsTheSourcesOwn_NotTheHostDrives()
+    {
+        OsCli("I AM SYST \r");
+
+        EconetMessage reply = LoggedIn(FileServerOpcodes.FreeSpace, Encoding.ASCII.GetBytes("RetroFS\r"));
+
+        // Space is counted in 256-byte sectors on the wire.
+        Assert.That(reply.Payload, Is.EqualTo(FileServerReply.DiscFreeSpace(FreeSectors, TotalSectors)));
+    }
+
+    [Test]
     public void Login_OverVfsBackend_Succeeds()
     {
         EconetMessage reply = OsCli("I AM SYST \r");
@@ -112,4 +129,59 @@ public sealed class VfsBackedEconetTests
         Assert.That(Encoding.ASCII.GetString(env.Payload, 3, 16).TrimEnd(), Is.EqualTo("RetroFS"));
         Assert.That(Encoding.ASCII.GetString(env.Payload, 19, 10).TrimEnd(), Is.EqualTo("USER"));
     }
+}
+
+/// <summary>
+/// A file source that passes every call on, but reports a fixed free and total space.
+/// </summary>
+internal sealed class SizedSource : IFileSource
+{
+    private readonly IFileSource _inner;
+    private readonly long _free;
+    private readonly long _total;
+
+    public SizedSource(IFileSource inner, long free, long total)
+    {
+        _inner = inner;
+        _free = free;
+        _total = total;
+    }
+
+    public FileSourceDescription Describe()
+    {
+        FileSourceDescription d = _inner.Describe();
+        return new FileSourceDescription
+        {
+            Kind = d.Kind,
+            Name = d.Name,
+            IsReadOnly = d.IsReadOnly,
+            Abilities = d.Abilities,
+            Properties = d.Properties,
+            Information = d.Information,
+            FreeBytes = _free,
+            TotalBytes = _total,
+        };
+    }
+
+    public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<RetroIO.Storage.Core.FileMetadata>> ListAsync(string path, System.Threading.CancellationToken cancellationToken = default) => _inner.ListAsync(path, cancellationToken);
+
+    public System.Threading.Tasks.Task<RetroIO.Storage.Core.FileMetadata?> GetEntryAsync(string path, System.Threading.CancellationToken cancellationToken = default) => _inner.GetEntryAsync(path, cancellationToken);
+
+    public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string, string>> GetPropertiesAsync(string path, System.Threading.CancellationToken cancellationToken = default) => _inner.GetPropertiesAsync(path, cancellationToken);
+
+    public System.Threading.Tasks.Task<Stream> OpenReadAsync(string path, System.Threading.CancellationToken cancellationToken = default) => _inner.OpenReadAsync(path, cancellationToken);
+
+    public System.Threading.Tasks.Task WriteAsync(string path, Stream content, System.Collections.Generic.IReadOnlyDictionary<string, string>? properties = null, System.Threading.CancellationToken cancellationToken = default) => _inner.WriteAsync(path, content, properties, cancellationToken);
+
+    public System.Threading.Tasks.Task DeleteAsync(string path, System.Threading.CancellationToken cancellationToken = default) => _inner.DeleteAsync(path, cancellationToken);
+
+    public System.Threading.Tasks.Task RenameAsync(string fromPath, string toPath, System.Threading.CancellationToken cancellationToken = default) => _inner.RenameAsync(fromPath, toPath, cancellationToken);
+
+    public System.Threading.Tasks.Task CreateFolderAsync(string path, System.Threading.CancellationToken cancellationToken = default) => _inner.CreateFolderAsync(path, cancellationToken);
+
+    public System.Threading.Tasks.Task DeleteFolderAsync(string path, System.Threading.CancellationToken cancellationToken = default) => _inner.DeleteFolderAsync(path, cancellationToken);
+
+    public System.Threading.Tasks.Task SetPropertiesAsync(string path, System.Collections.Generic.IReadOnlyDictionary<string, string> changes, System.Threading.CancellationToken cancellationToken = default) => _inner.SetPropertiesAsync(path, changes, cancellationToken);
+
+    public void Dispose() => _inner.Dispose();
 }

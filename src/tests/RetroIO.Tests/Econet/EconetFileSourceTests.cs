@@ -146,17 +146,15 @@ public sealed class AunFileServerClientTests
 
 [TestFixture]
 [Category("Unit")]
-public sealed class EconetVolumeProviderTests
+public sealed class EconetFileSourceTests
 {
     private InMemoryAunTransport _transport = null!;
     private IHost _host = null!;
-    private EconetVolumeProvider _provider = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         _transport = new InMemoryAunTransport();
-        _provider = new EconetVolumeProvider();
 
         MockFileSystemBackend fileSystem = new MockFileSystemBackend();
         EconetSampleCatalogFixture.Seed(fileSystem);
@@ -197,8 +195,6 @@ public sealed class EconetVolumeProviderTests
     [TearDown]
     public async Task TearDown()
     {
-        _provider.Dispose();
-
         if (_host != null)
         {
             await _host.StopAsync();
@@ -206,59 +202,6 @@ public sealed class EconetVolumeProviderTests
         }
 
         _transport.Dispose();
-    }
-
-    [Test]
-    public void MountFromConfig_WithCredentials_LogsInAndReadsFile()
-    {
-        AunFileServerClient client = new AunFileServerClient(_transport);
-        client.Login("SYST", string.Empty);
-
-        _provider.MountWithClient(client, "test-vol", readOnly: true, username: "SYST");
-
-        UrnContext context = new UrnContext { VolumeId = "test-vol" };
-        byte[] data = _provider.ReadFile(context, "HELLO");
-
-        Assert.That(Encoding.ASCII.GetString(data), Does.Contain("Hello from RetroFS Econet"));
-    }
-
-    [Test]
-    public void MountFromConfig_UnifiedEntry_ParsesHostAndCredentials()
-    {
-        UnifiedMountEntry entry = new UnifiedMountEntry
-        {
-            VolumeId = "config-vol",
-            ProviderType = "econet",
-            SourceUri = "econet://127.0.0.1:32768/",
-            Username = "SYST",
-            Password = string.Empty,
-            IsReadOnly = true,
-        };
-
-        Assert.That(_provider.CanRestore(entry, out string? error), Is.True);
-        Assert.That(error, Is.Null);
-    }
-
-    [Test]
-    public void ListDirectory_ThroughProvider_ReturnsEntries()
-    {
-        AunFileServerClient client = new AunFileServerClient(_transport);
-        client.Login("SYST", string.Empty);
-        _provider.MountWithClient(client, "list-vol", readOnly: true, username: "SYST");
-
-        UrnContext context = new UrnContext { VolumeId = "list-vol" };
-        DirectoryEntry[] entries = _provider.ListDirectory(context, "/");
-
-        Assert.That(entries.Length, Is.GreaterThan(0));
-    }
-
-    [Test]
-    public void Provider_TypeAndSchemes_AreEconet()
-    {
-        Assert.That(_provider.Type, Is.EqualTo("econet"));
-        Assert.That(_provider.SupportedSchemes, Does.Contain("econet"));
-        Assert.That(_provider.SupportedSchemes, Does.Contain("aun"));
-        Assert.That(_provider.IsRemote, Is.True);
     }
 
     [Test]
