@@ -33,6 +33,16 @@ namespace RetroIO.Tests.FileSources
         }
 
         [Test]
+        public void TheStateFolder_IsSetThroughTheGeneralInterface()
+        {
+            IFileSourceKind kind = FileSourceKinds.AddTo(new FileSourceKindRegistry()).Find("cosmos")!;
+            IStatefulKind? stateful = kind as IStatefulKind;
+            Assert.That(stateful, Is.Not.Null);
+            stateful!.StateFolder = "state-here";
+            Assert.That(stateful.StateFolder, Is.EqualTo("state-here"));
+        }
+
+        [Test]
         public void ABadSystemNumber_IsRefused_WithAReason_AndNotApplied()
         {
             ISharedSettingsKind shared = (ISharedSettingsKind)FileSourceKinds.AddTo(new FileSourceKindRegistry()).Find("cosmos")!;

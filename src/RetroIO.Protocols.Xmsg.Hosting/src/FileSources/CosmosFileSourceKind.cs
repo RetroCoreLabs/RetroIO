@@ -50,7 +50,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// link settings shares it; with different settings it is refused while the first is open.
     /// </para>
     /// </remarks>
-    public sealed class CosmosFileSourceKind : ISharedSettingsKind
+    public sealed class CosmosFileSourceKind : ISharedSettingsKind, IStatefulKind
     {
         private static readonly TimeSpan LinkUpTimeout = TimeSpan.FromSeconds(30);
 
