@@ -93,6 +93,8 @@
     href: ../../RetroIO.Protocols.Xmsg.Sync/README.md
   - name: RetroIO.Protocols.Xmsg
     href: ../../RetroIO.Protocols.Xmsg/README.md
+  - name: RetroIO.Protocols.Zosmf
+    href: ../../RetroIO.Protocols.Zosmf/README.md
   - name: RetroIO.Security.Firewall
     href: ../../RetroIO.Security.Firewall/README.md
   - name: RetroIO.Security.Implementation
