@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29): the servers on file sources, and the Amstrad check (1b).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29): the servers on file sources; a real Amstrad data disk (1b).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -17,18 +17,12 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    8-inch IBM 3740, Epson QX-10), with CP/M 3 date stamps and new blank disks; each layout's source is
    in its code comments and tests. Two pieces are open: 1b and 1c. (RetroCommander was told on 2026-11-29.)
 
-   **1b. Amstrad CPC: check the layout against a source, and test a real data disk.**
-   - *What is weak:* the CPC system and data layouts were taken from disks and match what cpmtools
-     reads, but no Amstrad document has been read for them (every other machine has its maker's
-     source). Only the PCW layout and the CPC system format were tried on real disks; the data
-     format (sectors numbered C1h to C9h, no reserved tracks) has only been tried on a blank disk
-     RetroIO itself made, which proves nothing about real ones.
-   - *The work:* find Amstrad's own description (the CPC 6128 or PCW user manual, the CP/M Plus
-     BIOS or AMSDOS documentation; not yet searched) and compare each number; download a few real
-     data-format DSK files (games and utility disks are common in the CPC archives) into the corpus
-     under `cpm/amstrad`, and add tests that read named files from them.
-   - *Risk if left:* a real data disk could read wrong without any test showing it.
-   - *Cost:* about half a day, most of it finding the document. Downloads are images, as before.
+   **1b. Amstrad CPC: test a real data-format disk.** The layout is checked (2026-11-30): every
+   number agrees with Amstrad's SOFT 968 Firmware Manual, sections 9.4 and 9.9
+   (`AmstradCpcParameterTests`). Open: the data format (sectors C1h to C9h, no reserved tracks) has
+   only been read on a blank disk RetroIO made. A real CP/M data-format DSK file is needed in
+   `cpm/amstrad`, with a test that reads named files from it; none found yet that is known to be
+   data format (the cpcwiki and seasip software pages are the places still to look).
 
    **1c. CP/M 3 passwords: one point not measured.** Reading, showing, decoding, setting and the
    delete and rename fix are done (2026-11-29, `Cpm3PasswordTests`, on two real protected Amstrad

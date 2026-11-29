@@ -194,6 +194,14 @@ namespace RetroIO.Storage.Local.Drivers
         /// DSM 170) or the 39 after one reserved track (PCW, DSM 174, the last half block unused).
         /// PCW: measured on real disks, sixteen blocks to a full 16 KB entry. The directory was found at the start
         /// of the first data track on real system-format disks.
+        /// <para>
+        /// The CPC numbers agree with Amstrad's own book, SOFT 968 (The Amstrad CPC 464/664/6128
+        /// Firmware Manual, 1986), section 9.4 Disc Organisation and section 9.9 Extended Disc
+        /// Parameter Blocks: one side, 40 tracks, 9 sectors of 512 bytes, 1 KB blocks (BSH 3, BLM 7,
+        /// EXM 0), 64 entries (DRM 63, AL0 C0h); SYSTEM sectors 41h to 49h, OFF 2, DSM 170; DATA
+        /// sectors C1h to C9h, OFF 0, DSM 179. The book's third format, IBM (8 sectors numbered 1 to
+        /// 8, OFF 1, DSM 155), is not the PCW layout this method gives for 01h.
+        /// </para>
         /// </remarks>
         /// <param name="recordCount">
         /// Number of 128-byte records in the data area.
