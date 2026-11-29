@@ -63,6 +63,20 @@ Two design decisions shape the whole package, and both were corrections:
 | UNIX V7 (1979) | `V7Driver` | `V7FileSystem` | read |
 | 4.2BSD / SunOS | `FfsDriver` | `FfsFileSystem` | read |
 | 2.11BSD | — | `BsdInode`, `BsdDirectoryEntry`, `BsdDiskLabel` | read |
+| CP/M 2.2 and CP/M 3 | `CpmDriver` | `CpmFileSystem` (one file system, a layout per machine) | read/write, CP/M 3 date stamps, new blank disks |
+
+CP/M layouts: C128 on 1541, 1571 and 1581 images and C64 CP/M 2.2 (Commodore's CXDISK and the C128
+Z80 ROM); CP/M-86 on 160 and 320 KB IBM PC floppies; Kaypro II and 4 (ROM 81-232); Osborne 1 double
+density; Amstrad CPC (system and data) and PCW 180K in DSK files; TIKI-100 90, 200, 400 and 800 KB and
+the 8 MB hard disk (the TIKO kernel); the 8-inch IBM 3740 (Digital Research's CP/M 2.2 Alteration
+Guide); Epson QX-10 in ImageDisk files. CP/M has no signature: a disk is found by trying each layout
+that fits its size and keeping one whose directory makes sense, or by a mark the machine leaves (the
+"CBM" boot sector, the "CP/M PLUS" header on a 1581, the DSK header). The source of each layout is in
+its code comments, and every one is tested on real disks, most also by cpmtools. CP/M 3 passwords are
+not read or written.
+
+Containers: `ImdDiskImage` reads and writes ImageDisk (.IMD) files, keeping each sector's marks and
+sizes; `AmstradCpmRecordMap` finds the sectors in a plain or extended CPC DSK file.
 
 PC floppy sizes: 360 KB, 720 KB, 1.2 MB, 1.44 MB, 2.88 MB, plus arbitrary FAT partitions.
 `PcHddPreset` carries the classic IBM fixed BIOS drive-type geometries (all 17 sectors per track).
@@ -136,7 +150,7 @@ flowchart LR
 | `BsdPartitionManager` | BSD disk label | sector 1 |
 | `SunPartitionManager` | Sun VTOC | **sector 0** — unlike BSD |
 | `MbrPartitionManager` | MBR | sector 0 |
-| `PartitionDetectionService` | detects BSD, MBR and GPT | |
+| `PartitionDetectionService` | detects a Sun label, then BSD, then MBR (GPT is not read yet), from a file or a stream | |
 
 `BsdEndianHelper` handles **PDP-11 middle-endian** 32-bit values (high word first, each word
 little-endian) as well as big-endian for SunOS and SPARC. That is not a quirk to work around; it is what

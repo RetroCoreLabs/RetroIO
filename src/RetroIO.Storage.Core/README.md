@@ -108,7 +108,10 @@ flowchart TB
 
 **`DetectionHints` reads the file once** and hands the same bytes to every driver. That matters: without
 it, thirty providers each open and read the image, which on a large file is thirty times the I/O for the
-same answer.
+same answer. A format whose mark lies past those bytes (the track 40 header of a 1581 CP/M disk, the
+DragonDOS allocation map on track 20) reads just that sector through `DetectionHints.TryReadAt`,
+which works the same for a file and for a stream. Detection from a stream also looks inside a
+partition table when nothing matches at the start, so it finds what detection from a file finds.
 
 ## Blank disks: a rule for every format that writes
 
@@ -122,7 +125,7 @@ One test over every provider (`tests/RetroIO.Tests/BlankImageRuleTests.cs`) hold
 For each blank layout:
 
 - the image is exactly `SizeBytes` long;
-- detection over all providers picks this format;
+- detection over all providers picks this format, from the file and from a stream with no file name;
 - it holds no files (folders the format always has, such as the NDFS SYSTEM user, must be empty);
 - it mounts writable, takes a file and reads it back;
 - when `SameBytesAs` is empty, plain detection mounts it as this same layout.
