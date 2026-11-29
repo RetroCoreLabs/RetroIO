@@ -332,5 +332,7 @@ Each step ships with its tests, and RetroCommander moves with it:
 7. Free and total space from every disk driver, counted from its own allocation table (the BAM,
    the FAT, the bit map), given by `DriverFileSource.Describe()`. RetroCommander asked for it.
    Done (2026-11-29, `ISpaceReport`, `DiskSpaceTests`): Commodore D64/D71/D81, FAT12/16/32, NDFS,
-   CoCo Disk BASIC, OS-9. Left: CP/M, BSD, FFS, DragonDOS (its free count is there, the total
-   needs its source first) and the other drivers; until then their space stays empty.
+   CoCo Disk BASIC, OS-9, CP/M. Left, each blocked: BSD V7 (s_tfree, s_fsize less s_isize) and
+   Sun FFS (fs_cstotal and fs_dsize) have no disk image on this computer to test against;
+   DragonDOS has its free count but no document yet for its total. Tapes, cartridges and
+   program files (TAP, T64, CRT, PRG) have no free space to give.
