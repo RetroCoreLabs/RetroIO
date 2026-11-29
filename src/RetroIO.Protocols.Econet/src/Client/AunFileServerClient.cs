@@ -299,6 +299,86 @@ public sealed class AunFileServerClient : IDisposable
   }
 
   /// <summary>
+  /// Saves a whole file (Save, function 1), sending its data in blocks.
+  /// </summary>
+  /// <remarks>
+  /// RISC OS PRM volume 2, chapter 48, Save:
+  ///  - Request: reply port, function, the port the server acknowledges data on, CSD, LIB, load
+  ///    address (4 bytes), execute address (4 bytes), length (3 bytes), all low byte first, then
+  ///    the name ending in CR.
+  ///  - First reply: the Rx header, the port to send data to (byte 3), the largest block (bytes
+  ///    4-5).
+  ///  - Each data block goes to that port; the server acknowledges every block but the last on the
+  ///    acknowledge port, and answers the last with the final reply on the reply port.
+  ///  - A file of no bytes has no data phase. The page does not say what follows then; this server
+  ///    sends the final reply at once, and the client takes the first reply as the end.
+  /// </remarks>
+  /// <param name="path">
+  /// The file, as a path from the user's root directory.
+  /// </param>
+  /// <param name="data">
+  /// The whole content, at most 16 MB less one byte (the length is three bytes).
+  /// </param>
+  /// <param name="loadAddress">
+  /// The load address stored with the file.
+  /// </param>
+  /// <param name="execAddress">
+  /// The execute address stored with the file.
+  /// </param>
+  /// <exception cref="AunFileServerException">
+  /// Thrown with the server's error number and text when it refuses.
+  /// </exception>
+  public void WriteFile(string path, ReadOnlySpan<byte> data, uint loadAddress = 0, uint execAddress = 0)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    EnsureLoggedIn();
+    if (data.Length > 0xFFFFFF)
+      throw new ArgumentException("An Econet file holds at most 16777215 bytes.", nameof(data));
+
+    byte[] name = Encoding.ASCII.GetBytes(ToAcornFilePath(path) + "\r");
+    byte[] body = new byte[14 + name.Length];
+    body[0] = _dataPort;
+    body[1] = _cwd;
+    body[2] = _lib;
+    WriteUInt32(body, 3, loadAddress);
+    WriteUInt32(body, 7, execAddress);
+    body[11] = (byte)data.Length;
+    body[12] = (byte)(data.Length >> 8);
+    body[13] = (byte)(data.Length >> 16);
+    name.CopyTo(body, 14);
+
+    EconetMessage first = SendBulkFileServerCommand(FileServerOpcodes.Save, body);
+    CheckReply(first, "Save " + path);
+    if (data.Length == 0)
+      return;
+
+    if (first.Payload.Length < 5)
+      throw new IOException("The Econet save reply was too short.");
+
+    byte dataPort = first.Payload[2];
+    int block = first.Payload[3] | (first.Payload[4] << 8);
+    if (block <= 0)
+      throw new IOException("The Econet server gave a block size of 0.");
+
+    int sent = 0;
+    while (sent < data.Length)
+    {
+      int size = Math.Min(block, data.Length - sent);
+      SendData(dataPort, data.Slice(sent, size));
+      sent += size;
+      EconetMessage answer = ReceiveFsResponse();
+      if (sent < data.Length)
+      {
+        // An acknowledgement on our port, or a refusal.
+        CheckReply(answer, "Save " + path);
+        continue;
+      }
+
+      CheckReply(answer, "Save " + path);
+    }
+  }
+
+  /// <summary>
   /// Deletes a file or an empty directory (Delete object, function 20).
   /// </summary>
   /// <remarks>
@@ -429,6 +509,31 @@ public sealed class AunFileServerClient : IDisposable
 
     SendMessage(request);
     return ReceiveFsResponse();
+  }
+
+  private void SendData(byte port, ReadOnlySpan<byte> block)
+  {
+    _sequence++;
+    SendMessage(new EconetMessage
+    {
+      PacketType = AunPacketType.Unicast,
+      EconetPort = port,
+      Control = 0x80,
+      Sequence = _sequence,
+      Payload = block.ToArray(),
+      ClientAddress = _clientAddress,
+      ClientPort = _clientPort,
+      ClientNet = _clientNet,
+      ClientStation = _clientStation,
+    });
+  }
+
+  private static void WriteUInt32(byte[] buffer, int offset, uint value)
+  {
+    buffer[offset] = (byte)value;
+    buffer[offset + 1] = (byte)(value >> 8);
+    buffer[offset + 2] = (byte)(value >> 16);
+    buffer[offset + 3] = (byte)(value >> 24);
   }
 
   private void SendMessage(EconetMessage message)

@@ -221,8 +221,23 @@ public sealed class EconetFileSourceTests
         Assert.That((await source.GetEntryAsync("/hello"))!.Name, Is.EqualTo("HELLO").IgnoreCase, "Acorn names match without regard to case");
         RetroIO.Storage.Core.FileSources.FileSourceException? error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.OpenReadAsync("/NOSUCH"));
         Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.NotFound));
-        error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.WriteAsync("/NEW", new System.IO.MemoryStream(new byte[] { 1 })));
-        Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.NotSupported), "saving is not in the client yet");
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(0x500)]
+    [TestCase(0x500 * 3 + 17)]
+    public async Task FileSource_SavesAFile_InBlocks_ByteForByte(int size)
+    {
+        byte[] data = new byte[size];
+        for (int i = 0; i < size; i++)
+            data[i] = (byte)(i * 7 + 3);
+        using RetroIO.Storage.Core.FileSources.IFileSource source = RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "SYST", string.Empty, "test");
+        await source.WriteAsync("/SAVED", new System.IO.MemoryStream(data));
+        using System.IO.Stream back = await source.OpenReadAsync("/SAVED");
+        using System.IO.MemoryStream copy = new System.IO.MemoryStream();
+        await back.CopyToAsync(copy);
+        Assert.That(copy.ToArray(), Is.EqualTo(data));
     }
 
     [Test]

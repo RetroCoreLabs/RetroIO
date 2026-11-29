@@ -24,10 +24,9 @@ namespace RetroIO.Storage.Providers.FileSources
     /// <see cref="IFileSource"/>.
     /// </summary>
     /// <remarks>
-    /// The AUN client logs in, examines a folder, loads a file, deletes, renames and makes folders.
-    /// Saving a file and changing its attributes are not in the client yet (PLAN.md), so
-    /// <see cref="Describe"/> leaves Write out and those two calls are refused with
-    /// <see cref="FileSourceError.NotSupported"/>.
+    /// The AUN client logs in, examines a folder, loads and saves a file, deletes, renames and makes
+    /// folders. A file is saved with load and execute address 0. Changing attributes is not in the
+    /// client yet (PLAN.md), so it is refused with <see cref="FileSourceError.NotSupported"/>.
     /// </remarks>
     public sealed class EconetFileSource : FileSourceBase, IFileSource
     {
@@ -132,7 +131,7 @@ namespace RetroIO.Storage.Providers.FileSources
                 Name = _name,
                 IsReadOnly = false,
                 Abilities = DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.Subdirectories
-                    | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.RenameDirectory
+                    | DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.RenameDirectory
                     | DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory,
             };
         }
@@ -212,7 +211,15 @@ namespace RetroIO.Storage.Providers.FileSources
         }
 
         /// <inheritdoc/>
-        public Task WriteAsync(string path, Stream content, IReadOnlyDictionary<string, string>? properties = null, CancellationToken cancellationToken = default) => Refuse(path);
+        public async Task WriteAsync(string path, Stream content, IReadOnlyDictionary<string, string>? properties = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(content);
+            string p = NormalizePath(path);
+            using MemoryStream all = new MemoryStream();
+            await content.CopyToAsync(all, cancellationToken).ConfigureAwait(false);
+            byte[] data = all.ToArray();
+            await RunAsync(p, () => { _client.WriteFile(p, data); return true; }, cancellationToken).ConfigureAwait(false);
+        }
 
         /// <inheritdoc/>
         public Task DeleteAsync(string path, CancellationToken cancellationToken = default)
@@ -273,7 +280,7 @@ namespace RetroIO.Storage.Providers.FileSources
 
         private static Task Refuse(string path)
         {
-            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, path ?? string.Empty, "The AUN client cannot save a file or change its attributes yet."));
+            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, path ?? string.Empty, "The AUN client cannot change attributes yet."));
         }
 
         // The server's return codes (FileServerErrors) as file source errors.
