@@ -1,0 +1,200 @@
+# One shape for "something with files in it"
+
+Proposal, 2026-11-29, for the job Ronny gave through the RetroCommander session: RetroCommander
+hard-codes nothing. Every format, server, option and file property comes from RetroIO, as
+descriptions a program can build its windows from, both to show things and to change them. Status:
+**proposed, not built.** It is sent to RetroCommander before building.
+
+## What there is today
+
+The catalog of 2026-11-29 found eight shapes for the same idea. Each one has its own way to name a
+path, to report an error and to say what it can do:
+
+| Shape | Used for | Who uses it |
+|---|---|---|
+| `IVolumeProvider` (Native, FTP, SFTP, TNFS, Econet, Azure, DiskImage, ZIP) | a mounted volume; every provider keeps its own list of mounts | the demo tool, RetroCommander, `RetroVFS` |
+| `RetroVFS` + `VfsCore` + `MountRegistry` | mounts by name, paths as `urn:retrofs:...` strings | the Econet and COSMOS servers, through `VfsFileSystemBackend` |
+| `IFileSystemDriver` + `IFileSystemDriverProvider` + `DriverFactory` | one disk image on a stream, plain paths | `DiskImageVolumeProvider`, DriveWire, RetroCommander's own driver adapter |
+| `IBlockFileSystem` | the file system under a driver | the drivers only (this layer stays; it is not a top-layer shape) |
+| `IFileSystemBackend` (Local, Azure, Vfs, CompositeVfs) | host-style paths | the TNFS and Econet servers, the management API, the COSMOS folder store |
+| `IFaFileStore` | the COSMOS file server's storage, with handles and status codes | the COSMOS file server |
+| the COSMOS client (`FaReadDriver`, `FaWriteDriver`) | whole-file pull and push | the sync daemon only; there is no list, delete or browse |
+| `IExtFsPlugin` + `VfsPluginRegistry` + `VfsResolver` + `ZipFsPlugin` | archives inside a path | tests only |
+
+What goes wrong because of that:
+
+- **Rename never reaches a mounted volume.** Drivers can rename, but `IVolumeProvider` and `VfsCore`
+  have no rename, and `VfsFileSystemBackend` throws "not implemented" for a move.
+- **Properties have no description.** `IFileSystemMetadataDescriptor` has no class that implements
+  it, and every one of the 14 drivers returns null. `PropertyDescriptor` has no list of allowed
+  values. The only way to change a property is `WriteFileWithProperties`, which writes the whole
+  file again.
+- **What a source can do is found out by catching the exception.** Providers say only `IsRemote`.
+- **The same code is in several places:**
+  - the property block of four backends, word for word;
+  - `CombinePath` in two backends;
+  - "build a VfsCore, mount, wrap it" in the Econet and COSMOS hosting;
+  - two config stores that are the same apart from their names;
+  - `VfsCore` repeating `RetroVFS` one method at a time;
+  - mount bookkeeping in every provider;
+  - two URN parsers;
+  - three ways of picking a disk driver (detection, the DriveWire extension switch, the
+    DiskImage scheme list);
+  - the rule that hides `.xat` side files in four places.
+- **Connection settings are packed into a URI string**, and there is no list a program can ask for.
+- **Errors differ:** "volume not found" is an argument error, sometimes with the name and sometimes
+  not. "Not supported" is sometimes "not implemented". The COSMOS store returns status codes
+  instead of throwing.
+
+## The proposal
+
+### 1. `IFileSource`: one open thing with files in it
+
+One interface in `RetroIO.Storage.Core`, the same for a disk image, a local folder and every kind
+of file server. It is one open connection or one open image. It is not a registry of mounts: the
+list of what is open belongs to the program, or to one shared `MountRegistry`.
+
+Paths:
+- always `/`-separated inside the source; the root is `/`;
+- no URN strings and no host paths;
+- a server's own name rules (SINTRAN `(USER)NAME:TYPE`, a CP/M user area) are mapped by the
+  source and shown in its description.
+
+Operations, all async, each taking a cancellation token:
+
+| Operation | What it does |
+|---|---|
+| `ListAsync(path)` | the entries of a folder |
+| `GetEntryAsync(path)` | one entry, or null |
+| `OpenReadAsync(path)` | a stream to read |
+| `WriteAsync(path, stream, properties)` | create or replace a file; the properties are optional |
+| `DeleteAsync(path)` | delete a file |
+| `RenameAsync(from, to)` | rename or move inside the source |
+| `CreateFolderAsync(path)`, `DeleteFolderAsync(path)` | folders, where the source has them |
+| `SetPropertiesAsync(path, changes)` | **the one general way to change a property**, without rewriting the file |
+| `Describe()` | what this source is and can do (below) |
+
+An entry has a name, a path, folder or file, a size, three times, and a property dictionary whose
+keys are the source's described keys.
+
+**Errors:** one exception type, `FileSourceException`. It carries a reason a program can act on
+(not found, already exists, read-only, not supported, disk or directory full, access refused,
+password needed, protocol error), the path, and the source's own message and code (for example the
+SINTRAN error number) for showing to the user.
+
+### 2. Descriptions a program builds its windows from
+
+`Describe()` gives:
+
+- **What it can do:** read, write, delete, rename, folders, set properties, block access. A program
+  greys out a menu item from these instead of catching an exception.
+- **Its property descriptions.** These replace `IFileSystemMetadataDescriptor`, which nothing
+  implements. For each key:
+  - a label and what it means;
+  - its kind: yes/no, text, number, date or choice;
+  - the allowed values of a choice, each with a label (Commodore file types, the CP/M password
+    mode);
+  - its limits (length, smallest and largest value);
+  - whether it can be changed, and its own value check.
+
+Every driver must describe every key it declares. One rule test holds them all to it, the way
+`ExtendedAttributeRuleTests` does today.
+
+**One option description is shared everywhere.** It covers blank-disk options, connection options,
+a typed-in disk layout and property descriptions alike: today's `BlankImageOption`, made general
+and renamed (`OptionDescription`), with an id, a label, a kind, a default, limits, choices and its
+own check. One window-building routine in RetroCommander then serves all four.
+
+### 3. Source kinds: how a program finds and opens one
+
+`IFileSourceKind` is a description plus a factory, the way `IBlankImageProvider` describes blank
+disks:
+
+- an id, a name and a group: disk image, local, or server;
+- a flag saying whether a file manager should offer it. Azure is not offered in RetroCommander, as
+  Ronny asked; it stays available to RetroServer.
+- **its connection options**, as option descriptions: host, port, user, password, path, the SFTP
+  server key fingerprint, "trust a new server the first time", the COSMOS node and system name, and
+  so on, each with its kind, default and value check;
+- `OpenAsync(options)`, which gives an `IFileSource`.
+
+One registry lists them all: FTP, FTPS, SFTP, TNFS, Econet, COSMOS, the local disk, Azure (marked),
+and one kind per disk-image driver.
+
+**Disk images, and choosing a layout (part 2f).** The disk-image kind adds:
+- `Candidates(image)`: the layouts that fit an image, each with an id, the machine and how sure
+  detection is;
+- `OpenAsync(image, layoutId, options)` to open with the layout the user chose;
+- an optional typed-in layout, given as option descriptions.
+
+This is the same for every driver, not a CP/M call. Blank disks stay where they are
+(`BlankLayouts`), described with the same option description.
+
+### 4. Shared base classes, so the code is written once
+
+- `DriverFileSource`: any `IFileSystemDriver` as an `IFileSource`. It is written once, in RetroIO.
+  It replaces `DiskImageVolumeProvider`'s file part and RetroCommander's own driver adapter, which
+  then goes away. It brings rename and folders through, and properties through
+  `IExtendedAttributeSupport`.
+- `FileSourceBase`: what every source repeats:
+  - path checking and joining;
+  - the error mapping to `FileSourceException`;
+  - the read-only check;
+  - "not supported" from the capability list;
+  - the async wrappers for code that is synchronous underneath.
+
+  FTP, SFTP, TNFS, Econet, local, Azure and COSMOS derive from it. The per-provider mount lists go.
+- `CosmosFileSource` (part 2c): built on the existing COSMOS code (`FaClientConversation`,
+  `FaReadDriver`, `FaWriteDriver`, `FaListFilesCodec`, `FaDeleteFileCodec`). The only new pieces
+  are list and delete on the client side, which the codecs already describe. It is tested against
+  RetroIO's own COSMOS file server in a test, then on the real D100 machine.
+- **Servers serve any source.** One adapter puts an `IFileSource` behind what the TNFS, Econet and
+  COSMOS servers read from today. A server can then serve a disk image, a folder or another server
+  with no extra code. The four copies of the property block and the two "build a VfsCore and wrap
+  it" copies go with it.
+
+### 5. Side files for extended attributes, in one place
+
+`XatSidecar` (today in `RetroIO.Server.Core`) and the naming rule in `NdfsXatSerializer` move to
+`RetroIO.Storage.Core` as one shared piece:
+- the name rule;
+- "hide side files in a listing";
+- read and write a side file;
+- `CopyWithProperties(fromSource, fromPath, toSource, toPath)`.
+
+The copy writes a side file next to a file copied out to a place that cannot hold the properties,
+and reads it back on the way in. Every RetroIO copy path uses it (the servers, the tools), and
+RetroCommander's Core uses the same code instead of its own copy.
+
+### 6. What is removed
+
+| Removed | Why |
+|---|---|
+| `IFileSystemMetadataDescriptor` | nothing implements it; replaced by the property descriptions |
+| `VfsResolver`, `VfsPluginRegistry` | nothing uses them |
+| the Storage.Local `MountConfigStore` | nothing uses it; `UnifiedMountConfigStore` is the one kept |
+| the mount methods `VfsCore` repeats from `RetroVFS` | one mount API, not two |
+| the second URN parser | one is enough |
+| the DriveWire extension switch | DriveWire picks the driver through the registry like everyone else |
+| the per-provider mount dictionaries | one `MountRegistry` |
+
+`IVolumeProvider` and `IFileSystemBackend` are retired once everything has moved to `IFileSource`
+(steps below), not kept as a second way.
+
+**ZIP archives:** `ZipFsPlugin` is used only by tests. Either it becomes a source kind (a ZIP file
+opened like a disk image, read-only) or it is removed. Ronny decides.
+
+## Order of work
+
+Each step ships with its tests, and RetroCommander moves with it:
+
+1. `IFileSource`, `FileSourceException`, `OptionDescription`, the property descriptions and their
+   rule test; `DriverFileSource`; property descriptions for every driver (part 2d: Commodore and
+   CP/M first, since they have the most properties); `SetPropertiesAsync`.
+2. `IFileSourceKind` and the registry with connection options (part 2b); FTP, FTPS, SFTP, TNFS,
+   Econet and local on `FileSourceBase`; Azure marked as not offered in RetroCommander.
+3. Choosing a layout (part 2f) for the disk-image kinds.
+4. `CosmosFileSource` (part 2c), tested against RetroIO's own server, then on D100.
+5. The shared side-file code and `CopyWithProperties` (part 2e).
+6. The servers on `IFileSource`, then remove what section 6 lists, and retire `IVolumeProvider` and
+   `IFileSystemBackend`.
