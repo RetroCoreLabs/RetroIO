@@ -19,7 +19,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// Thin wrapper that composes GenericBlockDevice + CbmDosFileSystem.
     /// Replaces separate D64Driver, D71Driver, and D81Driver classes.
     /// </summary>
-    public sealed class CommodoreDiskDriver : IFileSystemDriver, IExtendedAttributeSupport, IRawDirectoryNames
+    public sealed class CommodoreDiskDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IRawDirectoryNames
     {
         private GenericBlockDevice? _blockDevice;
         private CbmDosFileSystem? _filesystem;
@@ -29,6 +29,23 @@ namespace RetroIO.Storage.Local.Drivers
         /// Gets the file system type of the mounted CBM DOS file system, or <c>CBM-DOS</c> when nothing is mounted.
         /// </summary>
         public string FileSystemType => _filesystem?.FileSystemType ?? "CBM-DOS";
+
+        /// <inheritdoc/>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_filesystem == null)
+            {
+                return false;
+            }
+
+            // Blocks are 256-byte sectors; each keeps 2 bytes for the link to the next.
+            freeBytes = _filesystem.GetBlocksFree() * 256L;
+            totalBytes = _filesystem.GetBlocksTotal() * 256L;
+            return true;
+        }
+
         /// <summary>
         /// Gets the disk name of the mounted image, or an empty string when nothing is mounted.
         /// </summary>

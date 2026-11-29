@@ -112,8 +112,19 @@ namespace RetroIO.Storage.Core.FileSources
                     | DriverCapabilities.Format);
             }
 
+            // The space for files, from the disk's own table, when the driver can count it.
+            long? free = null;
+            long? total = null;
+            if (_driver is ISpaceReport space && space.TryGetSpace(out long f, out long t))
+            {
+                free = f;
+                total = t;
+            }
+
             return new FileSourceDescription
             {
+                FreeBytes = free,
+                TotalBytes = total,
                 Kind = _driver.FileSystemType,
                 Name = _name.Length > 0 ? _name : _driver.VolumeLabel,
                 IsReadOnly = _readOnly,

@@ -1294,6 +1294,51 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         // D64 (35 tracks) plus, when the disk is flagged double-sided, the D71 second side.
+        /// <summary>
+        /// Counts the blocks the BAM can hand out to files, free and used.
+        /// </summary>
+        /// <returns>
+        /// The blocks for files: every sector except the directory track's (and on a 1571 disk the
+        /// side-2 BAM track, 53).
+        /// </returns>
+        /// <remarks>
+        /// Sectors per track (1541 User's Guide, the disk layout): tracks 1-17 hold 21, 18-24 hold 19,
+        /// 25-30 hold 18, 31-35 hold 17, 683 in all, and the second side of a 1571 disk the same again.
+        /// The directory track 18 is not for files, so a blank 1541 disk shows 664 BLOCKS FREE and a
+        /// blank 1571 disk 1328. A 1581 disk has 80 tracks of 40 sectors with track 40 for the
+        /// directory: 3160 BLOCKS FREE (1581 User's Guide).
+        /// </remarks>
+        public int GetBlocksTotal()
+        {
+            EnsureInitialized();
+            if (_bamTrack == 40)
+            {
+                return (80 - 1) * 40;
+            }
+
+            byte[] bam = new byte[_disk!.BlockSize];
+            _disk!.ReadBlock(BlockAddress.FromTrackSector((byte)_bamTrack, 0), bam);
+            bool doubleSided = (bam[3] & 0x80) != 0;
+            int oneSide = 683 - SectorsOnTrack(_directoryTrack);
+            return doubleSided ? oneSide + (683 - SectorsOnTrack(53 - 35)) : oneSide;
+        }
+
+        // Sectors on a track of one side (1541 zones).
+        private static int SectorsOnTrack(int track)
+        {
+            if (track <= 17)
+            {
+                return 21;
+            }
+
+            if (track <= 24)
+            {
+                return 19;
+            }
+
+            return track <= 30 ? 18 : 17;
+        }
+
         private int GetBlocksFreeD64OrD71()
         {
             byte[] bam = new byte[_disk!.BlockSize];
