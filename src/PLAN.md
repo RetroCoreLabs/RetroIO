@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2f: choosing a layout when opening a disk image. Then 2c, 2e, the servers on file sources, 2g, and the Amstrad check (1b).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2c: the COSMOS file server as a source. Then 2e, the servers on file sources, 2g, and the Amstrad check (1b).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -63,8 +63,3 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      the NDFS entry header and file kind flags (the kind flags have a text key beside them). Each
      needs its form taken from its manual, not guessed, then a text form through the driver as
      NDFS dates and access have.
-   - **2f. "Ask the user to choose" when opening, for any driver** (asked by RetroCommander for CP/M,
-     2026-11-29): for an image, the list of layouts that fit (id, machine name, how sure detection
-     is), a way to open with a chosen layout id, and a typed-in layout given as options like the
-     blank-disk options (kind, limits, default, its own value check), so the "advanced" panel is
-     built from them. Not a CP/M-only call. Remembering the choice per image is RetroCommander's job.

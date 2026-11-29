@@ -28,7 +28,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// least one is a file; an empty CP/M directory gives no sign of CP/M, so it is left to the
     /// Commodore provider.
     /// </remarks>
-    public sealed class CpmDriverProvider : FileSystemDriverProviderBase, IBlankImageProvider, ITransferConversionProvider
+    public sealed class CpmDriverProvider : FileSystemDriverProviderBase, IBlankImageProvider, ITransferConversionProvider, ILayoutChoice
     {
         // The machines this format's disks come from, shown to users.
         private static readonly string[] MachineList = new[] { "Commodore 128", "Commodore 64", "Kaypro II", "Kaypro 4", "Osborne 1", "Amstrad CPC", "Amstrad PCW", "IBM PC (CP/M-86)", "IBM PC-XT (CP/M-86)", "TIKI-100" };
@@ -218,6 +218,18 @@ namespace RetroIO.Storage.Local.Drivers
             image.AsSpan().Fill(0xE5);
             return image;
         }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<OptionDescription> CustomLayoutOptions => CpmLayoutChoice.Options;
+
+        /// <inheritdoc/>
+        public IReadOnlyList<LayoutCandidate> FindLayouts(Stream image) => CpmLayoutChoice.Find(image, Layouts);
+
+        /// <inheritdoc/>
+        public IFileSystemDriver MountWithLayout(Stream image, bool readOnly, string layoutId) => CpmLayoutChoice.Mount(image, readOnly, layoutId);
+
+        /// <inheritdoc/>
+        public IFileSystemDriver MountWithCustomLayout(Stream image, bool readOnly, IReadOnlyDictionary<string, string> options) => CpmLayoutChoice.MountCustom(image, readOnly, options);
 
         /// <inheritdoc/>
         public IFileSystemDriver Mount(Stream stream, bool readOnly, string layoutId)

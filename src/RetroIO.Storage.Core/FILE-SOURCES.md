@@ -241,11 +241,21 @@ Step 2, 2026-11-29:
   on the Azurite emulator, the local folder. FTP and SFTP have no server on this computer: the SFTP
   server tests skip unless `RETROIO_TEST_SFTP_*` name one, and FTP has no server test yet.
 
+Step 3, 2026-11-29:
+- `ILayoutChoice` in Core: `FindLayouts` (id, machine, name, how sure: sure, likely or possible,
+  and why), `MountWithLayout`, and `CustomLayoutOptions` with `MountWithCustomLayout` for a layout
+  typed in. Any driver provider can take it; the CP/M provider is the first.
+- CP/M: the list uses the same checks as a normal open, one layout at a time. Disks with their own
+  mark (Amstrad, C128, C64, 1581) have one sure layout; plain images list every machine of that
+  size whose directory is in place. The typed-in layout takes sector size, sectors per track,
+  tracks, system tracks, block size, directory entries and skew.
+- Fixed with it: opening an ImageDisk file with given CP/M parameters read the file's own bytes,
+  and a save wrote flat sectors over it. Tests: `CpmLayoutChoiceTests`.
+
 ## Order of work
 
 Each step ships with its tests, and RetroCommander moves with it:
 
-3. Choosing a layout (part 2f) for the disk-image kinds.
 4. `CosmosFileSource` (part 2c), tested against RetroIO's own server, then on D100.
 5. The shared side-file code and `CopyWithProperties` (part 2e).
 6. The servers on `IFileSource`, then remove what section 6 lists, and retire `IVolumeProvider` and

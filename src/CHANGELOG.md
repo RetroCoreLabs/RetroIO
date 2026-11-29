@@ -31,6 +31,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   "trust the first time"), `EconetFileSource` (list and read only), `AzureBlobFileSource`, and
   `FileSourceKinds.AddTo` / `AzureBlobFileSourceKind.AddTo` to fill a registry. Azure is marked not
   offered in a file manager.
+- `RetroIO.Storage.Core`: **choosing a layout when opening** (`ILayoutChoice`, `LayoutCandidate`,
+  `LayoutCertainty`): the layouts that fit an image with how sure each is and why, opening with one,
+  and a layout typed in from described settings. The CP/M provider has it: a 200 KB plain image
+  lists Kaypro II, Osborne 1 and TIKI-100.
 - **Breaking:** `BlankImageOption` is now `OptionDescription` and `BlankImageOptionKind` is
   `OptionKind` (with a new `Date` kind); it gains a meaning, a secret flag, "can be changed",
   choice labels and `ToText`. `ExtendedAttributeValues.ReadOnly` takes the descriptions.
@@ -158,6 +162,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- `RetroIO.Storage.Local`: opening an ImageDisk (.IMD) CP/M disk with given parameters read the
+  file's own bytes as sectors, and a save wrote flat sectors over the ImageDisk file.
 - `RetroIO.Protocols.Econet`: the AUN client bound its socket to the loopback address, so it
   could only reach a file server on the same computer. It now binds to every interface.
 - `RetroIO.Protocols.Tnfs`: the client called every refusal from the server "Invalid response"

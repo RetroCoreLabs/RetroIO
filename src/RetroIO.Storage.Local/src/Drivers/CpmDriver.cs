@@ -312,19 +312,9 @@ namespace RetroIO.Storage.Local.Drivers
         {
             parameters = null;
             map = null;
-            for (int candidate = 0; candidate < 6; candidate++)
+            for (int candidate = 0; candidate < FlatLayoutCount; candidate++)
             {
-                CpmDiskParameters? p;
-                ICpmRecordMap? m;
-                bool fits = candidate switch
-                {
-                    0 => TryIbmPcCpm86(length, image, out p, out m),
-                    1 => TryKaypro(length, out p, out m),
-                    2 => TryOsborne(length, out p, out m),
-                    3 => TryIbm3740(length, out p, out m),
-                    4 => TryEpsonQx10(length, out p, out m),
-                    _ => TryTiki100(length, out p, out m),
-                };
+                bool fits = TryFlatLayout(candidate, length, image, out CpmDiskParameters? p, out ICpmRecordMap? m);
                 if (!fits || !CpmFileSystem.LooksLikeDirectory(CpmFileSystem.DirectoryBytes(image, p!, m!), p!, out int files))
                 {
                     continue;
@@ -346,6 +336,48 @@ namespace RetroIO.Storage.Local.Drivers
             }
 
             return parameters != null;
+        }
+
+        /// <summary>
+        /// The number of plain-image layouts <see cref="TryFlatLayout"/> knows, in the order detection tries them.
+        /// </summary>
+        public const int FlatLayoutCount = 6;
+
+        /// <summary>
+        /// Gives one plain-image layout by its place in detection's order, if the image's size fits it.
+        /// </summary>
+        /// <remarks>
+        /// The order: 0 IBM PC CP/M-86, 1 Kaypro, 2 Osborne 1, 3 IBM 3740, 4 Epson QX-10, 5 TIKI-100.
+        /// </remarks>
+        /// <param name="candidate">
+        /// The place, 0 to <see cref="FlatLayoutCount"/> less one.
+        /// </param>
+        /// <param name="length">
+        /// Image length in bytes.
+        /// </param>
+        /// <param name="image">
+        /// The image laid out flat (CP/M-86 reads its first sector).
+        /// </param>
+        /// <param name="parameters">
+        /// The disk parameters, or <c>null</c>.
+        /// </param>
+        /// <param name="map">
+        /// The record map, or <c>null</c>.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the size fits that layout.
+        /// </returns>
+        public static bool TryFlatLayout(int candidate, long length, ReadOnlySpan<byte> image, out CpmDiskParameters? parameters, out ICpmRecordMap? map)
+        {
+            return candidate switch
+            {
+                0 => TryIbmPcCpm86(length, image, out parameters, out map),
+                1 => TryKaypro(length, out parameters, out map),
+                2 => TryOsborne(length, out parameters, out map),
+                3 => TryIbm3740(length, out parameters, out map),
+                4 => TryEpsonQx10(length, out parameters, out map),
+                _ => TryTiki100(length, out parameters, out map),
+            };
         }
 
         /// <summary>
@@ -676,6 +708,15 @@ namespace RetroIO.Storage.Local.Drivers
             _stream = imageStream;
             _readOnly = readOnly || !imageStream.CanWrite;
             _imd = null;
+            if (ImdDiskImage.IsImd(image))
+            {
+                // As in Mount: the layout works on the ImageDisk sectors laid out flat, and a change
+                // is encoded back to ImageDisk form when saved. Without this a chosen layout read
+                // the file's own bytes, and a save wrote flat sectors over the ImageDisk file.
+                _imd = ImdDiskImage.Decode(image);
+                image = _imd.Flat;
+            }
+
             _fileSystem = new CpmFileSystem(image, parameters, map);
         }
 
@@ -1397,7 +1438,7 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         // Track 40 sector 0 of a whole image, or nothing when the image is shorter.
-        private static ReadOnlySpan<byte> HeaderSectorOf(byte[] image)
+        internal static ReadOnlySpan<byte> HeaderSectorOf(byte[] image)
         {
             return image.Length >= C1581HeaderOffset + 256 ? image.AsSpan(C1581HeaderOffset, 256) : ReadOnlySpan<byte>.Empty;
         }
