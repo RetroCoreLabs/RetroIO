@@ -127,10 +127,13 @@ namespace RetroIO.Storage.Core.FileSources
                 if (_driver is IExtendedAttributeSupport xat)
                 {
                     IDictionary<string, object>? bag = xat.GetFileProperties(p) ?? throw new FileNotFoundException("File not found: " + p);
+                    IPropertyTextForm? form = _driver as IPropertyTextForm;
                     using IEnumerator<KeyValuePair<string, object>> e = bag.GetEnumerator();
                     while (e.MoveNext())
                     {
-                        text[e.Current.Key] = OptionDescription.ToText(e.Current.Value);
+                        // The form a person reads, when the driver has one for this key (a date, access letters).
+                        string? shown = form?.PropertyText(e.Current.Key, bag);
+                        text[e.Current.Key] = shown ?? OptionDescription.ToText(e.Current.Value);
                     }
                 }
                 else if (_driver.GetMetadata(p) == null)

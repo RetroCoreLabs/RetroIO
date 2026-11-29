@@ -21,7 +21,7 @@ namespace RetroIO.Storage.Ndfs.Drivers
     /// Thin wrapper composing GenericBlockDevice + NdfsFileSystem.
     /// Implements IExtendedAttributeSupport for .xat (Extended Attribute) file support.
     /// </summary>
-    public sealed class NdfsDriver : IFileSystemDriver, IExtendedAttributeSupport, IVolumeInfoProvider
+    public sealed class NdfsDriver : IFileSystemDriver, IExtendedAttributeSupport, IPropertyTextForm, IVolumeInfoProvider
     {
         private GenericBlockDevice? _blockDevice;
         private NdfsFileSystem? _filesystem;
@@ -355,13 +355,46 @@ namespace RetroIO.Storage.Ndfs.Drivers
         }
 
         /// <summary>
-        /// Changes a file's properties in place: the access word, in its object entry.
+        /// Gives the form a person reads: a date for the packed ND date words, and SINTRAN's
+        /// PUBLIC,FRIEND,OWN letters for the access.
+        /// </summary>
+        /// <param name="key">
+        /// The property key.
+        /// </param>
+        /// <param name="properties">
+        /// The file's stored properties.
+        /// </param>
+        /// <returns>
+        /// The text, or null for a key shown as stored.
+        /// </returns>
+        public string? PropertyText(string key, IDictionary<string, object> properties)
+        {
+            if (key == PropertyBags.NdfsPropertyBagKeys.AccessPermissionString)
+            {
+                return ExtendedAttributeValues.TryGetLong(properties, PropertyBags.NdfsPropertyBagKeys.AccessBits, out long bits)
+                    ? Security.SintranAccessForm.FormatAccessTriple((ushort)bits)
+                    : null;
+            }
+
+            if (System.Array.IndexOf(PropertyBags.NdfsPropertyBagSerializer.DateKeys, key) >= 0
+                && ExtendedAttributeValues.TryGetLong(properties, key, out long raw))
+            {
+                System.DateTime? date = NdDateTime.FromNdDate((uint)raw);
+                return date == null ? string.Empty : OptionDescription.ToText(date.Value);
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Changes a file's properties in place: the access, in its object entry, given as SINTRAN
+        /// letters (PUBLIC,FRIEND,OWN; an empty field keeps that group).
         /// </summary>
         /// <param name="path">
         /// <c>USER/NAME:TYPE</c>.
         /// </param>
         /// <param name="changes">
-        /// The new values by key; only the access word can be changed.
+        /// The new values by key; only the access letters can be changed.
         /// </param>
         /// <exception cref="FileNotFoundException">
         /// Thrown when there is no such file.
@@ -379,9 +412,10 @@ namespace RetroIO.Storage.Ndfs.Drivers
                 }
             }
 
-            if (ExtendedAttributeValues.TryGetLong(given, PropertyBags.NdfsPropertyBagKeys.AccessBits, out long access))
+            if (ExtendedAttributeValues.TryGetString(given, PropertyBags.NdfsPropertyBagKeys.AccessPermissionString, out string triple))
             {
-                fs.SetFileAccess(path, (ushort)access);
+                // An empty field keeps that group of the file's own access, as @SET-FILE-ACCESS does.
+                fs.SetFileAccess(path, Security.SintranAccessForm.ApplyAccessTriple(fs.GetFileAccess(path), triple));
             }
         }
 

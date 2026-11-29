@@ -113,6 +113,22 @@ namespace RetroIO.Tests
                 }
             }
 
+            // A value people read in another form is not a bare number. A machine can only see this
+            // for dates, by the key's name; flags and coded words need a reader (FILE-SOURCES.md).
+            for (int d = 0; d < caps.PropertyDescriptions.Count; d++)
+            {
+                OptionDescription description = caps.PropertyDescriptions[d];
+                if (description.Id.Contains("date", StringComparison.OrdinalIgnoreCase) && description.Kind != OptionKind.Date)
+                {
+                    problems += " " + description.Id + " is a date but described as " + description.Kind + ";";
+                }
+
+                if (description.Hint.Length > 0 && description.Check(description.Hint) != null)
+                {
+                    problems += " " + description.Id + " has a hint its own check refuses;";
+                }
+            }
+
             Assert.That(problems, Is.Empty);
 
             using DriverFileSource source = new DriverFileSource(driver, layoutId, string.Empty, false);
@@ -286,7 +302,18 @@ namespace RetroIO.Tests
 
                     return value.ToString(CultureInfo.InvariantCulture);
                 case OptionKind.Text:
-                    return current == "NEWVAL" ? "OTHER" : "NEWVAL";
+                    // The description's own example first, for a text with a form of its own.
+                    string[] candidates = { description.Hint, "NEWVAL", "OTHER" };
+                    for (int i = 0; i < candidates.Length; i++)
+                    {
+                        if (candidates[i].Length > 0 && candidates[i] != current && description.Check(candidates[i]) == null)
+                        {
+                            return candidates[i];
+                        }
+                    }
+
+                    Assert.Fail("no allowed changed value for " + description.Id + "; give it a Hint");
+                    return current;
                 default:
                     Assert.Fail("no changed value for " + description.Id + " (" + description.Kind + "); add one to this test");
                     return current;

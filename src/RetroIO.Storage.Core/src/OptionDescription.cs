@@ -30,6 +30,18 @@ namespace RetroIO.Storage.Core
     public sealed class OptionDescription
     {
         /// <summary>
+        /// A check of a value beyond its kind and limits, for a value written in a form of its own
+        /// (such as SINTRAN access letters).
+        /// </summary>
+        /// <param name="value">
+        /// The value as text.
+        /// </param>
+        /// <returns>
+        /// Null when it is allowed, otherwise what is wrong, without the label.
+        /// </returns>
+        public delegate string? ValueCheck(string value);
+
+        /// <summary>
         /// The text form of a date value: local date and time, to the second.
         /// </summary>
         public const string DateFormat = "yyyy-MM-ddTHH:mm:ss";
@@ -66,6 +78,18 @@ namespace RetroIO.Storage.Core
         /// choices themselves.
         /// </summary>
         public IReadOnlyList<string> ChoiceLabels { get; init; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Gets an example of an allowed value, shown greyed in an empty box so the user sees the
+        /// form to type (for example <c>R,RWA,RWACD</c>); empty when the kind says enough.
+        /// </summary>
+        public string Hint { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets a check of the value's own form, run after the kind and limit checks; null when
+        /// those are enough.
+        /// </summary>
+        public ValueCheck? FormCheck { get; init; }
 
         /// <summary>
         /// Gets the label shown to the user.
@@ -128,6 +152,22 @@ namespace RetroIO.Storage.Core
         /// </returns>
         public string? Check(string value)
         {
+            string? problem = KindCheck(value);
+            if (problem == null && FormCheck != null)
+            {
+                string? formProblem = FormCheck(value);
+                if (formProblem != null)
+                {
+                    return Label + ": " + formProblem;
+                }
+            }
+
+            return problem;
+        }
+
+        // The check every option has: the kind, the choices and the limits.
+        private string? KindCheck(string value)
+        {
             if (value == null)
             {
                 return Label + ": no value";
@@ -150,7 +190,8 @@ namespace RetroIO.Storage.Core
                 case OptionKind.Flag:
                     return value == "true" || value == "false" ? null : Label + ": must be true or false";
                 case OptionKind.Date:
-                    return DateTime.TryParseExact(value, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                    // Empty is "not set": a disk date that was never written.
+                    return value.Length == 0 || DateTime.TryParseExact(value, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
                         ? null
                         : Label + ": must be a date and time written " + DateFormat;
                 case OptionKind.Choice:
@@ -305,7 +346,7 @@ namespace RetroIO.Storage.Core
         Flag,
 
         /// <summary>
-        /// A date and time, as text in <see cref="OptionDescription.DateFormat"/>.
+        /// A date and time, as text in <see cref="OptionDescription.DateFormat"/>; empty when not set.
         /// </summary>
         Date,
     }

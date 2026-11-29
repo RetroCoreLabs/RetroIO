@@ -12,6 +12,10 @@ using NUnit.Framework;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Ndfs.Drivers;
+using RetroIO.Storage.Ndfs.Elements;
+using RetroIO.Storage.Ndfs.PropertyBags;
+using RetroIO.Storage.Ndfs.Security;
 
 namespace RetroIO.Tests
 {
@@ -84,6 +88,43 @@ namespace RetroIO.Tests
             Assert.That(back, Is.EqualTo(data));
             source.DeleteAsync("/A.TXT").GetAwaiter().GetResult();
             Assert.That(source.GetEntryAsync("/A.TXT").GetAwaiter().GetResult(), Is.Null, "deleted");
+        }
+
+        [Test]
+        public void Ndfs_ShowsDatesAsDates_AndChangesAccessInSintranLetters()
+        {
+            NdfsDriverProvider provider = new NdfsDriverProvider();
+            string layout = provider.BlankLayouts[0].Id;
+            byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());
+            MemoryStream stream = new MemoryStream();
+            stream.Write(image, 0, image.Length);
+            stream.Position = 0;
+            IFileSystemDriver driver = provider.Mount(stream, false, layout);
+            using DriverFileSource source = new DriverFileSource(driver, "blank", string.Empty, false);
+            string folder = "/" + source.ListAsync("/").GetAwaiter().GetResult()[0].Name + "/";
+            string path = folder + "TEST:DATA";
+            source.WriteAsync(path, new MemoryStream(new byte[] { 1, 2, 3 })).GetAwaiter().GetResult();
+
+            // The shown date is the stored ND date word decoded, never the bare number.
+            IDictionary<string, object> stored = ((IExtendedAttributeSupport)driver).GetFileProperties(path)!;
+            IReadOnlyDictionary<string, string> shown = source.GetPropertiesAsync(path).GetAwaiter().GetResult();
+            DateTime? created = NdDateTime.FromNdDate(Convert.ToUInt32(stored[NdfsPropertyBagKeys.DateCreated], System.Globalization.CultureInfo.InvariantCulture));
+            Assert.That(shown[NdfsPropertyBagKeys.DateCreated], Is.EqualTo(created == null ? string.Empty : OptionDescription.ToText(created.Value)));
+
+            // Access in SINTRAN's PUBLIC,FRIEND,OWN letters: owner all five rights, others none.
+            source.SetPropertiesAsync(path, new Dictionary<string, string> { { NdfsPropertyBagKeys.AccessPermissionString, "N,N,RWACD" } }).GetAwaiter().GetResult();
+            shown = source.GetPropertiesAsync(path).GetAwaiter().GetResult();
+            Assert.That(shown[NdfsPropertyBagKeys.AccessBits], Is.EqualTo("31"), "OWN is bits 0-4, all set; FRIEND and PUBLIC clear");
+            Assert.That(shown[NdfsPropertyBagKeys.AccessPermissionString], Is.EqualTo(SintranAccessForm.FormatAccessTriple(31)));
+
+            // An empty field keeps that group: only PUBLIC changes.
+            source.SetPropertiesAsync(path, new Dictionary<string, string> { { NdfsPropertyBagKeys.AccessPermissionString, "R,," } }).GetAwaiter().GetResult();
+            Assert.That(source.GetPropertiesAsync(path).GetAwaiter().GetResult()[NdfsPropertyBagKeys.AccessBits], Is.EqualTo((31 | (1 << 10)).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+            // Letters SINTRAN does not take are refused, and the word stays.
+            FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => source.SetPropertiesAsync(path, new Dictionary<string, string> { { NdfsPropertyBagKeys.AccessPermissionString, "RX,," } }));
+            Assert.That(error!.Error, Is.EqualTo(FileSourceError.InvalidValue));
+            Assert.That(source.GetPropertiesAsync(path).GetAwaiter().GetResult()[NdfsPropertyBagKeys.AccessBits], Is.EqualTo("1055"));
         }
 
         private static DriverFileSource Open(bool readOnly)

@@ -55,6 +55,12 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      disk format that has extended attributes (servers, command-line tools), use the extended
      attribute side-file (.xat) rule, through one shared piece of code (RetroCommander's Core has
      it today).
+   - **2g. Coded numbers still shown as bare numbers** (RetroCommander's rule, 2026-11-29: a
+     value people read in another form is not a bare number). Left: the Unix mode (people read
+     0755 or rwxr-xr-x), the OS-9 attribute byte (a set of flags, changeable today as a number),
+     the NDFS entry header and file kind flags (the kind flags have a text key beside them). Each
+     needs its form taken from its manual, not guessed, then a text form through the driver as
+     NDFS dates and access have.
    - **2f. "Ask the user to choose" when opening, for any driver** (asked by RetroCommander for CP/M,
      2026-11-29): for an image, the list of layouts that fit (id, machine name, how sure detection
      is), a way to open with a chosen layout id, and a typed-in layout given as options like the

@@ -39,7 +39,7 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
 
         /// <summary>
         /// The description of every key in <see cref="FileKeys"/>, in the same order. Only the access
-        /// word can be changed in place (NdfsFileSystem.SetFileAccess); the name and type change by
+        /// can be changed in place, as SINTRAN letters (NdfsFileSystem.SetFileAccess); the name and type change by
         /// renaming, and the rest is decided by the disk.
         /// </summary>
         public static readonly OptionDescription[] FileDescriptions =
@@ -53,8 +53,8 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             new OptionDescription { Id = NdfsPropertyBagKeys.ObjectEntryNextVersion, Label = "Next version", Description = "The object slot of the next version of the file, or 0.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.ObjectEntryPrevVersion, Label = "Previous version", Description = "The object slot of the previous version of the file, or 0.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.IsVersioned, Label = "Has versions", Description = "The file has an older or newer version.", Kind = OptionKind.Flag, CanChange = false },
-            new OptionDescription { Id = NdfsPropertyBagKeys.AccessBits, Label = "Access", Description = "The access word: public access in bits 14-9 and friend access in bits 8-3, then the owner's own; within each, from high to low, delete, common, append, write, read, list. Changed in place in the object entry.", Kind = OptionKind.Number, CanChange = true, Minimum = 0, Maximum = 32767 },
-            new OptionDescription { Id = NdfsPropertyBagKeys.AccessPermissionString, Label = "Access (text)", Description = "The access word in letters, one group for each of public, friend and owner.", Kind = OptionKind.Text, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.AccessBits, Label = "Access word", Description = "The 15-bit access word as stored: owner in bits 0-4, friend in bits 5-9, public in bits 10-14; in each, R bit 0, W bit 1, A bit 2, C bit 3, D bit 4. Shown only; the word is changed through Access, in letters.", Kind = OptionKind.Number, CanChange = false, Minimum = 0, Maximum = 32767 },
+            new OptionDescription { Id = NdfsPropertyBagKeys.AccessPermissionString, Label = "Access", Description = "Who may do what, as SINTRAN writes it: PUBLIC,FRIEND,OWN, each N (none) or letters R read, W write, A append, C common, D directory (@SET-FILE-ACCESS, SINTRAN III Reference Manual ND-60.128.5). An empty field keeps that group.", Kind = OptionKind.Text, CanChange = true, Hint = "N,N,RWACD", FormCheck = CheckAccessTriple },
             new OptionDescription { Id = NdfsPropertyBagKeys.FileTypeFlags, Label = "File kind flags", Description = "The file kind word: 1 terminal, 2 peripheral, 4 spooling, 8 indexed, 16 contiguous, 32 allocated, 64 magnetic tape, 128 library.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.FileTypeString, Label = "File kind", Description = "The file kind flags in words.", Kind = OptionKind.Text, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.FileType, Label = "Type code", Description = "The old numeric type code: 0 DATA, 1 PROG, 2 SYMB, 3 TEXT.", Kind = OptionKind.Number, CanChange = false },
@@ -62,13 +62,36 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             new OptionDescription { Id = NdfsPropertyBagKeys.UserIndexOfReservingUser, Label = "Reserved by", Description = "The index of the user that has the file reserved.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.CurrentOpenCount, Label = "Open now", Description = "How many times the file was open when the pack was last used.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.TotalOpenCount, Label = "Times opened", Description = "How many times the file has been opened in all.", Kind = OptionKind.Number, CanChange = false },
-            new OptionDescription { Id = NdfsPropertyBagKeys.DateCreated, Label = "Created", Description = "When the file was created, in the ND date word as stored.", Kind = OptionKind.Number, CanChange = false },
-            new OptionDescription { Id = NdfsPropertyBagKeys.LastDateOpenedForRead, Label = "Last read", Description = "When the file was last opened for reading, in the ND date word as stored.", Kind = OptionKind.Number, CanChange = false },
-            new OptionDescription { Id = NdfsPropertyBagKeys.LastDateOpenedForWrite, Label = "Last written", Description = "When the file was last opened for writing, in the ND date word as stored.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.DateCreated, Label = "Created", Description = "When the file was created. Empty when the disk holds no date. Stored as a packed ND date word, kept as it is in a .xat file.", Kind = OptionKind.Date, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.LastDateOpenedForRead, Label = "Last read", Description = "When the file was last opened for reading. Empty when the disk holds no date. Stored as a packed ND date word, kept as it is in a .xat file.", Kind = OptionKind.Date, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.LastDateOpenedForWrite, Label = "Last written", Description = "When the file was last opened for writing. Empty when the disk holds no date. Stored as a packed ND date word, kept as it is in a .xat file.", Kind = OptionKind.Date, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.PagesInFile, Label = "Pages", Description = "The pages of 2048 bytes the file has on the disk; fewer than its length when it has holes.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.BytesInFile, Label = "Length", Description = "The file's length in bytes.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.Holes, Label = "Holes", Description = "The page numbers that have no block on the disk (a sparse file), separated by commas; empty for a solid file.", Kind = OptionKind.Text, CanChange = false },
         };
+
+        /// <summary>
+        /// The keys of a file whose stored value is a packed ND date word; shown as a date.
+        /// </summary>
+        public static readonly string[] DateKeys =
+        {
+            NdfsPropertyBagKeys.DateCreated, NdfsPropertyBagKeys.LastDateOpenedForRead,
+            NdfsPropertyBagKeys.LastDateOpenedForWrite,
+        };
+
+        // The form check of the SINTRAN access text: what ApplyAccessTriple refuses.
+        private static string? CheckAccessTriple(string value)
+        {
+            try
+            {
+                Security.SintranAccessForm.ApplyAccessTriple(0, value);
+                return null;
+            }
+            catch (System.ArgumentException e)
+            {
+                return e.Message;
+            }
+        }
 
         /// <summary>
         /// The keys <see cref="ApplyPortableMetadata"/> puts back after a write. Everything else is

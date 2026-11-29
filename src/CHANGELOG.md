@@ -14,6 +14,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   can be changed. **One general change call**, `IExtendedAttributeSupport.SetFileProperties`, which
   changes properties in place and refuses a bad change before touching the disk. The CP/M password
   is changed through it too. Checked for every blank layout by `PropertyDescriptionRuleTests`.
+  A driver can give the form a person reads (`IPropertyTextForm`): NDFS dates come out as dates
+  (empty when not set) and NDFS access is shown and changed in SINTRAN's PUBLIC,FRIEND,OWN letters,
+  while the side file keeps the stored words. `OptionDescription` gains `Hint` and `FormCheck`.
 - **Breaking:** `BlankImageOption` is now `OptionDescription` and `BlankImageOptionKind` is
   `OptionKind` (with a new `Date` kind); it gains a meaning, a secret flag, "can be changed",
   choice labels and `ToText`. `ExtendedAttributeValues.ReadOnly` takes the descriptions.
