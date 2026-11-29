@@ -63,6 +63,16 @@ namespace RetroIO.Storage.Core.FileSources
         /// The connection or the protocol failed.
         /// </summary>
         Protocol,
+
+        /// <summary>
+        /// The server refused to log in the user: no such user, or a wrong or missing password.
+        /// </summary>
+        /// <remarks>
+        /// Separate from <see cref="AccessDenied"/>, which is a logged-in user refused one file or
+        /// folder: on this error a program asks for a user name and a password and tries again.
+        /// The source's message and <see cref="FileSourceException.SourceCode"/> say which refusal.
+        /// </remarks>
+        LoginRefused,
     }
 
     /// <summary>
@@ -133,6 +143,7 @@ namespace RetroIO.Storage.Core.FileSources
                 case FileSourceError.ReadOnly:
                 case FileSourceError.AccessDenied:
                 case FileSourceError.PasswordNeeded:
+                case FileSourceError.LoginRefused:
                     return new UnauthorizedAccessException(Message, this);
                 case FileSourceError.NotSupported:
                     return new NotSupportedException(Message, this);

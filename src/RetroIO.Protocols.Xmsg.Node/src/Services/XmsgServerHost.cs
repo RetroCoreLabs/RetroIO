@@ -497,6 +497,53 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         }
 
         /// <summary>
+        /// Opens the link to a node before the node has sent us anything, so a client can speak
+        /// first (a file source asking a SINTRAN machine for its name table).
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The node.
+        /// </param>
+        /// <returns>
+        /// True when the link was opened here, false when it was already there.
+        /// </returns>
+        /// <remarks>
+        /// The starting Flags 1 comes from the store, the same as for a link the peer opened. The
+        /// link has no seed until the node's first data frame arrives (<see cref="XmsgLink.SeedKnown"/>);
+        /// nothing on the wire is built from the seed, so frames sent before then are correct.
+        /// </remarks>
+        public bool OpenLink(ushort remoteNode)
+        {
+            if (_links.ContainsKey(remoteNode))
+            {
+                return false;
+            }
+
+            ushort startingFlags1 = _store.LoadNextFlags1(remoteNode);
+            _links[remoteNode] = new XmsgLink(remoteNode, 0, startingFlags1) { SeedKnown = false };
+            Log?.Invoke(
+                $"[seq] node {remoteNode}: link opened by us before the peer spoke, starting Flags1 0x{startingFlags1:X4} from the store");
+            return true;
+        }
+
+        /// <summary>
+        /// Takes the next outgoing datagram number (Flags 1) for a node, for a datagram a client
+        /// builds itself (for example a <c>LIST-NAMES</c> request from <c>ListNamesClient</c>).
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The node the datagram goes to; a link to it must exist.
+        /// </param>
+        /// <returns>
+        /// The number; the link's count advances and is saved, as for every originated frame.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when there is no link to the node.
+        /// </exception>
+        public ushort AllocateOriginatedFlags1(ushort remoteNode)
+        {
+            return ChooseFlags1(LinkFor(remoteNode), XmsgAnsweredFlags1.None);
+        }
+
+        /// <summary>
         /// Zeroes our outgoing sequence for a node while KEEPING the learned link.
         /// </summary>
         /// <param name="remoteNode">
@@ -1522,6 +1569,16 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
 
             if (_links.TryGetValue(node, out XmsgLink? link))
             {
+                // A link a client opened before the peer spoke has no seed yet: this first data
+                // frame is where it comes from, the same as for a link the peer opened.
+                if (!link.SeedKnown)
+                {
+                    link.Seed = seed;
+                    link.SeedKnown = true;
+                    SeedStore?.SaveSeed(node, seed);
+                    return;
+                }
+
                 // NEVER adopt a differing seed - report it instead. The frame that disagrees with the
                 // established link seed is out-of-model (or corrupt) and is the thing to investigate.
                 if (link.Seed != seed)

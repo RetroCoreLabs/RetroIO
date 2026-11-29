@@ -179,7 +179,8 @@ namespace RetroIO.Storage.Core.FileSources
         /// The values a program passed.
         /// </param>
         /// <returns>
-        /// One value for every option: the given one or its default.
+        /// One value for every option that is shown (see <see cref="OptionDescription.IsShown"/>): the
+        /// given one or its default. An option hidden by its choice is neither checked nor returned.
         /// </returns>
         /// <exception cref="FileSourceException">
         /// Thrown with <see cref="FileSourceError.InvalidValue"/> for an unknown option or a value
@@ -203,6 +204,15 @@ namespace RetroIO.Storage.Core.FileSources
             for (int i = 0; i < descriptions.Count; i++)
             {
                 OptionDescription d = descriptions[i];
+
+                // An option under a choice that does not show it is neither checked nor returned:
+                // its value would mean nothing (OptionDescription.ShownWhenId). The choices come
+                // first in the list, so the values they are judged by are already resolved.
+                if (d.ShownWhenId.Length != 0 && !d.IsShown(descriptions, values))
+                {
+                    continue;
+                }
+
                 string value = given.TryGetValue(d.Id, out string? v) && v != null ? v : d.Default;
                 string? problem = d.Check(value);
                 if (problem != null)

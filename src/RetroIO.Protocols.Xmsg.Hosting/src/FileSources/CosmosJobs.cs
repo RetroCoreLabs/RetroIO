@@ -1,0 +1,455 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using RetroIO.Protocols.Xmsg.Fa;
+using RetroIO.Protocols.Xmsg.ListNames;
+using RetroIO.Protocols.Xmsg.Node.Services;
+
+namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
+{
+    /// <summary>
+    /// One piece of client work on a <see cref="CosmosLink"/>. Every method but
+    /// <see cref="Cancel"/> runs on the link's own thread.
+    /// </summary>
+    internal interface ICosmosJob
+    {
+        /// <summary>
+        /// Gets a task that ends when the job has.
+        /// </summary>
+        Task Completion { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether the job has ended and the link may start the next.
+        /// </summary>
+        bool IsFinished { get; }
+
+        /// <summary>
+        /// Gets the job's own port, zero until it has one.
+        /// </summary>
+        ushort Port { get; }
+
+        /// <summary>
+        /// Takes a received frame; a job ignores frames that are not its own.
+        /// </summary>
+        /// <param name="frame">
+        /// The frame.
+        /// </param>
+        void OnFrame(XmsgFrame frame);
+
+        /// <summary>
+        /// Takes one step: sends what is due.
+        /// </summary>
+        /// <param name="link">
+        /// The link.
+        /// </param>
+        void Tick(CosmosLink link);
+
+        /// <summary>
+        /// Ends the job with an exception thrown while it ran.
+        /// </summary>
+        /// <param name="error">
+        /// The exception.
+        /// </param>
+        void Fail(Exception error);
+
+        /// <summary>
+        /// Ends the job because the caller stopped waiting or the link closed. Safe from any thread.
+        /// </summary>
+        void Cancel();
+    }
+
+    /// <summary>
+    /// The calls a file-access driver offers, the same on <c>FaReadDriver</c>,
+    /// <c>FaWriteDriver</c> and <c>FaCommandDriver</c>, so one job runs any of them.
+    /// </summary>
+    internal sealed class FaDriverCalls
+    {
+        public required Func<FaClientAction> NextAction { get; init; }
+
+        public required Func<IXmsgServerTransport, IReadOnlyList<XmsgFrame>> BuildNext { get; init; }
+
+        public required Action<XmsgFrame> OnFrame { get; init; }
+
+        public required Func<string> Failure { get; init; }
+
+        public required Func<bool> Done { get; init; }
+
+        public required Func<bool> ReleasePending { get; init; }
+
+        public required Func<ushort> OurPort { get; init; }
+
+        public required Action<string> Abandon { get; init; }
+    }
+
+    /// <summary>
+    /// Runs one file-access conversation to its end, with the connect-letter retry the file pull
+    /// and push have.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The connect letter is sent again when nothing answers</b></para>
+    /// <para>
+    /// Same values and the same reason as <c>FaPullRun</c>: a letter can be lost when the machine
+    /// resets its sequence at the moment it arrives, and a letter sent once turns that into a hang.
+    /// Once the server has answered anything, nothing is repeated.
+    /// </para>
+    /// <para><b>A fixed ceiling</b></para>
+    /// <para>
+    /// A conversation that has not ended after <see cref="Ceiling"/> is abandoned, so a caller is
+    /// never left waiting for ever. It is not a setting.
+    /// </para>
+    /// </remarks>
+    internal sealed class FaJob : ICosmosJob
+    {
+        /// <summary>
+        /// The longest a whole conversation may take.
+        /// </summary>
+        public static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(120);
+
+        private static readonly TimeSpan ConnectRetryAfter = TimeSpan.FromSeconds(5);
+        private const int MaxConnectAttempts = 4;
+
+        private readonly FaDriverCalls _driver;
+        private readonly string _what;
+        private readonly TaskCompletionSource<bool> _done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private DateTime _started;
+        private byte[][]? _connectFrames;
+        private DateTime _connectSentUtc;
+        private int _connectAttempts;
+        private bool _peerAnswered;
+        private volatile bool _cancelled;
+        private bool _finished;
+
+        public FaJob(FaDriverCalls driver, string what)
+        {
+            _driver = driver;
+            _what = what;
+        }
+
+        public Task Completion => _done.Task;
+
+        public bool IsFinished => _finished;
+
+        public ushort Port => _driver.OurPort();
+
+        public void OnFrame(XmsgFrame frame)
+        {
+            if (_finished)
+            {
+                return;
+            }
+
+            if (_connectFrames != null && frame.SubHeader != null && frame.SubHeader.DestinationPort == _driver.OurPort())
+            {
+                _peerAnswered = true;
+            }
+
+            _driver.OnFrame(frame);
+        }
+
+        public void Tick(CosmosLink link)
+        {
+            if (_finished)
+            {
+                return;
+            }
+
+            if (_started == default)
+            {
+                _started = DateTime.UtcNow;
+                link.Write("[cosmos] " + _what);
+            }
+
+            if (_cancelled)
+            {
+                _driver.Abandon("the caller stopped waiting.");
+            }
+            else if (DateTime.UtcNow - _started > Ceiling)
+            {
+                _driver.Abandon("the conversation did not end within " + Ceiling.TotalSeconds + " s.");
+            }
+
+            RetryConnectLetter(link);
+
+            IReadOnlyList<XmsgFrame> frames = _driver.BuildNext(link.Host.ServerHost);
+            if (frames.Count > 0)
+            {
+                byte[][] sent = new byte[frames.Count][];
+                for (int i = 0; i < frames.Count; i++)
+                {
+                    sent[i] = frames[i].ToArray();
+                    link.Write("[tx] " + Convert.ToHexString(sent[i]));
+                    link.Host.Transport.Send(new ReadOnlySpan<byte>(sent[i]));
+                }
+
+                if (!_peerAnswered && _connectFrames == null)
+                {
+                    _connectFrames = sent;
+                    _connectSentUtc = DateTime.UtcNow;
+                    _connectAttempts = 1;
+                }
+            }
+
+            // Not finished while the goodbye after a refusal is still owed.
+            if (_driver.ReleasePending())
+            {
+                return;
+            }
+
+            string failure = _driver.Failure();
+            if (failure.Length > 0)
+            {
+                Finish(link, failure);
+                return;
+            }
+
+            if (_driver.Done())
+            {
+                Finish(link, string.Empty);
+            }
+        }
+
+        public void Fail(Exception error)
+        {
+            _finished = true;
+            _done.TrySetException(error);
+        }
+
+        public void Cancel()
+        {
+            _cancelled = true;
+        }
+
+        private void Finish(CosmosLink link, string failure)
+        {
+            _finished = true;
+            if (failure.Length == 0)
+            {
+                link.Write("[cosmos] done: " + _what);
+                _done.TrySetResult(true);
+                return;
+            }
+
+            link.Write("[cosmos] FAILED: " + _what + ": " + failure);
+            _done.TrySetResult(false);
+        }
+
+        private void RetryConnectLetter(CosmosLink link)
+        {
+            if (_peerAnswered || _connectFrames == null || DateTime.UtcNow - _connectSentUtc < ConnectRetryAfter)
+            {
+                return;
+            }
+
+            if (_connectAttempts >= MaxConnectAttempts)
+            {
+                _connectFrames = null;
+                _driver.Abandon("the file server did not answer any of " + MaxConnectAttempts + " connect letters; check that *FA-SERVER is running on the machine.");
+                return;
+            }
+
+            _connectAttempts++;
+            _connectSentUtc = DateTime.UtcNow;
+            for (int i = 0; i < _connectFrames.Length; i++)
+            {
+                link.Host.Transport.Send(new ReadOnlySpan<byte>(_connectFrames[i]));
+            }
+
+            link.Write("[cosmos] no answer to the connect letter - sending it again (attempt " + _connectAttempts + " of " + MaxConnectAttempts + ")");
+        }
+    }
+
+    /// <summary>
+    /// Walks the nearest machine's name table with <see cref="ListNamesClient.Walk"/>, the one
+    /// walker RetroIO has, on a worker thread. Each request is handed to the link's thread and
+    /// its answer handed back.
+    /// </summary>
+    internal sealed class ListNamesJob : ICosmosJob, IListNamesExchange
+    {
+        private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
+
+        private readonly CosmosLink _link;
+        private readonly TaskCompletionSource<bool> _done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly object _gate = new object();
+        private readonly SemaphoreSlim _flagsReady = new SemaphoreSlim(0, 1);
+        private readonly SemaphoreSlim _replyReady = new SemaphoreSlim(0, 1);
+        private ushort _port;
+        private bool _flagsWanted;
+        private ushort _flags;
+        private byte[]? _request;
+        private XmsgFrame? _reply;
+        private bool _started;
+        private volatile bool _finished;
+        private Exception? _error;
+
+        public ListNamesJob(CosmosLink link)
+        {
+            _link = link;
+        }
+
+        public Task Completion => _done.Task;
+
+        public bool IsFinished => _finished;
+
+        /// <summary>
+        /// Gets our port for the walk, from the node.
+        /// </summary>
+        public ushort Port => _port;
+
+        public async Task<ListNamesWalkResult> RunWalkAsync(CancellationToken cancellationToken)
+        {
+            // The walk starts once the link thread has given the job its port.
+            await Task.Run(
+                async () =>
+                {
+                    while (!_started && !_finished)
+                    {
+                        await Task.Delay(10, cancellationToken).ConfigureAwait(false);
+                    }
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                ushort peer = _link.PeerSystem;
+                return await Task.Run(
+                    () => new ListNamesClient().Walk(this, peer, _link.Config.System, peer, _link.Config.System, _port, ReplyTimeout),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _finished = true;
+                _done.TrySetResult(true);
+            }
+        }
+
+        // Worker thread: ask the link thread for the next Flags 1, which only it may take.
+        public ushort NextFlags1()
+        {
+            lock (_gate)
+            {
+                _flagsWanted = true;
+            }
+
+            if (!_flagsReady.Wait(ReplyTimeout))
+            {
+                throw new TimeoutException("The COSMOS link did not hand out a datagram number.");
+            }
+
+            if (_error != null)
+            {
+                throw new InvalidOperationException("The name-table walk failed on the link.", _error);
+            }
+
+            return _flags;
+        }
+
+        // Worker thread: send through the link thread and wait for the answer to our port.
+        public bool TryExchange(byte[] request, TimeSpan timeout, out XmsgFrame? reply)
+        {
+            lock (_gate)
+            {
+                _reply = null;
+                _request = request;
+            }
+
+            reply = null;
+            if (!_replyReady.Wait(timeout))
+            {
+                lock (_gate)
+                {
+                    _request = null;
+                }
+
+                return false;
+            }
+
+            lock (_gate)
+            {
+                reply = _reply;
+            }
+
+            return reply != null;
+        }
+
+        public void OnFrame(XmsgFrame frame)
+        {
+            if (frame.SubHeader == null || frame.SubHeader.DestinationPort != _port || frame.SubHeader.Xmcsm != XsgniWire.Xmcsm)
+            {
+                return;
+            }
+
+            lock (_gate)
+            {
+                if (_reply != null)
+                {
+                    return;
+                }
+
+                _reply = frame;
+            }
+
+            _replyReady.Release();
+        }
+
+        public void Tick(CosmosLink link)
+        {
+            if (!_started)
+            {
+                _port = link.Host.ServerHost.AllocateSessionPort();
+                _started = true;
+                link.Write("[cosmos] walking the name table of node " + link.PeerSystem + " from port 0x" + _port.ToString("X4"));
+            }
+
+            bool give = false;
+            byte[]? send = null;
+            lock (_gate)
+            {
+                if (_flagsWanted)
+                {
+                    _flagsWanted = false;
+                    give = true;
+                }
+
+                if (_request != null)
+                {
+                    send = _request;
+                    _request = null;
+                }
+            }
+
+            if (give)
+            {
+                _flags = link.Host.ServerHost.AllocateOriginatedFlags1(link.PeerSystem);
+                _flagsReady.Release();
+            }
+
+            if (send != null)
+            {
+                link.Host.Transport.Send(new ReadOnlySpan<byte>(send));
+            }
+        }
+
+        public void Fail(Exception error)
+        {
+            _error = error;
+            _finished = true;
+            if (_flagsWanted)
+            {
+                _flagsReady.Release();
+            }
+        }
+
+        public void Cancel()
+        {
+            _finished = true;
+        }
+    }
+}

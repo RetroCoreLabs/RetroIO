@@ -96,6 +96,87 @@ namespace RetroIO.Storage.Core
         public string ReadableFormOf { get; init; } = string.Empty;
 
         /// <summary>
+        /// Gets the id of a <see cref="OptionKind.Choice"/> option this one belongs under, or empty
+        /// when it is always shown.
+        /// </summary>
+        /// <remarks>
+        /// With <see cref="ShownWhenValues"/> this is how a choice opens fields of its own: a window
+        /// shows this option only while that choice holds one of those values, and a value given for
+        /// a hidden option is not checked or used (see <see cref="IsShown"/>). Options that depend on
+        /// a choice come after it in the list.
+        /// </remarks>
+        public string ShownWhenId { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets the values of the <see cref="ShownWhenId"/> choice that show this option.
+        /// </summary>
+        public IReadOnlyList<string> ShownWhenValues { get; init; } = Array.Empty<string>();
+
+        /// <summary>
+        /// Says whether this option is shown for a set of values, following
+        /// <see cref="ShownWhenId"/> up through the choices it depends on.
+        /// </summary>
+        /// <param name="all">
+        /// Every option of the set, to find the choice by id.
+        /// </param>
+        /// <param name="values">
+        /// The values by id; a value not given takes its default.
+        /// </param>
+        /// <returns>
+        /// True when the option is shown and its value counts.
+        /// </returns>
+        public bool IsShown(IReadOnlyList<OptionDescription> all, IReadOnlyDictionary<string, string> values)
+        {
+            ArgumentNullException.ThrowIfNull(all);
+            ArgumentNullException.ThrowIfNull(values);
+            OptionDescription current = this;
+
+            // A chain longer than the list would mean a loop in the descriptions.
+            for (int guard = 0; guard <= all.Count; guard++)
+            {
+                if (current.ShownWhenId.Length == 0)
+                {
+                    return true;
+                }
+
+                OptionDescription? parent = null;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (all[i].Id == current.ShownWhenId)
+                    {
+                        parent = all[i];
+                        break;
+                    }
+                }
+
+                if (parent == null)
+                {
+                    throw new InvalidOperationException("Option '" + current.Id + "' depends on '" + current.ShownWhenId + "', which is not in the set.");
+                }
+
+                string value = parent.ValueIn(values);
+                bool match = false;
+                for (int i = 0; i < current.ShownWhenValues.Count; i++)
+                {
+                    if (string.Equals(current.ShownWhenValues[i], value, StringComparison.Ordinal))
+                    {
+                        match = true;
+                        break;
+                    }
+                }
+
+                if (!match)
+                {
+                    return false;
+                }
+
+                current = parent;
+            }
+
+            throw new InvalidOperationException("Option '" + Id + "' depends on itself through its choices.");
+        }
+
+        /// <summary>
         /// Gets a check of the value's own form, run after the kind and limit checks; null when
         /// those are enough.
         /// </summary>

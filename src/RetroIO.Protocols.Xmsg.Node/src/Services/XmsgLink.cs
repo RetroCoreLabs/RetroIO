@@ -50,6 +50,18 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         public byte Seed { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether <see cref="Seed"/> was learned from a frame. False
+        /// for a link a client opened before the peer said anything
+        /// (<see cref="XmsgServerHost.OpenLink"/>); the first data frame from the peer then sets it.
+        /// </summary>
+        /// <remarks>
+        /// The seed belongs to the superseded envelope model (word 6 of the SINTRAN header is a
+        /// checksum, computed from the frame); nothing put on the wire is built from it any more,
+        /// so a link without one sends correct frames.
+        /// </remarks>
+        public bool SeedKnown { get; set; } = true;
+
+        /// <summary>
         /// Gets or sets the next outgoing datagram sequence (Flags 1), advanced once per originated frame.
         /// </summary>
         public ushort NextFlags1 { get; set; }

@@ -200,6 +200,34 @@ namespace RetroIO.Protocols.Xmsg.Fa
         /// </exception>
         public static byte[] BuildRequest(ushort serial, ushort cursor, ReadOnlySpan<byte> specBlock)
         {
+            return BuildRequest(serial, 0x0000, cursor, specBlock);
+        }
+
+        /// <summary>
+        /// Builds the body of a request for one directory entry, with both walk values.
+        /// </summary>
+        /// <param name="serial">
+        /// The transaction serial; the reply echoes it.
+        /// </param>
+        /// <param name="area">
+        /// The first <c>A2</c> value: zero on the first request, then the first <c>A2</c> value of
+        /// the previous reply (see <see cref="TryReadReplyPosition"/>).
+        /// </param>
+        /// <param name="cursor">
+        /// <see cref="FirstEntryCursor"/> for the first entry, then the previous reply's position
+        /// plus one.
+        /// </param>
+        /// <param name="specBlock">
+        /// The <see cref="SpecBlockLength"/>-byte block (<see cref="FaListSpecBlock.Build"/>).
+        /// </param>
+        /// <returns>
+        /// The QFORM body.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// The block is the wrong length.
+        /// </exception>
+        public static byte[] BuildRequest(ushort serial, ushort area, ushort cursor, ReadOnlySpan<byte> specBlock)
+        {
             if (specBlock.Length != SpecBlockLength)
             {
                 throw new ArgumentException(
@@ -222,7 +250,7 @@ namespace RetroIO.Protocols.Xmsg.Fa
             writer.WriteConstructedEscaped(70);
             writer.WriteByteString(specBlock);
 
-            writer.WriteTypedInteger(0x0000);
+            writer.WriteTypedInteger(area);
             writer.WriteTypedInteger(cursor);
 
             writer.WriteEndOfList();
@@ -1017,5 +1045,82 @@ namespace RetroIO.Protocols.Xmsg.Fa
             return false;
         }
 
+
+        /// <summary>
+        /// Reads the walk position out of a file-entry reply: the first two of the three <c>A2</c>
+        /// values ahead of the 64-byte record.
+        /// </summary>
+        /// <param name="body">
+        /// The QFORM body.
+        /// </param>
+        /// <param name="area">
+        /// The first value. On D100 it is the user index of the directory the entry came from
+        /// (2 for UTILITY, 0 for SYSTEM, measured 2026-11-29); the next request carries it back.
+        /// </param>
+        /// <param name="position">
+        /// The position the server gives this entry.
+        /// </param>
+        /// <param name="version">
+        /// The third value: the file's version number. MEASURED 2026-11-29 on D100: a file
+        /// <c>PHILIPS-S</c> with three object entries chained as versions gave 3, 2 and 1, every
+        /// file with one entry gave 1. Not carved from the server code.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> if the body is a file-entry reply with the three values.
+        /// </returns>
+        /// <remarks>
+        /// <para>
+        /// <see cref="BuildReply"/> calls this value the ORDINAL, because the RetroIO server counts it
+        /// 0, 1, 2 and a real SINTRAN client then asks with cursor 1, 2, 3. A real SINTRAN SERVER
+        /// gives something else. MEASURED 2026-11-29 on D100 as the server, walking
+        /// <c>(SYSTEM)RON</c>: asking with the count of entries received (1, 2, 3 ...) returned
+        /// RONNY:TXT 38 times in a row, and a walk of <c>(UTILITY)</c> ran on into SYSTEM's files.
+        /// So the cursor names a place in the server's directory, and the next request must carry
+        /// this value plus one; see <c>FaCommandDriver.NextCursor</c>. The FIRST value has to be
+        /// carried back too: sending zero there, as the RetroIO server's own walks had shown, made
+        /// a walk of <c>(UTILITY)</c> give UTILITY's first file and then SYSTEM's (user 0) files.
+        /// </para>
+        /// </remarks>
+        public static bool TryReadReplyPosition(ReadOnlySpan<byte> body, out ushort area, out ushort position, out ushort version)
+        {
+            area = 0;
+            position = 0;
+            version = 0;
+            IReadOnlyList<QformField> fields;
+            if (!QformReader.TryRead(body, out fields))
+            {
+                return false;
+            }
+
+            int seen = 0;
+            for (int i = 0; i < fields.Count; i++)
+            {
+                if (fields[i].Class == QformClass.ByteString && fields[i].ValueLength == EntryRecordLength)
+                {
+                    return seen >= 3;
+                }
+
+                if (fields[i].Class == QformClass.TypedInteger && fields[i].ValueLength == 2)
+                {
+                    seen++;
+                    if (seen == 1)
+                    {
+                        area = QformValue.ReadUInt16(body, fields[i]);
+                    }
+
+                    if (seen == 2)
+                    {
+                        position = QformValue.ReadUInt16(body, fields[i]);
+                    }
+
+                    if (seen == 3)
+                    {
+                        version = QformValue.ReadUInt16(body, fields[i]);
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 }

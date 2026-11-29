@@ -1,0 +1,406 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using RetroIO.Protocols.Xmsg.Ethernet;
+using RetroIO.Protocols.Xmsg.ListNames;
+using RetroIO.Protocols.Xmsg.ListRouting;
+using RetroIO.Protocols.Xmsg.Live;
+using RetroIO.Protocols.Xmsg.Live.Seam;
+using RetroIO.Protocols.Xmsg.Node;
+using RetroIO.Protocols.Xmsg.Node.Seam;
+using RetroIO.Protocols.Xmsg.Packet;
+using RetroIO.Protocols.Xmsg.Node.Services;
+
+namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
+{
+    /// <summary>
+    /// One live XMSG link to the nearest COSMOS machine, with a node of our own on it, that runs
+    /// client jobs (a name-table walk, a file-access conversation) one at a time.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>One thread does all the protocol work</b></para>
+    /// <para>
+    /// On HDLC the LAPB adapter runs its own read loop and raises a tick on every turn; on Ethernet
+    /// this class runs the loop. Every frame in, every frame out and every job step happens on that
+    /// one thread, the same way the RetroXmsg runner drives its file pulls, so nothing in the node
+    /// needs a lock. Callers hand work in through <see cref="RunAsync"/> and wait on the task.
+    /// </para>
+    /// <para><b>The datagram count at start</b></para>
+    /// <para>
+    /// Our outgoing count (Flags 1) toward the machine is kept in a state folder per own system
+    /// number, as every RetroIO node keeps it, because a machine remembers what it expects from us
+    /// across our restarts. On Ethernet the link opens a new network connection and sends the XMSG
+    /// restart announcement first, which D100 answers by counting from 0 with us (measured
+    /// 2026-11-21, see <c>XmsgNodeHost.AnnounceRestartAndResetOurs</c>). On HDLC the same
+    /// announcement is sent once the LAPB link is up; see the COSMOS section of FILE-SOURCES.md for
+    /// what D100 did with it.
+    /// </para>
+    /// </remarks>
+    public sealed class CosmosLink : IDisposable
+    {
+        private const int TickMs = 20;
+
+        private readonly CosmosLinkConfig _config;
+        private readonly ConcurrentQueue<ICosmosJob> _queue = new ConcurrentQueue<ICosmosJob>();
+        private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+        private readonly TaskCompletionSource<bool> _ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly List<string> _log = new List<string>();
+        private readonly ClientPortOwner _clientPorts = new ClientPortOwner();
+
+        private XmsgNodeHost? _host;
+        private LapbLayer? _lapb;
+        private LapbLayerAdapter? _adapter;
+        private TcpBridgeTransport? _tcp;
+        private EthernetLink? _ethernet;
+        private Task? _loop;
+        private ICosmosJob? _current;
+        private ushort _peer;
+        private bool _announced;
+        private int _ethernetOpened;
+        private bool _disposed;
+
+        private CosmosLink(CosmosLinkConfig config)
+        {
+            _config = config;
+        }
+
+        /// <summary>
+        /// Gets the settings the link was opened with.
+        /// </summary>
+        public CosmosLinkConfig Config => _config;
+
+        /// <summary>
+        /// Gets the nearest machine's system number: given on Ethernet, learned from LAPB on HDLC.
+        /// </summary>
+        public ushort PeerSystem => _peer;
+
+        /// <summary>
+        /// Gets or sets where the link's log lines go, or null.
+        /// </summary>
+        public XmsgLogHandler? Log { get; set; }
+
+        /// <summary>
+        /// Opens the link and waits until a frame we originate can reach the nearest machine.
+        /// </summary>
+        /// <param name="config">
+        /// The link settings.
+        /// </param>
+        /// <param name="stateFolder">
+        /// The folder for the per-machine datagram count; made when missing.
+        /// </param>
+        /// <param name="log">
+        /// Where log lines go, or null.
+        /// </param>
+        /// <param name="timeout">
+        /// How long to wait for the link.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the wait.
+        /// </param>
+        /// <returns>
+        /// The open link.
+        /// </returns>
+        /// <exception cref="TimeoutException">
+        /// Thrown when the link does not come up in time.
+        /// </exception>
+        public static async Task<CosmosLink> OpenAsync(CosmosLinkConfig config, string stateFolder, XmsgLogHandler? log, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(config);
+            ArgumentNullException.ThrowIfNull(stateFolder);
+            System.IO.Directory.CreateDirectory(stateFolder);
+            CosmosLink link = new CosmosLink(config) { Log = log };
+            try
+            {
+                await link.StartAsync(stateFolder, cancellationToken).ConfigureAwait(false);
+                Task finished = await Task.WhenAny(link._ready.Task, Task.Delay(timeout, cancellationToken)).ConfigureAwait(false);
+                if (finished != link._ready.Task)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    throw new TimeoutException("The COSMOS link did not come up within " + timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture) + " s.");
+                }
+
+                await link._ready.Task.ConfigureAwait(false);
+                return link;
+            }
+            catch
+            {
+                link.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Runs one job on the link's thread and waits for it.
+        /// </summary>
+        /// <param name="job">
+        /// The job.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the wait; the job itself is abandoned at its next step.
+        /// </param>
+        /// <returns>
+        /// A task that ends when the job has.
+        /// </returns>
+        internal Task RunAsync(ICosmosJob job, CancellationToken cancellationToken)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _queue.Enqueue(job);
+            if (cancellationToken.CanBeCanceled)
+            {
+                cancellationToken.Register(() => job.Cancel());
+            }
+
+            return job.Completion;
+        }
+
+        /// <summary>
+        /// Walks the nearest machine's name table, the way SINTRAN <c>LIST-NAMES</c> does.
+        /// </summary>
+        /// <param name="cancellationToken">
+        /// Stops the walk.
+        /// </param>
+        /// <returns>
+        /// The walk's result.
+        /// </returns>
+        public Task<ListNamesWalkResult> ListNamesAsync(CancellationToken cancellationToken)
+        {
+            ListNamesJob job = new ListNamesJob(this);
+            _queue.Enqueue(job);
+            return job.RunWalkAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// Gives the last log lines, newest last, for an error message.
+        /// </summary>
+        /// <returns>
+        /// The lines.
+        /// </returns>
+        public string[] RecentLog()
+        {
+            lock (_log)
+            {
+                return _log.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Stops the link: LAPB is disconnected, the TCP connection closed.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _stop.Cancel();
+            ICosmosJob? job;
+            while (_queue.TryDequeue(out job))
+            {
+                job.Cancel();
+            }
+
+            _current?.Cancel();
+            try
+            {
+                if (_lapb != null)
+                {
+                    XmsgNodeShutdown.DisconnectLapb(_lapb, Log);
+                }
+
+                _adapter?.Stop();
+                _ethernet?.Stop();
+                _loop?.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (AggregateException)
+            {
+                // The loop ends by cancellation; what it threw is in the log already.
+            }
+            finally
+            {
+                _adapter?.Dispose();
+                _ethernet?.Dispose();
+                _tcp?.Dispose();
+                _stop.Dispose();
+            }
+        }
+
+        internal XmsgNodeHost Host => _host ?? throw new InvalidOperationException("The link is not open.");
+
+        internal void Write(string line)
+        {
+            lock (_log)
+            {
+                _log.Add(line);
+                if (_log.Count > 200)
+                {
+                    _log.RemoveAt(0);
+                }
+            }
+
+            Log?.Invoke(line);
+        }
+
+        private async Task StartAsync(string stateFolder, CancellationToken cancellationToken)
+        {
+            ushort self = _config.System;
+            FileResponderSequenceStore store = new FileResponderSequenceStore(
+                XmsgStateFiles.PathOf(stateFolder, XmsgStateFiles.Sequence));
+            List<RoutingTableEntry> routes = new TopologyConfig { Self = self, Nodes = { new TopologyNode { Id = self, Reach = "local" } } }.BuildRoutingEntries(self);
+
+            if (_config.IsHdlc)
+            {
+                _tcp = _config.Kind == CosmosLinkKind.HdlcTcpClient
+                    ? await TcpBridgeTransport.ConnectAsync(_config.Host, _config.Port, cancellationToken).ConfigureAwait(false)
+                    : await TcpBridgeTransport.ListenAsync(_config.Port, cancellationToken).ConfigureAwait(false);
+                _lapb = new LapbLayer(self);
+                string id = "hdlc:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture);
+                _adapter = new LapbLayerAdapter(id, _tcp, _lapb) { Log = Write };
+                _host = new XmsgNodeHost(_adapter, self, routes, store, _clientPorts);
+                Wire(_host, stateFolder);
+                _adapter.LoopTick += Tick;
+                _adapter.Initiate();
+                _loop = _adapter.RunAsync(_stop.Token, TimeSpan.FromMilliseconds(TickMs));
+                return;
+            }
+
+            string spec = _config.Kind switch
+            {
+                CosmosLinkKind.EthernetUdp => "udp:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture),
+                CosmosLinkKind.EthernetTcpListen => "listen:" + _config.Port.ToString(CultureInfo.InvariantCulture),
+                _ => "tcp:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture),
+            };
+            IEthernetBackend backend = EthernetBackendFactory.FromSpec(spec)
+                ?? throw new InvalidOperationException("The Ethernet setting '" + spec + "' is not understood.");
+            _peer = _config.PeerSystem;
+            _ethernet = new EthernetLink("eth:" + _peer.ToString(CultureInfo.InvariantCulture), self, _peer, backend) { Log = Write };
+            _host = new XmsgNodeHost(_ethernet, self, routes, store, _clientPorts) { DeliverInboundOnPump = true };
+            Wire(_host, stateFolder);
+            _ethernet.ConnectionOpened += delegate { Interlocked.Exchange(ref _ethernetOpened, 1); };
+            if (!_ethernet.Start())
+            {
+                throw new InvalidOperationException("The Ethernet link did not start (" + spec + ").");
+            }
+
+            _loop = Task.Run(EthernetLoopAsync);
+        }
+
+        private void Wire(XmsgNodeHost host, string stateFolder)
+        {
+            host.ServerHost.Log = Write;
+            host.Layer.Log = Write;
+            host.ServerHost.SeedStore = new FileLinkSeedStore(XmsgStateFiles.PathOf(stateFolder, XmsgStateFiles.LinkSeed));
+            host.Layer.MessageReceived += delegate (string id, XmsgPacketInfo packet)
+            {
+                // Every received datagram on the record, so a conversation that stops can be read
+                // back frame by frame instead of guessed at.
+                Write("[rx] " + Convert.ToHexString(packet.RawBytes));
+                _current?.OnFrame(packet.Frame);
+            };
+        }
+
+        private async Task EthernetLoopAsync()
+        {
+            EthernetLink link = _ethernet!;
+
+            // The TCP backend connects on its own thread and drops what is sent before; wait for it,
+            // then open a new connection as a restarting SINTRAN does (see XmsgNodeService).
+            while (!link.IsBackendConnected && !_stop.IsCancellationRequested)
+            {
+                await Delay().ConfigureAwait(false);
+            }
+
+            link.Reopen();
+            while (!_stop.IsCancellationRequested)
+            {
+                if (Interlocked.Exchange(ref _ethernetOpened, 0) == 1)
+                {
+                    Write("[cosmos] new Ethernet connection to " + _peer + " confirmed; sending the XMSG restart first.");
+                    _host!.AnnounceRestartAndResetOurs(_peer);
+                    _host.ServerHost.OpenLink(_peer);
+                    _ready.TrySetResult(true);
+                }
+
+                Tick();
+                await Delay().ConfigureAwait(false);
+            }
+        }
+
+        private async Task Delay()
+        {
+            try
+            {
+                await Task.Delay(TickMs, _stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Stopping.
+            }
+        }
+
+        // One turn of the loop, always on the link's own thread.
+        private void Tick()
+        {
+            XmsgNodeHost host = _host!;
+            try
+            {
+                if (_config.IsHdlc && !_announced && _lapb!.IsUp && _lapb.PeerNode > 0)
+                {
+                    _announced = true;
+                    _peer = (ushort)_lapb.PeerNode;
+                    Write("[cosmos] LAPB up to node " + _peer + "; sending the XMSG restart announcement.");
+                    host.AnnounceRestartAndResetOurs(_peer);
+                    host.ServerHost.OpenLink(_peer);
+                    _ready.TrySetResult(true);
+                }
+
+                host.Pump();
+
+                if (_current == null || _current.IsFinished)
+                {
+                    if (_current != null)
+                    {
+                        _clientPorts.Remove(_current.Port);
+                    }
+
+                    _current = null;
+                    if (_queue.TryDequeue(out ICosmosJob? next))
+                    {
+                        _current = next;
+                    }
+                }
+
+                if (_current != null)
+                {
+                    _current.Tick(this);
+
+                    // The port is ours from the first frame the job builds (see ClientPortOwner).
+                    _clientPorts.Add(_current.Port);
+                }
+            }
+            catch (Exception ex)
+            {
+                // A job must never take the link down; it fails alone.
+                Write("[cosmos] a job failed: " + ex.Message);
+                if (_current != null)
+                {
+                    _clientPorts.Remove(_current.Port);
+                    _current.Fail(ex);
+                }
+
+                _current = null;
+            }
+        }
+    }
+}

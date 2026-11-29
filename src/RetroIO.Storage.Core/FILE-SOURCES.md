@@ -27,7 +27,7 @@ path, to report an error and to say what it can do:
 | `IBlockFileSystem` | the file system under a driver | the drivers only (this layer stays; it is not a top-layer shape) |
 | `IFileSystemBackend` (Local, Azure, Vfs, CompositeVfs) | host-style paths | the TNFS and Econet servers, the management API, the COSMOS folder store |
 | `IFaFileStore` | the COSMOS file server's storage, with handles and status codes | the COSMOS file server |
-| the COSMOS client (`FaReadDriver`, `FaWriteDriver`) | whole-file pull and push | the sync daemon only; there is no list, delete or browse |
+| the COSMOS client (`FaReadDriver`, `FaWriteDriver`, `FaCommandDriver`) | whole-file pull and push, directory walk, delete | the sync daemon and `CosmosFileSource` |
 | `IExtFsPlugin` + `VfsPluginRegistry` + `VfsResolver` + `ZipFsPlugin` | archives inside a path | tests only |
 
 What goes wrong because of that:
@@ -160,10 +160,14 @@ This is the same for every driver, not a CP/M call. Blank disks stay where they 
   - the async wrappers for code that is synchronous underneath.
 
   FTP, SFTP, TNFS, Econet, local, Azure and COSMOS derive from it. The per-provider mount lists go.
-- `CosmosFileSource` (part 2c): built on the existing COSMOS code (`FaClientConversation`,
-  `FaReadDriver`, `FaWriteDriver`, `FaListFilesCodec`, `FaDeleteFileCodec`). The only new pieces
-  are list and delete on the client side, which the codecs already describe. It is tested against
-  RetroIO's own COSMOS file server in a test, then on the real D100 machine.
+- `CosmosFileSource` (part 2c, kind id `cosmos`, in `RetroIO.Protocols.Xmsg.Hosting`): `/` lists
+  the machines in the nearest machine's name table, `/D100` lists that machine's files for the
+  login user. Read, write and delete work; tested live on D100 over HDLC. The link (our system
+  number, HDLC or Ethernet and its fields) is one separate description, `CosmosLinkSettings`,
+  given to the kind before it opens. A login is per machine (`SetLogin`), SYSTEM with no password
+  by default; a refused login is `FileSourceError.LoginRefused`. COSMOS cannot list a machine's
+  users (a walk of `(*)` is refused with SINTRAN error 37), so the user is chosen by the login.
+  Left: the Ethernet link types are not yet run against a machine.
 - **Servers serve any source.** One adapter puts an `IFileSource` behind what the TNFS, Econet and
   COSMOS servers read from today. A server can then serve a disk image, a folder or another server
   with no extra code. The four copies of the property block and the two "build a VfsCore and wrap
@@ -327,7 +331,6 @@ Step 6, third part, 2026-11-29:
 
 Each step ships with its tests, and RetroCommander moves with it:
 
-4. `CosmosFileSource` (part 2c), tested against RetroIO's own server, then on D100.
 6. Retire `IFileSystemBackend`: the TNFS, Econet and COSMOS servers call `IFileSource` directly.
 7. Free and total space from every disk driver, counted from its own allocation table (the BAM,
    the FAT, the bit map), given by `DriverFileSource.Describe()`. RetroCommander asked for it.
