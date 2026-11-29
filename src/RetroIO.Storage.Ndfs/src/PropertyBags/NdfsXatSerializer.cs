@@ -174,7 +174,10 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             if (string.IsNullOrEmpty(dataFileName))
                 throw new ArgumentNullException(nameof(dataFileName));
 
-            return dataFileName + xatExtension;
+            // The one rule lives in RetroIO.Storage.Core (SideFile); another suffix only swaps the suffix.
+            return xatExtension == RetroIO.Storage.Core.FileSources.SideFile.Extension
+                ? RetroIO.Storage.Core.FileSources.SideFile.NameFor(dataFileName)
+                : dataFileName + xatExtension;
         }
 
         /// <summary>
@@ -199,6 +202,8 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             if (string.IsNullOrEmpty(dataFileName))
                 throw new ArgumentNullException(nameof(dataFileName));
 
+            if (xatExtension == RetroIO.Storage.Core.FileSources.SideFile.Extension)
+                return RetroIO.Storage.Core.FileSources.SideFile.OldNameFor(dataFileName);
             int lastDot = dataFileName.LastIndexOf('.');
             string baseName = lastDot > 0 ? dataFileName.Substring(0, lastDot) : dataFileName;
             return baseName + xatExtension;

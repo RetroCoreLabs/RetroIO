@@ -37,12 +37,12 @@ public static class XatSidecar
     /// <summary>
     /// The suffix of a .xat file.
     /// </summary>
-    public const string Extension = ".xat";
+    public const string Extension = RetroIO.Storage.Core.FileSources.SideFile.Extension;
 
     /// <summary>
     /// The suffix that is added to the name of a damaged .xat file when it is moved aside.
     /// </summary>
-    public const string DamagedSuffix = ".bad";
+    public const string DamagedSuffix = RetroIO.Storage.Core.FileSources.SideFile.DamagedSuffix;
 
     /// <summary>
     /// Tells whether a directory entry name is a .xat file.
@@ -55,7 +55,7 @@ public static class XatSidecar
     /// </returns>
     public static bool IsXatName(string name)
     {
-        return NdfsXatSerializer.IsXatFile(name, Extension);
+        return !string.IsNullOrEmpty(name) && name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -69,7 +69,7 @@ public static class XatSidecar
     /// </returns>
     public static bool IsDamagedXatName(string name)
     {
-        return name.EndsWith(Extension + DamagedSuffix, StringComparison.OrdinalIgnoreCase);
+        return RetroIO.Storage.Core.FileSources.SideFile.IsDamaged(name);
     }
 
     /// <summary>
@@ -92,9 +92,7 @@ public static class XatSidecar
         int cut = trimmed.LastIndexOfAny(['/', '\\']);
         string directoryPart = cut < 0 ? string.Empty : trimmed.Substring(0, cut + 1);
         string name = trimmed.Substring(cut + 1);
-        string xatName = name.IndexOf('.') < 0
-            ? NdfsXatSerializer.GetXatFileName(name, Extension)
-            : name + Extension;
+        string xatName = RetroIO.Storage.Core.FileSources.SideFile.NameFor(name);
         return directoryPart + xatName;
     }
 

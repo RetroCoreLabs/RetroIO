@@ -35,6 +35,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   `LayoutCertainty`): the layouts that fit an image with how sure each is and why, opening with one,
   and a layout typed in from described settings. The CP/M provider has it: a 200 KB plain image
   lists Kaypro II, Osborne 1 and TIKI-100.
+- `RetroIO.Storage.Core`: **side files and copying with properties** (`SideFile`, `FileCopy`,
+  `FileCopyResult`): one rule for the .xat file beside a file, and a copy between any two sources
+  that keeps a file's properties, on the file or in its side file. `NdfsXatSerializer` and
+  `XatSidecar` use the same name rule.
 - **Breaking:** `BlankImageOption` is now `OptionDescription` and `BlankImageOptionKind` is
   `OptionKind` (with a new `Date` kind); it gains a meaning, a secret flag, "can be changed",
   choice labels and `ToText`. `ExtendedAttributeValues.ReadOnly` takes the descriptions.

@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2c: the COSMOS file server as a source. Then 2e, the servers on file sources, 2g, and the Amstrad check (1b).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29), part 2c: the COSMOS file server as a source. Then the servers on file sources, 2g, and the Amstrad check (1b).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -53,10 +53,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      list folders, read, write and delete files, built from the existing COSMOS file server code,
      not a second copy. Test it against RetroIO's own COSMOS file server in a test, then on the real
      D100 machine before calling it done.
-   - **2e. Side files for extended attributes**: where RetroIO itself copies files in or out of a
-     disk format that has extended attributes (servers, command-line tools), use the extended
-     attribute side-file (.xat) rule, through one shared piece of code (RetroCommander's Core has
-     it today).
    - **2g. Coded numbers still shown as bare numbers** (RetroCommander's rule, 2026-11-29: a
      value people read in another form is not a bare number). Left: the Unix mode (people read
      0755 or rwxr-xr-x), the OS-9 attribute byte (a set of flags, changeable today as a number),

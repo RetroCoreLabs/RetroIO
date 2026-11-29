@@ -252,11 +252,22 @@ Step 3, 2026-11-29:
 - Fixed with it: opening an ImageDisk file with given CP/M parameters read the file's own bytes,
   and a save wrote flat sectors over it. Tests: `CpmLayoutChoiceTests`.
 
+Step 5, 2026-11-29 (built before step 4, which is larger):
+- `SideFile` in Core: the name rule (NAME.EXT.xat, the older NAME.xat still read, .xat.bad for a
+  damaged one), "is this a side file", the JSON form, and read and write beside a file on any
+  source. A value is written in its description's kind (number, true or false, text), the same
+  JSON the NDFS side files hold. `NdfsXatSerializer` and the servers' `XatSidecar` now take the
+  name rule from it.
+- `FileCopy.CopyWithPropertiesAsync(from, fromPath, to, toPath)`: properties travel on the file
+  into a source that holds them (set through `SetPropertiesAsync`, so each is checked), and in a
+  side file into one that does not. It reports which properties could not be carried.
+- Not done yet: the servers' copy paths still call `XatSidecar` on `IFileSystemBackend`; they move
+  to `SideFile` with step 6, when the servers run on `IFileSource`. Tests: `FileCopyTests`.
+
 ## Order of work
 
 Each step ships with its tests, and RetroCommander moves with it:
 
 4. `CosmosFileSource` (part 2c), tested against RetroIO's own server, then on D100.
-5. The shared side-file code and `CopyWithProperties` (part 2e).
 6. The servers on `IFileSource`, then remove what section 6 lists, and retire `IVolumeProvider` and
    `IFileSystemBackend`.
