@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: CP/M 3 passwords (item 2c), then the Amstrad check (2b), decided by Ronny 2026-11-29. 2a waits only on the RetroCommander session running.
+Next: CP/M 3 passwords (item 1c), then the Amstrad check (1b), decided by Ronny 2026-11-29. 1a waits only on the RetroCommander session running.
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -12,13 +12,12 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
 
 ## RetroIO
 
-1. **NuGet publish**: needs the `NUGET_API_KEY` secret and tag `v0.1.0`; the user said "not yet".
-2. **CP/M disks: what is left.** Reading and writing is done for every planned machine (C128 and C64
+1. **CP/M disks: what is left.** Reading and writing is done for every planned machine (C128 and C64
    on Commodore images, CP/M-86 160/320 KB, Kaypro, Osborne, Amstrad CPC and PCW, TIKI-100, the
    8-inch IBM 3740, Epson QX-10), with CP/M 3 date stamps and new blank disks; each layout's source is
-   in its code comments and tests. Three pieces are open; order decided 2026-11-29: 2c, then 2b. 2a when the RetroCommander session runs.
+   in its code comments and tests. Three pieces are open; order decided 2026-11-29: 1c, then 1b. 1a when the RetroCommander session runs.
 
-   **2a. Tell RetroCommander (the sibling file manager) that CP/M disks are ready.**
+   **1a. Tell RetroCommander (the sibling file manager) that CP/M disks are ready.**
    - *What it is:* RetroIO reads the disks; RetroCommander is the program a person uses to open
      them. Nothing there knows about CP/M yet. The work is done by the RetroCommander session, not
      here; this item is only the message.
@@ -34,7 +33,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - *Before sending:* publish-local again so its feed has the newest package (today
      0.1.0-local.20261129000411).
 
-   **2b. Amstrad CPC: check the layout against a source, and test a real data disk.**
+   **1b. Amstrad CPC: check the layout against a source, and test a real data disk.**
    - *What is weak:* the CPC system and data layouts were taken from disks and match what cpmtools
      reads, but no Amstrad document has been read for them (every other machine has its maker's
      source). Only the PCW layout and the CPC system format were tried on real disks; the data
@@ -47,7 +46,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - *Risk if left:* a real data disk could read wrong without any test showing it.
    - *Cost:* about half a day, most of it finding the document. Downloads are images, as before.
 
-   **2c. CP/M 3 passwords.** Researched 2026-11-29 in Digital Research's released CP/M 3 source
+   **1c. CP/M 3 passwords.** Researched 2026-11-29 in Digital Research's released CP/M 3 source
    (`cpm3src.zip` from cpm.z80.de: `BDOS30.ASM`, `SET.PLM`) and manuals (CP/M 3 Programmer's Guide,
    CP/M Plus User's Guide Mar83). Not yet checked on real disks.
    - *What RetroIO does today:* skips password entries when reading, so a protected file reads as
