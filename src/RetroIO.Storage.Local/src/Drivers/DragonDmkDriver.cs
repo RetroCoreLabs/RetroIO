@@ -23,7 +23,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// decoded sectors back to <see cref="DmkDiskImage.SetSectorImage"/>, which rebuilds the sector headers, data and both CRCs of the changed
     /// sectors, and writes the DMK file back to the stream from its start. An image whose header marks it write protected is mounted read-only.
     /// </remarks>
-    public sealed class DragonDmkDriver : IFileSystemDriver, IExtendedAttributeSupport
+    public sealed class DragonDmkDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport
     {
         private readonly DragonDskDriver _inner = new DragonDskDriver();
         private MemoryStream? _sectors;
@@ -250,6 +250,14 @@ namespace RetroIO.Storage.Local.Drivers
         public FileMetadata? GetMetadata(string path)
         {
             return _inner.GetMetadata(path);
+        }
+
+        /// <inheritdoc/>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            return _inner is ISpaceReport space && space.TryGetSpace(out freeBytes, out totalBytes);
         }
 
         /// <summary>

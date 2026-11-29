@@ -57,7 +57,7 @@ namespace RetroIO.Storage.Local.FileSystems
     /// Names are compared without regard to case, as RBF does.
     /// </para>
     /// </remarks>
-    public class Os9RbfFileSystem : IBlockFileSystem
+    public class Os9RbfFileSystem : ISpaceReport, IBlockFileSystem
     {
         private const int SectorSize = 256;
         private const int DirEntrySize = 32;
@@ -275,6 +275,27 @@ namespace RetroIO.Storage.Local.FileSystems
             byte[] descriptor = ReadSectorChecked(fd);
             string name = resolvedPath == "/" ? "/" : resolvedPath.Substring(resolvedPath.LastIndexOf('/') + 1);
             return BuildMetadata(name, resolvedPath, descriptor);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The total is DD.TOT, the sectors on the disk (bytes 0 to 2 of sector 0); the free space is
+        /// the clear bits of the allocation map times DD.BIT, the sectors one bit stands for. The
+        /// map marks sector 0, the map itself and the root directory as used, so those never count
+        /// as free.
+        /// </remarks>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_totalSectors == 0)
+            {
+                return false;
+            }
+
+            freeBytes = (long)GetBlocksFree() * SectorSize;
+            totalBytes = (long)_totalSectors * SectorSize;
+            return true;
         }
 
         /// <summary>

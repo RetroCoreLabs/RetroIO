@@ -27,7 +27,7 @@ namespace RetroIO.Storage.Local.FileSystems
     /// and 156 granules end on track 78 (track 79 of an 80 track disk holds no granule). Toolshed treats the image as one side of
     /// 18 sectors per track and has no two sided DECB layout, so a two sided device is not taken.
     /// </remarks>
-    public class DecbFileSystem : IBlockFileSystem
+    public class DecbFileSystem : ISpaceReport, IBlockFileSystem
     {
         private IBlockDevice? _device;
         private string _volumeLabel = string.Empty;
@@ -649,6 +649,26 @@ namespace RetroIO.Storage.Local.FileSystems
                 Attributes = GetFileTypeDescription(entry.FileType),
                 UrnIdentifier = UrnIdentifier.Encode(fullName)
             };
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Counted from the granule table: an entry of FFh is free. A granule is 9 sectors of 256
+        /// bytes, and a 35-track disk has 68 of them (Color Computer Disk BASIC manual: FREE(0) gives
+        /// 68 on an empty disk), so its space for files is 156,672 bytes.
+        /// </remarks>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_fat == null)
+            {
+                return false;
+            }
+
+            freeBytes = (long)GetBlocksFree() * SECTOR_SIZE;
+            totalBytes = (long)_granuleCount * SECTORS_PER_GRANULE * SECTOR_SIZE;
+            return true;
         }
 
         /// <summary>

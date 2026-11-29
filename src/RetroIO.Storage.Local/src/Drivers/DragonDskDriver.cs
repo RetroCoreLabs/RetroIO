@@ -60,7 +60,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// The mounted volume (DragonDOS, DECB or OS-9) can be written (create, overwrite, delete, rename) through its file system; the changes go back to the image stream after each operation. The
     /// header is kept as it is.
     /// </remarks>
-    public sealed class DragonDskDriver : IFileSystemDriver, IExtendedAttributeSupport
+    public sealed class DragonDskDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport
     {
         // The stream the image was mounted from; closed on Dispose.
         private Stream? _imageStream;
@@ -811,6 +811,14 @@ namespace RetroIO.Storage.Local.Drivers
             }
 
             return _filesystem.GetMetadata(path);
+        }
+
+        /// <inheritdoc/>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            return _filesystem is ISpaceReport space && space.TryGetSpace(out freeBytes, out totalBytes);
         }
 
         /// <summary>

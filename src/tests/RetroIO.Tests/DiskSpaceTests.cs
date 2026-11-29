@@ -74,6 +74,61 @@ namespace RetroIO.Tests
             Assert.That(before.FreeBytes - after.FreeBytes, Is.EqualTo(4 * 2048L), "3 data pages and the file's index block, as SINTRAN charges them (NdfsFileSystem, the index block comment)");
         }
 
+        // A real Disk BASIC disk: the space is counted from its granule table, read here straight
+        // from the image (track 17 sector 2, 68 entries, FFh free), and a 35-track disk has 68
+        // granules of 9 sectors (Color Computer Disk BASIC manual).
+        [Test]
+        public void ARealDiskBasicDisk_GivesItsGranuleTable()
+        {
+            string path = TestData.FromVariable(TestData.TestImagesVariable, "dsk/syzygy.dsk");
+            if (!File.Exists(path))
+            {
+                Assert.Ignore("Test image not found: " + path);
+            }
+
+            byte[] image = File.ReadAllBytes(path);
+            int table = (17 * 18 + 1) * 256;
+            int freeGranules = 0;
+            for (int i = 0; i < 68; i++)
+            {
+                if (image[table + i] == 0xFF)
+                {
+                    freeGranules++;
+                }
+            }
+
+            DragonDskDriver driver = new DragonDskDriver();
+            using FileStream stream = File.OpenRead(path);
+            driver.Mount(stream, true);
+            using DriverFileSource source = new DriverFileSource(driver, "syzygy", path, true);
+            FileSourceDescription d = source.Describe();
+            Assert.That(d.TotalBytes, Is.EqualTo(68L * 9 * 256));
+            Assert.That(d.FreeBytes, Is.EqualTo(freeGranules * 9L * 256));
+            Assert.That(freeGranules, Is.LessThan(68), "the disk holds two files");
+        }
+
+        // A real NitrOS-9 disk: the total is DD.TOT (bytes 0 to 2 of sector 0), read here straight
+        // from the image.
+        [Test]
+        public void ARealOs9Disk_GivesTheSectorsItsIdSectorNames()
+        {
+            string path = TestData.FromVariable(TestData.TestImagesVariable, "os9/NOS9_6809_L1_v030300_d64_40s_1.dsk");
+            if (!File.Exists(path))
+            {
+                Assert.Ignore("Test image not found: " + path);
+            }
+
+            byte[] image = File.ReadAllBytes(path);
+            long totalSectors = (image[0] << 16) | (image[1] << 8) | image[2];
+            DragonDskDriver driver = new DragonDskDriver();
+            using FileStream stream = File.OpenRead(path);
+            driver.Mount(stream, true);
+            using DriverFileSource source = new DriverFileSource(driver, "nos9", path, true);
+            FileSourceDescription d = source.Describe();
+            Assert.That(d.TotalBytes, Is.EqualTo(totalSectors * 256));
+            Assert.That(d.FreeBytes, Is.GreaterThan(0).And.LessThan(d.TotalBytes));
+        }
+
         private static DriverFileSource Open(IBlankImageProvider provider, string layout)
         {
             byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());
