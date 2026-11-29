@@ -40,6 +40,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - `RetroIO.Protocols.Tnfs`: **fix** - the server's delete, rename, make-folder and remove-folder
   went to the host's disk directly instead of through its backend.
 - `RetroIO.Storage.Core`: **fix** - a disk image source now gives an entry for its top folder "/".
+- `RetroIO.Storage.Providers`: **ZIP files as a read-only source** (`ZipFileSource`, kind `zip`,
+  added by `FileSourceKinds.AddTo`).
 - `RetroIO.Server.Hosting`: the Econet discs and the COSMOS file server are served through file
   sources (`ServedSources`); **breaking** - `EconetVfsDiscs.BuildComposite` returns the sources
   instead of a `VfsCore`, `XmsgFileServerStore.Build` gives an `IDisposable`, and

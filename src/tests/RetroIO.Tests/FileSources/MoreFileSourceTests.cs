@@ -58,8 +58,8 @@ namespace RetroIO.Tests.FileSources
                 }
             }
 
-            Assert.That(ids, Is.EqualTo("local ftp ftps sftp tnfs econet azure "));
-            Assert.That(offered, Is.EqualTo("local ftp ftps sftp tnfs econet "));
+            Assert.That(ids, Is.EqualTo("local ftp ftps sftp tnfs econet zip azure "));
+            Assert.That(offered, Is.EqualTo("local ftp ftps sftp tnfs econet zip "));
             Assert.That(registry.Find("TNFS"), Is.Not.Null, "found without regard to case");
             Assert.Throws<ArgumentException>(() => registry.Add(new TnfsFileSourceKind()), "a second kind with the same id is refused");
 

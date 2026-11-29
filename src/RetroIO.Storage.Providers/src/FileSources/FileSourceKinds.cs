@@ -31,6 +31,7 @@ namespace RetroIO.Storage.Providers.FileSources
             registry.Add(new SftpFileSourceKind());
             registry.Add(new TnfsFileSourceKind());
             registry.Add(new EconetFileSourceKind());
+            registry.Add(new ZipFileSourceKind());
             return registry;
         }
     }

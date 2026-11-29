@@ -283,8 +283,11 @@ Step 6, second part, 2026-11-29:
   is not a number is refused instead of quietly becoming the default.
 - Fixed on the way: the storage handed to the service container at start-up was never closed at
   shutdown (the container disposes only what it creates); it is now registered by a factory.
+- `ZipFileSource` and the `zip` kind: a ZIP file on this computer, read-only. A folder is there
+  with or without its own entry; a backslash in a name is a folder. Tests: `ZipFileSourceTests`.
 - Not done yet: removing `VfsFileSystemBackend`, the VFS core and the old providers once nothing
-  uses them; the Econet free-space answer still asks the host drive; ZIP as a read-only kind.
+  uses them (checked 2026-11-29: no other RetroCore Labs repository uses them); the Econet
+  free-space answer still asks the host drive.
 
 ## Order of work
 
