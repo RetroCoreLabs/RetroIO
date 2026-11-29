@@ -32,13 +32,13 @@ RetroCore master (local, not pushed; the user pushes RetroCore) has the Dragon 6
      four, checked by cpmtools on a flat copy.
      Kaypro II and 4 raw images done (2026-11-21): layouts from ROM 81-232, `KayproCpmTests`, checked by cpmtools.
      Amstrad CPC system and data format in DSK files done (2026-11-21), `AmstradCpmTests`; the layout is not yet checked against the Amstrad manual, and no data-format disk was tested.
-     CP/M-86 on 160 KB IBM PC floppies done (2026-11-21), `Cpm86Tests`, layout measured on the IBM CP/M-86 1.00 disk. Not yet: 360 KB, 1.2 MB (no images). Osborne images downloaded (`cpm/osborne`, ImageDisk .IMD); ImageDisk (.IMD) reader and Osborne 1 double density done (2026-11-21), `ImdCpmTests`. TIKI-100 90, 200 and 400 KB done (2026-11-21), `Tiki100CpmTests`: 90 and 400 KB from the TIKO 4.01 kernel tables, 200 KB measured; 800 KB measured on library disk FD0054 (2 KB blocks, 128 entries, one reserved cylinder; a 1581 D81 of the same size wins when its directory holds files). Amstrad PCW single-sided (sector IDs 1-9, one reserved track) done (2026-11-22), measured on two games disks. TIKI-100 8 MB hard disk done (2026-11-21): DPB from the TIKO kernel on the hard disk (1745h), checked on HD0 and HD1.
+     CP/M-86 on 160 KB IBM PC floppies done (2026-11-21), `Cpm86Tests`, layout measured on the IBM CP/M-86 1.00 disk. Osborne images downloaded (`cpm/osborne`, ImageDisk .IMD); ImageDisk (.IMD) reader and Osborne 1 double density done (2026-11-21), `ImdCpmTests`. TIKI-100 90, 200 and 400 KB done (2026-11-21), `Tiki100CpmTests`: 90 and 400 KB from the TIKO 4.01 kernel tables, 200 KB measured; 800 KB measured on library disk FD0054 (2 KB blocks, 128 entries, one reserved cylinder; a 1581 D81 of the same size wins when its directory holds files). Amstrad PCW single-sided (sector IDs 1-9, one reserved track) done (2026-11-22), measured on two games disks. TIKI-100 8 MB hard disk done (2026-11-21): DPB from the TIKO kernel on the hard disk (1745h), checked on HD0 and HD1.
    - **Machines, in this order.**
      1. **Commodore 128 CP/M** on 1541, 1571 and 1581 images. The disk has a normal CBM header
         named "CP/M" and CP/M data elsewhere; we already have one real image (a C128 CP/M D71).
         Layout from Commodore's C128 CP/M documentation.
-     2. **CP/M-86 on PC floppies**: 160/320 KB done. 360 KB and 1.2 MB: no source found that any
-        CP/M-86 used them (cpmtools knows 160, 320, 720 KB and 1.44 MB only) and no images.
+     2. **CP/M-86 on PC floppies**: 160/320 KB done (the 360 KB and 1.2 MB item was dropped on
+        2026-11-29: no source shows any CP/M-86 used them).
      3. **Z80/8080 machines**: done. Osborne 1; the 8-inch IBM 3740 (2026-11-28, `Ibm3740CpmTests`,
         the Alteration Guide DPB with skew 6, checked on the z80pack disks and by cpmtools); Epson
         QX-10 (2026-11-29, `EpsonQx10CpmTests`, measured on four real ImageDisk copies).
