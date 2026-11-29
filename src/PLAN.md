@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: CP/M 3 passwords (item 1c), then the Amstrad check (1b), decided by Ronny 2026-11-29. 1a waits only on the RetroCommander session running.
+Next: the Amstrad check (1b). 1c passwords are done but for one point not measured. 1a waits only on the RetroCommander session running.
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -15,7 +15,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
 1. **CP/M disks: what is left.** Reading and writing is done for every planned machine (C128 and C64
    on Commodore images, CP/M-86 160/320 KB, Kaypro, Osborne, Amstrad CPC and PCW, TIKI-100, the
    8-inch IBM 3740, Epson QX-10), with CP/M 3 date stamps and new blank disks; each layout's source is
-   in its code comments and tests. Three pieces are open; order decided 2026-11-29: 1c, then 1b. 1a when the RetroCommander session runs.
+   in its code comments and tests. Three pieces are open; order decided 2026-11-29: 1c (done), then 1b. 1a when the RetroCommander session runs.
 
    **1a. Tell RetroCommander (the sibling file manager) that CP/M disks are ready.**
    - *What it is:* RetroIO reads the disks; RetroCommander is the program a person uses to open
@@ -27,7 +27,8 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      An "advanced" panel lets a user type in an unknown layout (sector size, sectors per track,
      reserved tracks, block size, directory entries, sector order) and save it under a name. Also:
      the stream form of blank-disk creation (BUGS.md B4), the new CP/M blank disks, the copy rule that
-     stops text at Ctrl-Z, CP/M 3 file dates, and that opening from a stream now finds what opening
+     stops text at Ctrl-Z, CP/M 3 file dates, CP/M 3 passwords (show the lock and the password, set
+     and change them: `CpmDriver.SetPassword`, `SetLabelPassword`, `SetPasswordsEnabled`), and that opening from a stream now finds what opening
      from a file finds.
    - *Cost here:* minutes. *Blocker:* that session must be running; it was not on 2026-11-29.
    - *Before sending:* publish-local again so its feed has the newest package (today
@@ -46,44 +47,8 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - *Risk if left:* a real data disk could read wrong without any test showing it.
    - *Cost:* about half a day, most of it finding the document. Downloads are images, as before.
 
-   **1c. CP/M 3 passwords.** Researched 2026-11-29 in Digital Research's released CP/M 3 source
-   (`cpm3src.zip` from cpm.z80.de: `BDOS30.ASM`, `SET.PLM`) and manuals (CP/M 3 Programmer's Guide,
-   CP/M Plus User's Guide Mar83). Not yet checked on real disks.
-   - *What RetroIO does today:* skips password entries when reading, so a protected file reads as
-     if it had none and the protection is not shown. **Delete and rename are wrong:** CP/M 3 deletes
-     and renames the password entry with the file (source: delete second pass, `rename1`; manual:
-     function 19 "XFCBs owned by the deleted files are also removed"); RetroIO leaves it behind,
-     so a new file of the same name would wrongly inherit the old password on a real CP/M 3.
-   - *The password entry* (source `get$xfcb`, `init$xfcb`, `set$pw`; manual figure 2-1): byte 0 =
-     user + 10h; 1-11 name and type; 12 mode; 13 key; 14-15 zero; 16-23 password; 24-31 zero.
-   - *Scrambling* (source `set$pw`; the manual only says "encrypted", seasip.info agrees with the
-     source): the 8 characters, padded with spaces, are stored backwards (first character at byte
-     23); the key is the sum of the 8 bytes, low byte only; each stored byte is XORed with the key;
-     the key goes in byte 13. A blank password means no password (mode set to 0).
-   - *Modes* (byte 12, top three bits; source `SET.PLM`, manual table 2-4): 80h read (password needed
-     to read, write or delete), 40h write (read is free), 20h delete only. A copy of the mode sits in
-     byte 8 of the file's 10-byte date-stamp slot, and CP/M 3 keeps the two in step.
-   - *Switched on per disk:* bit 80h of the disk label's byte 12. When it is clear, CP/M 3 ignores
-     passwords. File passwords work only in banked CP/M 3 (non-banked SET says "Password protection
-     is not supported in NON-BANKED SYS"); the label's own password works in both. The label
-     password is stored the same way (bytes 13 and 16-23 of the 20h entry).
-   - *Checks* (manual table 2-5, source `chk$password`): open (read mode, and write mode gives a
-     read-only open), delete, rename, set attributes, truncate, label change. Wrong password = error
-     7. A wildcard delete deletes nothing if any match fails.
-   - *Gaps:* how the default password (function 106) is scrambled was not traced; the manual's
-     function 102 page says delete is bit 4, everywhere else bit 5 (likely a typo, not verified).
-   - *The work:*
-     1. make real protected disks with banked CP/M 3 in z80pack (SET [PROTECT=ON], SET file
-        [PASSWORD=x,PROTECT=READ/WRITE/DELETE], ERA, REN) and check every point above against them;
-     2. fix delete and rename to remove or rename the password entry (this is a real fault today,
-        so it goes in BUGS.md first with a failing test);
-     3. show the protection and mode on a file;
-     4. optionally write passwords (set, change, remove).
-   - *Decided by Ronny 2026-11-29:*
-     - the listing shows that a file (and the disk label) is protected, and its mode;
-     - RetroIO can decode and show the password. It is not a one-way hash: the key is stored on the
-       disk beside the scrambled bytes, so XOR with the key and reverse gives the password back;
-     - full set, change and remove of file passwords, the label password and the disk's protection
-       switch, each case checked against a disk real CP/M 3 made;
-     - copying a protected file out is not blocked (follows from the above; not asked separately).
-   - *Cost:* about a day; z80pack is set up again in WSL in minutes.
+   **1c. CP/M 3 passwords: one point not measured.** Reading, showing, decoding, setting and the
+   delete and rename fix are done (2026-11-29, `Cpm3PasswordTests`, on two real protected Amstrad
+   disks). Open: when SET [PROTECT=NONE] removes a password, does CP/M 3 free the password entry (as
+   RetroIO does) or keep it with mode 0 (as function 103 in BDOS30.ASM does)? Both read as no
+   password. Settle it on z80pack's banked CP/M 3 only if a disk turns up where it matters.

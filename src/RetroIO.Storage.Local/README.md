@@ -63,7 +63,7 @@ Two design decisions shape the whole package, and both were corrections:
 | UNIX V7 (1979) | `V7Driver` | `V7FileSystem` | read |
 | 4.2BSD / SunOS | `FfsDriver` | `FfsFileSystem` | read |
 | 2.11BSD | — | `BsdInode`, `BsdDirectoryEntry`, `BsdDiskLabel` | read |
-| CP/M 2.2 and CP/M 3 | `CpmDriver` | `CpmFileSystem` (one file system, a layout per machine) | read/write, CP/M 3 date stamps, new blank disks |
+| CP/M 2.2 and CP/M 3 | `CpmDriver` | `CpmFileSystem` (one file system, a layout per machine) | read/write, CP/M 3 date stamps and passwords, new blank disks |
 
 CP/M layouts: C128 on 1541, 1571 and 1581 images and C64 CP/M 2.2 (Commodore's CXDISK and the C128
 Z80 ROM); CP/M-86 on 160 and 320 KB IBM PC floppies; Kaypro II and 4 (ROM 81-232); Osborne 1 double
@@ -73,7 +73,7 @@ Guide); Epson QX-10 in ImageDisk files. CP/M has no signature: a disk is found b
 that fits its size and keeping one whose directory makes sense, or by a mark the machine leaves (the
 "CBM" boot sector, the "CP/M PLUS" header on a 1581, the DSK header). The source of each layout is in
 its code comments, and every one is tested on real disks, most also by cpmtools. CP/M 3 passwords are
-not read or written.
+read, shown unscrambled and written (`SetPassword`, `SetLabelPassword`, `SetPasswordsEnabled`).
 
 Containers: `ImdDiskImage` reads and writes ImageDisk (.IMD) files, keeping each sector's marks and
 sizes; `AmstradCpmRecordMap` finds the sectors in a plain or extended CPC DSK file.

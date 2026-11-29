@@ -82,6 +82,26 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                 return null;
             }
 
+            if (extended)
+            {
+                // "A size of 0 indicates an unformatted track. In this case there is no data, and no
+                // track information block for this track in the image file" (Extended DSK format, by
+                // Marco Vieth, Ulrich Doewich and Kevin Thacker; mirror at simonowen.com/mirror/
+                // extdsk.html). Tracks left unformatted after the last formatted one are not part of
+                // the disk; a real PCW disk copied by SAMdisk lists 42 tracks with the last two
+                // unformatted. An unformatted track before a formatted one is a hole CP/M cannot
+                // use, and is refused below.
+                while (tracks > 0 && image[0x34 + tracks - 1] == 0)
+                {
+                    tracks--;
+                }
+
+                if (tracks == 0)
+                {
+                    return null;
+                }
+            }
+
             long[] all = new long[tracks * SectorsPerTrack];
             long at = 256;
             for (int t = 0; t < tracks; t++)

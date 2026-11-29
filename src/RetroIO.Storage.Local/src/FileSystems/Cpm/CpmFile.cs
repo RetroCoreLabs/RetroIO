@@ -104,7 +104,53 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// The update stamp, or null.
         /// </param>
         public CpmFile(int user, string name, int size, bool readOnly, bool system, bool archive, IReadOnlyList<int> blocks, DateTime? created, DateTime? accessed, DateTime? updated)
+            : this(user, name, size, readOnly, system, archive, blocks, created, accessed, updated, CpmPasswordMode.None, null)
         {
+        }
+
+        /// <summary>
+        /// Creates a file description with its CP/M 3 stamps and password.
+        /// </summary>
+        /// <param name="user">
+        /// User number, 0 to 15.
+        /// </param>
+        /// <param name="name">
+        /// Name as NAME.TYP.
+        /// </param>
+        /// <param name="size">
+        /// Length in bytes, a whole number of 128-byte records.
+        /// </param>
+        /// <param name="readOnly">
+        /// The read-only attribute.
+        /// </param>
+        /// <param name="system">
+        /// The system attribute.
+        /// </param>
+        /// <param name="archive">
+        /// The archive attribute.
+        /// </param>
+        /// <param name="blocks">
+        /// The file's allocation blocks in order.
+        /// </param>
+        /// <param name="created">
+        /// The create stamp, or null.
+        /// </param>
+        /// <param name="accessed">
+        /// The access stamp, or null.
+        /// </param>
+        /// <param name="updated">
+        /// The update stamp, or null.
+        /// </param>
+        /// <param name="passwordMode">
+        /// What the password protects, or <see cref="CpmPasswordMode.None"/>.
+        /// </param>
+        /// <param name="password">
+        /// The password, unscrambled, or null.
+        /// </param>
+        public CpmFile(int user, string name, int size, bool readOnly, bool system, bool archive, IReadOnlyList<int> blocks, DateTime? created, DateTime? accessed, DateTime? updated, CpmPasswordMode passwordMode, string? password)
+        {
+            PasswordMode = passwordMode;
+            Password = password;
             Created = created;
             Accessed = accessed;
             Updated = updated;
@@ -166,5 +212,21 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// Gets the CP/M 3 update stamp, or null when the disk keeps none or the slot is empty.
         /// </summary>
         public DateTime? Updated { get; }
+
+        /// <summary>
+        /// Gets what the file's CP/M 3 password protects; <see cref="CpmPasswordMode.None"/> when it
+        /// has none.
+        /// </summary>
+        /// <remarks>
+        /// CP/M 3 checks it only while the disk label has passwords switched on
+        /// (<see cref="CpmFileSystem.PasswordsEnabled"/>) and only in banked CP/M 3; the entry is kept
+        /// either way.
+        /// </remarks>
+        public CpmPasswordMode PasswordMode { get; }
+
+        /// <summary>
+        /// Gets the file's CP/M 3 password, unscrambled, or null when it has none.
+        /// </summary>
+        public string? Password { get; }
     }
 }

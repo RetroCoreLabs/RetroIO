@@ -47,6 +47,10 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         private const byte DiskLabelEntry = 0x20;
         private const byte StampEntry = 0x21;
         private const int StampSlotBytes = 10;
+        private const byte PasswordEntryFlag = 0x10;
+        private const int StampSlotModeOffset = 8;
+        private const byte LabelPasswordsOn = 0x80;
+        private const byte LabelExists = 0x01;
 
         /// <summary>
         /// Reads the directory of a CP/M disk image.
@@ -89,6 +93,18 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// without a label.
         /// </summary>
         public CpmStampMode StampMode { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the disk label switches CP/M 3 password checking on (bit
+        /// 80h of the label's byte 12, SET [PROTECT=ON]); false for a disk without a label.
+        /// </summary>
+        public bool PasswordsEnabled { get; private set; }
+
+        /// <summary>
+        /// Gets the disk label's password, unscrambled, or null when the label has none or the disk
+        /// has no label.
+        /// </summary>
+        public string? LabelPassword { get; private set; }
 
         /// <summary>
         /// Gets or sets the clock a written file is stamped from, on a disk that keeps stamps; the
@@ -320,6 +336,10 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
             byte[] directory = DirectoryBytes(_image, _parameters, _map);
             if (existing != null)
             {
+                // The old file goes as a delete removes it, password and all: the new file has no
+                // password until one is set (as PIP's copy to a name given without a password gets
+                // none, CP/M Plus User's Guide, PIP).
+                RemovePassword(directory, user, fileName);
                 MarkEntriesEmpty(directory, user, fileName);
             }
 
@@ -416,7 +436,10 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
         /// </summary>
         /// <remarks>
         /// A CP/M 3 stamp slot is left as it is, as CP/M 3's ERA leaves it (measured); the next file
-        /// written to that entry gets new stamps.
+        /// written to that entry gets new stamps. The file's CP/M 3 password entry is freed with it and
+        /// the mode copy in byte 8 of its stamp slot is zeroed, as the CP/M 3 BDOS does (BDOS30.ASM,
+        /// delete and delete13; Programmer's Guide, function 19: the XFCBs owned by the deleted files
+        /// are also removed). The password is not asked for.
         /// </remarks>
         /// <param name="user">
         /// User number, 0 to 15.
@@ -439,13 +462,19 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
             }
 
             byte[] directory = DirectoryBytes(_image, _parameters, _map);
-            MarkEntriesEmpty(directory, user, OnDiskName(file.Name));
+            byte[] fileName = OnDiskName(file.Name);
+            RemovePassword(directory, user, fileName);
+            MarkEntriesEmpty(directory, user, fileName);
             StoreDirectory(directory);
         }
 
         /// <summary>
         /// Renames a file, keeping its user number and attributes.
         /// </summary>
+        /// <remarks>
+        /// A CP/M 3 password entry is renamed with the file, as the BDOS does; the password is not
+        /// asked for.
+        /// </remarks>
         /// <param name="user">
         /// User number, 0 to 15.
         /// </param>
@@ -477,10 +506,16 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
 
             byte[] source = OnDiskName(file.Name);
             byte[] directory = DirectoryBytes(_image, _parameters, _map);
+
+            // A password entry left under the new name goes first, as the BDOS deletes it
+            // (BDOS30.ASM, rename: does$xfcb$exist, delete11).
+            MarkEntriesEmpty(directory, user + PasswordEntryFlag, target);
             for (int e = 0; e < _parameters.DirectoryEntries; e++)
             {
                 int at = e * EntrySize;
-                if (IsEntryOf(directory, at, user, source))
+
+                // The file's entries and its password entry are renamed together (rename1).
+                if (IsEntryOf(directory, at, user, source) || IsEntryOf(directory, at, user + PasswordEntryFlag, source))
                 {
                     for (int i = 0; i < 11; i++)
                     {
@@ -532,6 +567,233 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
             }
 
             StoreDirectory(directory);
+        }
+
+        /// <summary>
+        /// Sets, changes or removes a file's CP/M 3 password.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The password entry is written as the BDOS writes it (BDOS30.ASM, make with a password, and
+        /// set$pw): first byte user + 10h, the file's name without attribute bits, the mode in byte 12,
+        /// the key in byte 13, the scrambled password in bytes 16 to 23, the rest zero. An existing
+        /// entry is changed in place; a new one takes the first empty directory entry. The mode is
+        /// also copied to byte 8 of the file's stamp slot when the disk has stamp entries, as CP/M 3
+        /// keeps the two in step. Setting CHARLIE on BOND.EMS of a real Amstrad PCW disk gives the same 32
+        /// bytes the disk was made with.
+        /// </para>
+        /// <para>
+        /// Removing frees the password entry and zeroes the mode copy. The BDOS's own removal through
+        /// function 103 keeps the entry with mode 0 instead; both read as no password. Which of the
+        /// two SET [PROTECT=NONE] leaves was not measured.
+        /// </para>
+        /// <para>
+        /// CP/M 3 checks passwords only while <see cref="PasswordsEnabled"/> is set, and only in
+        /// banked CP/M 3.
+        /// </para>
+        /// </remarks>
+        /// <param name="user">
+        /// User number, 0 to 15.
+        /// </param>
+        /// <param name="name">
+        /// NAME.TYP.
+        /// </param>
+        /// <param name="password">
+        /// The password, up to 8 characters, made upper case; null or empty removes it.
+        /// </param>
+        /// <param name="mode">
+        /// What it protects; <see cref="CpmPasswordMode.None"/> removes the password.
+        /// </param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when there is no such file.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <paramref name="password"/> is longer than 8 characters or holds a character
+        /// CP/M cannot type in one, or <paramref name="mode"/> is not one of the three modes.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when the directory has no empty entry for a new password entry. The disk is not
+        /// changed.
+        /// </exception>
+        public void SetPassword(int user, string name, string? password, CpmPasswordMode mode)
+        {
+            CpmFile file = Find(user, name) ?? throw new FileNotFoundException("File not found: " + name);
+            if (mode != CpmPasswordMode.None && mode != CpmPasswordMode.Read && mode != CpmPasswordMode.Write && mode != CpmPasswordMode.Delete)
+            {
+                throw new ArgumentException("Not a CP/M 3 password mode: " + mode, nameof(mode));
+            }
+
+            Span<byte> check = stackalloc byte[CpmPasswords.Length];
+            CpmPasswords.Encode(password, check);
+            byte[] fileName = OnDiskName(file.Name);
+            byte[] directory = DirectoryBytes(_image, _parameters, _map);
+            if (string.IsNullOrEmpty(password) || mode == CpmPasswordMode.None)
+            {
+                RemovePassword(directory, user, fileName);
+                StoreDirectory(directory);
+                return;
+            }
+
+            int entry = FindEntry(directory, user + PasswordEntryFlag, fileName);
+            if (entry < 0)
+            {
+                entry = FindEntry(directory, EmptyEntry, null);
+                if (entry < 0)
+                {
+                    throw new IOException("Directory full: no entry is free for the password of " + file.Name + ".");
+                }
+            }
+
+            int at = entry * EntrySize;
+            Array.Clear(directory, at, EntrySize);
+            directory[at] = (byte)(user + PasswordEntryFlag);
+            Array.Copy(fileName, 0, directory, at + 1, 11);
+            directory[at + 12] = (byte)mode;
+            CpmPasswords.Write(directory, at, password);
+            int slot = SlotModeOffset(directory, FirstExtentEntry(directory, user, fileName));
+            if (slot >= 0)
+            {
+                directory[slot] = (byte)mode;
+            }
+
+            StoreDirectory(directory);
+        }
+
+        /// <summary>
+        /// Sets, changes or removes the disk label's CP/M 3 password.
+        /// </summary>
+        /// <remarks>
+        /// Stored as a file password is, in bytes 13 and 16 to 23 of the label (BDOS30.ASM, function
+        /// 100); removing stores a blank field, as the BDOS does for a blank label password. A disk
+        /// with no label gets one, with a blank name, in its first empty entry. The old password is not
+        /// asked for.
+        /// </remarks>
+        /// <param name="password">
+        /// The password, up to 8 characters, made upper case; null or empty removes it.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <paramref name="password"/> is longer than 8 characters or holds a character
+        /// CP/M cannot type in one.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when a label is needed and the directory has no empty entry.
+        /// </exception>
+        public void SetLabelPassword(string? password)
+        {
+            Span<byte> check = stackalloc byte[CpmPasswords.Length];
+            CpmPasswords.Encode(password, check);
+            byte[] directory = DirectoryBytes(_image, _parameters, _map);
+            int at = LabelEntry(directory) * EntrySize;
+            CpmPasswords.Write(directory, at, password);
+            StoreDirectory(directory);
+        }
+
+        /// <summary>
+        /// Switches CP/M 3 password checking on or off for the disk: bit 80h of the label's byte 12,
+        /// as SET [PROTECT=ON] and [PROTECT=OFF] set it.
+        /// </summary>
+        /// <remarks>
+        /// Every password is kept either way. A disk with no label gets one, with a blank name, in its
+        /// first empty entry.
+        /// </remarks>
+        /// <param name="enabled">
+        /// True to switch checking on.
+        /// </param>
+        /// <exception cref="IOException">
+        /// Thrown when a label is needed and the directory has no empty entry.
+        /// </exception>
+        public void SetPasswordsEnabled(bool enabled)
+        {
+            byte[] directory = DirectoryBytes(_image, _parameters, _map);
+            int at = LabelEntry(directory) * EntrySize;
+            directory[at + 12] = (byte)((directory[at + 12] & ~LabelPasswordsOn) | (enabled ? LabelPasswordsOn : 0));
+            StoreDirectory(directory);
+        }
+
+        // The label's entry number. When there is none, a new label (20h, blank name, byte 12 = 01h
+        // "label exists" as function 100 marks it, blank password) is made in the first empty entry.
+        private int LabelEntry(byte[] directory)
+        {
+            int entry = FindEntry(directory, DiskLabelEntry, null);
+            if (entry >= 0)
+            {
+                return entry;
+            }
+
+            entry = FindEntry(directory, EmptyEntry, null);
+            if (entry < 0)
+            {
+                throw new IOException("Directory full: no entry is free for a disk label.");
+            }
+
+            int at = entry * EntrySize;
+            Array.Clear(directory, at, EntrySize);
+            directory[at] = DiskLabelEntry;
+            Array.Fill(directory, (byte)' ', at + 1, 11);
+            directory[at + 12] = LabelExists;
+            CpmPasswords.Write(directory, at, null);
+            return entry;
+        }
+
+        // Frees the file's password entry and zeroes the mode copy in its stamp slot.
+        private void RemovePassword(byte[] directory, int user, byte[] fileName)
+        {
+            int slot = SlotModeOffset(directory, FirstExtentEntry(directory, user, fileName));
+            if (slot >= 0)
+            {
+                directory[slot] = 0;
+            }
+
+            MarkEntriesEmpty(directory, user + PasswordEntryFlag, fileName);
+        }
+
+        // The first entry whose first byte is the one given and, when a name is given, whose name is
+        // that one; -1 when there is none.
+        private int FindEntry(byte[] directory, int first, byte[]? fileName)
+        {
+            for (int e = 0; e < _parameters.DirectoryEntries; e++)
+            {
+                int at = e * EntrySize;
+                if (fileName == null ? directory[at] == first : IsEntryOf(directory, at, first, fileName))
+                {
+                    return e;
+                }
+            }
+
+            return -1;
+        }
+
+        // The entry of the file's first extent, the one that carries its stamps; -1 when none.
+        private int FirstExtentEntry(byte[] directory, int user, byte[] fileName)
+        {
+            for (int e = 0; e < _parameters.DirectoryEntries; e++)
+            {
+                int at = e * EntrySize;
+                if (IsEntryOf(directory, at, user, fileName) && ((directory[at + 12] & 0x1F) | (directory[at + 14] << 5)) <= _parameters.ExtentMask)
+                {
+                    return e;
+                }
+            }
+
+            return -1;
+        }
+
+        // Where byte 8 (the password mode) of an entry's stamp slot is, or -1 when the entry has no
+        // stamp entry after it.
+        private static int SlotModeOffset(byte[] directory, int entry)
+        {
+            if (entry < 0 || (entry & 3) == 3)
+            {
+                return -1;
+            }
+
+            int stampEntry = (entry | 3) * EntrySize;
+            if (stampEntry >= directory.Length || directory[stampEntry] != StampEntry)
+            {
+                return -1;
+            }
+
+            return stampEntry + 1 + ((entry & 3) * StampSlotBytes) + StampSlotModeOffset;
         }
 
         // Fills the stamp slot of a directory entry, when the disk keeps stamps and the entry has a
@@ -727,8 +989,11 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
             _files.Clear();
             Label = string.Empty;
             StampMode = CpmStampMode.None;
+            PasswordsEnabled = false;
+            LabelPassword = null;
             byte[] directory = DirectoryBytes(_image, _parameters, _map);
             Dictionary<string, CpmFileBuilder> byKey = new Dictionary<string, CpmFileBuilder>(StringComparer.Ordinal);
+            Dictionary<string, int> passwordEntries = new Dictionary<string, int>(StringComparer.Ordinal);
             List<CpmFileBuilder> order = new List<CpmFileBuilder>();
             for (int e = 0; e < _parameters.DirectoryEntries; e++)
             {
@@ -738,6 +1003,15 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                 {
                     Label = Name(directory, at);
                     StampMode = (CpmStampMode)(directory[at + 12] & 0x70);
+                    PasswordsEnabled = (directory[at + 12] & LabelPasswordsOn) != 0;
+                    LabelPassword = CpmPasswords.Read(directory, at);
+                    continue;
+                }
+
+                if (status >= PasswordEntryFlag && status < PasswordEntryFlag + 16)
+                {
+                    // A CP/M 3 password entry: user + 10h and the file's name.
+                    passwordEntries[(status - PasswordEntryFlag) + ":" + Name(directory, at)] = at;
                     continue;
                 }
 
@@ -765,7 +1039,13 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
 
             for (int i = 0; i < order.Count; i++)
             {
-                _files.Add(order[i].Build(_parameters));
+                CpmFileBuilder builder = order[i];
+                if (passwordEntries.TryGetValue(builder.Key, out int at))
+                {
+                    builder.Password((CpmPasswordMode)(directory[at + 12] & 0xE0), CpmPasswords.Read(directory, at));
+                }
+
+                _files.Add(builder.Build(_parameters));
             }
         }
 
@@ -803,6 +1083,8 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
             private DateTime? _created;
             private DateTime? _accessed;
             private DateTime? _updated;
+            private CpmPasswordMode _passwordMode;
+            private string? _password;
 
             public CpmFileBuilder(int user, string name, bool readOnly, bool system, bool archive)
             {
@@ -811,6 +1093,16 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                 _name = name;
                 _readOnly = readOnly;
                 _system = system;
+            }
+
+            // The user number and name, as the directory reader keys files.
+            public string Key => _user + ":" + _name;
+
+            // The file's CP/M 3 password, from its password entry; a blank password is none.
+            public void Password(CpmPasswordMode mode, string? password)
+            {
+                _passwordMode = password == null ? CpmPasswordMode.None : mode;
+                _password = _passwordMode == CpmPasswordMode.None ? null : password;
             }
 
             // Adds one directory entry of this file.
@@ -895,7 +1187,7 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
                         + blocks.Count + " blocks hold.");
                 }
 
-                return new CpmFile(_user, _name, (int)size, _readOnly, _system, _archive, blocks, _created, _accessed, _updated);
+                return new CpmFile(_user, _name, (int)size, _readOnly, _system, _archive, blocks, _created, _accessed, _updated, _passwordMode, _password);
             }
 
             private static int CompareExtent(KeyValuePair<int, int[]> a, KeyValuePair<int, int[]> b) => a.Key.CompareTo(b.Key);

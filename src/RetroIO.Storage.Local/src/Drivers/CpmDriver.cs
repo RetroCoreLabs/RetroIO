@@ -931,6 +931,84 @@ namespace RetroIO.Storage.Local.Drivers
         public const string ArchiveKey = "cpm.archive";
 
         /// <summary>
+        /// The property key of what a file's CP/M 3 password protects: "none", "read", "write" or
+        /// "delete". Read only here; <see cref="SetPassword"/> changes it.
+        /// </summary>
+        public const string PasswordModeKey = "cpm.password_mode";
+
+        /// <summary>
+        /// The property key of a file's CP/M 3 password, unscrambled; an empty string when the file
+        /// has none. Read only here; <see cref="SetPassword"/> changes it.
+        /// </summary>
+        public const string PasswordKey = "cpm.password";
+
+        /// <summary>
+        /// Gets a value indicating whether the mounted disk's label switches CP/M 3 password checking
+        /// on.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when no disk is mounted.
+        /// </exception>
+        public bool PasswordsEnabled => EnsureMounted().PasswordsEnabled;
+
+        /// <summary>
+        /// Gets the mounted disk's label password, unscrambled, or null when it has none.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when no disk is mounted.
+        /// </exception>
+        public string? LabelPassword => EnsureMounted().LabelPassword;
+
+        /// <summary>
+        /// Sets, changes or removes a file's CP/M 3 password, and saves the image.
+        /// </summary>
+        /// <remarks>
+        /// See <see cref="CpmFileSystem.SetPassword"/> for how it is stored.
+        /// </remarks>
+        /// <param name="path">
+        /// "/NAME.TYP" or "/USERn/NAME.TYP".
+        /// </param>
+        /// <param name="password">
+        /// Up to 8 characters; null or empty removes the password.
+        /// </param>
+        /// <param name="mode">
+        /// What it protects; <see cref="CpmPasswordMode.None"/> removes the password.
+        /// </param>
+        public void SetPassword(string path, string? password, CpmPasswordMode mode)
+        {
+            CpmFileSystem fs = EnsureWritable();
+            ParsePath(path, out int user, out string name);
+            fs.SetPassword(user, name, password, mode);
+            Save(fs);
+        }
+
+        /// <summary>
+        /// Sets, changes or removes the disk label's CP/M 3 password, and saves the image.
+        /// </summary>
+        /// <param name="password">
+        /// Up to 8 characters; null or empty removes it.
+        /// </param>
+        public void SetLabelPassword(string? password)
+        {
+            CpmFileSystem fs = EnsureWritable();
+            fs.SetLabelPassword(password);
+            Save(fs);
+        }
+
+        /// <summary>
+        /// Switches CP/M 3 password checking on or off for the disk, and saves the image.
+        /// </summary>
+        /// <param name="enabled">
+        /// True to switch it on.
+        /// </param>
+        public void SetPasswordsEnabled(bool enabled)
+        {
+            CpmFileSystem fs = EnsureWritable();
+            fs.SetPasswordsEnabled(enabled);
+            Save(fs);
+        }
+
+        /// <summary>
         /// Gets the property keys: the user number, and the R/O, SYS and archive attributes, which
         /// are written back.
         /// </summary>
@@ -942,7 +1020,7 @@ namespace RetroIO.Storage.Local.Drivers
             return new FileSystemCapabilities
             {
                 SupportsExtendedAttributes = true,
-                SupportedPropertyKeys = new[] { UserKey, ReadOnlyKey, SystemKey, ArchiveKey },
+                SupportedPropertyKeys = new[] { UserKey, ReadOnlyKey, SystemKey, ArchiveKey, PasswordModeKey, PasswordKey },
                 WritablePropertyKeys = new[] { ReadOnlyKey, SystemKey, ArchiveKey },
             };
         }
@@ -964,13 +1042,32 @@ namespace RetroIO.Storage.Local.Drivers
                 return null;
             }
 
-            return new Dictionary<string, object>
+            Dictionary<string, object> properties = new Dictionary<string, object>
             {
                 { UserKey, file.User },
                 { ReadOnlyKey, file.ReadOnly },
                 { SystemKey, file.System },
                 { ArchiveKey, file.Archive },
+                { PasswordModeKey, ModeName(file.PasswordMode) },
+                { PasswordKey, file.Password ?? string.Empty },
             };
+            return properties;
+        }
+
+        // The property value of a password mode.
+        private static string ModeName(CpmPasswordMode mode)
+        {
+            switch (mode)
+            {
+                case CpmPasswordMode.Read:
+                    return "read";
+                case CpmPasswordMode.Write:
+                    return "write";
+                case CpmPasswordMode.Delete:
+                    return "delete";
+                default:
+                    return "none";
+            }
         }
 
         /// <summary>
@@ -1277,6 +1374,11 @@ namespace RetroIO.Storage.Local.Drivers
             };
             metadata.SetProperty("User", file.User);
             metadata.SetProperty("Blocks", file.Blocks.Count);
+            if (file.PasswordMode != CpmPasswordMode.None)
+            {
+                metadata.SetProperty("Password", file.Password ?? string.Empty);
+                metadata.SetProperty("PasswordMode", ModeName(file.PasswordMode));
+            }
             return metadata;
         }
     }

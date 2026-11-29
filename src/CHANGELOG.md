@@ -5,6 +5,13 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- `RetroIO.Storage.Local`: **CP/M 3 passwords**, read, shown and written. `CpmFile.PasswordMode`
+  (read, write or delete protection) and `Password` (unscrambled: the key is stored beside it, so it
+  is a scramble, not a hash), `CpmFileSystem.PasswordsEnabled` and `LabelPassword`; `SetPassword`,
+  `SetLabelPassword` and `SetPasswordsEnabled` write them as Digital Research's CP/M 3 BDOS does
+  (BDOS30.ASM, released source), including the mode copy in the stamp slot. The driver gives
+  `cpm.password_mode` and `cpm.password`. Checked on the only two protected disks found in 739 real
+  Amstrad disks: setting the password again gives the bytes the disk holds (`Cpm3PasswordTests`).
 - `RetroIO.Storage.Local`: **Epson QX-10 CP/M disks** in ImageDisk files: two system cylinders of
   256-byte sectors, then 2 KB blocks, 190 of them, 128 entries, two extents an entry; measured on four
   real disks, read and written (`EpsonQx10CpmTests`).
@@ -122,6 +129,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- `RetroIO.Storage.Local`: CP/M delete and rename left a CP/M 3 password entry behind; it is now
+  freed or renamed with the file, as the CP/M 3 BDOS does, and the mode copy in the stamp slot is
+  zeroed on delete. Writing over a file removes its password, as a delete does.
+- `RetroIO.Storage.Local`: an extended CPC DSK file whose last tracks are unformatted (track size 0,
+  which the Extended DSK format allows) was not recognised as an Amstrad disk.
 - The V7 detector took the first FAT of a FAT12 disk for a V7 superblock (an inode area of 65528
   blocks in a file system of 16711680, on a disk of 10404); a superblock must now fit the image.
 - `RetroIO.Storage.Local`: **Commodore file names written from the host showed as graphics on a C64.** Host capitals A-Z were stored as C1h-DAh (copied from VICE c1541); they are now 41h-5Ah, as are a-z, the bytes a C64 stores when the name is typed in its start-up character set. Measured: the four real C64 disks in the test images use only 41h-5Ah for letters. Reading is unchanged; disks written before keep their bytes. `c1541` finds these names when given in lower case (`-read hello`).
