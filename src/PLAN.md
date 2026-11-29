@@ -45,21 +45,43 @@ RetroCore master (local, not pushed; the user pushes RetroCore) has the Dragon 6
    - *Risk if left:* a real data disk could read wrong without any test showing it.
    - *Cost:* about half a day, most of it finding the document. Downloads are images, as before.
 
-   **2c. CP/M 3 passwords.**
-   - *What happens today:* a password entry in the directory is skipped when reading, so a
-     protected file reads as if it had no password, and the password is not shown. Deleting or
-     renaming a protected file leaves its password entry behind (not yet checked what CP/M 3 then
-     does with it, so this may leave a disk that CP/M 3 sees differently from RetroIO).
-   - *The work:* read the CP/M 3 Programmer's Guide part on passwords (the entry layout and how the
-     password is scrambled are written there; not yet read, so nothing here is verified), then make
-     real disks with CP/M 3 in z80pack as for the date stamps (SET [PROTECT=ON], SET name
-     [PASSWORD=...], each protection mode, then ERA and REN) and decode them. Then: show the
-     protection on a file, keep or remove the entry correctly on delete and rename, and decide
-     whether RetroIO writes passwords or only keeps them.
-   - *Open question for Ronny then:* should a copy out of a protected file need the password, or
-     not (RetroIO is not CP/M, and the password is weak scrambling, not encryption)?
-   - *Cost:* about a day, the same way the date stamps went (z80pack is set up again in WSL in
-     minutes).
+   **2c. CP/M 3 passwords.** Researched 2026-11-29 in Digital Research's released CP/M 3 source
+   (`cpm3src.zip` from cpm.z80.de: `BDOS30.ASM`, `SET.PLM`) and manuals (CP/M 3 Programmer's Guide,
+   CP/M Plus User's Guide Mar83). Not yet checked on real disks.
+   - *What RetroIO does today:* skips password entries when reading, so a protected file reads as
+     if it had none and the protection is not shown. **Delete and rename are wrong:** CP/M 3 deletes
+     and renames the password entry with the file (source: delete second pass, `rename1`; manual:
+     function 19 "XFCBs owned by the deleted files are also removed"); RetroIO leaves it behind,
+     so a new file of the same name would wrongly inherit the old password on a real CP/M 3.
+   - *The password entry* (source `get$xfcb`, `init$xfcb`, `set$pw`; manual figure 2-1): byte 0 =
+     user + 10h; 1-11 name and type; 12 mode; 13 key; 14-15 zero; 16-23 password; 24-31 zero.
+   - *Scrambling* (source `set$pw`; the manual only says "encrypted", seasip.info agrees with the
+     source): the 8 characters, padded with spaces, are stored backwards (first character at byte
+     23); the key is the sum of the 8 bytes, low byte only; each stored byte is XORed with the key;
+     the key goes in byte 13. A blank password means no password (mode set to 0).
+   - *Modes* (byte 12, top three bits; source `SET.PLM`, manual table 2-4): 80h read (password needed
+     to read, write or delete), 40h write (read is free), 20h delete only. A copy of the mode sits in
+     byte 8 of the file's 10-byte date-stamp slot, and CP/M 3 keeps the two in step.
+   - *Switched on per disk:* bit 80h of the disk label's byte 12. When it is clear, CP/M 3 ignores
+     passwords. File passwords work only in banked CP/M 3 (non-banked SET says "Password protection
+     is not supported in NON-BANKED SYS"); the label's own password works in both. The label
+     password is stored the same way (bytes 13 and 16-23 of the 20h entry).
+   - *Checks* (manual table 2-5, source `chk$password`): open (read mode, and write mode gives a
+     read-only open), delete, rename, set attributes, truncate, label change. Wrong password = error
+     7. A wildcard delete deletes nothing if any match fails.
+   - *Gaps:* how the default password (function 106) is scrambled was not traced; the manual's
+     function 102 page says delete is bit 4, everywhere else bit 5 (likely a typo, not verified).
+   - *The work:*
+     1. make real protected disks with banked CP/M 3 in z80pack (SET [PROTECT=ON], SET file
+        [PASSWORD=x,PROTECT=READ/WRITE/DELETE], ERA, REN) and check every point above against them;
+     2. fix delete and rename to remove or rename the password entry (this is a real fault today,
+        so it goes in BUGS.md first with a failing test);
+     3. show the protection and mode on a file;
+     4. optionally write passwords (set, change, remove).
+   - *For Ronny to decide:* should RetroIO ask for the password before copying out a protected file,
+     or ignore it (it is a scramble anyone can undo, not encryption; RetroIO is not CP/M)? And: write
+     passwords, or only keep and show them?
+   - *Cost:* about a day; z80pack is set up again in WSL in minutes.
 
    **2d. Boot these disks in RetroCore (the sibling emulator).**
    - *What it is:* RetroCore today has one simple 8080 CP/M machine, the C128 and an x86 machine for
