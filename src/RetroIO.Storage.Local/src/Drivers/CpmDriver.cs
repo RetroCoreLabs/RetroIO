@@ -49,7 +49,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// file (see <see cref="CpmFileSystem.Write"/>).
     /// </para>
     /// </remarks>
-    public sealed class CpmDriver : IFileSystemDriver, IExtendedAttributeSupport
+    public sealed class CpmDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport
     {
         // Kaypro ROM 81-232, 0165h: Kaypro II SSDD DPB (SPT 40, BSH 3, BLM 7, EXM 0, DSM 194, DRM 63,
         // AL0 F0h, AL1 0, CKS 16, OFF 1).
@@ -123,6 +123,22 @@ namespace RetroIO.Storage.Local.Drivers
         /// writable stream.
         /// </summary>
         public bool CanWrite => _fileSystem != null && !_readOnly;
+
+        /// <inheritdoc/>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_fileSystem == null)
+            {
+                return false;
+            }
+
+            int total = _fileSystem.CountFileBlocks(out int free);
+            freeBytes = (long)free * _fileSystem.BlockSize;
+            totalBytes = (long)total * _fileSystem.BlockSize;
+            return true;
+        }
 
         /// <summary>
         /// Gets a value indicating whether raw blocks can be read; <c>false</c>.

@@ -129,6 +129,18 @@ namespace RetroIO.Tests
             Assert.That(d.FreeBytes, Is.GreaterThan(0).And.LessThan(d.TotalBytes));
         }
 
+        // A blank Kaypro II disk: 191 KB, the space STAT shows (195 blocks of 1 KB, 4 for the directory).
+        [Test]
+        public void ABlankKayproDisk_Has191K_AndAFileTakesWholeBlocks()
+        {
+            using DriverFileSource source = Open(new CpmDriverProvider(), "kaypro2");
+            FileSourceDescription d = source.Describe();
+            Assert.That(d.TotalBytes, Is.EqualTo(191 * 1024L));
+            Assert.That(d.FreeBytes, Is.EqualTo(191 * 1024L));
+            source.WriteAsync("/A.TXT", new MemoryStream(new byte[1500])).GetAwaiter().GetResult();
+            Assert.That(source.Describe().FreeBytes, Is.EqualTo(189 * 1024L), "1500 bytes take 2 blocks of 1 KB");
+        }
+
         private static DriverFileSource Open(IBlankImageProvider provider, string layout)
         {
             byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());

@@ -841,6 +841,37 @@ namespace RetroIO.Storage.Local.FileSystems.Cpm
             ReadDirectory();
         }
 
+        /// <summary>
+        /// Counts the blocks for files and the free ones, as the BDOS builds its allocation vector.
+        /// </summary>
+        /// <param name="freeBlocks">
+        /// The blocks no directory entry lists.
+        /// </param>
+        /// <returns>
+        /// The blocks for files: DSM + 1 less the directory's own blocks (AL0 and AL1). A Kaypro II
+        /// disk has 195 blocks of 1 KB with 4 for the directory, so 191 KB, as STAT shows on a blank
+        /// one.
+        /// </returns>
+        public int CountFileBlocks(out int freeBlocks)
+        {
+            bool[] used = UsedBlocks(DirectoryBytes(_image, _parameters, _map));
+            freeBlocks = 0;
+            for (int b = 0; b < used.Length; b++)
+            {
+                if (!used[b])
+                {
+                    freeBlocks++;
+                }
+            }
+
+            return Math.Max(0, _parameters.BlockCount - _parameters.DirectoryBlocks);
+        }
+
+        /// <summary>
+        /// Gets the size of one allocation block in bytes (128 shifted left by BSH).
+        /// </summary>
+        public int BlockSize => _parameters.BlockSize;
+
         // Blocks in use: the directory's own blocks and every block a file entry lists.
         private bool[] UsedBlocks(byte[] directory)
         {
