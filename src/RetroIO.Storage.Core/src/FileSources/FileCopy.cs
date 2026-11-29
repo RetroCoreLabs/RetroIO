@@ -45,8 +45,16 @@ namespace RetroIO.Storage.Core.FileSources
     /// <see cref="FileSystemCapabilities.SupportsExtendedAttributes"/> with keys named). No format is named here.
     ///  - From a source that holds properties, they are read from the file; from one that does not,
     ///    from the side file beside it (<see cref="SideFile"/>), when there is one.
-    ///  - Into a source that holds properties, the ones it names and lets change are set on the copy
-    ///    with <see cref="IFileSource.SetPropertiesAsync"/>, which checks each value first.
+    ///  - Into a source that holds properties, the ones a write there puts back
+    ///    (<see cref="FileSystemCapabilities.WritablePropertyKeys"/>: for NDFS the access word and the
+    ///    created, last read and last written dates) are written with the content, through
+    ///    <see cref="IFileSource.WriteAsync"/>, so the disk's own write rules decide the rest (where
+    ///    the file goes, its size, its owner from the folder). Ronny, 2026-11-29: a copy gets these
+    ///    back, from another disk or from a side file.
+    ///  - The others it names and lets change are then set with
+    ///    <see cref="IFileSource.SetPropertiesAsync"/>, which checks each value first.
+    ///  - A side file holds only the keys the source names (its
+    ///    <see cref="FileSystemCapabilities.SupportedPropertyKeys"/>).
     ///  - Into a source that does not, they are written to a side file beside the copy, so a later
     ///    copy back onto a disk gets them again.
     /// </remarks>
@@ -82,13 +90,25 @@ namespace RetroIO.Storage.Core.FileSources
         {
             ArgumentNullException.ThrowIfNull(from);
             ArgumentNullException.ThrowIfNull(to);
+            FileSystemCapabilities toCaps = to.Describe().Properties;
+            IReadOnlyDictionary<string, string>? properties = Holds(toCaps)
+                ? await ReadPropertiesAsync(from, fromPath, cancellationToken).ConfigureAwait(false)
+                : null;
+            Dictionary<string, string>? restore = properties == null ? null : WrittenBack(properties, toCaps);
+
+            // Into a disk: the content and the properties a write puts back go in one write.
             Stream content = await from.OpenReadAsync(fromPath, cancellationToken).ConfigureAwait(false);
             await using (content.ConfigureAwait(false))
             {
-                await to.WriteAsync(toPath, content, null, cancellationToken).ConfigureAwait(false);
+                await to.WriteAsync(toPath, content, restore != null && restore.Count > 0 ? restore : null, cancellationToken).ConfigureAwait(false);
             }
 
-            return await CarryPropertiesAsync(from, fromPath, to, toPath, cancellationToken).ConfigureAwait(false);
+            if (properties == null || restore == null)
+            {
+                return await CarryPropertiesAsync(from, fromPath, to, toPath, cancellationToken).ConfigureAwait(false);
+            }
+
+            return await ChangeTheRestAsync(properties, restore, to, toPath, toCaps, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -117,6 +137,12 @@ namespace RetroIO.Storage.Core.FileSources
         /// <remarks>
         /// For a caller that writes the content itself (to report progress, convert text, or pick a
         /// name), so the property rule is still written once, here.
+        /// <para>
+        /// The properties a write on the target puts back (its
+        /// <see cref="FileSystemCapabilities.WritablePropertyKeys"/>) can only be given with a write, so
+        /// when there are any, the copy is read back and written once more with them. The bytes stay
+        /// the ones the caller wrote.
+        /// </para>
         /// </remarks>
         /// <exception cref="FileSourceException">
         /// Thrown when reading or setting a property fails, or a side file is there but cannot be read.
@@ -128,9 +154,7 @@ namespace RetroIO.Storage.Core.FileSources
             FileSystemCapabilities fromCaps = from.Describe().Properties;
             FileSystemCapabilities toCaps = to.Describe().Properties;
 
-            IReadOnlyDictionary<string, string>? properties = Holds(fromCaps)
-                ? await from.GetPropertiesAsync(fromPath, cancellationToken).ConfigureAwait(false)
-                : await SideFile.ReadAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
+            IReadOnlyDictionary<string, string>? properties = await ReadPropertiesAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
 
             if (properties == null || properties.Count == 0)
             {
@@ -154,13 +178,81 @@ namespace RetroIO.Storage.Core.FileSources
                 return new FileCopyResult { Carried = carried, SideFilePath = SideFile.Join(folder, SideFile.NameFor(name)) };
             }
 
+            // The content is already written by the caller, so the properties a write puts back
+            // need the file written once more, with them: the disk applies its own write rules.
+            Dictionary<string, string> restore = WrittenBack(properties, toCaps);
+            if (restore.Count > 0)
+            {
+                byte[] written;
+                Stream back = await to.OpenReadAsync(toPath, cancellationToken).ConfigureAwait(false);
+                await using (back.ConfigureAwait(false))
+                {
+                    using MemoryStream copy = new MemoryStream();
+                    await back.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+                    written = copy.ToArray();
+                }
+
+                await to.WriteAsync(toPath, new MemoryStream(written, false), restore, cancellationToken).ConfigureAwait(false);
+            }
+
+            return await ChangeTheRestAsync(properties, restore, to, toPath, toCaps, cancellationToken).ConfigureAwait(false);
+        }
+
+        // From a source that holds properties, the keys it names; from one that does not, its side file.
+        private static async Task<IReadOnlyDictionary<string, string>?> ReadPropertiesAsync(IFileSource from, string fromPath, CancellationToken cancellationToken)
+        {
+            FileSystemCapabilities fromCaps = from.Describe().Properties;
+            if (!Holds(fromCaps))
+            {
+                return await SideFile.ReadAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
+            }
+
+            IReadOnlyDictionary<string, string> all = await from.GetPropertiesAsync(fromPath, cancellationToken).ConfigureAwait(false);
+            Dictionary<string, string> named = new Dictionary<string, string>(StringComparer.Ordinal);
+            using IEnumerator<KeyValuePair<string, string>> e = all.GetEnumerator();
+            while (e.MoveNext())
+            {
+                if (fromCaps.SupportsProperty(e.Current.Key))
+                {
+                    named[e.Current.Key] = e.Current.Value;
+                }
+            }
+
+            return named;
+        }
+
+        // The given properties a write on the target puts back.
+        private static Dictionary<string, string> WrittenBack(IReadOnlyDictionary<string, string> properties, FileSystemCapabilities toCaps)
+        {
+            Dictionary<string, string> restore = new Dictionary<string, string>(StringComparer.Ordinal);
+            string[] keys = toCaps.WritablePropertyKeys;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (toCaps.SupportsProperty(keys[i]) && properties.TryGetValue(keys[i], out string? value))
+                {
+                    restore[keys[i]] = value;
+                }
+            }
+
+            return restore;
+        }
+
+        // After the write: the changeable keys the write did not put back, set in place; the rest reported.
+        private static async Task<FileCopyResult> ChangeTheRestAsync(IReadOnlyDictionary<string, string> properties, Dictionary<string, string> restored, IFileSource to, string toPath, FileSystemCapabilities toCaps, CancellationToken cancellationToken)
+        {
+            List<string> carried = new List<string>();
+            List<string> notCarried = new List<string>();
             Dictionary<string, string> changes = new Dictionary<string, string>(StringComparer.Ordinal);
             using (IEnumerator<KeyValuePair<string, string>> e = properties.GetEnumerator())
             {
                 while (e.MoveNext())
                 {
                     OptionDescription? description = toCaps.Describe(e.Current.Key);
-                    if (toCaps.SupportsProperty(e.Current.Key) && description != null && description.CanChange)
+                    if (restored.ContainsKey(e.Current.Key))
+                    {
+                        carried.Add(e.Current.Key);
+                    }
+                    else if (toCaps.SupportsProperty(e.Current.Key) && description != null && description.CanChange)
                     {
                         changes[e.Current.Key] = e.Current.Value;
                         carried.Add(e.Current.Key);

@@ -311,6 +311,13 @@ Step 6, third part, 2026-11-29:
   disc a path is on in the composite), no longer from the drive of whatever path the server
   computed. Test: `DiscFreeSpace_IsTheSourcesOwn_NotTheHostDrives` (fails on the old code, which
   answered its "unknown" value).
+- A copy onto a disk gets back what a write there puts back (Ronny, 2026-11-29): `FileCopy`
+  writes the content together with the target's `WritablePropertyKeys` (for NDFS the access word
+  and the three dates), so the disk's own write rules decide the rest; `CarryPropertiesAsync`,
+  for a caller that wrote the content itself, writes the file once more with them. A side file
+  holds only the keys the source names. NDFS takes its readable form back on a write, and shows a
+  date word with no exact date form as its number. Tests in `FileCopyTests` (each fails on the
+  old code).
 - Not done yet: `IFileSystemBackend` is still the shape the TNFS, Econet and COSMOS servers are
   written on, with `FileSourceFileSystemBackend` between them and a source. Only the folder source
   gives its size in `Describe()`; a disk image source gives none, because the drivers have no

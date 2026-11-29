@@ -58,6 +58,15 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - `RetroIO.Protocols.DriveWire`: an image's format is found from its contents by the drivers'
   detection, not from its file name; a VDK image saved as `.dsk` now opens as VDK. A file no format
   knows is refused. **Breaking** for a file the old rule opened only because of its name.
+- `RetroIO.Storage.Core`: **a copy onto a disk gets back the properties a write there puts back**
+  (`FileCopy.CopyWithPropertiesAsync` and `FileCopy.CarryPropertiesAsync`): the target's
+  `WritablePropertyKeys`, for NDFS the access word and the created, last read and last written
+  dates, from another disk or from a side file. The disk's own write rules still apply (where the
+  file goes, its size, its owner from the folder). A side file now holds only the keys the source
+  names. Decided by Ronny, 2026-11-29.
+- `RetroIO.Storage.Ndfs`: a write with properties takes the readable form back (a date as text, or
+  the stored number); a date word with no exact date form (hour 24, say) is shown as its number, so
+  a copy keeps every stored word unchanged.
 - `RetroIO.Protocols.Econet`: **fix** - the disc free-space answer (`*FREE`) read the drive of the
   path the server computed, so a disc served from a file source got the server's "unknown" answer
   or a drive of this computer. It now asks the disc's own storage (`IFileSystemBackend.TryGetSpace`,

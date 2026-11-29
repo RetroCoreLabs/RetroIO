@@ -150,6 +150,7 @@ public sealed class EconetFileSourceTests
 {
     private InMemoryAunTransport _transport = null!;
     private IHost _host = null!;
+    private MockFileSystemBackend _fileSystem = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -158,6 +159,7 @@ public sealed class EconetFileSourceTests
 
         MockFileSystemBackend fileSystem = new MockFileSystemBackend();
         EconetSampleCatalogFixture.Seed(fileSystem);
+        _fileSystem = fileSystem;
 
         EconetUserDirectory users = EconetTestUsers.CreateDirectory(out _);
         DiscCatalog discs = new DiscCatalog(fileSystem, "/econet-root", "RetroFS");
@@ -222,6 +224,33 @@ public sealed class EconetFileSourceTests
         error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.DeleteAsync("/HELLO"));
         Assert.That(error!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.ReadOnly));
         Assert.That(source.Describe().IsReadOnly, Is.True);
+    }
+
+    [Test]
+    public async Task FileSource_AFolderIsAFolder_AndATwoByteFileIsAFile()
+    {
+        // The examine entry says "directory" in bit 5 of the attribute byte (RISC OS PRM volume 2,
+        // chapter 48, Attributes); the length is three bytes of its own. A two-byte file once read
+        // as a folder, because the low length byte was tested for 2.
+        _fileSystem.AddDirectory(EconetSampleCatalogFixture.UserDirectory + "/GAMES");
+        _fileSystem.AddFile(EconetSampleCatalogFixture.UserDirectory + "/TWO", new byte[] { 1, 2 });
+        using RetroIO.Storage.Core.FileSources.IFileSource source = RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "SYST", string.Empty, "test");
+        System.Collections.Generic.IReadOnlyList<FileMetadata> top = await source.ListAsync("/");
+        FileMetadata? games = null;
+        FileMetadata? two = null;
+        for (int i = 0; i < top.Count; i++)
+        {
+            if (top[i].Name == "GAMES")
+                games = top[i];
+            if (top[i].Name == "TWO")
+                two = top[i];
+        }
+
+        Assert.That(games, Is.Not.Null);
+        Assert.That(games!.IsDirectory, Is.True, "a folder");
+        Assert.That(two, Is.Not.Null);
+        Assert.That(two!.IsDirectory, Is.False, "a file");
+        Assert.That(two.Size, Is.EqualTo(2));
     }
 
     [Test]

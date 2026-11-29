@@ -367,8 +367,17 @@ namespace RetroIO.Storage.Ndfs.Drivers
             if (System.Array.IndexOf(PropertyBags.NdfsPropertyBagSerializer.DateKeys, key) >= 0
                 && ExtendedAttributeValues.TryGetLong(properties, key, out long raw))
             {
+                if (raw == 0)
+                {
+                    return string.Empty;
+                }
+
+                // A word that is not a date this form can give back exactly (a month 13, an hour 24)
+                // is shown as its number, so a copy that takes the text back keeps the word unchanged.
                 System.DateTime? date = NdDateTime.FromNdDate((uint)raw);
-                return date == null ? string.Empty : OptionDescription.ToText(date.Value);
+                return date != null && NdDateTime.ToNdDate(date.Value) == (uint)raw
+                    ? OptionDescription.ToText(date.Value)
+                    : OptionDescription.ToText(raw);
             }
 
             return null;
@@ -446,7 +455,76 @@ namespace RetroIO.Storage.Ndfs.Drivers
         public void WriteFileWithProperties(string path, byte[] data, System.Collections.Generic.IDictionary<string, object> propertyBag)
         {
             EnsureMounted();
-            _filesystem!.WriteFileWithProperties(path, data, propertyBag);
+            _filesystem!.WriteFileWithProperties(path, data, StoredForm(propertyBag));
+        }
+
+        /// <summary>
+        /// Turns the form <see cref="PropertyText"/> gives back into the stored words: a date key as
+        /// text (empty for not set) or as its number, the access word as its number.
+        /// </summary>
+        /// <remarks>
+        /// A copy from another disk or from a side file through a file source carries the text form,
+        /// so a write must take it. The access letters are not used on a write: the access word holds
+        /// the same thing exactly.
+        /// </remarks>
+        /// <param name="bag">
+        /// The properties given with the write.
+        /// </param>
+        /// <returns>
+        /// A copy with the date keys and the access word as stored numbers.
+        /// </returns>
+        /// <exception cref="System.ArgumentException">
+        /// Thrown when a date is neither a number nor a date in <see cref="OptionDescription.DateFormat"/>.
+        /// </exception>
+        private static System.Collections.Generic.IDictionary<string, object> StoredForm(System.Collections.Generic.IDictionary<string, object> bag)
+        {
+            if (bag == null)
+            {
+                return bag!;
+            }
+
+            Dictionary<string, object> stored = new Dictionary<string, object>(bag, System.StringComparer.Ordinal);
+            stored.Remove(PropertyBags.NdfsPropertyBagKeys.AccessPermissionString);
+            string[] dates = PropertyBags.NdfsPropertyBagSerializer.DateKeys;
+            for (int i = 0; i < dates.Length; i++)
+            {
+                if (stored.TryGetValue(dates[i], out object? value) && value is string text)
+                {
+                    stored[dates[i]] = DateWord(dates[i], text);
+                }
+            }
+
+            if (stored.TryGetValue(PropertyBags.NdfsPropertyBagKeys.AccessBits, out object? access) && access is string accessText)
+            {
+                if (!uint.TryParse(accessText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint word) || word > 0xFFFF)
+                {
+                    throw new System.ArgumentException("The access word " + accessText + " is not a number from 0 to 65535.");
+                }
+
+                stored[PropertyBags.NdfsPropertyBagKeys.AccessBits] = word;
+            }
+
+            return stored;
+        }
+
+        private static uint DateWord(string key, string text)
+        {
+            if (text.Length == 0)
+            {
+                return 0;
+            }
+
+            if (uint.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint raw))
+            {
+                return raw;
+            }
+
+            if (System.DateTime.TryParseExact(text, OptionDescription.DateFormat, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out System.DateTime date))
+            {
+                return NdDateTime.ToNdDate(date);
+            }
+
+            throw new System.ArgumentException("The " + key + " value " + text + " is neither a date written " + OptionDescription.DateFormat + " nor a stored date word.");
         }
 
         /// <summary>
