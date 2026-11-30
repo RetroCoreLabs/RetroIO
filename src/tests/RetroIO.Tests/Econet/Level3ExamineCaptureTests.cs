@@ -35,6 +35,7 @@ public sealed class Level3ExamineCaptureTests
 
     [Test]
     [Category("NeedsRealAcornServer")]
+    [Explicit("Talks to a real Acorn Level 3 file server and deletes files on it; run only when named")]
     public void CaptureExamineOfAFolderOfKnownObjects()
     {
         using AunFileServerClient client = new AunFileServerClient(ServerHost, ServerPort, 0, 101, ClientPort);
