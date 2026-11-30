@@ -83,13 +83,35 @@ namespace RetroIO.Identity
         ValueTask<bool> SetFriendAsync(Guid ownerId, Guid friendId, byte mask, CancellationToken ct = default);
 
         /// <summary>
+        /// Adds a group to a user's friend list, or changes the mask of one already there. Every member
+        /// of the group is then a friend of the owner. The group takes one of the eight places.
+        /// </summary>
+        /// <param name="ownerId">
+        /// The user whose friend list is changed.
+        /// </param>
+        /// <param name="groupId">
+        /// The group to make a friend.
+        /// </param>
+        /// <param name="mask">
+        /// The group's mask (read 1, write 2, append 4, common 8, directory 16).
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels the wait.
+        /// </param>
+        /// <returns>
+        /// True when stored. False when the owner or the group does not exist, or the owner already
+        /// has the most friends allowed (eight).
+        /// </returns>
+        ValueTask<bool> SetGroupFriendAsync(Guid ownerId, Guid groupId, byte mask, CancellationToken ct = default);
+
+        /// <summary>
         /// Takes a friend off a user's friend list.
         /// </summary>
         /// <param name="ownerId">
         /// The user whose friend list is changed.
         /// </param>
         /// <param name="friendId">
-        /// The friend to remove.
+        /// The friend to remove: a user id, or a group id for a group friend.
         /// </param>
         /// <param name="ct">
         /// A token that cancels the wait.
@@ -114,8 +136,8 @@ namespace RetroIO.Identity
         ValueTask<RetroFriend[]> GetFriendsAsync(Guid ownerId, CancellationToken ct = default);
 
         /// <summary>
-        /// A number that goes up every time a user or a friend list is added, changed, removed or
-        /// loaded. A reader that keeps its own copy of the friend lists compares it to know when the
+        /// A number that goes up every time a user, a group, a group membership or a friend list is
+        /// added, changed, removed or loaded. A reader that keeps its own copy of the friend lists compares it to know when the
         /// copy is old, so it does not have to ask the store on every rights check.
         /// </summary>
         long UsersVersion { get; }

@@ -426,7 +426,25 @@ namespace RetroIO.Storage.Core
         /// </returns>
         public bool Allows(FileRightsLevel level, FileRightBits friendMask, FileOperation operation)
         {
-            FileRightBits have = EffectiveFor(level, friendMask);
+            return AllowsBits(EffectiveFor(level, friendMask), operation);
+        }
+
+        /// <summary>
+        /// Says whether a caller that has the given letters may do the given work on this file, with the
+        /// same rules as <see cref="Allows"/> (the lock of this word still applies). Used where the letters
+        /// are added up from several parts (owner, other and grants) instead of one level.
+        /// </summary>
+        /// <param name="have">
+        /// The letters the caller has.
+        /// </param>
+        /// <param name="operation">
+        /// The work asked for.
+        /// </param>
+        /// <returns>
+        /// True when it is allowed.
+        /// </returns>
+        public bool AllowsBits(FileRightBits have, FileOperation operation)
+        {
             switch (operation)
             {
                 case FileOperation.Read:

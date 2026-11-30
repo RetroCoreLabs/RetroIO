@@ -35,8 +35,13 @@ namespace RetroIO.Server.Core.FileSystem;
 ///    byte mapped onto the word (<see cref="FileRights.FromAcornAccess"/>), and changing that byte counts as
 ///    changing the rights; a file on a SINTRAN pack is checked with its own access word
 ///    (<see cref="FileRights.SintranAccessPropertyKey"/>), which has the same layout;
-///  - the caller is the owner, a friend (on the owner's friend list), or other; a
-///    <see cref="PublicStandingSecurityContext"/> is always other;
+///  - on a SINTRAN pack (the Norsk Data model) the caller is the owner, a friend (on the owner's friend
+///    list, which may name the caller or a group it is in), or other, and gets that one level only;
+///  - on every other storage the letters are added together (a union): the owner letters when the
+///    caller owns the entry, the friend letters when it is on the owner's friend list, the letters of
+///    every grant naming the caller or one of its groups (<see cref="FileRightsGrants.PropertyKey"/>,
+///    stored beside the rights word; a file without grants has none), and the other letters;
+///  - a <see cref="PublicStandingSecurityContext"/> is always other, with no friend and no grants;
 ///  - read and listing need R; changing bytes needs W; writing at the end needs W or A; replacing a file
 ///    needs W and no lock; creating needs D on the folder; deleting and renaming need D and no lock;
 ///    changing the rights needs D.
@@ -150,10 +155,46 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         RightsEntry entry = Lookup(path);
         FileRightBits friendMask = FileRightBits.None;
         FileRightsLevel level = LevelOf(caller, entry.Owner, ref friendMask);
-        if (!entry.Rights.Allows(level, friendMask, operation))
+        bool allowed = entry.IsNorskData
+            ? entry.Rights.Allows(level, friendMask, operation)
+            : entry.Rights.AllowsBits(Combined(caller, entry, level, friendMask), operation);
+        if (!allowed)
         {
             throw new UnauthorizedAccessException("Access denied: " + operation.ToString() + " on " + path);
         }
+    }
+
+    /// <summary>
+    /// What a caller has on a storage that is not a Norsk Data storage. The parts are added together (a
+    /// union, Ronny 2026-11-30): the owner letters when the caller owns the entry, the friend letters
+    /// (cut down to the caller's mask) when the caller is on the owner's friend list, the letters of every
+    /// grant that names the caller or a group it is in, and the other letters, which everybody has. So no
+    /// part ever takes away what another gives. A caller that reached the entry by a public path (an
+    /// Acorn path from $) or is anonymous gets the other letters only. Allocates nothing.
+    /// </summary>
+    private static FileRightBits Combined(ISecurityContext caller, RightsEntry entry, FileRightsLevel level, FileRightBits friendMask)
+    {
+        FileRightBits have = entry.Rights.Other;
+        if (caller.IsAnonymous || caller is PublicStandingSecurityContext)
+        {
+            return have;
+        }
+
+        if (level == FileRightsLevel.Owner)
+        {
+            have |= entry.Rights.Owner;
+        }
+        else if (level == FileRightsLevel.Friend)
+        {
+            have |= entry.Rights.Friend & friendMask;
+        }
+
+        if (entry.Grants.Length > 0)
+        {
+            have |= FileRightsGrants.For(entry.Grants, caller.UserDisplayName, caller.Groups);
+        }
+
+        return have;
     }
 
     /// <summary>
@@ -174,6 +215,42 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         owner = entry.Owner;
         return entry.Rights;
     }
+
+    /// <summary>
+    /// Reads the extra grants (users and groups) of a path, as the check sees them.
+    /// </summary>
+    /// <param name="path">
+    /// The file or folder.
+    /// </param>
+    /// <returns>
+    /// The grants; empty when there are none, and always empty on a Norsk Data storage.
+    /// </returns>
+    public FileRightsGrant[] GetGrants(string path)
+    {
+        return Lookup(path).Grants;
+    }
+
+    /// <summary>
+    /// Says which rights model a path is checked with.
+    /// </summary>
+    /// <param name="path">
+    /// The file or folder.
+    /// </param>
+    /// <returns>
+    /// True for the Norsk Data model (a file on a SINTRAN pack: owner, friend or other, one of the
+    /// three, and no grants); false for the model of every other storage (owner and other plus grants,
+    /// added together).
+    /// </returns>
+    public bool UsesNorskDataModel(string path)
+    {
+        return Lookup(path).IsNorskData;
+    }
+
+    /// <summary>
+    /// True when the storage behind is a Norsk Data storage (a SINTRAN disk image): it keeps the SINTRAN
+    /// access word on its files, so its files are checked the Norsk Data way and have no grants.
+    /// </summary>
+    public bool IsNorskDataStorage => Array.IndexOf(_inner.GetAttributeCapabilities().SupportedPropertyKeys, FileRights.SintranAccessPropertyKey) >= 0;
 
     /// <inheritdoc/>
     public bool DirectoryExists(ISecurityContext caller, string path)
@@ -353,7 +430,8 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         IDictionary<string, object>? stored = _inner.GetObjectProperties(SystemSecurityContext.Instance, path);
         bool changesRights = ChangesKey(propertyBag, stored, FileRights.PropertyKey)
             || ChangesKey(propertyBag, stored, FileRights.AcornAccessPropertyKey)
-            || ChangesKey(propertyBag, stored, FileRights.OwnerPropertyKey);
+            || ChangesKey(propertyBag, stored, FileRights.OwnerPropertyKey)
+            || ChangesKey(propertyBag, stored, FileRightsGrants.PropertyKey);
         Demand(caller, path, changesRights ? FileOperation.ChangeRights : FileOperation.Write);
 
         if (stored != null && stored.ContainsKey(FileRights.SintranAccessPropertyKey))
@@ -371,11 +449,13 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         IDictionary<string, object> bag = propertyBag;
         if (stored != null
             && ((!propertyBag.ContainsKey(FileRights.PropertyKey) && stored.ContainsKey(FileRights.PropertyKey))
-                || (!propertyBag.ContainsKey(FileRights.OwnerPropertyKey) && stored.ContainsKey(FileRights.OwnerPropertyKey))))
+                || (!propertyBag.ContainsKey(FileRights.OwnerPropertyKey) && stored.ContainsKey(FileRights.OwnerPropertyKey))
+                || (!propertyBag.ContainsKey(FileRightsGrants.PropertyKey) && stored.ContainsKey(FileRightsGrants.PropertyKey))))
         {
             bag = new Dictionary<string, object>(propertyBag);
             CarryOver(stored, bag, FileRights.PropertyKey);
             CarryOver(stored, bag, FileRights.OwnerPropertyKey);
+            CarryOver(stored, bag, FileRightsGrants.PropertyKey);
         }
 
         _inner.SetObjectProperties(caller, path, bag);
@@ -489,7 +569,20 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
             owner = HomeOwnerOf(path);
         }
 
-        RightsEntry entry = new RightsEntry(owner, rights);
+        // A file on a SINTRAN pack is checked the Norsk Data way and has no grants; anywhere else the
+        // grants are read from beside the rights word. A line that cannot be read gives no grants, so a
+        // damaged line never gives anybody more than the word does.
+        bool isNorskData = properties != null && properties.ContainsKey(FileRights.SintranAccessPropertyKey);
+        FileRightsGrant[] grants = Array.Empty<FileRightsGrant>();
+        if (!isNorskData
+            && properties != null
+            && properties.TryGetValue(FileRightsGrants.PropertyKey, out object? grantLine)
+            && !FileRightsGrants.TryParse(grantLine, out grants))
+        {
+            grants = Array.Empty<FileRightsGrant>();
+        }
+
+        RightsEntry entry = new RightsEntry(owner, rights, grants, isNorskData);
         _cache[path] = entry;
         return entry;
     }
@@ -570,6 +663,18 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
                     || (ushort)(oldAccess & 0x7FFF) != access)
                 {
                     changes[NdfsPropertyBagKeys.AccessPermissionString] = SintranAccessForm.FormatAccessTriple(access);
+                }
+
+                continue;
+            }
+
+            if (key == FileRightsGrants.PropertyKey)
+            {
+                // The Norsk Data model has no grants and the image has no place for them; an empty
+                // line asks for nothing and is let through.
+                if (!FileRightsGrants.TryParse(e.Current.Value, out FileRightsGrant[] grants) || grants.Length > 0)
+                {
+                    throw new NotSupportedException("A SINTRAN pack keeps owner, friend and other rights only; grants to other users or groups cannot be stored on it.");
                 }
 
                 continue;
@@ -718,15 +823,23 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     /// </summary>
     private sealed class RightsEntry
     {
-        public RightsEntry(string? owner, FileRights rights)
+        public RightsEntry(string? owner, FileRights rights, FileRightsGrant[] grants, bool isNorskData)
         {
             Owner = owner;
             Rights = rights;
+            Grants = grants;
+            IsNorskData = isNorskData;
         }
 
         public string? Owner { get; }
 
         public FileRights Rights { get; }
+
+        // The extra grants (users and groups); always empty on a Norsk Data storage.
+        public FileRightsGrant[] Grants { get; }
+
+        // True for a file on a SINTRAN pack: owner, friend or other, one of them, as SINTRAN checks.
+        public bool IsNorskData { get; }
     }
 
     /// <summary>

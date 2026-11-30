@@ -282,6 +282,23 @@ namespace RetroIO.Tests
             }
         }
 
+        /// <summary>
+        /// A SINTRAN disk image's own friend lists hold users only: a name that is not a user of the
+        /// image (a group from the user store, say) is refused with a message that says so.
+        /// </summary>
+        [Test]
+        public void FriendOnAnImage_MustBeAUserOfTheImage_NotAGroup()
+        {
+            string image = MakeImage("friendgroup");
+
+            using (Open(image, false, out INdfsFileSystem fs))
+            {
+                ArgumentException refused = Assert.Throws<ArgumentException>(() => fs.AddFriend(Owner, "STAFF"))!;
+                Assert.That(refused.Message, Does.Contain("a group cannot be a friend"));
+                Assert.That(fs.ListFriends(Owner).Count, Is.EqualTo(0));
+            }
+        }
+
         // ---------------------------------------------------------------
         // File access and default file access
         // ---------------------------------------------------------------

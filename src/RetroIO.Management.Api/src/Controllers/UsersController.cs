@@ -275,7 +275,7 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
-    /// Lists a user's friends, each with the letters it may use in the user's files.
+    /// Lists a user's friends, each a user or a group, with the letters it may use in the user's files.
     /// </summary>
     /// <param name="userId">
     /// The user whose friend list is read.
@@ -300,34 +300,39 @@ public class UsersController : ControllerBase
         List<FriendDto> list = new List<FriendDto>(friends.Length);
         for (int i = 0; i < friends.Length; i++)
         {
-            RetroUser? friend = await _idp.GetUserAsync(friends[i].UserId);
-            list.Add(new FriendDto
+            RetroIO.Storage.Core.FileRightBits mask = (RetroIO.Storage.Core.FileRightBits)(friends[i].Mask & 0x1F);
+            if (friends[i].IsGroup)
             {
-                UserId = friends[i].UserId.ToString(),
-                Username = friend?.Username ?? string.Empty,
-                Rights = RightsLetters.Format((RetroIO.Storage.Core.FileRightBits)(friends[i].Mask & 0x1F)),
-            });
+                RetroGroup? group = await _idp.GetGroupAsync(friends[i].GroupId);
+                list.Add(GroupFriendDto(friends[i].GroupId, group?.GroupName ?? string.Empty, mask));
+            }
+            else
+            {
+                RetroUser? friend = await _idp.GetUserAsync(friends[i].UserId);
+                list.Add(UserFriendDto(friends[i].UserId, friend?.Username ?? string.Empty, mask));
+            }
         }
 
         return Ok(ApiResponse<List<FriendDto>>.Ok(list));
     }
 
     /// <summary>
-    /// Adds a friend to a user's friend list, or changes the letters of one already there. A user has at
-    /// most eight friends, and a friend is always another user, never a group.
+    /// Adds a friend to a user's friend list, or changes the letters of one already there. The friend is
+    /// a user, or a group whose members all become friends. A user has at most eight friends, and a group
+    /// takes one of the eight places.
     /// </summary>
     /// <param name="userId">
     /// The user whose friend list is changed.
     /// </param>
     /// <param name="friendId">
-    /// The user to make a friend.
+    /// The user id or the group id to make a friend.
     /// </param>
     /// <param name="request">
     /// The friend's letters; empty gives RWA.
     /// </param>
     /// <returns>
-    /// The friend as stored; 400 for bad letters, a ninth friend, the user itself or a friend that is not
-    /// a user; 404 for an unknown user.
+    /// The friend as stored; 400 for bad letters, a ninth friend, the user itself or an id that is
+    /// neither a user nor a group; 404 for an unknown user.
     /// </returns>
     [HttpPut("{userId}/friends/{friendId}")]
     public async Task<ActionResult<ApiResponse<FriendDto>>> SetFriend(string userId, string friendId, [FromBody] SetFriendRequest? request)
@@ -360,17 +365,20 @@ public class UsersController : ControllerBase
             return BadRequest(ApiResponse<FriendDto>.Fail("A user cannot be its own friend.", "INVALID_FRIEND"));
         }
 
+        // The id is a user's or a group's; a user is looked for first.
         RetroUser? friend = await _idp.GetUserAsync(friendGuid);
-        if (friend == null)
+        RetroGroup? group = friend == null ? await _idp.GetGroupAsync(friendGuid) : null;
+        if (friend == null && group == null)
         {
-            return BadRequest(ApiResponse<FriendDto>.Fail("There is no user with id " + friendId + "; a friend must be a user, never a group.", "INVALID_FRIEND"));
+            return BadRequest(ApiResponse<FriendDto>.Fail("There is no user and no group with id " + friendId + "; a friend must be one or the other.", "INVALID_FRIEND"));
         }
 
+        bool isGroup = group != null;
         RetroFriend[] friends = await _idp.GetFriendsAsync(ownerId) ?? Array.Empty<RetroFriend>();
         bool already = false;
         for (int i = 0; i < friends.Length; i++)
         {
-            if (friends[i].UserId == friendGuid)
+            if (friends[i].IsGroup == isGroup && (isGroup ? friends[i].GroupId : friends[i].UserId) == friendGuid)
             {
                 already = true;
                 break;
@@ -380,23 +388,47 @@ public class UsersController : ControllerBase
         if (!already && friends.Length >= RetroFriend.MaxFriendsPerUser)
         {
             return BadRequest(ApiResponse<FriendDto>.Fail(
-                "This user already has " + RetroFriend.MaxFriendsPerUser.ToString(System.Globalization.CultureInfo.InvariantCulture) + " friends, the most SINTRAN allows. Remove one first.",
+                "This user already has " + RetroFriend.MaxFriendsPerUser.ToString(System.Globalization.CultureInfo.InvariantCulture) + " friends, the most SINTRAN allows; a group counts as one of them. Remove one first.",
                 "TOO_MANY_FRIENDS"));
         }
 
-        if (!await _idp.SetFriendAsync(ownerId, friendGuid, (byte)mask))
+        bool stored = isGroup
+            ? await _idp.SetGroupFriendAsync(ownerId, friendGuid, (byte)mask)
+            : await _idp.SetFriendAsync(ownerId, friendGuid, (byte)mask);
+        if (!stored)
         {
             return BadRequest(ApiResponse<FriendDto>.Fail("The user store refused the friend.", "INVALID_FRIEND"));
         }
 
         await _idp.SaveAsync();
-        FriendDto dto = new FriendDto
+        FriendDto dto = isGroup
+            ? GroupFriendDto(friendGuid, group!.GroupName, mask)
+            : UserFriendDto(friendGuid, friend!.Username, mask);
+        return Ok(ApiResponse<FriendDto>.Ok(dto, "Friend saved."));
+    }
+
+    // A friend line for one user.
+    private static FriendDto UserFriendDto(Guid id, string name, RetroIO.Storage.Core.FileRightBits mask)
+    {
+        return new FriendDto
         {
-            UserId = friendGuid.ToString(),
-            Username = friend.Username,
+            Kind = "user",
+            UserId = id.ToString(),
+            Username = name,
             Rights = RightsLetters.Format(mask),
         };
-        return Ok(ApiResponse<FriendDto>.Ok(dto, "Friend saved."));
+    }
+
+    // A friend line for one group.
+    private static FriendDto GroupFriendDto(Guid id, string name, RetroIO.Storage.Core.FileRightBits mask)
+    {
+        return new FriendDto
+        {
+            Kind = "group",
+            GroupId = id.ToString(),
+            GroupName = name,
+            Rights = RightsLetters.Format(mask),
+        };
     }
 
     /// <summary>

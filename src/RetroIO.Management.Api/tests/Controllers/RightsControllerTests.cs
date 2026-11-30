@@ -268,6 +268,120 @@ public class RightsControllerTests
         Assert.That(after, Is.EqualTo(before), "the image is unchanged");
     }
     /// <summary>
+    /// A shared folder uses the owner, other and grants model; grants sent are stored and read back,
+    /// grants left out (null) are kept, and an empty list takes them away.
+    /// </summary>
+    [Test]
+    public async Task Grants_OnASharedFolder_AreStoredKeptAndCleared()
+    {
+        Assert.That(Data(Make(true).GetFolder("shared", "home/bob")).Model, Is.EqualTo(RightsModelNames.OwnerOtherGrants));
+        FileRightsDto change = new FileRightsDto
+        {
+            OwnerRights = "RWACD",
+            OtherRights = "R",
+            Grants = new List<RightsGrantDto>
+            {
+                new RightsGrantDto { Kind = "user", Name = "eve", Rights = "rw" },
+                new RightsGrantDto { Kind = "group", Name = "staff", Rights = "R" },
+            },
+        };
+
+        FileRightsDto saved = Data(await Make(true).PutEntry("shared", "home/bob/notes.txt", change));
+
+        Assert.That(saved.Model, Is.EqualTo(RightsModelNames.OwnerOtherGrants));
+        Assert.That(saved.Grants!.Count, Is.EqualTo(2));
+        Assert.That(saved.Grants[0].Kind, Is.EqualTo("user"));
+        Assert.That(saved.Grants[0].Name, Is.EqualTo("eve"));
+        Assert.That(saved.Grants[0].Rights, Is.EqualTo("RW"));
+        Assert.That(saved.Grants[1].Kind, Is.EqualTo("group"));
+
+        change.Grants = null;
+        change.OtherRights = string.Empty;
+        Assert.That(Data(await Make(true).PutEntry("shared", "home/bob/notes.txt", change)).Grants!.Count, Is.EqualTo(2), "left out: kept");
+
+        change.Grants = new List<RightsGrantDto>();
+        Assert.That(Data(await Make(true).PutEntry("shared", "home/bob/notes.txt", change)).Grants!.Count, Is.EqualTo(0), "empty: cleared");
+    }
+
+    /// <summary>
+    /// A grant with a bad kind or bad letters is refused with 400.
+    /// </summary>
+    [Test]
+    public async Task Grant_WithABadKind_Gives400()
+    {
+        FileRightsDto change = new FileRightsDto { OwnerRights = "RWACD", Grants = new List<RightsGrantDto> { new RightsGrantDto { Kind = "robot", Name = "x", Rights = "R" } } };
+
+        Assert.That(Status(await Make(true).PutEntry("shared", "home/bob/notes.txt", change)), Is.EqualTo(400));
+    }
+
+    /// <summary>
+    /// A SINTRAN disk image uses the Norsk Data model: a grant there is refused with 409 in plain words
+    /// and the image is not changed.
+    /// </summary>
+    [Test]
+    public async Task Grant_OnASintranImage_IsRefused()
+    {
+        FileRightsDto change = new FileRightsDto
+        {
+            OwnerRights = "RWACD",
+            FriendRights = "RW",
+            OtherRights = "R",
+            Grants = new List<RightsGrantDto> { new RightsGrantDto { Kind = "user", Name = "EVE", Rights = "R" } },
+        };
+
+        (ActionResult<ApiResponse<FileRightsDto>> result, ushort before, ushort after) = await PutOnSintranImage(change);
+
+        Assert.That(Status(result), Is.EqualTo(409));
+        string? message = ((ApiResponse<FileRightsDto>)((ObjectResult)result.Result!).Value!).Error?.Message;
+        Assert.That(message, Does.Contain("owner, friend and other only"));
+        Assert.That(after, Is.EqualTo(before), "the image is unchanged");
+    }
+
+    /// <summary>
+    /// A rights read on a SINTRAN disk image says it uses the Norsk Data model, with no grants.
+    /// </summary>
+    [Test]
+    public async Task Read_OnASintranImage_SaysNorskData()
+    {
+        (ActionResult<ApiResponse<FileRightsDto>> result, _, _) = await PutOnSintranImage(new FileRightsDto { OwnerRights = "RWACD", FriendRights = "R" });
+
+        FileRightsDto saved = Data(result);
+        Assert.That(saved.Model, Is.EqualTo(RightsModelNames.NorskData));
+        Assert.That(saved.Grants!.Count, Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// A group can be put on a friend list; the friend line says it is a group, and the user store's
+    /// group call is used, not the user one.
+    /// </summary>
+    [Test]
+    public async Task GroupFriend_IsStoredAndShownAsAGroup()
+    {
+        Guid owner = Guid.NewGuid();
+        Guid staff = Guid.NewGuid();
+        Mock<IRetroIDP> idp = new Mock<IRetroIDP>();
+        idp.Setup(x => x.GetUserAsync(owner, It.IsAny<CancellationToken>())).Returns(new ValueTask<RetroUser?>(new RetroUser { UserId = owner, Username = "bob" }));
+        idp.Setup(x => x.GetUserAsync(staff, It.IsAny<CancellationToken>())).Returns(new ValueTask<RetroUser?>((RetroUser?)null));
+        idp.Setup(x => x.GetGroupAsync(staff, It.IsAny<CancellationToken>())).Returns(new ValueTask<RetroGroup?>(new RetroGroup { GroupId = staff, GroupName = "staff" }));
+        idp.Setup(x => x.GetFriendsAsync(owner, It.IsAny<CancellationToken>())).Returns(new ValueTask<RetroFriend[]>(Array.Empty<RetroFriend>()));
+        idp.Setup(x => x.SetGroupFriendAsync(owner, staff, It.IsAny<byte>(), It.IsAny<CancellationToken>())).Returns(new ValueTask<bool>(true));
+        UsersController users = new UsersController(idp.Object, new Mock<ILogger<UsersController>>().Object);
+
+        FriendDto saved = Data(await users.SetFriend(owner.ToString(), staff.ToString(), new SetFriendRequest { Rights = "R" }));
+
+        Assert.That(saved.Kind, Is.EqualTo("group"));
+        Assert.That(saved.GroupName, Is.EqualTo("staff"));
+        Assert.That(saved.GroupId, Is.EqualTo(staff.ToString()));
+        idp.Verify(x => x.SetFriendAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<byte>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        idp.Setup(x => x.GetFriendsAsync(owner, It.IsAny<CancellationToken>())).Returns(new ValueTask<RetroFriend[]>(new[] { new RetroFriend { GroupId = staff, Mask = 1 } }));
+        List<FriendDto> listed = Data(await users.GetFriends(owner.ToString()));
+        Assert.That(listed[0].Kind, Is.EqualTo("group"));
+        Assert.That(listed[0].GroupName, Is.EqualTo("staff"));
+        Assert.That(listed[0].Rights, Is.EqualTo("R"));
+    }
+
+    /// <summary>
     /// An unknown storage id is 404 for the listing, the read and the change.
     /// </summary>
     [Test]

@@ -105,4 +105,60 @@ public sealed class FriendListTests
 
         Assert.That(idp.GetFriendsAsync(owner).AsTask().GetAwaiter().GetResult().Length, Is.EqualTo(0));
     }
+
+    private static Guid AddGroup(JsonRetroIDP idp, string name)
+    {
+        return idp.CreateGroupAsync(new RetroGroup { GroupName = name }).AsTask().GetAwaiter().GetResult();
+    }
+
+    /// <summary>
+    /// A friend line may name a group; a group takes one of the eight places, like a user.
+    /// </summary>
+    [Test]
+    public void GroupFriend_CountsAsOneOfTheEight()
+    {
+        JsonRetroIDP idp = MakeStore();
+        Guid owner = AddUser(idp, "owner");
+        Guid staff = AddGroup(idp, "staff");
+        Assert.That(idp.SetGroupFriendAsync(owner, staff, 3).AsTask().GetAwaiter().GetResult(), Is.True);
+        for (int i = 0; i < RetroFriend.MaxFriendsPerUser - 1; i++)
+        {
+            Assert.That(idp.SetFriendAsync(owner, AddUser(idp, "friend" + i), 7).AsTask().GetAwaiter().GetResult(), Is.True);
+        }
+
+        Assert.That(idp.SetFriendAsync(owner, AddUser(idp, "ninth"), 7).AsTask().GetAwaiter().GetResult(), Is.False);
+        Assert.That(idp.SetGroupFriendAsync(owner, AddGroup(idp, "more"), 7).AsTask().GetAwaiter().GetResult(), Is.False);
+
+        RetroFriend[] friends = idp.GetFriendsAsync(owner).AsTask().GetAwaiter().GetResult();
+        Assert.That(friends.Length, Is.EqualTo(8));
+        Assert.That(friends[0].IsGroup, Is.True);
+        Assert.That(friends[0].GroupId, Is.EqualTo(staff));
+        Assert.That(friends[0].Mask, Is.EqualTo(3));
+    }
+
+    /// <summary>
+    /// A group friend is saved and read back as a group, an unknown group is refused, and deleting the
+    /// group takes it off every friend list.
+    /// </summary>
+    [Test]
+    public void GroupFriend_IsSaved_AndGoesWithTheGroup()
+    {
+        JsonRetroIDP idp = MakeStore();
+        Guid owner = AddUser(idp, "owner");
+        Guid staff = AddGroup(idp, "staff");
+        Assert.That(idp.SetGroupFriendAsync(owner, Guid.NewGuid(), 7).AsTask().GetAwaiter().GetResult(), Is.False, "no such group");
+        Assert.That(idp.SetGroupFriendAsync(owner, staff, 7).AsTask().GetAwaiter().GetResult(), Is.True);
+        idp.SaveAsync().AsTask().GetAwaiter().GetResult();
+
+        JsonRetroIDP again = MakeStore();
+        again.LoadAsync().AsTask().GetAwaiter().GetResult();
+        RetroFriend[] friends = again.GetFriendsAsync(owner).AsTask().GetAwaiter().GetResult();
+        Assert.That(friends.Length, Is.EqualTo(1));
+        Assert.That(friends[0].IsGroup, Is.True);
+
+        long version = again.UsersVersion;
+        Assert.That(again.DeleteGroupAsync(staff).AsTask().GetAwaiter().GetResult(), Is.True);
+        Assert.That(again.GetFriendsAsync(owner).AsTask().GetAwaiter().GetResult().Length, Is.EqualTo(0));
+        Assert.That(again.UsersVersion, Is.GreaterThan(version), "readers see the change");
+    }
 }

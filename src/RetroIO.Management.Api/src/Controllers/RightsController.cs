@@ -128,6 +128,7 @@ public class RightsController : ControllerBase
             StorageId = storageId,
             Path = relative,
             CheckingRights = opened.Rights.IsChecking,
+            Model = opened.Rights.IsNorskDataStorage ? RightsModelNames.NorskData : RightsModelNames.OwnerOtherGrants,
         };
 
         // The shared storage with two served folders: its top is those two folders.
@@ -240,6 +241,12 @@ public class RightsController : ControllerBase
             return BadRequest(ApiResponse<FileRightsDto>.Fail("There is no user '" + ownerName + "' to be the owner.", "UNKNOWN_USER"));
         }
 
+        (FileRightsGrant[]? grants, string? grantProblem) = await ParseGrants(request.Grants);
+        if (grantProblem != null)
+        {
+            return BadRequest(ApiResponse<FileRightsDto>.Fail(grantProblem, "INVALID_GRANT"));
+        }
+
         using Opened? opened = Open(storageId, true, out string? openProblem);
         if (opened == null)
         {
@@ -253,6 +260,16 @@ public class RightsController : ControllerBase
         }
 
         IDictionary<string, object>? stored = opened.Rights.GetObjectProperties(SystemSecurityContext.Instance, full);
+        bool norskData = opened.Rights.IsNorskDataStorage || (stored != null && stored.ContainsKey(FileRights.SintranAccessPropertyKey));
+        if (norskData && grants != null && grants.Length > 0)
+        {
+            // The Norsk Data model has owner, friend and other only; a SINTRAN disk image has no place
+            // for anything more, so grants are refused before anything is written.
+            return Conflict(ApiResponse<FileRightsDto>.Fail(
+                "This entry is on a Norsk Data storage (a SINTRAN disk image or a COSMOS pack). Rights there are owner, friend and other only, as on SINTRAN, and grants to other users or groups cannot be stored. Use the friend list of the owner instead. Nothing was changed.",
+                "GRANTS_NOT_STORABLE"));
+        }
+
         if (stored != null && stored.ContainsKey(FileRights.SintranAccessPropertyKey))
         {
             // A file on a SINTRAN disk image: the rights layer writes the rights into the file's access
@@ -276,6 +293,12 @@ public class RightsController : ControllerBase
 
         // Empty means no stored owner; the rights layer then takes the owner of the home folder.
         bag[FileRights.OwnerPropertyKey] = ownerName;
+
+        // Grants are stored beside the rights word, as one line; none sent keeps the stored line.
+        if (grants != null && !norskData)
+        {
+            bag[FileRightsGrants.PropertyKey] = FileRightsGrants.Format(grants);
+        }
 
         // An entry the Econet server has set an access byte on keeps that byte in step, so an Acorn
         // shows the same rights: owner R 0x01, owner W 0x02, L 0x04, public r 0x10, public w 0x20.
@@ -352,6 +375,19 @@ public class RightsController : ControllerBase
     private static FileRightsDto Read(Opened opened, string full)
     {
         FileRights rights = opened.Rights.GetEffectiveRights(full, out string? owner);
+        bool norskData = opened.Rights.UsesNorskDataModel(full) || opened.Rights.IsNorskDataStorage;
+        FileRightsGrant[] grants = opened.Rights.GetGrants(full);
+        List<RightsGrantDto> grantList = new List<RightsGrantDto>(grants.Length);
+        for (int i = 0; i < grants.Length; i++)
+        {
+            grantList.Add(new RightsGrantDto
+            {
+                Kind = grants[i].IsGroup ? FileRightsGrants.GroupKind : FileRightsGrants.UserKind,
+                Name = grants[i].Name,
+                Rights = RightsLetters.Format(grants[i].Rights),
+            });
+        }
+
         return new FileRightsDto
         {
             Owner = owner ?? string.Empty,
@@ -360,7 +396,67 @@ public class RightsController : ControllerBase
             OtherRights = RightsLetters.Format(rights.Other),
             Locked = rights.IsLocked,
             Source = SourceOf(opened.Rights.GetObjectProperties(SystemSecurityContext.Instance, full)),
+            Model = norskData ? RightsModelNames.NorskData : RightsModelNames.OwnerOtherGrants,
+            Grants = grantList,
         };
+    }
+
+    // Reads the grants sent with a change. Null with no problem when none were sent (keep the stored
+    // ones). Every name must be a user or a group in the user store, when there is one.
+    private async Task<(FileRightsGrant[]? Grants, string? Problem)> ParseGrants(List<RightsGrantDto>? sent)
+    {
+        if (sent == null)
+        {
+            return (null, null);
+        }
+
+        FileRightsGrant[] grants = new FileRightsGrant[sent.Count];
+        for (int i = 0; i < sent.Count; i++)
+        {
+            RightsGrantDto dto = sent[i];
+            if (dto == null)
+            {
+                return (null, "Grant " + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + " is empty.");
+            }
+
+            string kind = (dto.Kind ?? string.Empty).Trim();
+            bool isGroup;
+            if (string.Equals(kind, FileRightsGrants.GroupKind, StringComparison.OrdinalIgnoreCase))
+            {
+                isGroup = true;
+            }
+            else if (kind.Length == 0 || string.Equals(kind, FileRightsGrants.UserKind, StringComparison.OrdinalIgnoreCase))
+            {
+                isGroup = false;
+            }
+            else
+            {
+                return (null, "A grant is for a user or a group; '" + kind + "' is neither.");
+            }
+
+            string name = (dto.Name ?? string.Empty).Trim();
+            string? nameProblem = FileRightsGrants.CheckName(name);
+            string? lettersProblem = RightsLetters.Parse(dto.Rights, out FileRightBits bits);
+            if (nameProblem != null || lettersProblem != null)
+            {
+                return (null, nameProblem ?? lettersProblem);
+            }
+
+            if (_idp != null)
+            {
+                bool known = isGroup
+                    ? await _idp.GetGroupByNameAsync(name) != null
+                    : await _idp.GetUserByUsernameAsync(name) != null;
+                if (!known)
+                {
+                    return (null, "There is no " + (isGroup ? "group" : "user") + " '" + name + "' to give rights to.");
+                }
+            }
+
+            grants[i] = new FileRightsGrant(isGroup, name, bits);
+        }
+
+        return (grants, null);
     }
 
     // Where the rights come from, in the order the rights layer looks.

@@ -334,7 +334,7 @@ namespace RetroIO.Identity
                 List<RetroFriend> friends = owner.Friends;
                 for (int i = 0; i < friends.Count; i++)
                 {
-                    if (friends[i].UserId == friendId)
+                    if (!friends[i].IsGroup && friends[i].UserId == friendId)
                     {
                         friends[i].Mask = cleanMask;
                         return true;
@@ -347,6 +347,45 @@ namespace RetroIO.Identity
                 }
 
                 friends.Add(new RetroFriend { UserId = friendId, Mask = cleanMask });
+                return true;
+            }
+            finally
+            {
+                Interlocked.Increment(ref _usersVersion);
+                _lock.Release();
+            }
+        }
+
+        /// <inheritdoc/>
+        public async ValueTask<bool> SetGroupFriendAsync(Guid ownerId, Guid groupId, byte mask, CancellationToken ct = default)
+        {
+            await _lock.WaitAsync(ct);
+            try
+            {
+                if (!_users.TryGetValue(ownerId, out RetroUser? owner) || !_groups.ContainsKey(groupId))
+                {
+                    return false;
+                }
+
+                // Only the five rights bits mean anything; keep the rest clear.
+                byte cleanMask = (byte)(mask & 0x1F);
+                List<RetroFriend> friends = owner.Friends;
+                for (int i = 0; i < friends.Count; i++)
+                {
+                    if (friends[i].IsGroup && friends[i].GroupId == groupId)
+                    {
+                        friends[i].Mask = cleanMask;
+                        return true;
+                    }
+                }
+
+                // A group takes one of the eight places, the same as a user.
+                if (friends.Count >= RetroFriend.MaxFriendsPerUser)
+                {
+                    return false;
+                }
+
+                friends.Add(new RetroFriend { GroupId = groupId, Mask = cleanMask });
                 return true;
             }
             finally
@@ -370,7 +409,9 @@ namespace RetroIO.Identity
                 List<RetroFriend> friends = owner.Friends;
                 for (int i = 0; i < friends.Count; i++)
                 {
-                    if (friends[i].UserId == friendId)
+                    // A user friend is found by its user id, a group friend by its group id.
+                    if ((!friends[i].IsGroup && friends[i].UserId == friendId)
+                        || (friends[i].IsGroup && friends[i].GroupId == friendId))
                     {
                         friends.RemoveAt(i);
                         return true;
@@ -401,7 +442,7 @@ namespace RetroIO.Identity
                 RetroFriend[] copy = new RetroFriend[friends.Count];
                 for (int i = 0; i < copy.Length; i++)
                 {
-                    copy[i] = new RetroFriend { UserId = friends[i].UserId, Mask = friends[i].Mask };
+                    copy[i] = new RetroFriend { UserId = friends[i].UserId, GroupId = friends[i].GroupId, Mask = friends[i].Mask };
                 }
 
                 return copy;
@@ -593,6 +634,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -687,6 +729,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -711,16 +754,26 @@ namespace RetroIO.Identity
                 if (!_groups.Remove(groupId))
                     return false;
 
-                // Remove group from all users
+                // Remove group from all users, and from every friend list, so a deleted group is nobody's friend.
                 foreach (RetroUser user in _users.Values)
                 {
                     user.Groups.Remove(groupId);
+                    List<RetroFriend> friends = user.Friends;
+                    for (int i = friends.Count - 1; i >= 0; i--)
+                    {
+                        if (friends[i].IsGroup && friends[i].GroupId == groupId)
+                        {
+                            friends.RemoveAt(i);
+                        }
+                    }
                 }
 
                 return true;
             }
             finally
             {
+                // Group friends and memberships feed the rights check's copy of the friend lists.
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -797,6 +850,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -835,6 +889,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }

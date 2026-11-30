@@ -350,7 +350,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             }
 
             UserEntry user = _userFile.FindUser(friendNameOrIndex)
-                ?? throw new ArgumentException($"User not found: {friendNameOrIndex}", nameof(friendNameOrIndex));
+                ?? throw new ArgumentException(
+                    $"User not found: {friendNameOrIndex}. A friend on a SINTRAN disk image must be a user of that image; a group cannot be a friend there, because the image keeps only user numbers in its eight friend words.",
+                    nameof(friendNameOrIndex));
             return (byte)user.UserIndex;
         }
     }

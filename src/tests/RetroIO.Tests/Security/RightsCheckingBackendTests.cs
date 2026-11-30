@@ -104,6 +104,112 @@ public sealed class RightsCheckingBackendTests
         backend.SetObjectProperties(Admin, path, bag);
     }
 
+    private static void SetGrants(RightsCheckingFileSystemBackend backend, string path, params FileRightsGrant[] grants)
+    {
+        IDictionary<string, object> bag = backend.GetObjectProperties(Admin, path) ?? new Dictionary<string, object>();
+        bag[FileRightsGrants.PropertyKey] = FileRightsGrants.Format(grants);
+        backend.SetObjectProperties(Admin, path, bag);
+    }
+
+    private static readonly ISecurityContext Staffer = new UserSecurityContext("11111111-0000-0000-0000-000000000004", "sam", new[] { "staff" });
+
+    /// <summary>
+    /// A grant to one user adds its letters to what that user had as everybody else; others are not touched.
+    /// </summary>
+    [Test]
+    public void Grant_ToAUser_AddsItsLettersOnTopOfEverybodyElse()
+    {
+        RightsCheckingFileSystemBackend backend = MakeChecked();
+        string file = BobFile(backend, "A.TXT");
+        SetRights(backend, file, FileRights.Pack(FileRightBits.All, FileRightBits.None, FileRightBits.Read, false));
+        SetGrants(backend, file, new FileRightsGrant(false, "EVE", FileRightBits.Write));
+
+        backend.OpenFile(Eve, file, FileMode.Open, FileAccess.ReadWrite).Dispose();
+        Assert.Throws<UnauthorizedAccessException>(() => backend.OpenFile(Staffer, file, FileMode.Open, FileAccess.Write).Dispose());
+        Assert.Throws<UnauthorizedAccessException>(() => backend.DeleteFile(Eve, file), "the grant gave W, not D");
+    }
+
+    /// <summary>
+    /// A grant to a group reaches every caller in that group.
+    /// </summary>
+    [Test]
+    public void Grant_ToAGroup_ReachesItsMembers()
+    {
+        RightsCheckingFileSystemBackend backend = MakeChecked();
+        string file = BobFile(backend, "A.TXT");
+        SetRights(backend, file, FileRights.Pack(FileRightBits.All, FileRightBits.None, FileRightBits.None, false));
+        SetGrants(backend, file, new FileRightsGrant(true, "Staff", FileRightBits.Read | FileRightBits.Directory));
+
+        backend.OpenFile(Staffer, file, FileMode.Open, FileAccess.Read).Dispose();
+        Assert.Throws<UnauthorizedAccessException>(() => backend.OpenFile(Eve, file, FileMode.Open, FileAccess.Read).Dispose());
+        backend.DeleteFile(Staffer, file);
+    }
+
+    /// <summary>
+    /// The levels add up (union): the owner also has what everybody else has, and two grants that both
+    /// reach a caller give the letters of both.
+    /// </summary>
+    [Test]
+    public void Levels_AddUp_OwnerGetsEverybodyElse_AndGrantsCombine()
+    {
+        RightsCheckingFileSystemBackend backend = MakeChecked();
+        string file = BobFile(backend, "A.TXT");
+        SetRights(backend, file, FileRights.Pack(FileRightBits.Read, FileRightBits.None, FileRightBits.Write, false));
+        backend.OpenFile(Bob, file, FileMode.Open, FileAccess.ReadWrite).Dispose();
+
+        SetRights(backend, file, FileRights.Pack(FileRightBits.All, FileRightBits.None, FileRightBits.None, false));
+        SetGrants(
+            backend,
+            file,
+            new FileRightsGrant(false, "sam", FileRightBits.Read),
+            new FileRightsGrant(true, "staff", FileRightBits.Write));
+        backend.OpenFile(Staffer, file, FileMode.Open, FileAccess.ReadWrite).Dispose();
+    }
+
+    /// <summary>
+    /// A grant is kept when a server that knows nothing of grants writes the file's properties.
+    /// </summary>
+    [Test]
+    public void Grants_AreKept_WhenAServerWritesThePropertiesWithoutThem()
+    {
+        RightsCheckingFileSystemBackend backend = MakeChecked();
+        string file = BobFile(backend, "A.TXT");
+        SetGrants(backend, file, new FileRightsGrant(false, "eve", FileRightBits.Read));
+
+        backend.SetObjectProperties(Bob, file, new Dictionary<string, object> { ["note"] = "x" });
+
+        Assert.That(backend.GetGrants(file).Length, Is.EqualTo(1));
+        Assert.That(backend.UsesNorskDataModel(file), Is.False);
+    }
+
+    /// <summary>
+    /// Changing the grants is a rights change: it needs D, like changing the letters.
+    /// </summary>
+    [Test]
+    public void ChangingGrants_ByOther_IsRefused()
+    {
+        RightsCheckingFileSystemBackend backend = MakeChecked();
+        string file = BobFile(backend, "A.TXT");
+        IDictionary<string, object> bag = backend.GetObjectProperties(Admin, file) ?? new Dictionary<string, object>();
+        bag[FileRightsGrants.PropertyKey] = "user:eve=RWACD";
+
+        Assert.Throws<UnauthorizedAccessException>(() => backend.SetObjectProperties(Eve, file, bag));
+    }
+
+    [Test]
+    public void GrantsLine_ReadsBackWhatWasWritten()
+    {
+        FileRightsGrant[] grants = { new FileRightsGrant(false, "eve", FileRightBits.Read | FileRightBits.Write), new FileRightsGrant(true, "staff", FileRightBits.None) };
+        string line = FileRightsGrants.Format(grants);
+
+        Assert.That(line, Is.EqualTo("user:eve=RW;group:staff=-"));
+        Assert.That(FileRightsGrants.TryParse(line, out FileRightsGrant[] back), Is.True);
+        Assert.That(back, Is.EqualTo(grants));
+        Assert.That(FileRightsGrants.TryParse(null, out FileRightsGrant[] none) && none.Length == 0, Is.True, "no key: no grants");
+        Assert.That(FileRightsGrants.TryParse("other:x=R", out _), Is.False);
+        Assert.Throws<ArgumentException>(() => FileRightsGrants.Format(new[] { new FileRightsGrant(false, "a;b", FileRightBits.Read) }));
+    }
+
     [Test]
     public void Creator_IsStoredAsOwner_AndOthersGetTheSintranDefaults()
     {
@@ -280,6 +386,30 @@ public sealed class RightsCheckingBackendTests
         // Taking eve off the list is seen at once: she is other again and may not write.
         Assert.That(idp.RemoveFriendAsync(bobId, eveId).AsTask().GetAwaiter().GetResult(), Is.True);
         Assert.Throws<UnauthorizedAccessException>(() => backend.Demand(Eve, file, FileOperation.Write));
+    }
+
+    /// <summary>
+    /// A friend line naming a group makes every member of the group a friend; the user store, not the
+    /// caller, says who is in the group, so a COSMOS caller (which carries no groups) is reached too.
+    /// Joining the group later is seen at once.
+    /// </summary>
+    [Test]
+    public void GroupFriend_FromTheUserStore_GivesEveryMemberTheFriendLevel()
+    {
+        RetroIO.Identity.JsonRetroIDP idp = new RetroIO.Identity.JsonRetroIDP(
+            Path.Combine(_directory, "users.json"), Path.Combine(_directory, "groups.json"));
+        Guid bobId = idp.CreateUserAsync(new RetroIO.Identity.RetroUser { UserId = Guid.NewGuid(), Username = "bob", IsActive = true }).AsTask().GetAwaiter().GetResult();
+        Guid eveId = idp.CreateUserAsync(new RetroIO.Identity.RetroUser { UserId = Guid.NewGuid(), Username = "eve", IsActive = true }).AsTask().GetAwaiter().GetResult();
+        Guid staff = idp.CreateGroupAsync(new RetroIO.Identity.RetroGroup { GroupName = "staff" }).AsTask().GetAwaiter().GetResult();
+        Assert.That(idp.SetGroupFriendAsync(bobId, staff, (byte)(FileRightBits.Read | FileRightBits.Write)).AsTask().GetAwaiter().GetResult(), Is.True);
+
+        RightsCheckingFileSystemBackend backend = MakeChecked(new RetroIdpFileFriendDirectory(idp));
+        string file = BobFile(backend, "A.TXT");
+        SetRights(backend, file, FileRights.Pack(FileRightBits.All, FileRightBits.Read | FileRightBits.Write, FileRightBits.None, false));
+        Assert.Throws<UnauthorizedAccessException>(() => backend.Demand(Eve, file, FileOperation.Read), "eve is not in the group yet");
+
+        Assert.That(idp.AddUserToGroupAsync(eveId, staff).AsTask().GetAwaiter().GetResult(), Is.True);
+        backend.Demand(Eve, file, FileOperation.Write);
     }
 
     private sealed class FakeFriends : IFileFriendDirectory
