@@ -193,6 +193,72 @@ public sealed class CosmosPackHost : IDisposable
     }
 
     /// <summary>
+    /// Gets the folder for temporary copies of open files.
+    /// </summary>
+    public string TempCacheFolder
+    {
+        get { return _tempCacheDir; }
+    }
+
+    /// <summary>
+    /// Lists every file of a pack, under the lock, so the pack is not closed while it is read.
+    /// </summary>
+    /// <param name="name">
+    /// The pack name.
+    /// </param>
+    /// <returns>
+    /// The files, or null when there is no pack of that name.
+    /// </returns>
+    public List<CosmosPackFile>? ListFiles(string name)
+    {
+        lock (_gate)
+        {
+            FaPack? pack = string.IsNullOrWhiteSpace(name) ? null : _packs.Find(name);
+            return pack == null ? null : CosmosPackFiles.List(pack.Folders);
+        }
+    }
+
+    /// <summary>
+    /// Reads one whole file of a pack, under the lock, so the pack is not closed while it is read.
+    /// </summary>
+    /// <param name="name">
+    /// The pack name.
+    /// </param>
+    /// <param name="user">
+    /// The user folder.
+    /// </param>
+    /// <param name="file">
+    /// The file name with its type.
+    /// </param>
+    /// <param name="maxBytes">
+    /// The largest file that is read.
+    /// </param>
+    /// <param name="bytes">
+    /// Receives the bytes when it worked.
+    /// </param>
+    /// <param name="message">
+    /// Receives what went wrong, in plain words.
+    /// </param>
+    /// <returns>
+    /// How it went; <see cref="CosmosFileReadResult.NotFound"/> also for an unknown pack.
+    /// </returns>
+    public CosmosFileReadResult ReadFile(string name, string user, string file, long maxBytes, out byte[]? bytes, out string message)
+    {
+        lock (_gate)
+        {
+            FaPack? pack = string.IsNullOrWhiteSpace(name) ? null : _packs.Find(name);
+            if (pack == null)
+            {
+                bytes = null;
+                message = "There is no pack named " + name + ".";
+                return CosmosFileReadResult.NotFound;
+            }
+
+            return CosmosPackFiles.Read(pack.Folders, user, file, maxBytes, out bytes, out message);
+        }
+    }
+
+    /// <summary>
     /// Lists the packs in the order the file server holds them.
     /// </summary>
     /// <returns>

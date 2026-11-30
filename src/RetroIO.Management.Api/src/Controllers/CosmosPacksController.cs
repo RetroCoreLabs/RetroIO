@@ -211,6 +211,81 @@ public class CosmosPacksController : ControllerBase
     }
 
     /// <summary>
+    /// Lists every file of every user of a pack, in the same shape as the files of an archive record.
+    /// </summary>
+    /// <param name="name">
+    /// The pack name.
+    /// </param>
+    /// <returns>
+    /// The files; 404 for an unknown pack. Created and last-read times and the checksum are empty: the
+    /// pack's storage does not give them. Pages are worked out from the size (2048 bytes a page).
+    /// </returns>
+    [HttpGet("{name}/listing")]
+    public ActionResult<ApiResponse<List<NdfsFileDto>>> ListFiles(string name)
+    {
+        if (_host == null)
+        {
+            return NotFound(ApiResponse<List<NdfsFileDto>>.Fail(FileServerOff));
+        }
+
+        List<CosmosPackFile>? files = _host.ListFiles(name);
+        if (files == null)
+        {
+            return NotFound(ApiResponse<List<NdfsFileDto>>.Fail("There is no pack named " + name + "."));
+        }
+
+        List<NdfsFileDto> list = new List<NdfsFileDto>(files.Count);
+        for (int i = 0; i < files.Count; i++)
+        {
+            CosmosPackFile f = files[i];
+            list.Add(new NdfsFileDto
+            {
+                Name = f.Name,
+                Type = f.Type,
+                Pages = (int)((f.Bytes + 2047) / 2048),
+                Bytes = f.Bytes,
+                User = f.User,
+                LastWritten = f.ModifiedUtc.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+            });
+        }
+
+        return Ok(ApiResponse<List<NdfsFileDto>>.Ok(list));
+    }
+
+    /// <summary>
+    /// Reads one file of a mounted pack.
+    /// </summary>
+    /// <param name="name">
+    /// The pack name.
+    /// </param>
+    /// <param name="user">
+    /// The SINTRAN user the file belongs to.
+    /// </param>
+    /// <param name="file">
+    /// The file name with its type, for example HELLO:SYMB (query name "name").
+    /// </param>
+    /// <returns>
+    /// The bytes; 400 when user or name is missing; 404 for an unknown pack, user or file; 413 for a
+    /// file over <see cref="FileContentDto.MaxBytes"/>.
+    /// </returns>
+    [HttpGet("{name}/files")]
+    public ActionResult<ApiResponse<FileContentDto>> ReadFile([FromRoute] string name, [FromQuery] string? user, [FromQuery(Name = "name")] string? file)
+    {
+        if (_host == null)
+        {
+            return NotFound(ApiResponse<FileContentDto>.Fail(FileServerOff));
+        }
+
+        if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(file))
+        {
+            return BadRequest(ApiResponse<FileContentDto>.Fail("Say which file to read: both user and name are needed."));
+        }
+
+        CosmosFileReadResult result = _host.ReadFile(name, user, file, FileContentDto.MaxBytes, out byte[]? bytes, out string message);
+        return ArchiveController.FileAnswer(this, result, bytes, user, file, message);
+    }
+
+    /// <summary>
     /// Turns a pack change into an answer, and saves the packs when it worked.
     /// </summary>
     /// <param name="controller">

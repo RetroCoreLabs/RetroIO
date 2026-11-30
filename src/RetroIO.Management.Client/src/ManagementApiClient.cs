@@ -1141,6 +1141,114 @@ public sealed class ManagementApiClient : IDisposable
         PostAsync<ArchiveMountRequest, List<CosmosPackDto>>("mount Norsk Data archive image", "/api/v1/archive/" + Uri.EscapeDataString(md5) + "/mount", request);
 
     /// <summary>
+    /// Gets everything the Norsk Data archive's catalogue says about one image.
+    /// </summary>
+    /// <param name="md5">
+    /// The image's MD5 from <see cref="SearchArchiveAsync"/>.
+    /// </param>
+    /// <returns>
+    /// The record, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<ArchiveRecordDto>?> GetArchiveRecordAsync(string md5) =>
+        GetAsync<ArchiveRecordDto>("get Norsk Data archive record", "/api/v1/archive/" + Uri.EscapeDataString(md5));
+
+    /// <summary>
+    /// Reads one file from a Norsk Data archive image without mounting it.
+    /// </summary>
+    /// <param name="md5">
+    /// The image's MD5.
+    /// </param>
+    /// <param name="user">
+    /// The SINTRAN user the file belongs to.
+    /// </param>
+    /// <param name="name">
+    /// The file name with its type, for example HELLO:SYMB.
+    /// </param>
+    /// <returns>
+    /// The bytes, or null on failure. Files over 4 MiB are refused.
+    /// </returns>
+    public Task<ApiResponse<FileContentDto>?> ReadArchiveFileAsync(string md5, string user, string name) =>
+        GetAsync<FileContentDto>("read Norsk Data archive file", "/api/v1/archive/" + Uri.EscapeDataString(md5) + "/files?user=" + Uri.EscapeDataString(user) + "&name=" + Uri.EscapeDataString(name));
+
+    /// <summary>
+    /// Lists every file of every user of a COSMOS pack.
+    /// </summary>
+    /// <param name="pack">
+    /// The pack name.
+    /// </param>
+    /// <returns>
+    /// The files, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<NdfsFileDto>>?> ListCosmosPackFilesAsync(string pack) =>
+        GetAsync<List<NdfsFileDto>>("list COSMOS pack files", "/api/v1/cosmos-packs/" + Uri.EscapeDataString(pack) + "/listing");
+
+    /// <summary>
+    /// Reads one file of a COSMOS pack.
+    /// </summary>
+    /// <param name="pack">
+    /// The pack name.
+    /// </param>
+    /// <param name="user">
+    /// The SINTRAN user the file belongs to.
+    /// </param>
+    /// <param name="name">
+    /// The file name with its type, for example HELLO:SYMB.
+    /// </param>
+    /// <returns>
+    /// The bytes, or null on failure. Files over 4 MiB are refused.
+    /// </returns>
+    public Task<ApiResponse<FileContentDto>?> ReadCosmosPackFileAsync(string pack, string user, string name) =>
+        GetAsync<FileContentDto>("read COSMOS pack file", "/api/v1/cosmos-packs/" + Uri.EscapeDataString(pack) + "/files?user=" + Uri.EscapeDataString(user) + "&name=" + Uri.EscapeDataString(name));
+
+    /// <summary>
+    /// Lists the top folders the folder picker may show.
+    /// </summary>
+    /// <returns>
+    /// The top folders, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<HostFolderRootDto>>?> GetHostFolderRootsAsync() =>
+        GetAsync<List<HostFolderRootDto>>("list picker folders", "/api/v1/host-folders/roots");
+
+    /// <summary>
+    /// Adds a top folder the folder picker may show.
+    /// </summary>
+    /// <param name="path">
+    /// The folder's full path on the server computer.
+    /// </param>
+    /// <returns>
+    /// The top folders after the change, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<HostFolderRootDto>>?> AddHostFolderRootAsync(string path) =>
+        PostAsync<HostFolderRootRequest, List<HostFolderRootDto>>("add picker folder", "/api/v1/host-folders/roots", new HostFolderRootRequest { Path = path });
+
+    /// <summary>
+    /// Removes a top folder from the folder picker's list. Nothing on the disk is touched.
+    /// </summary>
+    /// <param name="path">
+    /// The folder's path as the list gives it.
+    /// </param>
+    /// <returns>
+    /// The top folders after the change, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<HostFolderRootDto>>?> RemoveHostFolderRootAsync(string path) =>
+        DeleteAsync<List<HostFolderRootDto>>("remove picker folder", "/api/v1/host-folders/roots?path=" + Uri.EscapeDataString(path));
+
+    /// <summary>
+    /// Lists what is inside a folder under one of the picker's top folders.
+    /// </summary>
+    /// <param name="path">
+    /// The folder; null or empty lists the top folders themselves.
+    /// </param>
+    /// <param name="extensions">
+    /// File endings to show, separated by commas, for example ".img,.img.gz"; null shows every file.
+    /// </param>
+    /// <returns>
+    /// Folders, then files, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<HostFolderEntryDto>>?> BrowseHostFolderAsync(string? path, string? extensions) =>
+        GetAsync<List<HostFolderEntryDto>>("browse folder", "/api/v1/host-folders/browse?path=" + Uri.EscapeDataString(path ?? string.Empty) + "&extensions=" + Uri.EscapeDataString(extensions ?? string.Empty));
+
+    /// <summary>
     /// Gets the TNFS sessions currently mounted.
     /// </summary>
     /// <returns>
