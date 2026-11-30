@@ -32,13 +32,11 @@ internal sealed class EconetEmbeddedTestSession : IAsyncDisposable
     }
 
     public static async Task<EconetEmbeddedTestSession> StartAsync(
-        int serverPort = EconetTestPorts.UnitTestServerUdp,
+        int serverPort = 0,
         int clientPort = 0,
         CancellationToken cancellationToken = default)
     {
-        if (clientPort == 0)
-            clientPort = EconetTestPorts.UnitTestClientUdp + Random.Shared.Next(1, 1000);
-
+        // 0 for either port means one the operating system says is free.
         EconetUdpTestServer server = await EconetUdpTestServer.StartAsync(serverPort, cancellationToken);
         EconetAunTestClient client = new EconetAunTestClient(serverPort: server.UdpPort, clientPort: clientPort);
         return new EconetEmbeddedTestSession(server, client);

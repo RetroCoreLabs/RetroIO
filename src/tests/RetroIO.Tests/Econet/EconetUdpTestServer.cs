@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -57,10 +59,20 @@ internal sealed class EconetUdpTestServer : IAsyncDisposable
     }
 
     public static async Task<EconetUdpTestServer> StartAsync(
-        int udpPort = EconetTestPorts.UnitTestServerUdp,
+        int udpPort = 0,
         CancellationToken cancellationToken = default,
         LogLevel minimumLogLevel = LogLevel.Information)
     {
+        // 0 means a port the operating system says is free, not a fixed number. Until 2026-11-30 the
+        // default was 32666, the same in every test process, and the transport binds with ReuseAddress,
+        // so a second RetroIO.Tests run at the same time (another build on the same machine) bound the
+        // same port without an error and answered some of this run's requests. Two copies of the bulk
+        // save and login tests run at once failed 5 of 5 that way.
+        if (udpPort == 0)
+        {
+            udpPort = FreeUdpPort();
+        }
+
         EconetActivityLog activityLog = new EconetActivityLog();
         MockFileSystemBackend fileSystem = new MockFileSystemBackend();
         EconetSampleCatalogFixture.Seed(fileSystem);
@@ -123,6 +135,20 @@ internal sealed class EconetUdpTestServer : IAsyncDisposable
         // sends first gets "port unreachable" back. Started means listening.
         await transport.Listening.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
         return new EconetUdpTestServer(host, activityLog, identityProvider, udpPort, sessions);
+    }
+
+    /// <summary>
+    /// Asks the operating system for a UDP port nobody is using.
+    /// </summary>
+    /// <returns>
+    /// The port.
+    /// </returns>
+    private static int FreeUdpPort()
+    {
+        using Socket probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        probe.ExclusiveAddressUse = true;
+        probe.Bind(new IPEndPoint(IPAddress.Any, 0));
+        return ((IPEndPoint)probe.LocalEndPoint!).Port;
     }
 
     public async ValueTask DisposeAsync()

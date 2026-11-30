@@ -40,7 +40,7 @@ internal sealed class EconetAunTestClient : IDisposable
 
     public EconetAunTestClient(
         int serverPort = EconetTestPorts.UnitTestServerUdp,
-        int clientPort = EconetTestPorts.UnitTestClientUdp,
+        int clientPort = 0,
         byte clientNet = 1,
         byte clientStation = 1,
         IPAddress? clientAddress = null)
@@ -53,6 +53,9 @@ internal sealed class EconetAunTestClient : IDisposable
         _server = new IPEndPoint(IPAddress.Loopback, serverPort);
 
         _socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        // Port 0 by default: the operating system gives a free one. The server answers the port a
+        // request came from. A fixed default (32667, until 2026-11-30) was shared, with ReuseAddress,
+        // by a second test run on the same machine, so replies could reach the wrong run.
         _socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
         _socket.Bind(new IPEndPoint(_clientAddress, clientPort));
         _socket.ReceiveTimeout = 5000;
