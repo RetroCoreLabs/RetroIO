@@ -83,8 +83,9 @@ public sealed class CdirCommand : IOsCliCommand
         // Owner or public by the path typed: from $ even the owner's own folder is public, and public may not create.
         call.Context.FileSystem.CreateDirectory(PathResolver.CallerFor(call.Session!, dirname), unixPath);
 
-        // A new directory is owned by the user who made it.
-        ObjectOwnership.SetOwner(call.Context, call.Session!, unixPath);
+        // A new directory is owned by the user who made it, and is locked as Level 3 makes it (MAKDIR
+        // in Uade0E stores TYPDIR+LOCKED; measured on 1.25 as access 30h).
+        ObjectOwnership.SetOwnerOfNewFolder(call.Context, call.Session!, unixPath);
         return FileServerReply.Success();
     }
 }

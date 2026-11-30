@@ -78,8 +78,9 @@ public sealed class EconetRightsTests
         EconetFsTestHarness harness = MakeChecked();
         Assert.That(harness.HandleOsCli("ACCESS BASIC LWR/R\r").Payload[1], Is.EqualTo(0));
 
+        // Level 3 DELCHK (Uade0DA) checks the lock before anything else: 0xC3 "Entry locked".
         byte[] delete = harness.Send(FileServerOpcodes.Delete, Encoding.ASCII.GetBytes("BASIC\r")).Payload;
-        Assert.That(delete[1], Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(delete[1], Is.EqualTo(FileServerErrors.EntryLocked));
     }
 
     [Test]

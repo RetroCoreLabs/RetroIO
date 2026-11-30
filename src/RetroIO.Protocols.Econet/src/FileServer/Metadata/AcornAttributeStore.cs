@@ -6,6 +6,7 @@
 //
 
 using System.Globalization;
+using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Storage.Core;
 
@@ -98,6 +99,35 @@ public static class AcornAttributeStore
             access = (byte)(storedAccess & 0xFF);
 
         return true;
+    }
+
+    /// <summary>
+    /// Tells whether an object carries the lock (<c>*ACCESS</c> letter L).
+    /// </summary>
+    /// <remarks>
+    /// Level 3 refuses to delete, rename or save over a locked entry with 0xC3 "Entry locked"
+    /// (DELCHK in Uade0DA, RNAMLK in Uade18 of the 1.33 source). An object with no stored access is
+    /// not locked.
+    /// </remarks>
+    /// <param name="fileSystem">
+    /// The file system the object is stored on.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="unixPath">
+    /// The host path of the object.
+    /// </param>
+    /// <returns>
+    /// True when the stored access byte has the lock bit.
+    /// </returns>
+    public static bool IsLocked(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath)
+    {
+        IDictionary<string, object>? bag = LoadBag(fileSystem, caller, unixPath);
+        if (bag == null || !TryGetNumber(bag, AcornProperties.Access, out long storedAccess))
+            return false;
+
+        return (storedAccess & (long)EconetAccess.Locked) != 0;
     }
 
     /// <summary>

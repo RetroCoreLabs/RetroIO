@@ -81,6 +81,14 @@ public sealed class RenameCommand : IOsCliCommand
             ? call.Session!.Caller
             : call.Session!.PublicCaller;
 
+        // Level 3 RNAMLK (Uade18) checks both names: an old or new name that is locked is DRERRG 0xC3
+        // "Entry locked", before the check that the new name does not exist.
+        if (AcornAttributeStore.IsLocked(call.Context.FileSystem, call.Session!.Caller, fromPath) ||
+            AcornAttributeStore.IsLocked(call.Context.FileSystem, call.Session!.Caller, toPath))
+        {
+            return FileServerReply.Error(FileServerErrors.EntryLocked, "Entry locked");
+        }
+
         if (call.Context.FileSystem.FileExists(call.Session!.Caller, toPath) || call.Context.FileSystem.DirectoryExists(call.Session!.Caller, toPath))
         {
             // Level 3 RENAME (Uade18): when the two names differ the new one must NOT exist, or the

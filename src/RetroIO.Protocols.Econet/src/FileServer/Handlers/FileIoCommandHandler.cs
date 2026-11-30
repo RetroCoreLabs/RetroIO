@@ -213,6 +213,12 @@ public sealed class FileIoCommandHandler
         // saved file the Examine access 0Ch, WR/ (measured under BeebEm, 2026-11-30, fixture
         // level3-1.25-examine.bin), which is the default file access of the configuration.
         byte defaultAccess = _context.Configuration.DefaultFilePerm;
+
+        // Saving over a locked file: Level 3 RETAIN (Uade0EA) runs DELCHK on an entry that already
+        // exists, which gives DRERRG 0xC3 "Entry locked". This covers Save (1) and Create (29).
+        if (_context.FileSystem.FileExists(caller, unixPath) && AcornAttributeStore.IsLocked(_context.FileSystem, caller, unixPath))
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.EntryLocked, "Entry locked"));
+
         if (length <= 0)
         {
             using (FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write))
@@ -374,6 +380,10 @@ public sealed class FileIoCommandHandler
         // Owner or public by the path the object is reached through (from $ even the owner is public).
         ISecurityContext caller = PathResolver.CallerFor(session, filename);
 
+        // Level 3 DELCHK (Uade0DA) checks the lock first: a locked entry is DRERRG 0xC3 "Entry locked".
+        if (AcornAttributeStore.IsLocked(_context.FileSystem, caller, unixPath))
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.EntryLocked, "Entry locked"));
+
         // Through the backend: the path belongs to it and need not be a path on the host disk.
         if (_context.FileSystem.FileExists(caller, unixPath))
             _context.FileSystem.DeleteFile(caller, unixPath);
@@ -412,9 +422,11 @@ public sealed class FileIoCommandHandler
         bool existed = _context.FileSystem.DirectoryExists(caller, unixPath);
         _context.FileSystem.CreateDirectory(caller, unixPath);
 
-        // A new directory is owned by the user who made it. A directory that was there keeps its owner.
+        // A new directory is owned by the user who made it, and is locked as Level 3 makes it (MAKDIR
+        // in Uade0E stores TYPDIR+LOCKED; measured on 1.25 as access 30h). A directory that was there
+        // keeps its owner and access.
         if (!existed)
-            ObjectOwnership.SetOwner(_context, session, unixPath);
+            ObjectOwnership.SetOwnerOfNewFolder(_context, session, unixPath);
 
         return Reply(request, fsRequest.ReplyPort, FileServerReply.Success());
     }

@@ -6,6 +6,7 @@
 //
 
 using RetroIO.Protocols.Econet.FileServer.Sessions;
+using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Metadata;
@@ -112,6 +113,30 @@ public static class ObjectOwnership
     {
         AcornAttributeStore.ReadOwnership(context.FileSystem, session.Caller, unixPath, out _, out ushort homeOf);
         AcornAttributeStore.WriteOwnership(context.FileSystem, session.Caller, unixPath, session.UserIndex, homeOf);
+    }
+
+    /// <summary>
+    /// Makes the session the owner of a folder it has just made, and locks the folder.
+    /// </summary>
+    /// <remarks>
+    /// Acorn's Level 3 file server makes every new folder locked: MAKDIR in Uade0E of the 1.33 source
+    /// stores the access TYPDIR+LOCKED, and Level 3 1.25 under BeebEm gave a new folder the Examine
+    /// access 30h (directory and locked; fixture level3-1.25-examine-root.bin). Read and write are
+    /// not set: Level 3 keeps only the lock on a folder (DRSACC). A locked folder refuses delete with
+    /// 0xC3 "Entry locked" until *ACCESS takes the L off.
+    /// </remarks>
+    /// <param name="context">
+    /// The shared file server context.
+    /// </param>
+    /// <param name="session">
+    /// The session of the user who made the folder.
+    /// </param>
+    /// <param name="unixPath">
+    /// The host path of the folder.
+    /// </param>
+    public static void SetOwnerOfNewFolder(FileServerContext context, FileServerSession session, string unixPath)
+    {
+        AcornAttributeStore.WriteAttributes(context.FileSystem, session.Caller, unixPath, 0, 0, (byte)EconetAccess.Locked, session.UserIndex);
     }
 
     /// <summary>
