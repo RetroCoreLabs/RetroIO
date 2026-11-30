@@ -98,7 +98,7 @@ public interface IFileServerOperation
 
     /// <summary>
     /// False only for operations usable before authentication. When true the dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     bool RequiresLogin { get; }

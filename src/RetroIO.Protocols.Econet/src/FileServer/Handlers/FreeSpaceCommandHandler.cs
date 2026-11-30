@@ -60,7 +60,7 @@ public sealed class FreeSpaceCommandHandler
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         string discReference = fsRequest.Parameters.Length > 0
             ? AcornPath.ReadCrTerminatedString(fsRequest.Parameters)

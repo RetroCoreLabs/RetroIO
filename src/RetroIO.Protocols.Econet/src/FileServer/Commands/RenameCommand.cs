@@ -33,7 +33,7 @@ public sealed class RenameCommand : IOsCliCommand
 
     /// <summary>
     /// Gets <c>true</c>: the command needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -55,8 +55,8 @@ public sealed class RenameCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad command" when fewer than two names are given; 0xD6 "Not found" when
-    /// the old name does not resolve or is neither a file nor a directory; or 0xFE "Already exists"
+    /// Success; 0xFE "Bad Command" when fewer than two names are given; 0xD6 "Not found" when
+    /// the old name does not resolve or is neither a file nor a directory; or 0xB0 "Bad Rename"
     /// when the new name is already taken.
     /// </returns>
     public byte[] Execute(in OsCliCall call)
@@ -64,7 +64,7 @@ public sealed class RenameCommand : IOsCliCommand
         // Argument is "<from> <to>".
         string[] parts = call.Argument.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2)
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         if (!call.Context.Paths.TryResolve(call.Session!, parts[0], out string fromPath, out _, out _))
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
@@ -82,7 +82,11 @@ public sealed class RenameCommand : IOsCliCommand
             : call.Session!.PublicCaller;
 
         if (call.Context.FileSystem.FileExists(call.Session!.Caller, toPath) || call.Context.FileSystem.DirectoryExists(call.Session!.Caller, toPath))
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Already exists");
+        {
+            // Level 3 RENAME (Uade18): when the two names differ the new one must NOT exist, or the
+            // answer is RNAMQQ 0xB0 "Bad Rename".
+            return FileServerReply.Error(FileServerErrors.BadRename, "Bad Rename");
+        }
 
         // Through the backend: the paths belong to it and need not be paths on the host disk.
         if (call.Context.FileSystem.FileExists(caller, fromPath))

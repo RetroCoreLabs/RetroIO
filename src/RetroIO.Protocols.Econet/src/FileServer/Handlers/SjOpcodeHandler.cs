@@ -62,7 +62,7 @@ public sealed class SjOpcodeHandler
     private EconetMessage HandleReadAccount(EconetMessage request, FileServerRequest fsRequest, FileServerSession session)
     {
         if (!_context.Sessions.TryGetSessionIndex(session, out ushort userIndex))
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         byte[] payload =
         [

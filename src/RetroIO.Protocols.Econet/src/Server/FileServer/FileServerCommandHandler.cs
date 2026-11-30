@@ -98,7 +98,7 @@ public sealed class FileServerCommandHandler
             response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Unsupported, "Unsupported"));
         else if (!FileServerOpcodes.IsAllowedWithoutLogin(fsRequest.Opcode) &&
                  !_context.Sessions.IsLoggedIn(request.ClientNet, request.ClientStation))
-            response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
         else
         {
             FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
@@ -111,6 +111,11 @@ public sealed class FileServerCommandHandler
             {
                 // The rights check in front of the storage refused the call: the Acorn answer is 0xBD.
                 response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));
+            }
+            catch (System.IO.IOException ex) when (FileServerErrors.IsDiscFull(ex))
+            {
+                // The storage is out of room: Level 3's MPERRB 0xC6 "Disc full" (Uade01, ERRTAB).
+                response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.DiscFull, "Disc full"));
             }
         }
 
@@ -187,10 +192,12 @@ public sealed class FileServerCommandHandler
                 if (fileIoResponse != null)
                     return fileIoResponse;
 
+                // Level 3 answers a function code it does not have with COERRA 0x85 (Uade01). The
+                // number is not in ERRTAB, so the text is "F.S. Error 85" (EXTERR, ERRMSG in Uade20).
                 return BuildReply(
                     request,
                     fsRequest.ReplyPort,
-                    FileServerReply.Error(FileServerErrors.Unsupported, "FS Error"));
+                    FileServerReply.Error(FileServerErrors.InvalidFunction, "F.S. Error 85"));
         }
     }
 

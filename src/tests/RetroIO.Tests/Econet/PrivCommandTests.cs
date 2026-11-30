@@ -31,7 +31,7 @@ public sealed class PrivCommandTests
     private static byte Status(EconetMessage reply) => reply.Payload[1];
 
     // An admin-gated probe: non-admins get 0xBD before Execute; admins reach the logic and (for a
-    // non-existent directory) get 0xA8 "Bad directory".
+    // non-existent directory) get 0xD6 "Not found".
     private byte SetHomeProbeAsUser()
     {
         _harness.HandleOsCli("I AM USER \r");
@@ -59,7 +59,7 @@ public sealed class PrivCommandTests
         Assert.That(Status(_harness.HandleOsCli("PRIV USER S\r")), Is.EqualTo(0), "granting System should succeed");
 
         // USER is now admin: SETHOME passes the System gate and fails only on the missing directory.
-        Assert.That(SetHomeProbeAsUser(), Is.EqualTo(FileServerErrors.BadDirectory));
+        Assert.That(SetHomeProbeAsUser(), Is.EqualTo(FileServerErrors.NotFound));
     }
 
     [Test]
@@ -79,7 +79,7 @@ public sealed class PrivCommandTests
         _harness.LoginAsSyst();
 
         Assert.That(Status(_harness.HandleOsCli("PRIV USER +S\r")), Is.EqualTo(0));
-        Assert.That(SetHomeProbeAsUser(), Is.EqualTo(FileServerErrors.BadDirectory));
+        Assert.That(SetHomeProbeAsUser(), Is.EqualTo(FileServerErrors.NotFound));
     }
 
     [Test]
@@ -104,9 +104,9 @@ public sealed class PrivCommandTests
         _harness.LoginAsSyst();
         Assert.That(Status(_harness.HandleOsCli("PRIV USER L\r")), Is.EqualTo(0), "locking should succeed");
 
-        // The (correct, empty) password now yields "Account locked" (0xBC), not a successful login —
-        // a non-locked user would return 0x00 here.
-        Assert.That(Status(_harness.HandleOsCli("I AM USER \r")), Is.EqualTo((byte)0xBC));
+        // The (correct, empty) password now yields "Account locked" with the "Wrong password" number
+        // 0xBB, not a successful login; a non-locked user would return 0x00 here.
+        Assert.That(Status(_harness.HandleOsCli("I AM USER \r")), Is.EqualTo((byte)0xBB));
     }
 
     [Test]

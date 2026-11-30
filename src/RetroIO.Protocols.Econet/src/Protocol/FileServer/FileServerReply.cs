@@ -223,10 +223,10 @@ public static class FileServerReply
     /// then the library). It is the mechanism behind BOTH plain <c>*SOMEPROG</c> and <c>*OPT 4,n</c> /
     /// SHIFT-BREAK autoboot, where the ROM issues <c>*!BOOT</c> straight after login.
     ///
-    /// RetroFS previously answered an unrecognised OSCLI with <c>0xFE "Bad command"</c>, which the
+    /// RetroFS previously answered an unrecognised OSCLI with <c>0xFE "Bad Command"</c>, which the
     /// ROM treats as final — so autoboot and every <c>*program</c> invocation failed. Caught live in
     /// BeebEm 2026-07-17: right after a successful login carrying boot option 02, the client sent
-    /// OSCLI "!BOOT" and got "Bad command".
+    /// OSCLI "!BOOT" and got "Bad Command".
     ///
     /// The server copies from <c>data+5</c> for <c>datalen-5</c> bytes — i.e. the raw parameter bytes after
     /// the 5-byte request header (reply_port, fsop, URD, CWD, LIB), INCLUDING the terminating CR.
@@ -781,7 +781,7 @@ public static class FileServerReply
     /// where the *named* user is logged on and returns a 5-byte reply
     /// <c>[0, 0, flag, station, net]</c> — flag = 0x40 for a System (privileged) user, else 0. It is NOT a
     /// username/boot-option block; it returns the user's network *location*. If the named user is not
-    /// logged on, the server replies with error 0xBC "No such user or not logged on".
+    /// logged on, the server replies with error 0xBC "User not known".
     /// </summary>
     public static byte[] UserLocation(byte systemFlag, byte station, byte net)
     {

@@ -22,7 +22,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*SETHOME user dir</c> (another user's); an unknown user is <c>0xFF "No such
 /// user"</c> and a missing directory token is <c>0xFF "Bad parameters"</c>. <c>%</c> clears the home
 /// (reverting to the disc-layout default). A directory that does not resolve to an existing directory
-/// is <c>0xA8 "Bad directory"</c>.
+/// is <c>0xD6 "Not found"</c>, or <c>0xBE "Not a directory"</c> for a file.
 /// <para>
 /// The System gate is enforced centrally by the dispatcher (<see cref="RequiresSystem"/>), so a
 /// non-System caller gets <c>0xBD "Insufficient access"</c> — a deliberate divergence from
@@ -49,7 +49,7 @@ public sealed class SetHomeCommand : IOsCliCommand
 
     /// <summary>
     /// Gets <c>true</c>: the command needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -73,7 +73,7 @@ public sealed class SetHomeCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; the error reply from argument parsing; 0xA8 "Bad directory" when the directory
+    /// Success; the error reply from argument parsing; 0xD6 "Not found" or 0xBE "Not a directory" when the directory
     /// does not resolve to an existing directory; or 0xFF "No such user" when the user store refuses
     /// the change.
     /// </returns>
@@ -102,10 +102,16 @@ public sealed class SetHomeCommand : IOsCliCommand
 
         // Validate the directory resolves for the acting session, exactly as *DIR does.
         string acorn = AcornDirectoryNavigation.Resolve(call.Session!.AcornHomePath, dir);
-        if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _) ||
-            !call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
+        // Level 3 has no *SETHOME; its numbers for a missing name and a file are DRERRC 0xD6 "Not
+        // found" and DRERRD 0xBE "Not a directory" (Uade01, ERRTAB in Uade20A).
+        if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _))
+            return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
+
+        if (!call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
-            return FileServerReply.Error(FileServerErrors.BadDirectory, "Bad directory");
+            return call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath)
+                ? FileServerReply.Error(FileServerErrors.NotADirectory, "Not a directory")
+                : FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }
 
         bool stored = call.Context.Users.TrySetHome(targetUserId, acorn);

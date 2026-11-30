@@ -98,7 +98,7 @@ public sealed class PiBridgeCommandHandler
     private EconetMessage HandleUserLookup(EconetMessage request, FileServerRequest fsRequest)
     {
         if (fsRequest.Parameters.Length < 2)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, "Bad command"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText));
 
         string username = AcornPath.ReadCrTerminatedString(fsRequest.Parameters.Slice(1));
         if (!_context.Users.TryGetProfileByUsername(username, out EconetUserProfile? profile) || profile == null)
@@ -119,7 +119,7 @@ public sealed class PiBridgeCommandHandler
     private EconetMessage HandleForceLogoff(EconetMessage request, FileServerRequest fsRequest)
     {
         if (fsRequest.Parameters.Length < 2)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, "Bad command"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText));
 
         byte secArg = fsRequest.Parameters[1];
         int count = secArg switch

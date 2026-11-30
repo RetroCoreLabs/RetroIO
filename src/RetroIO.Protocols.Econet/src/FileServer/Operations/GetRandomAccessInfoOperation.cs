@@ -32,7 +32,7 @@ public sealed class GetRandomAccessInfoOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -54,7 +54,7 @@ public sealed class GetRandomAccessInfoOperation : IFileServerOperation
     /// Everything the operation needs: the request, the decoded header, the session, and services.
     /// </param>
     /// <returns>
-    /// The random-access info reply, or 0xDE "Channel ?" for an unknown channel.
+    /// The random-access info reply, or 0xDE "Channel" for an unknown channel.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
@@ -64,7 +64,7 @@ public sealed class GetRandomAccessInfoOperation : IFileServerOperation
         byte function = parameters.Length > 1 ? parameters[1] : (byte)0;
         OpenFileHandle? open = call.Context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
         if (open == null)
-            return FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?");
+            return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
 
         // function 0 = cursor position; 1/2 = extent (file length); anything else = 0 (the reference
         // server leaves the value unset). Reply is a single 24-bit value.

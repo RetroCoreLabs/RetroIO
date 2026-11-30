@@ -52,10 +52,10 @@ public sealed class ExamineCommandHandler
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         if (!ExamineRequestParser.TryParse(fsRequest.Parameters, out byte arg, out byte start, out byte count, out ReadOnlySpan<byte> pathBytes))
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadPath, "Bad filename"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadPath, "Bad file name"));
 
         string path = AcornPath.ReadCrTerminatedString(pathBytes);
         byte relativeTo = GetObjectInfoRequestParser.ResolveRelativeTo(fsRequest, session, _context.Configuration.ManyHandles);

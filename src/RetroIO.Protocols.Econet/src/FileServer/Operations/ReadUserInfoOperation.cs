@@ -31,7 +31,7 @@ public sealed class ReadUserInfoOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -52,7 +52,7 @@ public sealed class ReadUserInfoOperation : IFileServerOperation
     /// </param>
     /// <returns>
     /// The user location reply with flag 0x40 for a System user (0 otherwise), the station and the
-    /// net; or 0xBC "No such user or not logged on".
+    /// net; or 0xBC "User not known".
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
@@ -71,7 +71,7 @@ public sealed class ReadUserInfoOperation : IFileServerOperation
             }
         }
 
-        // 0xBC "No such user or not logged on".
-        return FileServerReply.Error(0xBC, "No such user or not logged on");
+        // 0xBC "User not known".
+        return FileServerReply.Error(FileServerErrors.UserNotKnown, "User not known");
     }
 }

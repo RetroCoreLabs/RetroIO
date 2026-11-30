@@ -31,7 +31,7 @@ public sealed class ReadLoggedOnUsersOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;

@@ -86,7 +86,7 @@ public sealed class LoginCommand : IOsCliCommand
     /// </param>
     /// <returns>
     /// The login-success reply with the URD, CWD and library handles and the boot option; 0xFE
-    /// "Bad command" when the command text does not parse; or the error code and message from the
+    /// "Bad Command" when the command text does not parse; or the error code and message from the
     /// session store when the login is refused.
     /// </returns>
     public byte[] Execute(in OsCliCall call)
@@ -94,7 +94,7 @@ public sealed class LoginCommand : IOsCliCommand
         // Re-parse the full command text so all four spellings and their username/password split are
         // handled in one place.
         if (!AcornPath.TryParseIam(call.CommandText, out string username, out string password))
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         FileServerContext context = call.Context;
         byte clientNet = call.Request.ClientNet;

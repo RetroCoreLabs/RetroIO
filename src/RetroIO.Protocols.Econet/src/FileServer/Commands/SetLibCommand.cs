@@ -23,7 +23,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>0xFF "Bad parameters"</c>. In the System two-argument form the directory may not name a disc
 /// (leading <c>:</c>) — <c>0xFF "Can't specify disc"</c>; an unknown user is <c>0xFF "No such user"</c>.
 /// <c>%</c> clears the library (reverting to the disc-layout default). A directory that does not
-/// resolve to an existing directory is <c>0xA8 "Bad library"</c>.
+/// resolve to an existing directory is <c>0xD6 "Not found"</c>, or <c>0xBE "Not a directory"</c> for a file.
 /// <para>
 /// This is PERSIST-ONLY: it writes the user's <c>econet.lib</c> record and does not touch the
 /// caller's live session; the new library takes effect at the target user's next login, where the login
@@ -49,7 +49,7 @@ public sealed class SetLibCommand : IOsCliCommand
 
     /// <summary>
     /// Gets <c>true</c>: the command needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -76,7 +76,7 @@ public sealed class SetLibCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; the error reply from argument parsing; 0xA8 "Bad library" when the directory does
+    /// Success; the error reply from argument parsing; 0xD6 "Not found" or 0xBE "Not a directory" when the directory does
     /// not resolve to an existing directory; or 0xFF "No such user" when the user store refuses the
     /// change.
     /// </returns>
@@ -97,10 +97,16 @@ public sealed class SetLibCommand : IOsCliCommand
 
         // Validate the directory resolves for the acting session, exactly as *LIB does.
         string acorn = AcornDirectoryNavigation.Resolve(call.Session!.AcornLibPath, dir);
-        if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _) ||
-            !call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
+        // Level 3 has no *SETLIB; its numbers for a missing name and a file are DRERRC 0xD6 "Not
+        // found" and DRERRD 0xBE "Not a directory" (Uade01, ERRTAB in Uade20A).
+        if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _))
+            return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
+
+        if (!call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
-            return FileServerReply.Error(FileServerErrors.BadLibrary, "Bad library");
+            return call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath)
+                ? FileServerReply.Error(FileServerErrors.NotADirectory, "Not a directory")
+                : FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }
 
         return StoreReply(call.Context.Users.TrySetLib(targetUserId, acorn));

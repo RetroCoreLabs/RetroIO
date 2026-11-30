@@ -102,24 +102,21 @@ public sealed class OsCliParityTests
 
     /// <summary>
     /// Any OSCLI command other than the four login spellings, issued by a station that is
-    /// not logged in, gets error <c>0xBF "Who are you ?"</c>.
+    /// not logged in, gets error <c>0xBF "Who are you?"</c>.
     ///
-    /// The message text is now byte-exact with the reference: <c>"Who are you ?"</c> (space before the
-    /// '?'). It was previously emitted without the space; that divergence was closed on 2026-07-17, so
-    /// the golden bytes below carry the extra 0x20. This one field therefore no longer matches the
-    /// older live capture (which recorded the no-space form) — the BBC only prints the text, so the
-    /// change is display-only.
+    /// The text is Acorn's Level 3 file server's, "Who are you?" with no space (ERRTAB in Uade20A of
+    /// the 1.33 source; 2026-11-30). From 2026-07-17 to 2026-11-30 RetroIO sent "Who are you ?".
     /// </summary>
     [Test]
     public void NotLoggedIn_OsCli_ReturnsWhoAreYouGoldenBytes()
     {
         EconetMessage reply = _harness.HandleOsCli("CAT\r");
 
-        // Golden (spec-exact): 00 BF 57 68 6F 20 61 72 65 20 79 6F 75 20 3F 0D
+        // Golden: 00 BF 57 68 6F 20 61 72 65 20 79 6F 75 3F 0D, the Level 3 text (ERRTAB in Uade20A)
         Assert.That(reply.Payload, Is.EqualTo(new byte[]
         {
             0x00, FileServerErrors.WhoAreYou, // 0x00 0xBF
-            0x57, 0x68, 0x6F, 0x20, 0x61, 0x72, 0x65, 0x20, 0x79, 0x6F, 0x75, 0x20, 0x3F, // "Who are you ?"
+            0x57, 0x68, 0x6F, 0x20, 0x61, 0x72, 0x65, 0x20, 0x79, 0x6F, 0x75, 0x3F, // "Who are you?" (Level 3 ERRTAB, Uade20A)
             0x0D,
         }));
     }

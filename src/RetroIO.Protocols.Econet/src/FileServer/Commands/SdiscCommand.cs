@@ -29,7 +29,7 @@ public sealed class SdiscCommand : IOsCliCommand
 
     /// <summary>
     /// Gets <c>true</c>: the command needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -46,7 +46,7 @@ public sealed class SdiscCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad command" for an empty argument; 0xBF "Who are you ?" when the session's
+    /// Success; 0xFE "Bad Command" for an empty argument; 0xBF "Who are you?" when the session's
     /// user has no profile; or the error code and message from the session store when it refuses the
     /// change.
     /// </returns>
@@ -54,11 +54,11 @@ public sealed class SdiscCommand : IOsCliCommand
     {
         string discReference = call.Argument.Trim();
         if (discReference.Length == 0)
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         EconetUserProfile? profile = call.Context.Users.GetProfile(call.Session!.RetroUserId);
         if (profile == null)
-            return FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?");
+            return FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText);
 
         if (!call.Context.Sessions.TryChangeDisc(call.Session!, profile, discReference, out byte errorCode, out string errorMessage))
             return FileServerReply.Error(errorCode, errorMessage);

@@ -59,7 +59,7 @@ public sealed class FlogCommand : IOsCliCommand
 
     /// <summary>
     /// Gets <c>true</c>: the command needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -79,7 +79,7 @@ public sealed class FlogCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad command" for an empty argument; 0xFF "Bad station specification" when an
+    /// Success; 0xFE "Bad Command" for an empty argument; 0xFF "Bad station specification" when an
     /// argument that starts with a digit does not parse; or 0xFF "Unknown user" when the username does
     /// not exist.
     /// </returns>
@@ -87,7 +87,7 @@ public sealed class FlogCommand : IOsCliCommand
     {
         string argument = call.Argument.Trim();
         if (argument.Length == 0)
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         FileServerContext context = call.Context;
 

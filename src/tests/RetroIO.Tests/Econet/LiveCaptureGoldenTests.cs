@@ -248,12 +248,9 @@ public sealed class LiveCaptureGoldenTests
     /// An fsop that arrives before login must be refused with 0xBF regardless of which opcode it is.
     /// The live capture showed fsop 0x16 (SetBootOpt) arriving from a stale ROM state before *I AM.
     ///
-    /// NOTE on the message bytes: the 2026-07-17 capture showed RetroFS emitting <c>"Who are you?"</c>
-    /// (no space). The message text was later aligned to the reference's <c>"Who are you ?"</c> (space
-    /// before '?') for byte-exact parity, so the golden bytes below now carry the extra
-    /// 0x20 and no longer match that older capture for this one cosmetic field. The BBC only prints
-    /// the text, so this is display-only. The gate itself (which opcodes are refused pre-login) is
-    /// unchanged and still what the capture proves.
+    /// NOTE on the message bytes: the text is Acorn's Level 3 file server's, "Who are you?" with no
+    /// space (ERRTAB in Uade20A of the 1.33 source; 2026-11-30), which is also what the 2026-07-17
+    /// capture showed. The gate itself (which opcodes are refused pre-login) is what the capture proves.
     ///
     /// The reference applies this gate per operation; RetroFS applies it
     /// centrally in FileServerCommandHandler.Handle using
@@ -271,7 +268,7 @@ public sealed class LiveCaptureGoldenTests
         Assert.That(reply.Payload, Is.EqualTo(new byte[]
         {
             0x00, FileServerErrors.WhoAreYou,
-            0x57, 0x68, 0x6F, 0x20, 0x61, 0x72, 0x65, 0x20, 0x79, 0x6F, 0x75, 0x20, 0x3F, // "Who are you ?"
+            0x57, 0x68, 0x6F, 0x20, 0x61, 0x72, 0x65, 0x20, 0x79, 0x6F, 0x75, 0x3F, // "Who are you?" (Level 3 ERRTAB, Uade20A)
             0x0D,
         }));
     }

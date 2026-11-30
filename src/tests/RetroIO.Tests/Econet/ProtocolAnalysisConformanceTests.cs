@@ -29,12 +29,13 @@ public sealed class ProtocolAnalysisConformanceTests
     public void SetUp() => _harness = new EconetFsTestHarness();
 
     [Test]
-    public void UnknownOpcode_ReturnsFsError0xFF()
+    public void UnknownOpcode_ReturnsInvalidFunction0x85()
     {
+        // Level 3 COERRA 0x85, sent as "F.S. Error 85" because ERRTAB has no text for it (Uade01, Uade20).
         Login();
         EconetMessage response = _harness.HandleLoggedIn(0x25, []);
-        Assert.That(response.Payload[1], Is.EqualTo(FileServerErrors.Unsupported));
-        Assert.That(Encoding.ASCII.GetString(response.Payload, 2, response.Payload.Length - 3), Does.Contain("FS Error"));
+        Assert.That(response.Payload[1], Is.EqualTo(FileServerErrors.InvalidFunction));
+        Assert.That(Encoding.ASCII.GetString(response.Payload, 2, response.Payload.Length - 3), Is.EqualTo("F.S. Error 85"));
     }
 
     [Test]

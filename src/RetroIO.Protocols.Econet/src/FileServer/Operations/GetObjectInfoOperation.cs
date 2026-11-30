@@ -37,7 +37,7 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -75,7 +75,7 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
         FileServerRequest fsRequest = call.FsRequest;
 
         if (!GetObjectInfoRequestParser.TryParse(fsRequest, out byte command, out ReadOnlySpan<byte> pathBytes))
-            return FileServerReply.Error(FileServerErrors.BadPath, "Bad filename");
+            return FileServerReply.Error(FileServerErrors.BadPath, "Bad file name");
 
         // Command 0x40 is an MDFS call and needs the MdfsFunctions flag.
         if (command == 0x40 && !context.Configuration.MdfsFunctions)

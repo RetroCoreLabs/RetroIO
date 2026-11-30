@@ -78,10 +78,10 @@ public sealed class FileIoCommandHandler
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         if (!FileServerBulkPacketLayout.TryParseLoad(fsRequest.Raw, out byte dataPort, out byte relativeTo, out string filename))
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, "Bad command"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText));
 
         // fsop 0x05 (*RUN / load-and-run): BBCs send the whole command line — truncate at the first space,
         // then search the library if the file is not found in the current directory.
@@ -106,6 +106,13 @@ public sealed class FileIoCommandHandler
             caller = PathResolver.CallerFor(session, filename, session.LibHandle);
             found = _context.Paths.TryResolve(session, filename, session.LibHandle, out unixPath, out _, out _) &&
                 _context.FileSystem.FileExists(caller, unixPath);
+        }
+
+        // A load of a folder: Level 3 LODERA 0xB5 "Is a directory" (Uade01; the TYPDIR check in Uade16A).
+        if (!found && _context.Paths.TryResolve(session, filename, relativeTo, out string folderPath, out _, out _) &&
+            _context.FileSystem.DirectoryExists(caller, folderPath))
+        {
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.IsADirectory, "Is a directory"));
         }
 
         if (!found)
@@ -184,7 +191,7 @@ public sealed class FileIoCommandHandler
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         if (!FileServerBulkPacketLayout.TryParseSave(
                 fsRequest.Raw,
@@ -194,7 +201,7 @@ public sealed class FileIoCommandHandler
                 out int length,
                 out string filename))
         {
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, "Bad command"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText));
         }
 
         if (!_context.Paths.TryResolve(session, filename, out string unixPath, out _, out _))
@@ -256,7 +263,7 @@ public sealed class FileIoCommandHandler
         }
 
         if (!_context.BulkTransfers.TryAllocatePort(out byte bulkPort))
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Locked, "Locked"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.TooManyOpenFiles, "Too many open files"));
 
         FileStream saveStream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write);
         _context.BulkTransfers.RegisterSaveTransfer(new InboundSaveTransfer
@@ -285,7 +292,7 @@ public sealed class FileIoCommandHandler
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         ReadOnlySpan<byte> parameters = fsRequest.Parameters;
         bool mustExist = parameters.Length > 0 && parameters[0] != 0;
@@ -321,7 +328,7 @@ public sealed class FileIoCommandHandler
         // The server answers 0xC0 "Too many open files" when no handle is free.
         byte handle = _context.Handles.AllocateHandle(request.ClientNet, request.ClientStation, _context.Configuration.ManyHandles);
         if (handle == 0)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Locked, "Too many open files"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.TooManyOpenFiles, "Too many open files"));
 
         FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, mode, access);
         if (!_context.Handles.TryOpen(handle, unixPath, stream, readOnly, request.ClientNet, request.ClientStation, out _))
@@ -346,7 +353,7 @@ public sealed class FileIoCommandHandler
         }
 
         if (!_context.Handles.Close(request.ClientNet, request.ClientStation, handle))
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText));
 
         return Reply(request, fsRequest.ReplyPort, FileServerReply.Success());
     }
@@ -355,7 +362,7 @@ public sealed class FileIoCommandHandler
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         string filename = fsRequest.Parameters.Length > 0
             ? AcornPath.ReadCrTerminatedString(fsRequest.Parameters)
@@ -371,7 +378,13 @@ public sealed class FileIoCommandHandler
         if (_context.FileSystem.FileExists(caller, unixPath))
             _context.FileSystem.DeleteFile(caller, unixPath);
         else if (_context.FileSystem.DirectoryExists(caller, unixPath))
+        {
+            // Level 3 DELCHK (Uade0DA): a folder with entries in it is DRERRJ 0xB4 "Dir. not empty".
+            if (HasEntries(caller, unixPath))
+                return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.DirNotEmpty, "Dir. not empty"));
+
             _context.FileSystem.DeleteDirectory(caller, unixPath);
+        }
         else
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
@@ -385,7 +398,7 @@ public sealed class FileIoCommandHandler
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         string dirname = fsRequest.Parameters.Length > 1
             ? AcornPath.ReadCrTerminatedString(fsRequest.Parameters.Slice(1))
@@ -409,6 +422,12 @@ public sealed class FileIoCommandHandler
     private EconetMessage HandleBye(EconetMessage request, FileServerRequest fsRequest)
     {
         return Reply(request, fsRequest.ReplyPort, FileServerLogout.Execute(_context, request.ClientNet, request.ClientStation));
+    }
+
+    // True when the folder holds an Acorn object; the helper file that keeps a property bag does not count.
+    private bool HasEntries(ISecurityContext caller, string unixPath)
+    {
+        return CatalogueEnumerator.CountEntries(_context.FileSystem, caller, unixPath) > 0;
     }
 
     private static EconetMessage Reply(EconetMessage request, byte replyPort, byte[] payload)

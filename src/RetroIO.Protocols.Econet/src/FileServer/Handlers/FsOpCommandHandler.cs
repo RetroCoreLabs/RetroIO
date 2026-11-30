@@ -66,7 +66,7 @@ public sealed class FsOpCommandHandler
 
         // Gates enforced ONCE, centrally — the operation body never re-checks these.
         if (operation.RequiresLogin && session == null)
-            return Wrap(request, fsRequest, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Wrap(request, fsRequest, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         if (operation.RequiresSystem && (session == null || !session.IsAdmin))
             return Wrap(request, fsRequest, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));

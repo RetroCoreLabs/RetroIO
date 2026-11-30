@@ -32,7 +32,7 @@ public sealed class GetByteOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -55,7 +55,7 @@ public sealed class GetByteOperation : IFileServerOperation
     /// <returns>
     /// The get-byte reply with the value and a flags byte (0x80 when the read reached the end); the
     /// 0xFE, 0xC0 get-byte reply for a directory or a read past the end; 0xDF "EOF" when the channel is
-    /// already past the end; or 0xDE "Channel ?" for an unknown channel.
+    /// already past the end; or 0xDE "Channel" for an unknown channel.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
@@ -63,7 +63,7 @@ public sealed class GetByteOperation : IFileServerOperation
         byte ctrl = call.Request.Control;
         OpenFileHandle? open = call.Context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
         if (open == null)
-            return FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?");
+            return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
 
         if (open.IsDirectory)
             return FileServerReply.GetByte(0xFE, 0xC0);

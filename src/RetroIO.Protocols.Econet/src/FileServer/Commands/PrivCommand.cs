@@ -18,7 +18,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <remarks>
 /// Reference behaviour: System-only, abbreviation 4. Argument is
 /// <c>username priv</c> where <c>priv</c> is a letter, optionally with a <c>+</c>/<c>-</c>
-/// set/unset prefix. Missing username or priv is <c>0xFE "Bad command"</c>; an unknown user is
+/// set/unset prefix. Missing username or priv is <c>0xFE "Bad Command"</c>; an unknown user is
 /// <c>0xBC "User not found"</c>.
 /// <para>
 /// Supported privilege states (mutually exclusive): <c>S</c>/<c>+S</c> System (admin,
@@ -48,7 +48,7 @@ public sealed class PrivCommand : IOsCliCommand
 
     /// <summary>
     /// Gets <c>true</c>: the command needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -76,7 +76,7 @@ public sealed class PrivCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad command" when fewer than two words are given or the privilege is only a
+    /// Success; 0xFE "Bad Command" when fewer than two words are given or the privilege is only a
     /// sign; 0xBC "User not found" for an unknown user or when the user store refuses the change; or
     /// 0xFF "Unsupported privilege".
     /// </returns>
@@ -84,7 +84,7 @@ public sealed class PrivCommand : IOsCliCommand
     {
         string[] tokens = call.Argument.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length < 2)
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         string username = tokens[0];
         string privToken = tokens[1];
@@ -96,7 +96,7 @@ public sealed class PrivCommand : IOsCliCommand
         {
             setPriv = privToken[0] == '+';
             if (privToken.Length < 2)
-                return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+                return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
             privChar = char.ToUpperInvariant(privToken[1]);
         }
         else
@@ -105,7 +105,7 @@ public sealed class PrivCommand : IOsCliCommand
         }
 
         if (!call.Context.Users.TryGetProfileByUsername(username, out EconetUserProfile? profile) || profile == null)
-            return FileServerReply.Error(0xBC, "User not found");
+            return FileServerReply.Error(FileServerErrors.UserNotKnown, "User not known");
 
         // Privileges are mutually-exclusive states, so each maps to a full (isAdmin, isLocked) pair.
         // A "-" prefix (setPriv false) demotes to the Normal user in every case.
@@ -131,7 +131,7 @@ public sealed class PrivCommand : IOsCliCommand
 
         // The user was found a moment ago; a refused store means it has gone since (0xBC).
         if (!stored)
-            return FileServerReply.Error(0xBC, "User not found");
+            return FileServerReply.Error(FileServerErrors.UserNotKnown, "User not known");
 
         return FileServerReply.Success();
     }

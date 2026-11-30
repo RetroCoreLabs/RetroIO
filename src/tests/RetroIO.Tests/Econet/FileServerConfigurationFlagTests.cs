@@ -113,7 +113,7 @@ public sealed class FileServerConfigurationFlagTests
 
         byte[] sixth = Open("HELLO");
 
-        Assert.That(sixth[1], Is.EqualTo(FileServerErrors.Locked));
+        Assert.That(sixth[1], Is.EqualTo(FileServerErrors.TooManyOpenFiles));
     }
 
     [Test]

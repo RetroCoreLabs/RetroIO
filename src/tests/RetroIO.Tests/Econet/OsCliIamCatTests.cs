@@ -61,7 +61,8 @@ public sealed class OsCliIamCatTests
     {
         byte[] payload = _harness.HandleOsCli("I AM NOBODY \r").Payload;
 
-        Assert.That(payload[1], Is.EqualTo(FileServerErrors.WrongPassword));
+        // Level 3 ATERRB 0xBC "User not known"; 0xBB is "Wrong password" (Uade01).
+        Assert.That(payload[1], Is.EqualTo(FileServerErrors.UserNotKnown));
         Assert.That(Encoding.ASCII.GetString(payload, 2, payload.Length - 3), Does.Contain("not known").IgnoreCase);
     }
 

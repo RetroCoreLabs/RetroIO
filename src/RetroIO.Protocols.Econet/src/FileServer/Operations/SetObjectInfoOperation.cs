@@ -33,7 +33,7 @@ public sealed class SetObjectInfoOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -68,7 +68,7 @@ public sealed class SetObjectInfoOperation : IFileServerOperation
 
         ReadOnlySpan<byte> parameters = call.FsRequest.Parameters;
         if (parameters.Length < 2)
-            return FileServerReply.Error(FileServerErrors.BadPath, "Bad filename");
+            return FileServerReply.Error(FileServerErrors.BadPath, "Bad file name");
 
         byte command = parameters[0];
         string path = AcornPath.ReadCrTerminatedString(parameters.Slice(1));

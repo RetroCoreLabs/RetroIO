@@ -175,6 +175,9 @@ public sealed class FileServerSessionManager
                 switch (authResult)
                 {
                     case ProtocolAuthResult.UnknownUser:
+                        // Level 3 tells the two apart: ATERRB 0xBC "User not known", ATERRC 0xBB
+                        // "Wrong password" (Uade01, ERRTAB in Uade20A).
+                        errorCode = FileServerErrors.UserNotKnown;
                         errorMessage = "User not known";
                         break;
                     case ProtocolAuthResult.ProtocolNotAllowed:
@@ -190,13 +193,14 @@ public sealed class FileServerSessionManager
                 return false;
             }
 
-            // A valid password on a LOCKED account is refused with 0xBC "Account
-            // locked" — checked AFTER the password, so a wrong password still reads "Wrong password".
-            // Only accounts an admin has locked via *PRIV L carry this; a default user is unaffected,
-            // so the golden login bytes are unchanged.
+            // A valid password on a LOCKED account is refused with the "Wrong password" number 0xBB
+            // and the text "Account locked", checked AFTER the password, so a wrong password still
+            // reads "Wrong password". Level 3 has no locked account. Only accounts locked by *PRIV L
+            // before *PRIV L became Level 3's low privilege (2026-11-30) carry the mark; *PRIV now
+            // clears it.
             if (profile.IsLocked)
             {
-                errorCode = FileServerErrors.WrongPassword; // 0xBC, shared with "Wrong password"
+                errorCode = FileServerErrors.WrongPassword;
                 errorMessage = "Account locked";
                 return false;
             }

@@ -18,7 +18,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Operations;
 /// </summary>
 /// <remarks>
 /// Migrated from <c>MiscOpcodeHandler.HandleEndOfFile</c>, unchanged. Operates on a channel handle, not
-/// the session; an unknown handle is <c>0xDE "Channel ?"</c>.
+/// the session; an unknown handle is <c>0xDE "Channel"</c>.
 /// </remarks>
 public sealed class EndOfFileOperation : IFileServerOperation
 {
@@ -30,7 +30,7 @@ public sealed class EndOfFileOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -48,7 +48,7 @@ public sealed class EndOfFileOperation : IFileServerOperation
     /// Everything the operation needs: the request, the decoded header, the session, and services.
     /// </param>
     /// <returns>
-    /// Success with one flag byte, 0x80 at or past the end and 0x00 otherwise; or 0xDE "Channel ?"
+    /// Success with one flag byte, 0x80 at or past the end and 0x00 otherwise; or 0xDE "Channel"
     /// for an unknown channel. A missing parameter byte is read as handle 0.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
@@ -57,7 +57,7 @@ public sealed class EndOfFileOperation : IFileServerOperation
         byte handle = AcornFileHandles.DivHandle(call.FsRequest.Parameters.Length > 0 ? call.FsRequest.Parameters[0] : (byte)0, call.Context.Configuration.ManyHandles);
         OpenFileHandle? open = call.Context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
         if (open == null)
-            return FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?");
+            return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
 
         open.PastEof = open.Stream.Position >= open.Stream.Length;
         byte eofFlag = open.PastEof ? (byte)0x80 : (byte)0x00;

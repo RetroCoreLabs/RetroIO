@@ -15,7 +15,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Operations;
 
 /// <summary>
 /// <c>SetRandomAccessInfo</c> (fsop 0x0D) — sets a channel's cursor from a 32-bit little-endian value.
-/// Fewer than 5 parameter bytes is <c>0xFE "Bad command"</c>; an unknown channel is <c>0xDE</c>.
+/// Fewer than 5 parameter bytes is <c>0xFE "Bad Command"</c>; an unknown channel is <c>0xDE</c>.
 /// </summary>
 /// <remarks>
 /// Migrated from <c>MiscOpcodeHandler.HandleSetRandomAccessInfo</c>, unchanged.
@@ -30,7 +30,7 @@ public sealed class SetRandomAccessInfoOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -48,21 +48,26 @@ public sealed class SetRandomAccessInfoOperation : IFileServerOperation
     /// Everything the operation needs: the request, the decoded header, the session, and services.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad command" when there are fewer than 5 parameter bytes; or 0xDE "Channel ?"
+    /// Success; 0xFE "Bad Command" when there are fewer than 5 parameter bytes; or 0xDE "Channel"
     /// for an unknown channel.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
         ReadOnlySpan<byte> parameters = call.FsRequest.Parameters;
         if (parameters.Length < 5)
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         // The handle byte on the wire is a bit mask unless ManyHandle is set.
         byte handle = AcornFileHandles.DivHandle(parameters[0], call.Context.Configuration.ManyHandles);
         long cursor = (long)(uint)(parameters[1] | (parameters[2] << 8) | (parameters[3] << 16) | (parameters[4] << 24));
         OpenFileHandle? open = call.Context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
         if (open == null)
-            return FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?");
+            return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
+
+        // Level 3 RDSTAR (Rman02): a pointer past the end of a file not open for update is RDERRL
+        // 0xB7 "Outside file"; a pointer equal to the size is allowed.
+        if (open.ReadOnly && cursor > open.Stream.Length)
+            return FileServerReply.Error(FileServerErrors.OutsideFile, "Outside file");
 
         open.Stream.Position = cursor;
         open.SyncCursorFromStream();

@@ -41,7 +41,7 @@ public sealed class CdirCommand : IOsCliCommand
 
     /// <summary>
     /// Gets <c>true</c>: the command needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -59,14 +59,14 @@ public sealed class CdirCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad command" when the name is empty or gives no host path; or 0xFE
+    /// Success; 0xFE "Bad Command" when the name is empty or gives no host path; or 0xFE
     /// "Already exists" when a file or directory is already there.
     /// </returns>
     public byte[] Execute(in OsCliCall call)
     {
         string dirname = AcornPath.StripQuotes(call.Argument);
         if (dirname.Length == 0)
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         // Resolve the target through the path resolver so absolute forms work: "$.X" means the disc
         // root and ":disc.X" means another disc, NOT a literal directory called "$"/":disc" under the
@@ -75,7 +75,7 @@ public sealed class CdirCommand : IOsCliCommand
         // computed host path — which is exactly the path we create.
         call.Context.Paths.TryResolve(call.Session!, dirname, out string unixPath, out _, out _);
         if (string.IsNullOrEmpty(unixPath))
-            return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
+            return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);
 
         if (call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath) || call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Already exists");

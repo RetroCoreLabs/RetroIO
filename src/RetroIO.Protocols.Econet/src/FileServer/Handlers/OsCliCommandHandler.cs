@@ -62,7 +62,7 @@ public sealed class OsCliCommandHandler
         if (_registry.TryResolve(command, out IOsCliCommand? resolved, out string argument))
         {
             if (resolved!.RequiresLogin && session == null)
-                return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+                return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
             if (resolved.RequiresSystem && (session == null || !session.IsAdmin))
                 return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));
@@ -74,11 +74,11 @@ public sealed class OsCliCommandHandler
         // Unrecognised command. A station must be logged in before we even consider running a file
         // for it, matching the original session gate.
         if (session == null)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, "Who are you ?"));
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
         // The server does NOT error here — it replies with return code 0x08
         // ("Unknown command") plus the original command text, which tells the NFS/ANFS ROM to handle
-        // it, i.e. to *RUN a file of that name. Returning &FE "Bad command" instead is final to the
+        // it, i.e. to *RUN a file of that name. Returning &FE "Bad Command" instead is final to the
         // ROM and breaks *OPT 4,n / SHIFT-BREAK autoboot (the ROM issues "*!BOOT" after login) as
         // well as every plain "*program" invocation. Found live in BeebEm 2026-07-17.
         return Reply(request, fsRequest.ReplyPort, FileServerReply.UnknownCommand(fsRequest.Parameters));

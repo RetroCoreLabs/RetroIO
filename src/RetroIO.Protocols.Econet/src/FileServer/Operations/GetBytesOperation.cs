@@ -36,7 +36,7 @@ public sealed class GetBytesOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -61,7 +61,7 @@ public sealed class GetBytesOperation : IFileServerOperation
     /// </param>
     /// <returns>
     /// Success, with the data and the completion sent through the queued transfer; 0xFE "Bad server
-    /// request" when there are fewer than 8 parameter bytes; or 0xDE "Channel ?" for an unknown channel.
+    /// request" when there are fewer than 8 parameter bytes; or 0xDE "Channel" for an unknown channel.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
@@ -81,7 +81,7 @@ public sealed class GetBytesOperation : IFileServerOperation
 
         OpenFileHandle? open = context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
         if (open == null)
-            return FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?");
+            return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
 
         bool seqOk = ChannelSequence.Matches(open.Sequence, request.Control);
         if (offsetStatus == 0)

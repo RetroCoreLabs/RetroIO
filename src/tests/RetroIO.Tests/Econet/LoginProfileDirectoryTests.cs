@@ -126,11 +126,11 @@ public sealed class LoginProfileDirectoryTests
     }
 
     [Test]
-    public void SetLib_BadDirectory_ReturnsBadLibrary()
+    public void SetLib_MissingDirectory_ReturnsNotFound()
     {
         Login("SYST");
 
-        Assert.That(StatusOf(SendOsCli("SETLIB $.NOSUCHDIR")), Is.EqualTo(FileServerErrors.BadLibrary));
+        Assert.That(StatusOf(SendOsCli("SETLIB $.NOSUCHDIR")), Is.EqualTo(FileServerErrors.NotFound));
     }
 
     [Test]

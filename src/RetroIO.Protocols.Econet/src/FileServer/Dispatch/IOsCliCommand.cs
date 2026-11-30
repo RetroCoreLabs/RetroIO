@@ -116,7 +116,7 @@ public interface IOsCliCommand
 
     /// <summary>
     /// False only for commands usable before authentication (login). When true the dispatcher
-    /// answers an unauthenticated caller with "Who are you ?" and never calls
+    /// answers an unauthenticated caller with "Who are you?" and never calls
     /// <see cref="Execute"/>, so <see cref="OsCliCall.Session"/> is non-null inside it.
     /// </summary>
     bool RequiresLogin { get; }

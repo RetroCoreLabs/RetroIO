@@ -33,7 +33,7 @@ public sealed class PutBytesOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -56,7 +56,7 @@ public sealed class PutBytesOperation : IFileServerOperation
     /// </param>
     /// <returns>
     /// Success; 0xFE "Bad server request" when there are fewer than 8 parameter bytes; or 0xDE
-    /// "Channel ?" for an unknown or read-only channel.
+    /// "Channel" for an unknown or read-only channel.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
@@ -75,8 +75,12 @@ public sealed class PutBytesOperation : IFileServerOperation
         byte bulkPort = call.FsRequest.Urd;
 
         OpenFileHandle? open = context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
-        if (open == null || open.ReadOnly)
-            return FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?");
+        if (open == null)
+            return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
+
+        // A file not open for update: Level 3 RDERRN 0xC1 "File read only" (Rman02, Rman04).
+        if (open.ReadOnly)
+            return FileServerReply.Error(FileServerErrors.FileReadOnly, "File read only");
 
         if (offsetStatus == 0)
             open.Stream.Position = offset;

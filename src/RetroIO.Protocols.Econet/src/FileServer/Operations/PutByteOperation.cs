@@ -14,7 +14,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Operations;
 
 /// <summary>
 /// <c>PutByte</c> (fsop 0x09) — writes one byte (carried in the CWD wire field) to an open channel,
-/// honouring the AUN retransmit sequence bit. An unknown or read-only channel is <c>0xDE</c>.
+/// honouring the AUN retransmit sequence bit. An unknown channel is <c>0xDE</c>, a read-only one <c>0xC1</c>.
 /// </summary>
 /// <remarks>
 /// Migrated from <c>MiscOpcodeHandler.HandlePutByte</c>, unchanged. Like GetByte, the handle comes from
@@ -30,7 +30,7 @@ public sealed class PutByteOperation : IFileServerOperation
 
     /// <summary>
     /// Gets <c>true</c>: the operation needs a logged-in caller. The dispatcher answers an
-    /// unauthenticated caller with "Who are you ?" and never calls <see cref="Execute"/>, so
+    /// unauthenticated caller with "Who are you?" and never calls <see cref="Execute"/>, so
     /// <see cref="FsOpCall.Session"/> is non-null inside it.
     /// </summary>
     public bool RequiresLogin => true;
@@ -51,15 +51,19 @@ public sealed class PutByteOperation : IFileServerOperation
     /// Everything the operation needs: the request, the decoded header, the session, and services.
     /// </param>
     /// <returns>
-    /// Success, or 0xDE "Channel ?" for an unknown or read-only channel.
+    /// Success, 0xDE "Channel" for an unknown channel, or 0xC1 "File read only" for a read-only one.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
         byte handle = AcornFileHandles.DivHandle(call.FsRequest.Urd, call.Context.Configuration.ManyHandles);
         byte value = call.FsRequest.Cwd;
         OpenFileHandle? open = call.Context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
-        if (open == null || open.ReadOnly)
-            return FileServerReply.Error(FileServerErrors.BadChannel, "Channel ?");
+        if (open == null)
+            return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
+
+        // A file not open for update: Level 3 RDERRN 0xC1 "File read only" (Rman02, Rman04).
+        if (open.ReadOnly)
+            return FileServerReply.Error(FileServerErrors.FileReadOnly, "File read only");
 
         bool seqOk = ChannelSequence.Matches(open.Sequence, call.Request.Control);
         open.SeekToCursor(!seqOk);

@@ -202,7 +202,7 @@ public sealed class EconetUserDirectory
         RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
         if (user == null)
         {
-            errorMessage = "Who are you ?";
+            errorMessage = "Who are you?";
             return false;
         }
 
