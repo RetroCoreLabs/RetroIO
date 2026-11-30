@@ -13,27 +13,55 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 
-using Xunit;
-using Xunit.Abstractions;
+using NUnit.Framework;
 
 namespace RetroIO.Protocols.Zosmf.Tests.Live
 {
     /// <summary>
-    /// The client against a real mvsMF in the TK5 container (<see cref="MvsMfContainer"/>). Category
-    /// <c>MvsMf</c>: needs Docker, the image and <c>%USERPROFILE%\.retroterm\mvsmf-tests.json</c>, and
-    /// FAILS without them. Run with <c>dotnet test --filter Category=MvsMf</c>.
+    /// The client against a real mvsMF: a running server the settings name, or the TK5 container
+    /// (<see cref="MvsMfContainer"/>). Category <c>MvsMf</c>. Run with
+    /// <c>dotnet test --filter Category=MvsMf</c>.
     /// </summary>
-    [Collection("MvsMf")]
-    [Trait("Category", "MvsMf")]
+    /// <remarks>
+    /// When no server is there (no <c>%USERPROFILE%\.retroterm\mvsmf-tests.json</c>, no Docker, no
+    /// image, or nothing answering at the address the settings name) every test SKIPS, the way the
+    /// other live tests in RetroIO do (NUnit <c>Assert.Ignore</c> in <c>OneTimeSetUp</c>). The skip
+    /// message says what they need and which address they expected. Decided by Ronny, 30 November
+    /// 2026. Where the server is there they run in full, and a server that is there but cannot be
+    /// used (a host port taken, a failed docker run) still FAILS them.
+    /// </remarks>
+    [TestFixture]
+    [Category("MvsMf")]
+    [NonParallelizable]
     public class MvsMfLiveTests
     {
-        private readonly MvsMfContainer _mvs;
-        private readonly ITestOutputHelper _out;
+        private readonly MvsMfContainer _mvs = new MvsMfContainer();
 
-        public MvsMfLiveTests(MvsMfContainer mvs, ITestOutputHelper output)
+        [OneTimeSetUp]
+        public async Task StartServer()
         {
-            _mvs = mvs;
-            _out = output;
+            await _mvs.StartAsync();
+            if (_mvs.SkipReason != null)
+            {
+                string message = _mvs.SkipMessage;
+
+                // The log line: shown in the test output even where the runner hides skip reasons.
+                TestContext.Progress.WriteLine(message);
+                Assert.Ignore(message);
+            }
+
+            if (_mvs.StartError != null)
+            {
+                Assert.Fail(_mvs.StartError);
+            }
+
+            TestContext.Progress.WriteLine("mvsMF answered at " + _mvs.BaseAddress + " after " + _mvs.StartTime.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s");
+        }
+
+        [OneTimeTearDown]
+        public async Task StopServer()
+        {
+            await _mvs.StopAsync();
         }
 
         // A data set qualifier unique to this run: a letter and seven digits.
@@ -42,24 +70,27 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
             return letter + (Environment.TickCount64 % 10_000_000).ToString("D7", System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        [Fact]
+        [Test]
         public async Task DiscoveryWithoutALoginSaysLoginRequiredWithTheSystemNameAsRealm()
         {
-            _mvs.Require();
-            _out.WriteLine("mvsMF answered " + _mvs.StartTime.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s after docker run");
+            TestContext.Out.WriteLine("mvsMF answered " + _mvs.StartTime.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s");
 
             ZosmfDiscovery found = await ZosmfClient.DiscoverAsync(_mvs.BaseAddress, TimeSpan.FromSeconds(5));
 
-            Assert.Equal(ZosmfPresence.LoginRequired, found.Presence);
-            Assert.Equal("TK5R", found.Realm);
+            Assert.That(found.Presence, Is.EqualTo(ZosmfPresence.LoginRequired));
+            Assert.That(found.Realm, Is.EqualTo("TK5R"));
         }
 
-        [Fact]
+        [Test]
         public async Task TheContainers3270PortStartsTelnetNegotiationWithDoTerminalType()
         {
-            _mvs.Require();
             using var socket = new TcpClient();
-            await socket.ConnectAsync(IPAddress.Loopback, MvsMfContainer.Tn3270Port);
+            if (_mvs.Tn3270PortInUse <= 0)
+            {
+                Assert.Ignore("No 3270 port for the running server at " + _mvs.BaseAddress + ": set " + MvsMfSettings.Tn3270PortVariable + " or \"tn3270Port\" in " + MvsMfSettings.FilePath + ".");
+            }
+
+            await socket.ConnectAsync(_mvs.Tn3270Host, _mvs.Tn3270PortInUse);
             NetworkStream stream = socket.GetStream();
             stream.ReadTimeout = 10_000;
             byte[] first = new byte[3];
@@ -67,42 +98,41 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
             while (got < 3)
             {
                 int n = await stream.ReadAsync(first.AsMemory(got));
-                Assert.True(n > 0, "The 3270 port closed after " + got + " bytes.");
+                Assert.That(n, Is.GreaterThan(0), "The 3270 port closed after " + got + " bytes.");
                 got += n;
             }
 
             // IAC DO TERMINAL-TYPE (RFC 854, RFC 1091): measured as Hercules' first bytes.
-            Assert.Equal(new byte[] { 0xFF, 0xFD, 0x18 }, first);
+            Assert.That(first, Is.EqualTo(new byte[] { 0xFF, 0xFD, 0x18 }));
         }
 
-        [Fact]
+        [Test]
         public async Task LoginGivesATokenThatWorksAloneAndLogoutEndsIt()
         {
             using ZosmfClient client = _mvs.NewClient();
 
             string token = await client.LoginAsync();
             ZosmfInfo info = await client.GetInfoAsync();
-            Assert.Equal("MVS 3.8j", info.ZosVersion);
-            _out.WriteLine("mvsMF " + info.FullVersion);
+            Assert.That(info.ZosVersion, Is.EqualTo("MVS 3.8j"));
+            TestContext.Out.WriteLine("mvsMF " + info.FullVersion);
 
-            Assert.Equal(HttpStatusCode.OK, await StatusWithCookieOnly(token));
+            Assert.That(await StatusWithCookieOnly(token), Is.EqualTo(HttpStatusCode.OK));
             await client.LogoutAsync();
-            Assert.Null(client.Token);
-            Assert.Equal(HttpStatusCode.Unauthorized, await StatusWithCookieOnly(token));
+            Assert.That(client.Token, Is.Null);
+            Assert.That(await StatusWithCookieOnly(token), Is.EqualTo(HttpStatusCode.Unauthorized));
         }
 
-        [Fact]
+        [Test]
         public async Task AWrongPasswordIsLoginRefused()
         {
-            _mvs.Require();
             using var client = new ZosmfClient(_mvs.BaseAddress, _mvs.Settings.User, "NOTRIGHT");
 
-            ZosmfException e = await Assert.ThrowsAsync<ZosmfException>(() => client.GetInfoAsync());
+            ZosmfException e = Assert.ThrowsAsync<ZosmfException>(async () => await client.GetInfoAsync())!;
 
-            Assert.Equal(ZosmfErrorKind.LoginRefused, e.Kind);
+            Assert.That(e.Kind, Is.EqualTo(ZosmfErrorKind.LoginRefused));
         }
 
-        [Fact]
+        [Test]
         public async Task APartitionedDataSetCanBeCreatedWrittenReadListedAndDeleted()
         {
             using ZosmfClient client = _mvs.NewClient();
@@ -112,45 +142,45 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
             await client.CreateDataSetAsync(name, allocation);
             try
             {
-                ZosmfException again = await Assert.ThrowsAsync<ZosmfException>(() => client.CreateDataSetAsync(name, allocation));
-                _out.WriteLine("second create: " + again.Message);
+                ZosmfException again = Assert.ThrowsAsync<ZosmfException>(async () => await client.CreateDataSetAsync(name, allocation))!;
+                TestContext.Out.WriteLine("second create: " + again.Message);
 
                 await client.WriteTextAsync(name, "MEMA", "LINE ONE\nLINE TWO   \n");
                 await client.WriteTextAsync(name, "MEMB", "B\n");
 
                 string text = await client.ReadTextAsync(name, "MEMA");
-                Assert.Equal("LINE ONE\nLINE TWO\n", text);
+                Assert.That(text, Is.EqualTo("LINE ONE\nLINE TWO\n"));
 
                 byte[] raw = await client.ReadBinaryAsync(name, "MEMA");
                 byte[][] records = ZosmfClient.SplitRecords(raw, 80);
-                Assert.Equal(2, records.Length);
-                Assert.Equal(new byte[] { 0xD3, 0xC9, 0xD5, 0xC5, 0x40, 0xD6, 0xD5, 0xC5, 0x40 }, records[0].AsSpan(0, 9).ToArray());
-                Assert.Equal(0x40, records[1][79]);
+                Assert.That(records.Length, Is.EqualTo(2));
+                Assert.That(records[0].AsSpan(0, 9).ToArray(), Is.EqualTo(new byte[] { 0xD3, 0xC9, 0xD5, 0xC5, 0x40, 0xD6, 0xD5, 0xC5, 0x40 }));
+                Assert.That(records[1][79], Is.EqualTo(0x40));
 
                 List<string> members = await client.ListMembersAsync(name, 2);
-                Assert.Equal(new[] { "MEMA", "MEMB" }, members.ToArray());
+                Assert.That(members.ToArray(), Is.EqualTo(new[] { "MEMA", "MEMB" }));
 
                 List<DataSetInfo> found = await client.ListDataSetsAsync(name);
-                Assert.Single(found);
-                Assert.Equal("PO", found[0].Dsorg);
-                Assert.Equal(80, found[0].LreclValue);
+                Assert.That(found, Has.Count.EqualTo(1));
+                Assert.That(found[0].Dsorg, Is.EqualTo("PO"));
+                Assert.That(found[0].LreclValue, Is.EqualTo(80));
 
                 await client.DeleteAsync(name, "MEMA");
-                ZosmfException gone = await Assert.ThrowsAsync<ZosmfException>(() => client.DeleteAsync(name, "MEMA"));
-                Assert.Equal(ZosmfErrorKind.NotFound, gone.Kind);
-                Assert.Equal(5, gone.Reason);
+                ZosmfException gone = Assert.ThrowsAsync<ZosmfException>(async () => await client.DeleteAsync(name, "MEMA"))!;
+                Assert.That(gone.Kind, Is.EqualTo(ZosmfErrorKind.NotFound));
+                Assert.That(gone.Reason, Is.EqualTo(5));
             }
             finally
             {
                 await client.DeleteAsync(name);
             }
 
-            ZosmfException deleted = await Assert.ThrowsAsync<ZosmfException>(() => client.ReadTextAsync(name, "MEMB"));
-            Assert.Equal(ZosmfErrorKind.NotFound, deleted.Kind);
-            Assert.Equal(4, deleted.Reason);
+            ZosmfException deleted = Assert.ThrowsAsync<ZosmfException>(async () => await client.ReadTextAsync(name, "MEMB"))!;
+            Assert.That(deleted.Kind, Is.EqualTo(ZosmfErrorKind.NotFound));
+            Assert.That(deleted.Reason, Is.EqualTo(4));
         }
 
-        [Fact]
+        [Test]
         public async Task ASequentialDataSetTakesBinaryRecordsAndPadsTheLastWithZeros()
         {
             using ZosmfClient client = _mvs.NewClient();
@@ -167,15 +197,15 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
                 await client.WriteBinaryAsync(name, null, data);
                 byte[] back = await client.ReadBinaryAsync(name);
 
-                Assert.Equal(60, back.Length);
-                Assert.Equal(data, back.AsSpan(0, 45).ToArray());
+                Assert.That(back.Length, Is.EqualTo(60));
+                Assert.That(back.AsSpan(0, 45).ToArray(), Is.EqualTo(data));
                 for (int i = 45; i < 60; i++)
                 {
-                    Assert.Equal(0x00, back[i]);
+                    Assert.That(back[i], Is.EqualTo(0x00));
                 }
 
-                ZosmfException asPds = await Assert.ThrowsAsync<ZosmfException>(() => client.ListMembersAsync(name));
-                _out.WriteLine("member list of a sequential data set: " + asPds.Message);
+                ZosmfException asPds = Assert.ThrowsAsync<ZosmfException>(async () => await client.ListMembersAsync(name))!;
+                TestContext.Out.WriteLine("member list of a sequential data set: " + asPds.Message);
             }
             finally
             {
@@ -183,7 +213,7 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
             }
         }
 
-        [Fact]
+        [Test]
         public async Task PagedDataSetListMatchesTheListInOneAnswer()
         {
             using ZosmfClient client = _mvs.NewClient();
@@ -191,16 +221,16 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
             ZosmfPage<DataSetInfo> whole = await client.ListDataSetsPageAsync("SYS1.P*", 0);
             List<DataSetInfo> paged = await client.ListDataSetsAsync("SYS1.P*", 2);
 
-            Assert.False(whole.MoreRows);
-            Assert.True(whole.Items.Count > 2);
-            Assert.Equal(whole.Items.Count, paged.Count);
+            Assert.That(whole.MoreRows, Is.False);
+            Assert.That(whole.Items.Count, Is.GreaterThan(2));
+            Assert.That(paged.Count, Is.EqualTo(whole.Items.Count));
             for (int i = 0; i < paged.Count; i++)
             {
-                Assert.Equal(whole.Items[i].Name, paged[i].Name);
+                Assert.That(paged[i].Name, Is.EqualTo(whole.Items[i].Name));
             }
         }
 
-        [Fact]
+        [Test]
         public async Task AJobRunsToOutputAndItsSpoolCanBeReadThenPurged()
         {
             using ZosmfClient client = _mvs.NewClient();
@@ -208,7 +238,7 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
             // MSGCLASS=X keeps the output on the spool; with MSGCLASS=A it was printed and gone (measured).
             JobInfo job = await client.SubmitJobAsync("//RIOBR14 JOB (1),CLASS=A,MSGCLASS=X\n//S1 EXEC PGM=IEFBR14\n");
             JobInfo done = await client.WaitForOutputAsync(job.JobName, job.JobId, TimeSpan.FromSeconds(60));
-            Assert.Equal("CC 0000", done.RetCode);
+            Assert.That(done.RetCode, Is.EqualTo("CC 0000"));
 
             List<SpoolFileInfo> files = await client.ListSpoolFilesAsync(job.JobName, job.JobId);
             int log = -1;
@@ -220,48 +250,48 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
                 }
             }
 
-            Assert.True(log > 0, "no JESMSGLG");
+            Assert.That(log, Is.GreaterThan(0), "no JESMSGLG");
             string text = await client.ReadSpoolFileAsync(job.JobName, job.JobId, log);
-            Assert.Contains("J O B   L O G", text, StringComparison.Ordinal);
+            Assert.That(text, Does.Contain("J O B   L O G"));
 
             List<JobInfo> listed = await client.ListJobsAsync(_mvs.Settings.User, "RIOBR*", 0);
-            Assert.True(listed.Count >= 1);
+            Assert.That(listed.Count, Is.GreaterThanOrEqualTo(1));
 
             JobFeedback purged = await client.PurgeJobAsync(job.JobName, job.JobId);
-            Assert.Equal(0, purged.Status);
-            _out.WriteLine("purge: " + purged.Message);
-            ZosmfException gone = await Assert.ThrowsAsync<ZosmfException>(() => client.GetJobAsync(job.JobName, job.JobId));
-            Assert.Equal(ZosmfErrorKind.NotFound, gone.Kind);
+            Assert.That(purged.Status, Is.EqualTo(0));
+            TestContext.Out.WriteLine("purge: " + purged.Message);
+            ZosmfException gone = Assert.ThrowsAsync<ZosmfException>(async () => await client.GetJobAsync(job.JobName, job.JobId))!;
+            Assert.That(gone.Kind, Is.EqualTo(ZosmfErrorKind.NotFound));
         }
 
-        [Fact]
+        [Test]
         public async Task CancelIsNotThereOnMvsMf130AndAHeldJobCanStillBePurged()
         {
             using ZosmfClient client = _mvs.NewClient();
             JobInfo job = await client.SubmitJobAsync("//RIOHOLD JOB (1),CLASS=A,MSGCLASS=X,TYPRUN=HOLD\n//S1 EXEC PGM=IEFBR14\n");
-            Assert.Null(job.RetCode);
+            Assert.That(job.RetCode, Is.Null);
 
             ZosmfInfo info = await client.GetInfoAsync();
-            ZosmfException noCancel = await Assert.ThrowsAsync<ZosmfException>(() => client.CancelJobAsync(job.JobName, job.JobId));
+            ZosmfException noCancel = Assert.ThrowsAsync<ZosmfException>(async () => await client.CancelJobAsync(job.JobName, job.JobId))!;
 
             // mvsMF added cancel in 1.4.0 (its CHANGELOG, #417); the container has 1.3.0.
-            Assert.Equal("1.3.0", info.FullVersion);
-            Assert.Equal(ZosmfErrorKind.NotFound, noCancel.Kind);
-            Assert.Equal(7, noCancel.Reason);
+            Assert.That(info.FullVersion, Is.EqualTo("1.3.0"));
+            Assert.That(noCancel.Kind, Is.EqualTo(ZosmfErrorKind.NotFound));
+            Assert.That(noCancel.Reason, Is.EqualTo(7));
 
             JobFeedback purged = await client.PurgeJobAsync(job.JobName, job.JobId);
-            Assert.Equal("Request was successful.", purged.Message);
+            Assert.That(purged.Message, Is.EqualTo("Request was successful."));
         }
 
-        [Fact]
+        [Test]
         public async Task JclWithoutAJobCardIsABadRequest()
         {
             using ZosmfClient client = _mvs.NewClient();
 
-            ZosmfException e = await Assert.ThrowsAsync<ZosmfException>(() => client.SubmitJobAsync("JUST TEXT\n"));
+            ZosmfException e = Assert.ThrowsAsync<ZosmfException>(async () => await client.SubmitJobAsync("JUST TEXT\n"))!;
 
-            Assert.Equal(ZosmfErrorKind.BadRequest, e.Kind);
-            Assert.Equal("No valid JOB card found in submitted JCL", e.ServerMessage);
+            Assert.That(e.Kind, Is.EqualTo(ZosmfErrorKind.BadRequest));
+            Assert.That(e.ServerMessage, Is.EqualTo("No valid JOB card found in submitted JCL"));
         }
 
         private async Task<HttpStatusCode> StatusWithCookieOnly(string token)
