@@ -46,3 +46,29 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      but the OCR copy has lost the bit positions, and the code marks bit 14 UNVERIFIED and bit 13
      UNKNOWN (FaObjectHeaderFlags). The manual does not give the 0 DATA, 1 PROG, 2 SYMB, 3 TEXT
      codes. Needs the original scan of that figure, or a SINTRAN listing that sets the bits.
+
+3. **Server security: the front-end user secures the back end** (Ronny, 2026-11-30). Measured
+   today: no server passes its user to the storage behind it; the path escapes are closed
+   (68d6180). The design, waiting for Ronny's go:
+   - Who is asking (a user and their groups) travels with every call through `IFileSystemBackend`;
+     the layer stays. RetroIO never acts as a Windows, Linux or Azure user; the service account
+     does the storage access and the check is made above it.
+   - One rights check in the layer: owner, group and other rights kept with each file. Acorn's
+     owner and public bits and SINTRAN's own, friend and public are translated onto them; SINTRAN
+     friend lists give the friend level.
+   - Users come from the shared user list for every server; COSMOS checks passwords from now on.
+   - Set per storage: the home folder pattern, the public folder, other mapped folders, and a
+     default user (zero or more groups) for a client that gives no user.
+   - TNFS: `/` shows the user's home, public and any mapped folders (FujiNet and Spectranet both
+     move through folders). Econet: like a real Acorn, `$` and other discs reachable, rights
+     decide. COSMOS: `(BOB)FILE` opens when BOB's rights allow it.
+   - COSMOS directories: any number of mount points, each a directory name, so
+     `(PACK-ONE:BOB)FILE` and `(PACK-TWO:BOB)FILE` are in different places. Default: one,
+     named `PACK-ONE`.
+
+   **3b. Safer TNFS logins (low priority).** TNFS sends the user name and password as plain text
+   in the mount request over UDP, and later requests are tied to the login only by a session
+   number anyone on the network can see. To think through and propose: a way that stays usable
+   by FujiNet and Spectranet (which send the plain mount request) while making the password
+   useless to someone listening, for example a one-time or per-client token set up out of band,
+   limiting a login to the client address it came from, or a protected tunnel in front.
