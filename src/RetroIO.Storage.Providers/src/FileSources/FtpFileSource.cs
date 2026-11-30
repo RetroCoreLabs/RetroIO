@@ -28,7 +28,21 @@ namespace RetroIO.Storage.Providers.FileSources
     /// </remarks>
     public sealed class FtpFileSource : FileSourceBase, IFileSource
     {
+        // How long, in milliseconds, to wait for the server: to connect, for a reply on the
+        // command connection, to open a data connection, and for data on it.
+        private const int TimeoutMilliseconds = 30000;
+
         private readonly AsyncFtpClient _client;
+
+        // One command at a time on the shared connection: FTP is one conversation, and two calls
+        // at once would read each other's replies.
+        private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+        private readonly string _host;
+        private readonly int _port;
+        private readonly string _login;
+        private readonly string _password;
+        private readonly bool _useFtps;
+        private readonly bool _allowInvalidCertificate;
         private readonly string _root;
         private readonly bool _readOnly;
         private readonly string _kind;
@@ -66,16 +80,13 @@ namespace RetroIO.Storage.Providers.FileSources
         /// </param>
         public FtpFileSource(string host, int port, string user, string password, string root, bool useFtps, bool allowInvalidCertificate, bool readOnly)
         {
-            string login = string.IsNullOrEmpty(user) ? "anonymous" : user;
-            _client = new AsyncFtpClient(host, login, password ?? string.Empty, port);
-            if (useFtps)
-            {
-                _client.Config.EncryptionMode = FtpEncryptionMode.Explicit;
-                _client.Config.ValidateAnyCertificate = allowInvalidCertificate;
-            }
-
-            _client.Config.ConnectTimeout = 30000;
-            _client.Config.DataConnectionType = FtpDataConnectionType.AutoPassive;
+            _host = host;
+            _port = port;
+            _login = string.IsNullOrEmpty(user) ? "anonymous" : user;
+            _password = password ?? string.Empty;
+            _useFtps = useFtps;
+            _allowInvalidCertificate = allowInvalidCertificate;
+            _client = CreateClient();
             _root = NormalizePath(root);
             _readOnly = readOnly;
             _kind = useFtps ? "ftps" : "ftp";
@@ -107,6 +118,7 @@ namespace RetroIO.Storage.Providers.FileSources
         /// </exception>
         public async Task ConnectNowAsync(CancellationToken cancellationToken = default)
         {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
@@ -114,6 +126,10 @@ namespace RetroIO.Storage.Providers.FileSources
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 throw TranslateFtp(e, "/");
+            }
+            finally
+            {
+                _gate.Release();
             }
         }
 
@@ -135,6 +151,7 @@ namespace RetroIO.Storage.Providers.FileSources
         public async Task<IReadOnlyList<FileMetadata>> ListAsync(string path, CancellationToken cancellationToken = default)
         {
             string p = NormalizePath(path);
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
@@ -142,7 +159,7 @@ namespace RetroIO.Storage.Providers.FileSources
                 FileMetadata[] list = new FileMetadata[items.Length];
                 for (int i = 0; i < items.Length; i++)
                 {
-                    list[i] = ToMetadata(items[i]);
+                    list[i] = ToMetadata(items[i], ChildPath(p, items[i].Name));
                 }
 
                 return list;
@@ -151,21 +168,30 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 throw TranslateFtp(e, p);
             }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         /// <inheritdoc/>
         public async Task<FileMetadata?> GetEntryAsync(string path, CancellationToken cancellationToken = default)
         {
             string p = NormalizePath(path);
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
                 FtpListItem? item = await _client.GetObjectInfo(Full(p), token: cancellationToken).ConfigureAwait(false);
-                return item == null ? null : ToMetadata(item);
+                return item == null ? null : ToMetadata(item, p);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 throw TranslateFtp(e, p);
+            }
+            finally
+            {
+                _gate.Release();
             }
         }
 
@@ -180,13 +206,26 @@ namespace RetroIO.Storage.Providers.FileSources
         public async Task<Stream> OpenReadAsync(string path, CancellationToken cancellationToken = default)
         {
             string p = NormalizePath(path);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            // A file being read keeps its connection busy until the stream is closed, so it gets a
+            // connection of its own. On the shared one every other call would wait for the reader,
+            // and a copy from this source to itself would never end.
+            AsyncFtpClient reader = CreateClient();
             try
             {
-                await ConnectAsync(cancellationToken).ConfigureAwait(false);
-                return await _client.OpenRead(Full(p), FtpDataType.Binary, token: cancellationToken).ConfigureAwait(false);
+                await reader.Connect(cancellationToken).ConfigureAwait(false);
+                Stream data = await reader.OpenRead(Full(p), FtpDataType.Binary, token: cancellationToken).ConfigureAwait(false);
+                return new OwnedConnectionStream(data, reader);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e)
             {
+                reader.Dispose();
+                if (e is OperationCanceledException)
+                {
+                    throw;
+                }
+
                 throw TranslateFtp(e, p);
             }
         }
@@ -201,6 +240,7 @@ namespace RetroIO.Storage.Providers.FileSources
                 throw new FileSourceException(FileSourceError.NotSupported, p, "FTP has no file properties.");
             }
 
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
@@ -210,6 +250,10 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 throw TranslateFtp(e, p);
             }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         /// <inheritdoc/>
@@ -217,6 +261,7 @@ namespace RetroIO.Storage.Providers.FileSources
         {
             string p = NormalizePath(path);
             CheckWritable(p);
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
@@ -226,6 +271,10 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 throw TranslateFtp(e, p);
             }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         /// <inheritdoc/>
@@ -234,6 +283,7 @@ namespace RetroIO.Storage.Providers.FileSources
             string from = NormalizePath(fromPath);
             string to = NormalizePath(toPath);
             CheckWritable(from);
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
@@ -245,6 +295,10 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 throw TranslateFtp(e, from);
             }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         /// <inheritdoc/>
@@ -252,14 +306,26 @@ namespace RetroIO.Storage.Providers.FileSources
         {
             string p = NormalizePath(path);
             CheckWritable(p);
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
-                await _client.CreateDirectory(Full(p), false, cancellationToken).ConfigureAwait(false);
+                // MKD (RFC 959), with the server's reply checked. The client's CreateDirectory gave no
+                // error when vsftpd 3.0.5 refused it (a folder whose parent was not writable): the
+                // call came back as if the folder was made, and only the next write failed.
+                FtpReply reply = await _client.Execute("MKD " + Full(p), cancellationToken).ConfigureAwait(false);
+                if (!reply.Success)
+                {
+                    throw new FileSourceException(FileSourceError.Other, p, "The server refused to make the folder: " + reply.Code + " " + reply.Message, ReplyCode(reply.Code));
+                }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 throw TranslateFtp(e, p);
+            }
+            finally
+            {
+                _gate.Release();
             }
         }
 
@@ -268,6 +334,7 @@ namespace RetroIO.Storage.Providers.FileSources
         {
             string p = NormalizePath(path);
             CheckWritable(p);
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 await ConnectAsync(cancellationToken).ConfigureAwait(false);
@@ -283,6 +350,10 @@ namespace RetroIO.Storage.Providers.FileSources
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 throw TranslateFtp(e, p);
+            }
+            finally
+            {
+                _gate.Release();
             }
         }
 
@@ -301,14 +372,45 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 _disposed = true;
                 _client.Dispose();
+                _gate.Dispose();
             }
         }
 
-        private static FileMetadata ToMetadata(FtpListItem item)
+        /// <summary>
+        /// The path inside the source of an entry in a folder.
+        /// </summary>
+        /// <param name="folder">
+        /// The folder, as a path inside the source.
+        /// </param>
+        /// <param name="name">
+        /// The entry's name.
+        /// </param>
+        /// <returns>
+        /// "/name" at the top, otherwise "folder/name".
+        /// </returns>
+        internal static string ChildPath(string folder, string name)
+        {
+            return folder == "/" ? "/" + name : folder + "/" + name;
+        }
+
+        /// <summary>
+        /// An entry the server listed, as file metadata.
+        /// </summary>
+        /// <param name="item">
+        /// The entry.
+        /// </param>
+        /// <param name="path">
+        /// Its path inside the source; a listing shows only names, so the caller supplies it.
+        /// </param>
+        /// <returns>
+        /// The metadata, with the path set.
+        /// </returns>
+        internal static FileMetadata ToMetadata(FtpListItem item, string path)
         {
             return new FileMetadata
             {
                 Name = item.Name,
+                Path = path,
                 Size = item.Size,
                 IsDirectory = item.Type == FtpObjectType.Directory,
                 ModifiedTime = item.Modified,
@@ -365,6 +467,28 @@ namespace RetroIO.Storage.Providers.FileSources
             return _root == "/" ? path : _root + path;
         }
 
+        // A client for this server, not yet connected. Every wait has the same limit.
+        // TLS session reuse: the library has no setting for it. On Windows the .NET TLS stream
+        // uses the system's TLS, which keeps sessions per server name inside the process and
+        // offers them again on the next connection; whether a data connection resumes the
+        // command connection's session is decided there, not by anything set here.
+        private AsyncFtpClient CreateClient()
+        {
+            AsyncFtpClient client = new AsyncFtpClient(_host, _login, _password, _port);
+            if (_useFtps)
+            {
+                client.Config.EncryptionMode = FtpEncryptionMode.Explicit;
+                client.Config.ValidateAnyCertificate = _allowInvalidCertificate;
+            }
+
+            client.Config.ConnectTimeout = TimeoutMilliseconds;
+            client.Config.ReadTimeout = TimeoutMilliseconds;
+            client.Config.DataConnectionConnectTimeout = TimeoutMilliseconds;
+            client.Config.DataConnectionReadTimeout = TimeoutMilliseconds;
+            client.Config.DataConnectionType = FtpDataConnectionType.AutoPassive;
+            return client;
+        }
+
         private async Task ConnectAsync(CancellationToken cancellationToken)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -372,6 +496,94 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 await _client.Connect(cancellationToken).ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// A file being read over FTP, together with the connection only it uses. Closing the stream
+    /// closes that connection.
+    /// </summary>
+    internal sealed class OwnedConnectionStream : Stream
+    {
+        private readonly Stream _inner;
+        private readonly AsyncFtpClient _client;
+        private bool _closed;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="OwnedConnectionStream"/> class.
+        /// </summary>
+        /// <param name="inner">
+        /// The file's data.
+        /// </param>
+        /// <param name="client">
+        /// The connection the data comes over.
+        /// </param>
+        public OwnedConnectionStream(Stream inner, AsyncFtpClient client)
+        {
+            _inner = inner;
+            _client = client;
+        }
+
+        /// <inheritdoc/>
+        public override bool CanRead => _inner.CanRead;
+
+        /// <inheritdoc/>
+        public override bool CanSeek => _inner.CanSeek;
+
+        /// <inheritdoc/>
+        public override bool CanWrite => false;
+
+        /// <inheritdoc/>
+        public override long Length => _inner.Length;
+
+        /// <inheritdoc/>
+        public override long Position
+        {
+            get => _inner.Position;
+            set => _inner.Position = value;
+        }
+
+        /// <inheritdoc/>
+        public override void Flush()
+        {
+            // Nothing is written, so there is nothing to send.
+        }
+
+        /// <inheritdoc/>
+        public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+
+        /// <inheritdoc/>
+        public override int Read(Span<byte> buffer) => _inner.Read(buffer);
+
+        /// <inheritdoc/>
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => _inner.ReadAsync(buffer, offset, count, cancellationToken);
+
+        /// <inheritdoc/>
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => _inner.ReadAsync(buffer, cancellationToken);
+
+        /// <inheritdoc/>
+        public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
+
+        /// <inheritdoc/>
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !_closed)
+            {
+                _closed = true;
+
+                // The data stream first: closing it reads the server's end-of-transfer reply on
+                // the command connection, which must still be open.
+                _inner.Dispose();
+                _client.Dispose();
+            }
+
+            base.Dispose(disposing);
         }
     }
 }

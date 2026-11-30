@@ -52,6 +52,21 @@ namespace RetroIO.Tests.FileSources
                 Assert.That(list[0].Name, Is.EqualTo("a.bin"));
                 Assert.That(list[0].Size, Is.EqualTo(data.Length));
 
+                // An entry from a listing opens by its own path, with nothing added by the caller.
+                Assert.That(list[0].Path, Is.EqualTo(folder.StartsWith('/') ? folder + "/a.bin" : "/" + folder + "/a.bin"));
+                using (Stream s = await source.OpenReadAsync(list[0].Path))
+                using (MemoryStream back = new MemoryStream())
+                {
+                    await s.CopyToAsync(back);
+                    Assert.That(back.ToArray(), Is.EqualTo(data));
+                }
+
+                // The shared connection stays usable while a file is open for reading.
+                using (Stream open = await source.OpenReadAsync(list[0].Path))
+                {
+                    Assert.That((await source.ListAsync(folder)).Count, Is.EqualTo(1));
+                }
+
                 await source.WriteAsync(folder + "/a.bin", new MemoryStream(new byte[] { 1, 2, 3 }));
                 list = await source.ListAsync(folder);
                 Assert.That(list[0].Size, Is.EqualTo(3), "a second write replaces the file, not only its start");
