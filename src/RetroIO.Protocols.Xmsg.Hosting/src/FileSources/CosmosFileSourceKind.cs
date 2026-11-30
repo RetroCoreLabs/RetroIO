@@ -130,6 +130,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// </summary>
         public XmsgLogHandler? Log { get; set; }
 
+        /// <summary>
+        /// Gets or sets how a serial port is opened for the serial HDLC link, or null for the real
+        /// ports of this computer. Tests set it to an in-memory stream.
+        /// </summary>
+        public SerialPortOpener? SerialPortOpener { get; set; }
+
         /// <inheritdoc/>
         public async Task<IFileSource> OpenAsync(IReadOnlyDictionary<string, string> options, CancellationToken cancellationToken = default)
         {
@@ -163,9 +169,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             CosmosLink opened;
             try
             {
-                opened = await CosmosLink.OpenAsync(config, folder, Log, LinkUpTimeout, cancellationToken).ConfigureAwait(false);
+                opened = await CosmosLink.OpenAsync(config, folder, Log, LinkUpTimeout, cancellationToken, SerialPortOpener).ConfigureAwait(false);
             }
-            catch (Exception e) when (e is System.Net.Sockets.SocketException || e is TimeoutException || e is IOException || e is InvalidOperationException)
+            catch (Exception e) when (e is System.Net.Sockets.SocketException || e is TimeoutException || e is IOException || e is InvalidOperationException || e is UnauthorizedAccessException)
             {
                 throw new FileSourceException(FileSourceError.Protocol, "/", "The COSMOS link did not come up: " + e.Message, null, e);
             }

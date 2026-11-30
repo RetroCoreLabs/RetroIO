@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using RetroIO.Protocols.Xmsg.Live;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
 
@@ -32,11 +33,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     ///  - Ethernet over TCP to a hub or gateway, dialling out or waiting for one peer
     ///    (<c>TcpEthernetBackend</c>);
     ///  - HDLC over TCP, dialling out or waiting for one peer (<c>TcpBridgeTransport</c>), the
-    ///    byte stream an emulated ND machine's HDLC line offers.
+    ///    byte stream an emulated ND machine's HDLC line offers;
+    ///  - HDLC on a serial port of this computer (<c>SerialBridgeTransport</c>), the same byte
+    ///    stream on a cable: only the port and the speed are chosen, always 8N1, no flow control.
     /// <para>
-    /// Not offered because RetroIO cannot do them yet: Ethernet straight on a network adapter (the
-    /// adapter backend is not built, <c>EthernetBackendFactory</c> refuses <c>pcap:</c>), and HDLC
-    /// on a serial port (there is no serial byte transport for the XMSG link).
+    /// Not offered because RetroIO cannot do it yet: Ethernet straight on a network adapter (the
+    /// Xmsg <c>EthernetBackendFactory</c> refuses <c>pcap:</c>).
     /// </para>
     /// <para><b>One link at a time</b></para>
     /// <para>
@@ -126,6 +128,21 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         public const string HdlcTcpServer = "tcp_server";
 
         /// <summary>
+        /// HDLC on a serial port of this computer.
+        /// </summary>
+        public const string HdlcSerial = "serial";
+
+        /// <summary>
+        /// The id of the serial port name.
+        /// </summary>
+        public const string SerialPortId = "serial_port";
+
+        /// <summary>
+        /// The id of the serial speed.
+        /// </summary>
+        public const string SerialSpeedId = "serial_speed";
+
+        /// <summary>
         /// The id of the HDLC TCP host to dial.
         /// </summary>
         public const string HdlcHostId = "hdlc_host";
@@ -136,9 +153,10 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         public const string HdlcPortId = "hdlc_port";
 
         private static readonly string[] s_ethernetModes = { EthernetUdp, EthernetTcpConnect, EthernetTcpListen };
-        private static readonly string[] s_hdlcModes = { HdlcTcpClient, HdlcTcpServer };
+        private static readonly string[] s_hdlcModes = { HdlcTcpClient, HdlcTcpServer, HdlcSerial };
 
-        private static readonly OptionDescription[] s_options =
+        // Everything but the serial port, which is made fresh each time (see Build).
+        private static readonly OptionDescription[] s_fixed =
         {
             new OptionDescription
             {
@@ -203,22 +221,41 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             {
                 Id = HdlcModeId,
                 Label = "HDLC over",
-                Description = "TCP to an HDLC line: connect to it, or wait for it to connect to us. A machine's line is a byte stream of HDLC frames.",
+                Description = "TCP to an HDLC line: connect to it, or wait for it to connect to us; or a serial port of this computer, cabled to the machine's HDLC line. Either way the line carries a byte stream of HDLC frames.",
                 Kind = OptionKind.Choice,
                 Choices = s_hdlcModes,
-                ChoiceLabels = new[] { "TCP, connect", "TCP, wait for the line" },
+                ChoiceLabels = new[] { "TCP, connect", "TCP, wait for the line", "Serial port" },
                 Default = HdlcTcpClient,
                 ShownWhenId = LinkId,
                 ShownWhenValues = new[] { LinkHdlc },
             },
             Host(HdlcHostId, "Line host", "The computer with the HDLC line.", HdlcModeId, new[] { HdlcTcpClient }),
             Port(HdlcPortId, "Line port", "The TCP port of the HDLC line when connecting, or the port to wait on (only on this computer).", 10364, HdlcModeId, new[] { HdlcTcpClient, HdlcTcpServer }),
+            new OptionDescription
+            {
+                Id = SerialSpeedId,
+                Label = "Speed",
+                Description = "The serial speed in bits per second; the machine's line must be set to the same. Always 8 data bits, no parity, 1 stop bit, no flow control. 115200 is the usual speed of a USB serial adapter.",
+                Kind = OptionKind.Choice,
+                Choices = SpeedTexts(),
+                ChoiceLabels = SpeedTexts(),
+                Default = SerialBridgeTransport.DefaultSpeed.ToString(CultureInfo.InvariantCulture),
+                ShownWhenId = HdlcModeId,
+                ShownWhenValues = new[] { HdlcSerial },
+            },
         };
+
+        // Where the serial port goes among the fixed options: just before the speed.
+        private static readonly int s_serialPortAt = IndexOf(SerialSpeedId);
 
         /// <summary>
         /// Gets the settings in the order a window shows them.
         /// </summary>
-        public static IReadOnlyList<OptionDescription> Options => s_options;
+        /// <remarks>
+        /// Made fresh on each call, because the serial port is a choice of the ports present on
+        /// this computer at that moment. When none can be listed, the port is a text field.
+        /// </remarks>
+        public static IReadOnlyList<OptionDescription> Options => Build(SerialBridgeTransport.ListPorts());
 
         /// <summary>
         /// Checks the values and turns them into a link description.
@@ -234,10 +271,22 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// </exception>
         public static CosmosLinkConfig Resolve(IReadOnlyDictionary<string, string> values)
         {
-            Dictionary<string, string> v = ConnectionSettings.Resolve(s_options, values);
+            // The port is checked as a name, not against the ports present now: a port chosen
+            // earlier may be unplugged, and opening the link then says so plainly.
+            Dictionary<string, string> v = ConnectionSettings.Resolve(Build(Array.Empty<string>()), values);
             ushort system = ushort.Parse(v[SystemId], CultureInfo.InvariantCulture);
             if (v[LinkId] == LinkHdlc)
             {
+                if (v[HdlcModeId] == HdlcSerial)
+                {
+                    return new CosmosLinkConfig(
+                        system,
+                        CosmosLinkKind.HdlcSerial,
+                        v[SerialPortId],
+                        int.Parse(v[SerialSpeedId], CultureInfo.InvariantCulture),
+                        0);
+                }
+
                 bool listen = v[HdlcModeId] == HdlcTcpServer;
                 return new CosmosLinkConfig(
                     system,
@@ -261,6 +310,73 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 tcpListen ? string.Empty : v[EthernetHostId],
                 int.Parse(v[EthernetPortId], CultureInfo.InvariantCulture),
                 peer);
+        }
+
+        private static OptionDescription[] Build(string[] ports)
+        {
+            OptionDescription port;
+            if (ports.Length > 0)
+            {
+                port = new OptionDescription
+                {
+                    Id = SerialPortId,
+                    Label = "Serial port",
+                    Description = "The serial port of this computer that is cabled to the machine's HDLC line. These are the ports present now; a port another program has open cannot be used.",
+                    Kind = OptionKind.Choice,
+                    Choices = ports,
+                    ChoiceLabels = ports,
+                    Default = ports[0],
+                    ShownWhenId = HdlcModeId,
+                    ShownWhenValues = new[] { HdlcSerial },
+                };
+            }
+            else
+            {
+                port = new OptionDescription
+                {
+                    Id = SerialPortId,
+                    Label = "Serial port",
+                    Description = "The name of the serial port cabled to the machine's HDLC line, such as COM3 on Windows or /dev/ttyUSB0 on Linux. A port another program has open cannot be used.",
+                    Kind = OptionKind.Text,
+                    MinLength = 1,
+                    MaxLength = 64,
+                    PrintableAsciiOnly = true,
+                    ForbiddenCharacters = " ",
+                    ShownWhenId = HdlcModeId,
+                    ShownWhenValues = new[] { HdlcSerial },
+                };
+            }
+
+            OptionDescription[] all = new OptionDescription[s_fixed.Length + 1];
+            Array.Copy(s_fixed, 0, all, 0, s_serialPortAt);
+            all[s_serialPortAt] = port;
+            Array.Copy(s_fixed, s_serialPortAt, all, s_serialPortAt + 1, s_fixed.Length - s_serialPortAt);
+            return all;
+        }
+
+        private static int IndexOf(string id)
+        {
+            for (int i = 0; i < s_fixed.Length; i++)
+            {
+                if (s_fixed[i].Id == id)
+                {
+                    return i;
+                }
+            }
+
+            throw new InvalidOperationException("No option " + id + ".");
+        }
+
+        private static string[] SpeedTexts()
+        {
+            int[] speeds = SerialBridgeTransport.Speeds;
+            string[] texts = new string[speeds.Length];
+            for (int i = 0; i < speeds.Length; i++)
+            {
+                texts[i] = speeds[i].ToString(CultureInfo.InvariantCulture);
+            }
+
+            return texts;
         }
 
         private static OptionDescription Port(string id, string label, string description, int defaultPort, string shownWhenId, string[] shownWhen)
@@ -338,6 +454,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// Ethernet over TCP, waiting for one peer.
         /// </summary>
         EthernetTcpListen,
+
+        /// <summary>
+        /// HDLC frames on a serial port; the host is the port name and the port is the speed.
+        /// </summary>
+        HdlcSerial,
     }
 
     /// <summary>
@@ -350,10 +471,10 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// The transport.
     /// </param>
     /// <param name="Host">
-    /// The host to dial, or the multicast group for UDP; empty when waiting.
+    /// The host to dial, the multicast group for UDP, or the port name for serial; empty when waiting.
     /// </param>
     /// <param name="Port">
-    /// The TCP or UDP port.
+    /// The TCP or UDP port, or the speed in bits per second for serial.
     /// </param>
     /// <param name="PeerSystem">
     /// The nearest machine's system number on Ethernet; zero on HDLC, where the link learns it.
@@ -363,6 +484,6 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// <summary>
         /// Gets a value indicating whether the link is HDLC.
         /// </summary>
-        public bool IsHdlc => Kind == CosmosLinkKind.HdlcTcpClient || Kind == CosmosLinkKind.HdlcTcpServer;
+        public bool IsHdlc => Kind == CosmosLinkKind.HdlcTcpClient || Kind == CosmosLinkKind.HdlcTcpServer || Kind == CosmosLinkKind.HdlcSerial;
     }
 }

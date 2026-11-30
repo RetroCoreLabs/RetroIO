@@ -168,11 +168,11 @@ This is the same for every driver, not a CP/M call. Blank disks stay where they 
 - `CosmosFileSource` (part 2c, kind id `cosmos`, in `RetroIO.Protocols.Xmsg.Hosting`): `/` lists
   the machines in the nearest machine's name table, `/D100` lists that machine's files for the
   login user. Read, write and delete work; tested live on D100 over HDLC. The link (our system
-  number, HDLC or Ethernet and its fields) is one separate description, `CosmosLinkSettings`,
+  number, HDLC over TCP or a serial port, or Ethernet, and its fields) is one separate description, `CosmosLinkSettings`,
   given to the kind before it opens. A login is per machine (`SetLogin`), SYSTEM with no password
   by default; a refused login is `FileSourceError.LoginRefused`. COSMOS cannot list a machine's
   users (a walk of `(*)` is refused with SINTRAN error 37), so the user is chosen by the login.
-  Left: the Ethernet link types are not yet run against a machine.
+  Left: the Ethernet link types and HDLC on a serial port are not yet run against a machine.
 - **Servers serve any source.** One adapter puts an `IFileSource` behind what the TNFS, Econet and
   COSMOS servers read from today. A server can then serve a disk image, a folder or another server
   with no extra code. The four copies of the property block and the two "build a VfsCore and wrap

@@ -25,6 +25,8 @@
          is the Ethernet sibling of LapbLayerAdapter. RetroIO.Protocols.Xmsg.Ethernet itself stays free of any
          reference to RetroIO.Protocols.Xmsg.Node - the adapter lives here, on the replaceable live side. -->
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Ethernet\src\RetroIO.Protocols.Xmsg.Ethernet.csproj" />
+    <!-- SerialBridgeTransport: the HDLC line on a real serial port. -->
+    <PackageReference Include="System.IO.Ports" />
   </ItemGroup>
 
   <ItemGroup>

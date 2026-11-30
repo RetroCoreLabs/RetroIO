@@ -24,6 +24,20 @@ using RetroIO.Protocols.Xmsg.Node.Services;
 namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 {
     /// <summary>
+    /// Opens a serial port by name and speed and gives its byte stream.
+    /// </summary>
+    /// <param name="portName">
+    /// The port, such as <c>COM3</c>.
+    /// </param>
+    /// <param name="speed">
+    /// The speed in bits per second.
+    /// </param>
+    /// <returns>
+    /// The open port's stream; disposing it closes the port.
+    /// </returns>
+    public delegate System.IO.Stream SerialPortOpener(string portName, int speed);
+
+    /// <summary>
     /// One live XMSG link to the nearest COSMOS machine, with a node of our own on it, that runs
     /// client jobs (a name-table walk, a file-access conversation) one at a time.
     /// </summary>
@@ -60,7 +74,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private XmsgNodeHost? _host;
         private LapbLayer? _lapb;
         private LapbLayerAdapter? _adapter;
-        private TcpBridgeTransport? _tcp;
+        private IByteDuplex? _line;
         private EthernetLink? _ethernet;
         private Task? _loop;
         private ICosmosJob? _current;
@@ -69,9 +83,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private int _ethernetOpened;
         private bool _disposed;
 
-        private CosmosLink(CosmosLinkConfig config)
+        private readonly SerialPortOpener? _openSerial;
+
+        private CosmosLink(CosmosLinkConfig config, SerialPortOpener? openSerial)
         {
             _config = config;
+            _openSerial = openSerial;
         }
 
         /// <summary>
@@ -107,18 +124,22 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// <param name="cancellationToken">
         /// Stops the wait.
         /// </param>
+        /// <param name="openSerial">
+        /// Opens a serial port by name and speed for the serial HDLC link, or null for the real
+        /// ports of this computer (<see cref="SerialBridgeTransport.OpenPort"/>).
+        /// </param>
         /// <returns>
         /// The open link.
         /// </returns>
         /// <exception cref="TimeoutException">
         /// Thrown when the link does not come up in time.
         /// </exception>
-        public static async Task<CosmosLink> OpenAsync(CosmosLinkConfig config, string stateFolder, XmsgLogHandler? log, TimeSpan timeout, CancellationToken cancellationToken)
+        public static async Task<CosmosLink> OpenAsync(CosmosLinkConfig config, string stateFolder, XmsgLogHandler? log, TimeSpan timeout, CancellationToken cancellationToken, SerialPortOpener? openSerial = null)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(stateFolder);
             System.IO.Directory.CreateDirectory(stateFolder);
-            CosmosLink link = new CosmosLink(config) { Log = log };
+            CosmosLink link = new CosmosLink(config, openSerial) { Log = log };
             try
             {
                 await link.StartAsync(stateFolder, cancellationToken).ConfigureAwait(false);
@@ -231,7 +252,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             {
                 _adapter?.Dispose();
                 _ethernet?.Dispose();
-                _tcp?.Dispose();
+                (_line as IDisposable)?.Dispose();
                 _stop.Dispose();
             }
         }
@@ -261,12 +282,24 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 
             if (_config.IsHdlc)
             {
-                _tcp = _config.Kind == CosmosLinkKind.HdlcTcpClient
-                    ? await TcpBridgeTransport.ConnectAsync(_config.Host, _config.Port, cancellationToken).ConfigureAwait(false)
-                    : await TcpBridgeTransport.ListenAsync(_config.Port, cancellationToken).ConfigureAwait(false);
+                string id;
+                if (_config.Kind == CosmosLinkKind.HdlcSerial)
+                {
+                    // The same HDLC byte stream as the TCP bridge, on a serial port: 8N1, no flow control.
+                    SerialPortOpener open = _openSerial ?? SerialBridgeTransport.OpenPort;
+                    _line = new SerialBridgeTransport(open(_config.Host, _config.Port));
+                    id = "serial:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    _line = _config.Kind == CosmosLinkKind.HdlcTcpClient
+                        ? await TcpBridgeTransport.ConnectAsync(_config.Host, _config.Port, cancellationToken).ConfigureAwait(false)
+                        : await TcpBridgeTransport.ListenAsync(_config.Port, cancellationToken).ConfigureAwait(false);
+                    id = "hdlc:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture);
+                }
+
                 _lapb = new LapbLayer(self);
-                string id = "hdlc:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture);
-                _adapter = new LapbLayerAdapter(id, _tcp, _lapb) { Log = Write };
+                _adapter = new LapbLayerAdapter(id, _line, _lapb) { Log = Write };
                 _host = new XmsgNodeHost(_adapter, self, routes, store, _clientPorts);
                 Wire(_host, stateFolder);
                 _adapter.LoopTick += Tick;
