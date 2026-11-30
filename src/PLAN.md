@@ -41,8 +41,9 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      file's attributes (Set object info, function 19) and the folder-or-file defect in BUGS.md,
      which needs a real Acorn file server's Examine reply before it is fixed.
    - **2c. COSMOS source, what is left**: the Ethernet link types are described and built but
-     have not been run against a machine; a test against RetroIO's own COSMOS file server is not
-     written (only the live D100 tests exist). See BUGS.md for reading an older file version.
+     have not been run against a machine. RetroIO's own COSMOS file server reads the password but
+     does not check it, so a wrong password can only be tested on a real machine (the live D100
+     test). See BUGS.md for reading an older file version.
    - **2g. Coded numbers still shown as bare numbers** (RetroCommander's rule, 2026-11-29: a
      value people read in another form is not a bare number). Done: the Unix mode (rwxr-xr-x)
      and the OS-9 attributes (os9.access letters beside the number). Left, blocked on a source:
