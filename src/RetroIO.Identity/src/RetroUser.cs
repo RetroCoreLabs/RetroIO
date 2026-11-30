@@ -120,6 +120,13 @@ namespace RetroIO.Identity
         public Dictionary<string, string> Metadata { get; set; } = new();
 
         /// <summary>
+        /// The user's friends: at most <see cref="RetroFriend.MaxFriendsPerUser"/> other users, each
+        /// with its own mask. A friend gets that mask ANDed with the friend level of this user's files.
+        /// Change it through <see cref="IRetroIDP.SetFriendAsync"/> so the limit is kept.
+        /// </summary>
+        public List<RetroFriend> Friends { get; set; } = new();
+
+        /// <summary>
         /// Gets whether TNFS access is allowed, which is true when AllowTnfs is not set.
         /// </summary>
         public bool EffectiveAllowTnfs => AllowTnfs ?? true;

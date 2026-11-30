@@ -288,7 +288,114 @@ namespace RetroIO.Identity
                     group.Members.Remove(userId);
                 }
 
+                // Remove from every other user's friend list, so a deleted user is nobody's friend.
+                foreach (RetroUser other in _users.Values)
+                {
+                    List<RetroFriend> friends = other.Friends;
+                    for (int i = friends.Count - 1; i >= 0; i--)
+                    {
+                        if (friends[i].UserId == userId)
+                        {
+                            friends.RemoveAt(i);
+                        }
+                    }
+                }
+
                 return true;
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        /// <inheritdoc/>
+        public async ValueTask<bool> SetFriendAsync(Guid ownerId, Guid friendId, byte mask, CancellationToken ct = default)
+        {
+            await _lock.WaitAsync(ct);
+            try
+            {
+                if (ownerId == friendId
+                    || !_users.TryGetValue(ownerId, out RetroUser? owner)
+                    || !_users.ContainsKey(friendId))
+                {
+                    return false;
+                }
+
+                // Only the five rights bits mean anything; keep the rest clear.
+                byte cleanMask = (byte)(mask & 0x1F);
+                List<RetroFriend> friends = owner.Friends;
+                for (int i = 0; i < friends.Count; i++)
+                {
+                    if (friends[i].UserId == friendId)
+                    {
+                        friends[i].Mask = cleanMask;
+                        return true;
+                    }
+                }
+
+                if (friends.Count >= RetroFriend.MaxFriendsPerUser)
+                {
+                    return false;
+                }
+
+                friends.Add(new RetroFriend { UserId = friendId, Mask = cleanMask });
+                return true;
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        /// <inheritdoc/>
+        public async ValueTask<bool> RemoveFriendAsync(Guid ownerId, Guid friendId, CancellationToken ct = default)
+        {
+            await _lock.WaitAsync(ct);
+            try
+            {
+                if (!_users.TryGetValue(ownerId, out RetroUser? owner))
+                {
+                    return false;
+                }
+
+                List<RetroFriend> friends = owner.Friends;
+                for (int i = 0; i < friends.Count; i++)
+                {
+                    if (friends[i].UserId == friendId)
+                    {
+                        friends.RemoveAt(i);
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
+        /// <inheritdoc/>
+        public async ValueTask<RetroFriend[]> GetFriendsAsync(Guid ownerId, CancellationToken ct = default)
+        {
+            await _lock.WaitAsync(ct);
+            try
+            {
+                if (!_users.TryGetValue(ownerId, out RetroUser? owner))
+                {
+                    return Array.Empty<RetroFriend>();
+                }
+
+                List<RetroFriend> friends = owner.Friends;
+                RetroFriend[] copy = new RetroFriend[friends.Count];
+                for (int i = 0; i < copy.Length; i++)
+                {
+                    copy[i] = new RetroFriend { UserId = friends[i].UserId, Mask = friends[i].Mask };
+                }
+
+                return copy;
             }
             finally
             {

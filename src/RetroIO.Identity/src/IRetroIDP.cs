@@ -58,6 +58,62 @@ namespace RetroIO.Identity
         ValueTask<RetroUser[]> ListUsersAsync(CancellationToken ct = default);
 
         // ====================================================================
+        // FRIENDS
+        // ====================================================================
+
+        /// <summary>
+        /// Adds a friend to a user's friend list, or changes the mask of one already there.
+        /// </summary>
+        /// <param name="ownerId">
+        /// The user whose friend list is changed.
+        /// </param>
+        /// <param name="friendId">
+        /// The user to make a friend. Must be a user, not a group, and not the owner.
+        /// </param>
+        /// <param name="mask">
+        /// The friend's own mask (read 1, write 2, append 4, common 8, directory 16).
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels the wait.
+        /// </param>
+        /// <returns>
+        /// True when stored. False when either user does not exist, the two are the same user, or the
+        /// owner already has the most friends allowed (eight).
+        /// </returns>
+        ValueTask<bool> SetFriendAsync(Guid ownerId, Guid friendId, byte mask, CancellationToken ct = default);
+
+        /// <summary>
+        /// Takes a friend off a user's friend list.
+        /// </summary>
+        /// <param name="ownerId">
+        /// The user whose friend list is changed.
+        /// </param>
+        /// <param name="friendId">
+        /// The friend to remove.
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels the wait.
+        /// </param>
+        /// <returns>
+        /// True when the friend was on the list and is now gone.
+        /// </returns>
+        ValueTask<bool> RemoveFriendAsync(Guid ownerId, Guid friendId, CancellationToken ct = default);
+
+        /// <summary>
+        /// Reads a user's friend list.
+        /// </summary>
+        /// <param name="ownerId">
+        /// The user whose friends are wanted.
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels the wait.
+        /// </param>
+        /// <returns>
+        /// A copy of the list; empty when the user has none or does not exist.
+        /// </returns>
+        ValueTask<RetroFriend[]> GetFriendsAsync(Guid ownerId, CancellationToken ct = default);
+
+        // ====================================================================
         // PASSWORD MANAGEMENT
         // ====================================================================
 
