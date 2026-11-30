@@ -69,7 +69,7 @@ public static class EconetVfsDiscs
         // The discs are opened when the server is made, at start-up, because the rights check in front
         // of each disc needs the user store's friend lists from the services. Every holder of a disc
         // (the server, and the management API through ServedStorages) gets this one opening.
-        ServedStorages served = new ServedStorages();
+        ServedStorages served = RegisteredServedStorages(services);
         services.AddSingleton(sp =>
         {
             (CompositeVfsFileSystemBackend composite, ServedSources sources) = BuildComposite(
@@ -82,14 +82,55 @@ public static class EconetVfsDiscs
         services.AddSingleton(sp => sp.GetRequiredService<OpenedDiscs>().Sources);
         services.AddSingleton(sp => new EconetFileSystem(sp.GetRequiredService<OpenedDiscs>().Composite));
 
-        // Asking for the served storages opens the discs first, so the management API never finds the
-        // list empty and opens a disc a second time.
+        return services;
+    }
+
+    /// <summary>
+    /// Gets the list of storages the running servers have open, already added to the services, or adds
+    /// one now. One list for the whole host: the Econet discs and the XMSG file server both put their
+    /// openings in it, and the management API changes rights through them, so a change reaches the
+    /// running server at its next file open with no restart.
+    /// </summary>
+    /// <param name="services">
+    /// The host's services.
+    /// </param>
+    /// <returns>
+    /// The list.
+    /// </returns>
+    public static ServedStorages RegisteredServedStorages(IServiceCollection services)
+    {
+        for (int i = 0; i < services.Count; i++)
+        {
+            if (services[i].ServiceType == typeof(ServedStoragesSlot) && services[i].ImplementationInstance is ServedStoragesSlot found)
+            {
+                return found.Served;
+            }
+        }
+
+        ServedStorages made = new ServedStorages();
+        services.AddSingleton(new ServedStoragesSlot(made));
+
+        // Asking for the served storages opens the Econet discs first (when there are any), so the
+        // management API never finds the list empty and opens a disc a second time.
         services.AddSingleton(sp =>
         {
-            sp.GetRequiredService<OpenedDiscs>();
-            return served;
+            sp.GetService<OpenedDiscs>();
+            return made;
         });
-        return services;
+        return made;
+    }
+
+    /// <summary>
+    /// Holds the one list of served storages, so a second caller finds the list the first one added.
+    /// </summary>
+    private sealed class ServedStoragesSlot
+    {
+        public ServedStoragesSlot(ServedStorages served)
+        {
+            Served = served;
+        }
+
+        public ServedStorages Served { get; }
     }
 
     /// <summary>
@@ -303,6 +344,14 @@ public static class EconetVfsDiscs
             StorageFolderSettings rightsSettings = DiscRightsSettings(disc, registryMounts, folderRegistry);
             RightsCheckingFileSystemBackend rights = new RightsCheckingFileSystemBackend(backend, rightsSettings, friends);
             served?.Add(StorageFolderRegistry.EconetDiscId(disc.Index), rights, hostRoot);
+
+            // A disc made from a mounts.json volume is also that volume to the management API (mount: and
+            // the volume id). Without this the API opened the volume a second time, with its own rights
+            // cache, and the server judged with the rights from before the change until a restart.
+            if (!string.IsNullOrEmpty(disc.MountRef))
+            {
+                served?.Add(StorageFolderRegistry.MountId(disc.MountRef), rights, hostRoot);
+            }
             mounts.Add(new CompositeVfsFileSystemBackend.DiscMount(dirName, rights));
         }
 

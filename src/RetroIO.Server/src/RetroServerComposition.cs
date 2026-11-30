@@ -265,8 +265,11 @@ public static class RetroServerComposition
                         RetroIO.Storage.Core.IFileFriendDirectory? friends = idp == null
                             ? null
                             : new RetroIO.Server.Hosting.RetroIdpFileFriendDirectory(idp);
+                        // The single store made from a mounts.json volume is put in the served storages, so the
+                        // management API changes its rights through this opening and the running server sees them.
                         filePacks = XmsgFileServerStore.BuildPacks(
-                            nodeConfig, faCache, registry, userExists, archive, origins, folderRegistry, friends, out IDisposable? fileSource);
+                            nodeConfig, faCache, registry, userExists, archive, origins, folderRegistry, friends,
+                            RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredServedStorages(services), out IDisposable? fileSource);
                         if (filePacks != null && idp != null)
                         {
                             // A pack with security on checks the SINTRAN password word stored beside the hash.

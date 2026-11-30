@@ -485,6 +485,106 @@ public class RightsControllerTests
     }
 
     /// <summary>
+    /// A rights change on the mounts.json volume the XMSG file server serves (mount: and the volume id)
+    /// reaches the running file server at its next file open, with no restart: the API works on the file
+    /// server's own opening, not on a second one whose rights cache the server never sees.
+    /// </summary>
+    [Test]
+    public async Task Put_OnTheVolumeTheXmsgFileServerServes_IsSeenAtTheNextOpen()
+    {
+        string volumeFolder = Path.Combine(_top, "xmsg-volume");
+        Directory.CreateDirectory(Path.Combine(volumeFolder, "BOB"));
+        File.WriteAllBytes(Path.Combine(volumeFolder, "BOB", "F"), new byte[] { 1 });
+        UnifiedMountEntry volume = new UnifiedMountEntry
+        {
+            VolumeId = "vol",
+            ProviderType = "native",
+            SourceUri = volumeFolder,
+            Folders = new StorageFolderSettings { CheckRights = true },
+        };
+        UnifiedMountConfig mounts = new UnifiedMountConfig();
+        mounts.Mounts.Add(volume);
+        UnifiedMountConfigStore.Save(mounts, Path.Combine(_data, "mounts.json"));
+        XmsgNodeServerConfiguration node = new XmsgNodeServerConfiguration { FileServerEnabled = true, FileServerMountRef = "vol" };
+
+        StorageFolderRegistry registry = new StorageFolderRegistry();
+        ServedStorages served = new ServedStorages();
+        FaPackSet? packs = XmsgFileServerStore.BuildPacks(
+            node, Path.Combine(_top, "fa-cache"), mounts.Mounts, null, null, null, registry, null, served, out IDisposable? keepOpen);
+        using (keepOpen)
+        {
+            FaUserFolders folders = packs!.Find(FaPackSet.DefaultPackName)!.Folders;
+            IFileSystemBackend server = folders.Backend!;
+            string file = server.CombinePath(server.CombinePath(folders.Root, "BOB"), "F");
+
+            // ALICE reads BOB's file through the server: the defaults let others read, and the server now
+            // holds those rights in its cache.
+            UserSecurityContext alice = new UserSecurityContext("ALICE", "ALICE");
+            using (server.OpenFile(alice, file, FileMode.Open, FileAccess.Read))
+            {
+            }
+
+            RightsController controller = new RightsController(null, null, null, _data, registry, served);
+            controller.ControllerContext = Make(true).ControllerContext;
+            FileRightsDto change = new FileRightsDto { Owner = "BOB", OwnerRights = "RWACD", FriendRights = string.Empty, OtherRights = string.Empty };
+            Data(await controller.PutEntry("mount:vol", "BOB/F", change));
+
+            Assert.Throws<UnauthorizedAccessException>(
+                () => server.OpenFile(alice, file, FileMode.Open, FileAccess.Read).Dispose(),
+                "the running file server still reads with the rights from before the change");
+        }
+    }
+
+    /// <summary>
+    /// A rights change on a mounts.json volume an Econet disc is made from, named as the volume (mount: and
+    /// the volume id), reaches the running Econet server at once, as a change named as the disc does.
+    /// </summary>
+    [Test]
+    public async Task Put_OnTheVolumeAnEconetDiscIsMadeFrom_IsSeenByTheServerAtOnce()
+    {
+        string volumeFolder = Path.Combine(_top, "disc-volume");
+        Directory.CreateDirectory(volumeFolder);
+        File.WriteAllBytes(Path.Combine(volumeFolder, "F"), new byte[] { 1 });
+        UnifiedMountConfig mounts = new UnifiedMountConfig();
+        mounts.Mounts.Add(new UnifiedMountEntry
+        {
+            VolumeId = "dvol",
+            ProviderType = "native",
+            SourceUri = volumeFolder,
+            Folders = new StorageFolderSettings { CheckRights = true },
+        });
+        UnifiedMountConfigStore.Save(mounts, Path.Combine(_data, "mounts.json"));
+        EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
+        econet.RootDirectory = "/econet-root";
+        econet.Discs = new List<EconetDiscConfiguration>
+        {
+            new EconetDiscConfiguration { Index = 0, AcornName = "AAA", MountRef = "dvol" },
+        };
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.EconetConfigurationFileName, econet);
+
+        StorageFolderRegistry registry = new StorageFolderRegistry();
+        ServedStorages served = new ServedStorages();
+        (RetroIO.Storage.Providers.CompositeVfsFileSystemBackend server, ServedSources sources) =
+            EconetVfsDiscs.BuildComposite(econet, Path.Combine(_top, "cache"), mounts.Mounts, registry, null, served);
+        using (sources)
+        {
+            UserSecurityContext bob = new UserSecurityContext("bob", "bob");
+            using (server.OpenFile(bob, "/econet-root/0AAA/F", FileMode.Open, FileAccess.Read))
+            {
+            }
+
+            RightsController controller = new RightsController(null, null, null, _data, registry, served);
+            controller.ControllerContext = Make(true).ControllerContext;
+            FileRightsDto change = new FileRightsDto { Owner = "eve", OwnerRights = "RWACD", FriendRights = string.Empty, OtherRights = string.Empty };
+            Data(await controller.PutEntry("mount:dvol", "F", change));
+
+            Assert.Throws<UnauthorizedAccessException>(
+                () => server.OpenFile(bob, "/econet-root/0AAA/F", FileMode.Open, FileAccess.Read).Dispose(),
+                "the server still reads with the rights from before the change");
+        }
+    }
+
+    /// <summary>
     /// A COSMOS pack is a storage of the rights endpoints, by cosmos-pack: and its name or by its bare
     /// name, and a change made there is the one the running file server judges with: once BOB's file has
     /// no public rights, ALICE is refused it with not read access.
