@@ -38,8 +38,6 @@ namespace RetroIO.Tests.Econet;
 [Category("Unit")]
 public sealed class UdpAunTransportTests
 {
-    private static int _nextTestPort = 33768;
-
     private int _testPort;
     private IHost _host = null!;
     private UdpClient _client = null!;
@@ -47,7 +45,13 @@ public sealed class UdpAunTransportTests
     [SetUp]
     public async Task SetUp()
     {
-        _testPort = Interlocked.Increment(ref _nextTestPort);
+        // A port the operating system says is free, not a fixed number. Until 2026-11-30 the ports
+        // were counted up from 33769, the same numbers in every test process, and the transport
+        // binds with ReuseAddress, so a second RetroIO.Tests run at the same time (another build
+        // on the same machine) bound the same port without an error and answered some of this
+        // run's requests: FsReply_UsesFreshServerSequence_NotEchoedRequestSeq_IncrementingByFour
+        // then saw the other server's sequence. Two copies run at once failed 5 of 5 that way.
+        _testPort = FreeUdpPort();
         MockFileSystemBackend fileSystem = new MockFileSystemBackend();
         EconetSampleCatalogFixture.Seed(fileSystem);
 
@@ -64,6 +68,11 @@ public sealed class UdpAunTransportTests
 
         AunAddressMapper mapper = new AunAddressMapper(network: 1);
 
+        UdpAunTransport transport = new UdpAunTransport(
+            _testPort,
+            mapper,
+            NullLogger<UdpAunTransport>.Instance);
+
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices(services =>
             {
@@ -72,10 +81,7 @@ public sealed class UdpAunTransportTests
                 services.AddSingleton(sessions);
                 services.AddSingleton<FileServerCommandHandler>();
                 services.AddSingleton<BulkTransferHandler>();
-                services.AddSingleton<ITransport>(new UdpAunTransport(
-                    _testPort,
-                    mapper,
-                    NullLogger<UdpAunTransport>.Instance));
+                services.AddSingleton<ITransport>(transport);
                 services.AddHostedService(sp =>
                     new EconetFileServerService(
                         new ITransport[] { sp.GetRequiredService<ITransport>() },
@@ -87,6 +93,12 @@ public sealed class UdpAunTransportTests
             .Build();
 
         await _host.StartAsync();
+
+        // The host's start can return before the transport has bound its port, and a request sent
+        // in that gap is answered by the operating system with "port unreachable" (the client's
+        // next receive then throws "An existing connection was forcibly closed"). With the bind
+        // held back 300 ms every test here failed 5 of 5 that way. Started means listening.
+        await transport.Listening.WaitAsync(TimeSpan.FromSeconds(10));
 
         _client = new UdpClient();
         _client.Client.Bind(new IPEndPoint(IPAddress.Loopback, 0));
@@ -233,6 +245,20 @@ public sealed class UdpAunTransportTests
         // Server counter advances by exactly 4 between consecutive replies (Econet convention).
         Assert.That(replySeqA % 4, Is.EqualTo(0));
         Assert.That(replySeqB, Is.EqualTo(replySeqA + 4));
+    }
+
+    /// <summary>
+    /// Asks the operating system for a UDP port nobody is using.
+    /// </summary>
+    /// <returns>
+    /// The port.
+    /// </returns>
+    private static int FreeUdpPort()
+    {
+        using Socket probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        probe.ExclusiveAddressUse = true;
+        probe.Bind(new IPEndPoint(IPAddress.Any, 0));
+        return ((IPEndPoint)probe.LocalEndPoint!).Port;
     }
 
     private async Task<uint> ReadVersionReplySequenceAsync(byte replyPort, uint requestSequence)
