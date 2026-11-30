@@ -213,6 +213,16 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         /// send 50 frames that every other machine must receive, and leave. After every round no
         /// member may be left; the memory in use after a full collection is printed per round.
         /// </summary>
+        /// <remarks>
+        /// SENT IN STEPS. Each step every machine sends one frame, and the next step waits until every
+        /// machine has received the 15 frames of this one. The hub drops copies for a member that falls
+        /// more than <see cref="HubServer.MemberQueueDepth"/> frames behind, on purpose (a slow member must
+        /// not stall the segment). Until 2026-11-30 all 800 frames went out in about 50 ms, so on a busy
+        /// machine one member's sending thread could fall 256 behind and the hub dropped by design: GitHub
+        /// run 46431593920, "round 5: machine 0 got 691 of 750 frames". That is the hub doing what it says,
+        /// not a lost frame. This test is about frames arriving and members leaving round after round, so
+        /// it keeps every member far below the queue depth and checks the hub dropped nothing.
+        /// </remarks>
         [Fact]
         [Trait("Category", "Load")]
         public void Memory_ThirtyRoundsOfJoinSendLeave_EveryFrameArrives_NoMemberIsLeft()
@@ -239,6 +249,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
 
                     Assert.Equal(Machines, hub.MemberCount);
 
+                    long droppedBefore = hub.FramesDroppedSlow;
                     int[] got = new int[Machines];
                     Thread[] readers = new Thread[Machines];
                     for (int i = 0; i < Machines; i++)
@@ -247,9 +258,9 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
                         readers[me] = new Thread(() =>
                         {
                             int expected = (Machines - 1) * FramesEach;
-                            while (got[me] < expected && members[me].Receive(10000) != null)
+                            while (Volatile.Read(ref got[me]) < expected && members[me].Receive(10000) != null)
                             {
-                                got[me]++;
+                                Interlocked.Increment(ref got[me]);
                             }
                         });
                         readers[me].Start();
@@ -264,7 +275,19 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
                             members[i].Send(frame);
                         }
 
-                        Thread.Sleep(1);
+                        // Wait for the real signal: every machine has this step's frames from the other 15.
+                        int stepTotal = (n + 1) * (Machines - 1);
+                        for (int i = 0; i < Machines; i++)
+                        {
+                            Stopwatch step = Stopwatch.StartNew();
+                            while (Volatile.Read(ref got[i]) < stepTotal && step.ElapsedMilliseconds < 10000)
+                            {
+                                Thread.Sleep(1);
+                            }
+
+                            Assert.True(Volatile.Read(ref got[i]) >= stepTotal,
+                                $"round {round} step {n}: machine {i} got {Volatile.Read(ref got[i])} of {stepTotal} frames, hub dropped {hub.FramesDroppedSlow - droppedBefore} as slow");
+                        }
                     }
 
                     for (int i = 0; i < Machines; i++)
@@ -273,6 +296,8 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
                         Assert.True(got[i] == (Machines - 1) * FramesEach, $"round {round}: machine {i} got {got[i]} of {(Machines - 1) * FramesEach} frames");
                         members[i].Dispose();
                     }
+
+                    Assert.Equal(droppedBefore, hub.FramesDroppedSlow);
 
                     Stopwatch gone = Stopwatch.StartNew();
                     while (hub.MemberCount != 0 && gone.ElapsedMilliseconds < 10000)
