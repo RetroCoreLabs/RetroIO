@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29): a real Amstrad data disk (1b). The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29). The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 
@@ -15,14 +15,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
 1. **CP/M disks: what is left.** Reading and writing is done for every planned machine (C128 and C64
    on Commodore images, CP/M-86 160/320 KB, Kaypro, Osborne, Amstrad CPC and PCW, TIKI-100, the
    8-inch IBM 3740, Epson QX-10), with CP/M 3 date stamps and new blank disks; each layout's source is
-   in its code comments and tests. Two pieces are open: 1b and 1c. (RetroCommander was told on 2026-11-29.)
-
-   **1b. Amstrad CPC: test a real data-format disk.** The layout is checked (2026-11-30): every
-   number agrees with Amstrad's SOFT 968 Firmware Manual, sections 9.4 and 9.9
-   (`AmstradCpcParameterTests`). Open: the data format (sectors C1h to C9h, no reserved tracks) has
-   only been read on a blank disk RetroIO made. A real CP/M data-format DSK file is needed in
-   `cpm/amstrad`, with a test that reads named files from it; none found yet that is known to be
-   data format (the cpcwiki and seasip software pages are the places still to look).
+   in its code comments and tests. One piece is open: 1c. (RetroCommander was told on 2026-11-29.)
 
    **1c. CP/M 3 passwords: one point not measured.** Reading, showing, decoding, setting and the
    delete and rename fix are done (2026-11-29, `Cpm3PasswordTests`, on two real protected Amstrad
