@@ -1241,6 +1241,14 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 && parsed != null
                 && !string.IsNullOrEmpty(parsed.User))
             {
+                // (PACK:USER) names a pack. This server has one pack; any other name is refused the
+                // same way an unknown user is (error 39), the code measured for a missing directory.
+                if (parsed.Pack != null && !string.Equals(parsed.Pack, DirectoryName, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log?.Invoke($"[fa] {specification}: no pack named {parsed.Pack} here");
+                    return null;
+                }
+
                 return _folders.ForUser(parsed.User);
             }
 

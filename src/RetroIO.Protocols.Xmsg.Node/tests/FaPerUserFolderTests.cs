@@ -186,6 +186,22 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Contains("F20001A20027", Hex(missing));
         }
 
+        [Fact]
+        public void AFileNameNamingAPack_UsesThatPack_AndAnUnknownPackIsRefusedWithError39()
+        {
+            XmsgServerHost host = BuildHost();
+            host.Route(FaTestClient.BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));
+
+            IReadOnlyList<XmsgFrame> known = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 1, FaReadRequests.OpenFile("(PACK-ONE:RONNY)LETTER:SYMB")), 0x0002));
+            Assert.DoesNotContain("F20001A2", Hex(known));
+
+            IReadOnlyList<XmsgFrame> unknown = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 2, FaReadRequests.OpenFile("(PACK-TWO:RONNY)LETTER:SYMB")), 0x0004));
+            Assert.Contains("F20001A20027", Hex(unknown));
+        }
+
         /// <summary>
         /// The FA body D102 sent for its second listing on one conversation, frame 90 of
         /// <c>DOC/captures/2026-11-22-fa-two-listings-change-user-d102.pcap</c>: operation 4 naming

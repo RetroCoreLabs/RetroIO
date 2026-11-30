@@ -45,11 +45,38 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// The file type without the colon, or null when the client gave none.
         /// </param>
         public FaFileName(string? user, string name, string? type)
+            : this(null, user, name, type)
         {
+        }
+
+        /// <summary>
+        /// Initialises a parsed name that names a pack as well.
+        /// </summary>
+        /// <param name="pack">
+        /// The pack name, or null when the client gave none (the default pack).
+        /// </param>
+        /// <param name="user">
+        /// The user part without brackets, or null when the client gave none.
+        /// </param>
+        /// <param name="name">
+        /// The bare file name.
+        /// </param>
+        /// <param name="type">
+        /// The file type without the colon, or null when the client gave none.
+        /// </param>
+        public FaFileName(string? pack, string? user, string name, string? type)
+        {
+            Pack = pack;
             User = user;
             Name = name;
             Type = type;
         }
+
+        /// <summary>
+        /// Gets the pack name from <c>(PACK:USER)</c>, or null when none was given, which means the
+        /// server's default pack.
+        /// </summary>
+        public string? Pack { get; }
 
         /// <summary>
         /// Gets the user part without brackets, or null when none was given.
@@ -105,6 +132,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return false;
             }
 
+            string? pack = null;
             string? user = null;
             if (s[0] == '(')
             {
@@ -116,6 +144,19 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
 
                 user = s.Substring(1, close - 1).Trim();
                 s = s.Substring(close + 1).Trim();
+
+                // (PACK:USER): the FIRST colon inside the brackets splits the pack from the user.
+                int packColon = user.IndexOf(':');
+                if (packColon >= 0)
+                {
+                    pack = user.Substring(0, packColon).Trim();
+                    user = user.Substring(packColon + 1).Trim();
+                    if (pack.Length == 0)
+                    {
+                        return false;
+                    }
+                }
+
                 if (user.Length == 0 || s.Length == 0)
                 {
                     return false;
@@ -145,7 +186,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return false;
             }
 
-            parsed = new FaFileName(user, s, type);
+            parsed = new FaFileName(pack, user, s, type);
             return true;
         }
 
@@ -160,7 +201,13 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             System.Text.StringBuilder sb = new System.Text.StringBuilder(32);
             if (User != null)
             {
-                sb.Append('(').Append(User).Append(')');
+                sb.Append('(');
+                if (Pack != null)
+                {
+                    sb.Append(Pack).Append(':');
+                }
+
+                sb.Append(User).Append(')');
             }
 
             sb.Append(Name);

@@ -103,6 +103,29 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
         }
 
         /// <summary>
+        /// A pack name may come before the user, split from it by the FIRST colon inside the
+        /// brackets: (PACK-TWO:BOB) is pack PACK-TWO, user BOB. No pack means the default pack.
+        /// </summary>
+        [Fact]
+        public void FileName_PackComesBeforeTheUserInsideTheBrackets()
+        {
+            Assert.True(FaFileName.TryParse("(PACK-TWO:BOB)X:SYMB", out FaFileName? packed));
+            Assert.Equal("PACK-TWO", packed!.Pack);
+            Assert.Equal("BOB", packed.User);
+            Assert.Equal("X", packed.Name);
+            Assert.Equal("SYMB", packed.Type);
+            Assert.Equal("(PACK-TWO:BOB)X:SYMB", packed.ToString());
+
+            Assert.True(FaFileName.TryParse("(BOB)X", out FaFileName? plain));
+            Assert.Null(plain!.Pack);
+            Assert.Equal("BOB", plain.User);
+
+            // An empty pack or an empty user is not a name.
+            Assert.False(FaFileName.TryParse("(:BOB)X", out FaFileName? _));
+            Assert.False(FaFileName.TryParse("(PACK-TWO:)X", out FaFileName? _));
+        }
+
+        /// <summary>
         /// A type is at most FOUR characters - the width of the 4 ASCII characters an NDFS object
         /// entry stores at bytes 18-21.
         /// </summary>
