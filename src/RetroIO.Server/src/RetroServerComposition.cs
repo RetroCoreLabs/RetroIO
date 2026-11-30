@@ -248,25 +248,25 @@ public static class RetroServerComposition
                             ? null
                             : name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult() != null;
                         // Packs taken from the Norsk Data archive by MD5 are downloaded into the image cache.
-                        RetroIO.Server.Hosting.NdArchiveClient? archive = null;
-                        for (int p = 0; p < nodeConfig.Packs.Count; p++)
-                        {
-                            if (!string.IsNullOrWhiteSpace(nodeConfig.Packs[p].ArchiveMd5) && archive == null)
-                            {
-                                string imageCache = string.IsNullOrWhiteSpace(nodeConfig.ImageCacheFolder)
-                                    ? Path.Combine(retroFsPath, "xmsg", "image-cache")
-                                    : nodeConfig.ImageCacheFolder;
-                                archive = new RetroIO.Server.Hosting.NdArchiveClient(
-                                    new System.Net.Http.HttpClient(), new RetroIO.Server.Hosting.ImageCache(imageCache));
-                            }
-                        }
+                        // The client is always made, so the management tool can search the archive; it
+                        // reads nothing until it is asked.
+                        string faCache = Path.Combine(retroFsPath, "xmsg", "fa-cache");
+                        RetroIO.Server.Hosting.ImageCache imageCache = new RetroIO.Server.Hosting.ImageCache(
+                            XmsgFileServerStore.ImageCacheFolder(nodeConfig, faCache));
+                        RetroIO.Server.Hosting.NdArchiveClient archive = new RetroIO.Server.Hosting.NdArchiveClient(
+                            new System.Net.Http.HttpClient(), imageCache);
 
+                        List<RetroIO.Server.Hosting.CosmosPackOrigin> origins = new List<RetroIO.Server.Hosting.CosmosPackOrigin>();
                         filePacks = XmsgFileServerStore.BuildPacks(
-                            nodeConfig, Path.Combine(retroFsPath, "xmsg", "fa-cache"), registry, userExists, archive, out IDisposable? fileSource);
+                            nodeConfig, faCache, registry, userExists, archive, origins, out IDisposable? fileSource);
                         if (filePacks != null)
                         {
                             // The management tool changes the packs while the server runs.
                             services.AddSingleton(filePacks);
+                            services.AddSingleton(archive);
+                            // Made by a factory so the container closes the packs added while the server runs.
+                            RetroIO.Server.Hosting.CosmosPackHost packHost = new RetroIO.Server.Hosting.CosmosPackHost(filePacks, origins, faCache, imageCache, archive);
+                            services.AddSingleton(_ => packHost);
                         }
 
                         if (fileSource != null)

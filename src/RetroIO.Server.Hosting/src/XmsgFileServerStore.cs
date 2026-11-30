@@ -188,6 +188,50 @@ public static class XmsgFileServerStore
         NdArchiveClient? archive,
         out IDisposable? keepOpen)
     {
+        return BuildPacks(config, tempCacheDir, registryMounts, userExists, archive, null, out keepOpen);
+    }
+
+    /// <summary>
+    /// Builds every pack the file server offers, and records where each came from so the management
+    /// tool can change and close them one at a time (<see cref="CosmosPackHost"/>).
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for the storage layer's temporary copies of open files.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of <c>mounts.json</c>; needed only for the single store's mount reference.
+    /// </param>
+    /// <param name="userExists">
+    /// Answers whether the shared user store knows a user; null when there is no user store.
+    /// </param>
+    /// <param name="archive">
+    /// The Norsk Data archive client; null when no pack comes from the archive.
+    /// </param>
+    /// <param name="origins">
+    /// Receives one entry per pack, in list order: its setting (null for the old single setting) and
+    /// what it reads through. Null when the caller does not need them.
+    /// </param>
+    /// <param name="keepOpen">
+    /// Receives everything the packs read through, to dispose at shutdown.
+    /// </param>
+    /// <returns>
+    /// The packs, or null when the file server is off.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when a setting is incomplete or two packs end up with the same name.
+    /// </exception>
+    public static FaPackSet? BuildPacks(
+        XmsgNodeServerConfiguration config,
+        string tempCacheDir,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        Func<string, bool>? userExists,
+        NdArchiveClient? archive,
+        List<CosmosPackOrigin>? origins,
+        out IDisposable? keepOpen)
+    {
         ArgumentNullException.ThrowIfNull(config);
         keepOpen = null;
         if (!config.FileServerEnabled)
@@ -197,9 +241,7 @@ public static class XmsgFileServerStore
 
         FaPackSet packs = new FaPackSet(userExists);
         DisposeAll owned = new DisposeAll();
-        ImageCache cache = new ImageCache(string.IsNullOrWhiteSpace(config.ImageCacheFolder)
-            ? System.IO.Path.Combine(tempCacheDir, "..", "image-cache")
-            : config.ImageCacheFolder);
+        ImageCache cache = new ImageCache(ImageCacheFolder(config, tempCacheDir));
         try
         {
             // The old single setting is PACK-ONE, writable, security off: exactly what it served before.
@@ -211,11 +253,17 @@ public static class XmsgFileServerStore
                 FaUserFolders? first = Build(config, tempCacheDir, registryMounts, out IDisposable? firstOpen);
                 owned.Add(firstOpen);
                 packs.Add(new FaPack(FaPackSet.DefaultPackName, first!, false, false));
+                origins?.Add(new CosmosPackOrigin(FaPackSet.DefaultPackName, null, null));
             }
 
             for (int i = 0; i < config.Packs.Count; i++)
             {
-                packs.Add(OpenPack(config.Packs[i], i, tempCacheDir, cache, archive, packs, owned));
+                // Each pack gets its own list of things to close, so one pack can be closed alone.
+                DisposeAll own = new DisposeAll();
+                owned.Add(own);
+                FaPack pack = OpenPack(config.Packs[i], i, tempCacheDir, cache, archive, packs, own);
+                packs.Add(pack);
+                origins?.Add(new CosmosPackOrigin(pack.Name, config.Packs[i], own));
             }
 
             keepOpen = owned;
@@ -226,6 +274,27 @@ public static class XmsgFileServerStore
             owned.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Gets the folder packed images are unpacked into: the setting, or <c>image-cache</c> beside the
+    /// temporary folder when it is empty.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for temporary copies of open files.
+    /// </param>
+    /// <returns>
+    /// The image cache folder.
+    /// </returns>
+    public static string ImageCacheFolder(XmsgNodeServerConfiguration config, string tempCacheDir)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return string.IsNullOrWhiteSpace(config.ImageCacheFolder)
+            ? System.IO.Path.Combine(tempCacheDir, "..", "image-cache")
+            : config.ImageCacheFolder;
     }
 
     /// <summary>

@@ -941,6 +941,112 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<StorageFolderSettingsDto, StorageFolderSettingsDto>("update storage folder settings", "/api/v1/storage-folders/" + Uri.EscapeDataString(storageId), settings);
 
     /// <summary>
+    /// Lists the packs of the COSMOS file server; the first is the default.
+    /// </summary>
+    /// <returns>
+    /// Packs envelope, or null on failure (also when the file server is off).
+    /// </returns>
+    public Task<ApiResponse<List<CosmosPackDto>>?> GetCosmosPacksAsync() =>
+        GetAsync<List<CosmosPackDto>>("list COSMOS packs", "/api/v1/cosmos-packs");
+
+    /// <summary>
+    /// Adds a COSMOS pack: a folder, a SINTRAN image or a Norsk Data archive image. It is served at once
+    /// and kept after a restart.
+    /// </summary>
+    /// <param name="request">
+    /// The pack setting.
+    /// </param>
+    /// <returns>
+    /// The packs after the change, or null on failure (a name already taken is a failure).
+    /// </returns>
+    public Task<ApiResponse<List<CosmosPackDto>>?> AddCosmosPackAsync(CosmosPackAddRequest request) =>
+        PostAsync<CosmosPackAddRequest, List<CosmosPackDto>>("add COSMOS pack", "/api/v1/cosmos-packs", request);
+
+    /// <summary>
+    /// Removes a COSMOS pack and closes its folder or image.
+    /// </summary>
+    /// <param name="name">
+    /// The pack name.
+    /// </param>
+    /// <returns>
+    /// The packs after the change, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<CosmosPackDto>>?> RemoveCosmosPackAsync(string name) =>
+        DeleteAsync<List<CosmosPackDto>>("remove COSMOS pack", "/api/v1/cosmos-packs/" + Uri.EscapeDataString(name));
+
+    /// <summary>
+    /// Renames a COSMOS pack.
+    /// </summary>
+    /// <param name="name">
+    /// The pack's current name.
+    /// </param>
+    /// <param name="newName">
+    /// The new name; another pack must not have it.
+    /// </param>
+    /// <returns>
+    /// The packs after the change, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<CosmosPackDto>>?> RenameCosmosPackAsync(string name, string newName) =>
+        PutAsync<CosmosPackRenameRequest, List<CosmosPackDto>>("rename COSMOS pack", "/api/v1/cosmos-packs/" + Uri.EscapeDataString(name) + "/name", new CosmosPackRenameRequest { NewName = newName });
+
+    /// <summary>
+    /// Makes a COSMOS pack read-only or writable.
+    /// </summary>
+    /// <param name="name">
+    /// The pack name.
+    /// </param>
+    /// <param name="readOnly">
+    /// True to refuse every change.
+    /// </param>
+    /// <returns>
+    /// The packs after the change, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<CosmosPackDto>>?> SetCosmosPackReadOnlyAsync(string name, bool readOnly) =>
+        PutAsync<CosmosPackReadOnlyRequest, List<CosmosPackDto>>("set COSMOS pack read-only", "/api/v1/cosmos-packs/" + Uri.EscapeDataString(name) + "/read-only", new CosmosPackReadOnlyRequest { ReadOnly = readOnly });
+
+    /// <summary>
+    /// Turns a COSMOS pack's security on or off.
+    /// </summary>
+    /// <param name="name">
+    /// The pack name.
+    /// </param>
+    /// <param name="security">
+    /// True to let in only users in the shared user list.
+    /// </param>
+    /// <returns>
+    /// The packs after the change, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<CosmosPackDto>>?> SetCosmosPackSecurityAsync(string name, bool security) =>
+        PutAsync<CosmosPackSecurityRequest, List<CosmosPackDto>>("set COSMOS pack security", "/api/v1/cosmos-packs/" + Uri.EscapeDataString(name) + "/security", new CosmosPackSecurityRequest { Security = security });
+
+    /// <summary>
+    /// Searches the Norsk Data archive by id, pack name, image name or product.
+    /// </summary>
+    /// <param name="text">
+    /// The text to look for; empty gives every image.
+    /// </param>
+    /// <returns>
+    /// The matching images, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<ArchiveImageDto>>?> SearchArchiveAsync(string? text) =>
+        GetAsync<List<ArchiveImageDto>>("search the Norsk Data archive", "/api/v1/archive/search?text=" + Uri.EscapeDataString(text ?? string.Empty));
+
+    /// <summary>
+    /// Mounts a Norsk Data archive image as a read-only COSMOS pack.
+    /// </summary>
+    /// <param name="md5">
+    /// The image's MD5 from <see cref="SearchArchiveAsync"/>.
+    /// </param>
+    /// <param name="request">
+    /// The pack name and security setting.
+    /// </param>
+    /// <returns>
+    /// The packs after the change, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<CosmosPackDto>>?> MountArchiveImageAsync(string md5, ArchiveMountRequest request) =>
+        PostAsync<ArchiveMountRequest, List<CosmosPackDto>>("mount Norsk Data archive image", "/api/v1/archive/" + Uri.EscapeDataString(md5) + "/mount", request);
+
+    /// <summary>
     /// Gets the TNFS sessions currently mounted.
     /// </summary>
     /// <returns>

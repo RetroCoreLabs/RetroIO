@@ -157,6 +157,11 @@ public class XmsgNodeController : ControllerBase
             FileServerProvider = string.IsNullOrWhiteSpace(request.FileServerProvider) ? null : request.FileServerProvider.Trim().ToLowerInvariant(),
             FileServerUri = string.IsNullOrWhiteSpace(request.FileServerUri) ? null : request.FileServerUri.Trim(),
             FileServerMountRef = string.IsNullOrWhiteSpace(request.FileServerMountRef) ? null : request.FileServerMountRef.Trim(),
+
+            ImageCacheFolder = string.IsNullOrWhiteSpace(request.ImageCacheFolder) ? null : request.ImageCacheFolder.Trim(),
+
+            // The packs are set through api/v1/cosmos-packs, not here; keep them.
+            Packs = stored.Packs,
         };
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName, config);
@@ -186,6 +191,7 @@ public class XmsgNodeController : ControllerBase
             FileServerProvider = config.FileServerProvider,
             FileServerUri = config.FileServerUri,
             FileServerMountRef = config.FileServerMountRef,
+            ImageCacheFolder = config.ImageCacheFolder,
         };
     }
 }

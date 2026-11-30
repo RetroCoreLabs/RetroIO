@@ -287,6 +287,51 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         }
 
         /// <summary>
+        /// Puts a newly opened pack in the place of an old one, keeping its place in the list and its
+        /// default setting. Used when a pack is opened again with other settings, for example when a
+        /// read-only image is made writable.
+        /// </summary>
+        /// <param name="name">
+        /// The old pack's name.
+        /// </param>
+        /// <param name="pack">
+        /// The new pack.
+        /// </param>
+        /// <returns>
+        /// The old pack, or null when there is none of that name (nothing is changed then).
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the new pack's name is taken by another pack.
+        /// </exception>
+        public FaPack? Replace(string name, FaPack pack)
+        {
+            ArgumentNullException.ThrowIfNull(pack);
+            lock (_gate)
+            {
+                int index = IndexOf(name);
+                if (index < 0)
+                {
+                    return null;
+                }
+
+                int taken = IndexOf(pack.Name);
+                if (taken >= 0 && taken != index)
+                {
+                    throw new InvalidOperationException("A pack named " + pack.Name + " is already there.");
+                }
+
+                FaPack old = _packs[index];
+                _packs[index] = pack;
+                if (string.Equals(_defaultName, old.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _defaultName = pack.Name;
+                }
+
+                return old;
+            }
+        }
+
+        /// <summary>
         /// Finds a pack by name.
         /// </summary>
         /// <param name="name">

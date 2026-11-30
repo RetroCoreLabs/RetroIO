@@ -146,6 +146,13 @@ public class XmsgNodeSettingsDto
     /// Gets or sets the volume id of a <c>mounts.json</c> entry to serve instead, or null.
     /// </summary>
     public string? FileServerMountRef { get; set; }
+
+    /// <summary>
+    /// Gets or sets the folder packed images (.img.gz) and Norsk Data archive images are unpacked into,
+    /// or null for image-cache inside the XMSG data folder.
+    /// </summary>
+    [System.ComponentModel.Description("The folder where packed images (.img.gz) and images from the Norsk Data archive are unpacked once and kept. Empty means the image-cache folder inside the XMSG data folder.")]
+    public string? ImageCacheFolder { get; set; }
 }
 
 /// <summary>

@@ -63,6 +63,13 @@ public class NdArchiveClientTests
         Assert.That(client.SearchAsync("img-").GetAwaiter().GetResult().Count, Is.EqualTo(2));
         Assert.That(client.SearchAsync("nothing").GetAwaiter().GetResult().Count, Is.EqualTo(0));
 
+        // Each field alone finds the image: "img-2" only in the id, "pack-two" only in the pack name,
+        // "pascal_" only in the image name, "cobol-100" only in the product.
+        Assert.That(client.SearchAsync("img-2").GetAwaiter().GetResult()[0].Id, Is.EqualTo("img-2"));
+        Assert.That(client.SearchAsync("pack-two").GetAwaiter().GetResult().Count, Is.EqualTo(1));
+        Assert.That(client.SearchAsync("pascal_").GetAwaiter().GetResult().Count, Is.EqualTo(1));
+        Assert.That(client.SearchAsync("cobol-100").GetAwaiter().GetResult().Count, Is.EqualTo(1));
+
         NdArchiveImage one = client.SearchAsync("ND-COBOL").GetAwaiter().GetResult()[0];
         Assert.That(one.Md5, Is.EqualTo(Md5(new byte[] { 1, 2, 3 })));
         Assert.That(one.Id, Is.EqualTo("img-1"));
