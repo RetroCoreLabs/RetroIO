@@ -103,7 +103,15 @@ public sealed class FileServerCommandHandler
         {
             FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
             session?.ApplyWireHandles(fsRequest, _context.Configuration.ManyHandles);
-            response = DispatchLoggedIn(request, fsRequest);
+            try
+            {
+                response = DispatchLoggedIn(request, fsRequest);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // The rights check in front of the storage refused the call: the Acorn answer is 0xBD.
+                response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));
+            }
         }
 
         RecordCommand(request, fsRequest, response);

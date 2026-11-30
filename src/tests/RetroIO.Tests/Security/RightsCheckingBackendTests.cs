@@ -255,6 +255,33 @@ public sealed class RightsCheckingBackendTests
         Assert.That(after - before, Is.EqualTo(0));
     }
 
+    [Test]
+    public void FriendCheck_FromTheUserStore_AllocatesNothing_AndSeesAFriendListChange()
+    {
+        RetroIO.Identity.JsonRetroIDP idp = new RetroIO.Identity.JsonRetroIDP(
+            Path.Combine(_directory, "users.json"), Path.Combine(_directory, "groups.json"));
+        Guid bobId = idp.CreateUserAsync(new RetroIO.Identity.RetroUser { UserId = Guid.NewGuid(), Username = "bob", IsActive = true }).AsTask().GetAwaiter().GetResult();
+        Guid eveId = idp.CreateUserAsync(new RetroIO.Identity.RetroUser { UserId = Guid.NewGuid(), Username = "eve", IsActive = true }).AsTask().GetAwaiter().GetResult();
+        Assert.That(idp.SetFriendAsync(bobId, eveId, (byte)(FileRightBits.Read | FileRightBits.Write)).AsTask().GetAwaiter().GetResult(), Is.True);
+
+        RightsCheckingFileSystemBackend backend = MakeChecked(new RetroIdpFileFriendDirectory(idp));
+        string file = BobFile(backend, "A.TXT");
+
+        // Fill the caches, then measure a friend check.
+        backend.Demand(Eve, file, FileOperation.Write);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 10000; i++)
+        {
+            backend.Demand(Eve, file, FileOperation.Write);
+        }
+
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.EqualTo(0));
+
+        // Taking eve off the list is seen at once: she is other again and may not write.
+        Assert.That(idp.RemoveFriendAsync(bobId, eveId).AsTask().GetAwaiter().GetResult(), Is.True);
+        Assert.Throws<UnauthorizedAccessException>(() => backend.Demand(Eve, file, FileOperation.Write));
+    }
+
     private sealed class FakeFriends : IFileFriendDirectory
     {
         private readonly string _owner;

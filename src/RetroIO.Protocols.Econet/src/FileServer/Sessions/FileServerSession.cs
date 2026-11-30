@@ -35,7 +35,39 @@ public sealed class FileServerSession
     /// the user who logged in with *I AM. Made once at login. A session made without a login (only
     /// tests do that) carries the anonymous context.
     /// </summary>
-    public ISecurityContext Caller { get; init; } = AnonymousSecurityContext.Instance;
+    public ISecurityContext Caller
+    {
+        get => _caller;
+        init
+        {
+            _caller = value;
+            _publicCaller = new PublicStandingSecurityContext(value);
+        }
+    }
+
+    /// <summary>
+    /// The same user as <see cref="Caller"/>, but one the rights check treats as public only. It is
+    /// passed instead of <see cref="Caller"/> for a call on a path that starts at <c>$</c> or a disc
+    /// name: on an Acorn such a path gives public access only, even to the user's own folder. Made
+    /// once with the caller, so picking one of the two allocates nothing.
+    /// </summary>
+    public ISecurityContext PublicCaller => _publicCaller;
+
+    /// <summary>
+    /// True when the current directory was reached through the home folder (so a path relative to
+    /// it keeps owner standing), false when it was set by a path from <c>$</c>. True after login,
+    /// where the current directory is the home folder.
+    /// </summary>
+    public bool CwdOwnerStanding { get; set; } = true;
+
+    /// <summary>
+    /// True when the library was reached through the home folder, false when it was set by a path
+    /// from <c>$</c>.
+    /// </summary>
+    public bool LibOwnerStanding { get; set; } = true;
+
+    private ISecurityContext _caller = AnonymousSecurityContext.Instance;
+    private ISecurityContext _publicCaller = new PublicStandingSecurityContext(AnonymousSecurityContext.Instance);
     /// <summary>
     /// Gets the user number of the account, the number stored as the owner of the objects the user makes.
     /// </summary>

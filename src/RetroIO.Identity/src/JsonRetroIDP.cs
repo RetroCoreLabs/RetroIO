@@ -24,6 +24,10 @@ namespace RetroIO.Identity
         private readonly string _usersFilePath;
         private readonly string _groupsFilePath;
         private readonly SemaphoreSlim _lock = new(1, 1);
+        private long _usersVersion;
+
+        /// <inheritdoc/>
+        public long UsersVersion => Interlocked.Read(ref _usersVersion);
 
         private Dictionary<Guid, RetroUser> _users = new();
         private Dictionary<Guid, RetroGroup> _groups = new();
@@ -106,6 +110,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -254,6 +259,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -305,6 +311,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -344,6 +351,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -373,6 +381,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }
@@ -1293,6 +1302,7 @@ namespace RetroIO.Identity
             }
             finally
             {
+                Interlocked.Increment(ref _usersVersion);
                 _lock.Release();
             }
         }

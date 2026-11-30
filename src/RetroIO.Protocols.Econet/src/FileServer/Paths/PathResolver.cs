@@ -167,6 +167,87 @@ public sealed class PathResolver
         return false;
     }
 
+    /// <summary>
+    /// Says whether a path, as the user typed it, keeps the user's owner standing. On an Acorn the
+    /// owner of an object has owner access only when the object is reached through the user's home
+    /// folder; a path that starts at <c>$</c> (or names a disc) gives public access only, even to the
+    /// user's own folder (Acorn Econet Level 2/3 user guide, pages 24-26).
+    /// </summary>
+    /// <param name="session">
+    /// The session of the user.
+    /// </param>
+    /// <param name="acornPath">
+    /// The path as sent by the client, before it is joined to any directory.
+    /// </param>
+    /// <param name="relativeTo">
+    /// The directory handle a relative path is taken from: 0 for the current directory, 1 the home
+    /// folder, 3 the library, as in <see cref="TryResolve(FileServerSession, string, byte, out string, out byte, out string)"/>.
+    /// </param>
+    /// <returns>
+    /// True for a path from the ampersand sign (the home folder) or relative to a directory that has owner
+    /// standing; false for a path from <c>$</c> or a disc name.
+    /// </returns>
+    public static bool HasOwnerStanding(FileServerSession session, string acornPath, byte relativeTo)
+    {
+        ReadOnlySpan<char> path = acornPath.AsSpan().Trim();
+        if (path.Length > 0)
+        {
+            char first = path[0];
+            if (first == '$' || first == ':')
+                return false;
+            if (first == '&')
+                return true;
+            if (first == '%')
+                return session.LibOwnerStanding;
+        }
+
+        byte handle = relativeTo == 0 ? session.CwdHandle : relativeTo;
+        if (handle == 1)
+            return true;
+        if (handle == 3)
+            return session.LibOwnerStanding;
+        return session.CwdOwnerStanding;
+    }
+
+    /// <summary>
+    /// The caller to pass to the storage for a call on a path: the session's own caller when the path
+    /// keeps owner standing, its public-only twin when it does not (see <see cref="HasOwnerStanding"/>).
+    /// Allocates nothing.
+    /// </summary>
+    /// <param name="session">
+    /// The session of the user.
+    /// </param>
+    /// <param name="acornPath">
+    /// The path as sent by the client.
+    /// </param>
+    /// <param name="relativeTo">
+    /// The directory handle a relative path is taken from (0 for the current directory).
+    /// </param>
+    /// <returns>
+    /// The caller for this call.
+    /// </returns>
+    public static ISecurityContext CallerFor(FileServerSession session, string acornPath, byte relativeTo)
+    {
+        return HasOwnerStanding(session, acornPath, relativeTo) ? session.Caller : session.PublicCaller;
+    }
+
+    /// <summary>
+    /// The caller for a path relative to the current directory (see <see cref="CallerFor(FileServerSession, string, byte)"/>).
+    /// </summary>
+    /// <param name="session">
+    /// The session of the user.
+    /// </param>
+    /// <param name="acornPath">
+    /// The path as sent by the client.
+    /// </param>
+    /// <returns>
+    /// The caller for this call.
+    /// </returns>
+    public static ISecurityContext CallerFor(FileServerSession session, string acornPath)
+    {
+        return CallerFor(session, acornPath, 0);
+    }
+
     private bool TryResolveUnixUnderDisc(FileServerSession session, string relativeUnix, out string unixPath)
     {
         DiscEntry? disc = _discs.GetByIndex(session.CurrentDisc);

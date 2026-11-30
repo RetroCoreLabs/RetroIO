@@ -113,6 +113,13 @@ namespace RetroIO.Identity
         /// </returns>
         ValueTask<RetroFriend[]> GetFriendsAsync(Guid ownerId, CancellationToken ct = default);
 
+        /// <summary>
+        /// A number that goes up every time a user or a friend list is added, changed, removed or
+        /// loaded. A reader that keeps its own copy of the friend lists compares it to know when the
+        /// copy is old, so it does not have to ask the store on every rights check.
+        /// </summary>
+        long UsersVersion { get; }
+
         // ====================================================================
         // PASSWORD MANAGEMENT
         // ====================================================================

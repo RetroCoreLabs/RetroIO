@@ -378,6 +378,8 @@ public sealed class FileServerSessionManager
         session.AcornHomePath = acornHome;
         session.AcornCwdPath = acornHome;
         session.AcornLibPath = acornHome;
+        session.CwdOwnerStanding = true;
+        session.LibOwnerStanding = true;
         return true;
     }
 

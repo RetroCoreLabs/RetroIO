@@ -6,6 +6,7 @@
 //
 
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 
@@ -69,6 +70,9 @@ public sealed class LibCommand : IOsCliCommand
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }
 
+        // A library set from $ gives public access only; one set through the home folder keeps owner standing.
+        if (!string.IsNullOrEmpty(argument) && argument != ".")
+            call.Session!.LibOwnerStanding = PathResolver.HasOwnerStanding(call.Session!, argument, 3);
         call.Session!.AcornLibPath = newAcorn;
         call.Session!.LibraryDirectoryUnix = unixPath;
         return FileServerReply.LibraryChanged(AcornFileHandles.MulHandle(call.Session!.LibHandle, call.Context.Configuration.ManyHandles));

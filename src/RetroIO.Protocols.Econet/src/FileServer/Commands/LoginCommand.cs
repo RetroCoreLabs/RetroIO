@@ -7,6 +7,7 @@
 
 using System;
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
@@ -170,6 +171,7 @@ public sealed class LoginCommand : IOsCliCommand
             if (context.Paths.TryResolve(session, acornLib, out string libUnix, out _, out _) &&
                 context.FileSystem.DirectoryExists(session.Caller, libUnix))
             {
+                session.LibOwnerStanding = PathResolver.HasOwnerStanding(session, profile.Lib, 3);
                 session.AcornLibPath = acornLib;
                 session.LibraryDirectoryUnix = libUnix;
             }

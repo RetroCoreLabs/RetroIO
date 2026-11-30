@@ -6,6 +6,7 @@
 //
 
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
@@ -103,6 +104,10 @@ public sealed class DirCommand : IOsCliCommand
             return FileServerReply.Error(notFoundCode, "Not found");
         }
 
+        // Through the home folder (no argument, or a path from & or relative to a directory that has it)
+        // the user keeps owner standing in the new directory; from $ it is public only.
+        call.Session!.CwdOwnerStanding = string.IsNullOrEmpty(argument) || argument == "."
+            || PathResolver.HasOwnerStanding(call.Session!, argument, 0);
         call.Session!.AcornCwdPath = newAcorn;
         call.Session!.CurrentDirectoryUnix = unixPath;
         return FileServerReply.DirectoryChanged(AcornFileHandles.MulHandle(call.Session!.CwdHandle, call.Context.Configuration.ManyHandles));

@@ -9,11 +9,13 @@ using RetroIO.Protocols.Econet.Common;
 using RetroIO.Protocols.Econet.FileServer.Bulk;
 using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
+using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Security.Implementation.Auditing;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Handlers;
 
@@ -93,14 +95,17 @@ public sealed class FileIoCommandHandler
 
         // The directory handle in the request is a bit mask unless ManyHandle is set.
         relativeTo = AcornFileHandles.DivHandle(relativeTo, _context.Configuration.ManyHandles);
+        // Owner or public by the path the file is reached through (from $ even the owner is public).
+        ISecurityContext caller = PathResolver.CallerFor(session, filename, relativeTo);
         bool found = _context.Paths.TryResolve(session, filename, relativeTo, out string unixPath, out _, out _) &&
-            _context.FileSystem.FileExists(session.Caller, unixPath);
+            _context.FileSystem.FileExists(caller, unixPath);
         // The library is searched when the file is not in the current directory, for a
         // *RUN (load as command) and also for every load when the MdfsFunctions flag is set.
         if (!found && (loadAsCommand || _context.Configuration.MdfsFunctions))
         {
+            caller = PathResolver.CallerFor(session, filename, session.LibHandle);
             found = _context.Paths.TryResolve(session, filename, session.LibHandle, out unixPath, out _, out _) &&
-                _context.FileSystem.FileExists(session.Caller, unixPath);
+                _context.FileSystem.FileExists(caller, unixPath);
         }
 
         if (!found)
@@ -115,10 +120,10 @@ public sealed class FileIoCommandHandler
             _context.SecurityEvents, session, SecurityEventType.FileRead, unixPath,
             request.ClientAddress?.ToString() ?? "UNKNOWN", true).AsTask().GetAwaiter().GetResult();
 
-        RetroIO.Server.Core.FileSystem.BackendFileInfo? info = _context.FileSystem.GetFileInfo(session.Caller, unixPath);
+        RetroIO.Server.Core.FileSystem.BackendFileInfo? info = _context.FileSystem.GetFileInfo(caller, unixPath);
         int length = (int)(info?.Length ?? 0);
         byte[] fileBytes = new byte[length];
-        using (FileStream stream = _context.FileSystem.OpenFile(session.Caller, unixPath, FileMode.Open, FileAccess.Read))
+        using (FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Open, FileAccess.Read))
         {
             int read = stream.Read(fileBytes, 0, length);
             if (read != length)
@@ -165,7 +170,7 @@ public sealed class FileIoCommandHandler
 
         // Load: the metadata reply carries the file's real load/exec/length/access/date so the
         // BBC can place the image and (for CHAIN/*RUN) obtain the execution address.
-        AcornAttributeStore.TryReadAttributes(_context.FileSystem, session.Caller, unixPath, out uint load, out uint exec, out _, out byte access);
+        AcornAttributeStore.TryReadAttributes(_context.FileSystem, caller, unixPath, out uint load, out uint exec, out _, out byte access);
         byte day = 0;
         byte monthYear = 0;
         if (info?.LastWriteTimeUtc != null)
@@ -195,15 +200,17 @@ public sealed class FileIoCommandHandler
         if (!_context.Paths.TryResolve(session, filename, out string unixPath, out _, out _))
             unixPath = _context.FileSystem.CombinePath(session.CurrentDirectoryUnix, AcornPath.AcornToUnixRelative(filename));
 
+        // Owner or public by the path the file is saved through (from $ even the owner is public).
+        ISecurityContext caller = PathResolver.CallerFor(session, filename);
         const byte defaultAccess = 0x33;
         if (length <= 0)
         {
-            using (FileStream stream = _context.FileSystem.OpenFile(session.Caller, unixPath, FileMode.Create, FileAccess.Write))
+            using (FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write))
             {
             }
 
             // The user who saves a file becomes its owner.
-            AcornAttributeStore.WriteAttributes(_context.FileSystem, session.Caller, unixPath, load, exec, defaultAccess, session.UserIndex);
+            AcornAttributeStore.WriteAttributes(_context.FileSystem, caller, unixPath, load, exec, defaultAccess, session.UserIndex);
             AcornPath.EncodeFileDate(_context.ServerClock.UtcNow, out byte day, out byte monthYear);
             // Create only / length 0 sends the short 5-byte completion (return code 0),
             // not the 21-byte FS3 data-transfer close packet.
@@ -216,10 +223,10 @@ public sealed class FileIoCommandHandler
         if (!_context.BulkTransfers.TryAllocatePort(out byte bulkPort))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Locked, "Locked"));
 
-        FileStream saveStream = _context.FileSystem.OpenFile(session.Caller, unixPath, FileMode.Create, FileAccess.Write);
+        FileStream saveStream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write);
         _context.BulkTransfers.RegisterSaveTransfer(new InboundSaveTransfer
         {
-            Caller = session.Caller,
+            Caller = caller,
             ClientNet = request.ClientNet,
             ClientStation = request.ClientStation,
             BulkPort = bulkPort,
@@ -252,21 +259,25 @@ public sealed class FileIoCommandHandler
 
         bool resolved = _context.Paths.TryResolve(session, filename, out string unixPath, out _, out _);
 
+        // Owner or public by the path the file is reached through (from $ even the owner is public).
+        ISecurityContext caller = PathResolver.CallerFor(session, filename);
+
         // With the MdfsFunctions flag set, a file that has to exist and is not in the
         // current directory is looked for in the library.
         if (mustExist && _context.Configuration.MdfsFunctions &&
-            (!resolved || !_context.FileSystem.FileExists(session.Caller, unixPath)) &&
+            (!resolved || !_context.FileSystem.FileExists(caller, unixPath)) &&
             _context.Paths.TryResolve(session, filename, session.LibHandle, out string libraryPath, out _, out _) &&
-            _context.FileSystem.FileExists(session.Caller, libraryPath))
+            _context.FileSystem.FileExists(caller, libraryPath))
         {
             unixPath = libraryPath;
             resolved = true;
+            caller = PathResolver.CallerFor(session, filename, session.LibHandle);
         }
 
         if (!resolved)
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
-        if (mustExist && !_context.FileSystem.FileExists(session.Caller, unixPath))
+        if (mustExist && !_context.FileSystem.FileExists(caller, unixPath))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
         FileMode mode = mustExist ? FileMode.Open : FileMode.Create;
@@ -277,7 +288,7 @@ public sealed class FileIoCommandHandler
         if (handle == 0)
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Locked, "Too many open files"));
 
-        FileStream stream = _context.FileSystem.OpenFile(session.Caller, unixPath, mode, access);
+        FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, mode, access);
         if (!_context.Handles.TryOpen(handle, unixPath, stream, readOnly, request.ClientNet, request.ClientStation, out _))
         {
             stream.Dispose();
@@ -318,16 +329,19 @@ public sealed class FileIoCommandHandler
         if (!_context.Paths.TryResolve(session, filename, out string unixPath, out _, out _))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
+        // Owner or public by the path the object is reached through (from $ even the owner is public).
+        ISecurityContext caller = PathResolver.CallerFor(session, filename);
+
         // Through the backend: the path belongs to it and need not be a path on the host disk.
-        if (_context.FileSystem.FileExists(session.Caller, unixPath))
-            _context.FileSystem.DeleteFile(session.Caller, unixPath);
-        else if (_context.FileSystem.DirectoryExists(session.Caller, unixPath))
-            _context.FileSystem.DeleteDirectory(session.Caller, unixPath);
+        if (_context.FileSystem.FileExists(caller, unixPath))
+            _context.FileSystem.DeleteFile(caller, unixPath);
+        else if (_context.FileSystem.DirectoryExists(caller, unixPath))
+            _context.FileSystem.DeleteDirectory(caller, unixPath);
         else
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
         // The attribute file goes with the object, so a new object of the same name does not get the old owner.
-        AcornAttributeStore.DeleteAttributes(_context.FileSystem, session.Caller, unixPath);
+        AcornAttributeStore.DeleteAttributes(_context.FileSystem, caller, unixPath);
 
         return Reply(request, fsRequest.ReplyPort, FileServerReply.Success());
     }
@@ -345,8 +359,10 @@ public sealed class FileIoCommandHandler
         string unixPath = _context.FileSystem.CombinePath(session.CurrentDirectoryUnix, AcornPath.AcornToUnixRelative(dirname));
         // Go through the backend, not raw System.IO — the raw call never worked on non-local
         // backends (e.g. Azure blob storage).
-        bool existed = _context.FileSystem.DirectoryExists(session.Caller, unixPath);
-        _context.FileSystem.CreateDirectory(session.Caller, unixPath);
+        // The name is taken in the current directory, so the current directory's standing decides.
+        ISecurityContext caller = session.CwdOwnerStanding ? session.Caller : session.PublicCaller;
+        bool existed = _context.FileSystem.DirectoryExists(caller, unixPath);
+        _context.FileSystem.CreateDirectory(caller, unixPath);
 
         // A new directory is owned by the user who made it. A directory that was there keeps its owner.
         if (!existed)

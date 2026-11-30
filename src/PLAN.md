@@ -56,12 +56,11 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    Ronny 2026-11-30:
    - RetroIO never acts as a Windows, Linux or Azure user; the service account does the storage
      access and the check is made above it.
-   - Rights check (step 3): the word, the friend lists and the check in front of the storage are
-     built (`RightsCheckingFileSystemBackend`, on with `FileSystem:Folders:CheckRights`). Left:
-     Econet maps its access byte onto the word, and owner or not depends on the PATH (through the
-     home folder = owner, through `$` = public only, even your own folder): two callers per
-     session, one picked per call, Examine showing the same letters as before; COSMOS and NDFS map
-     their access words (FaFolderEntry, NdfsDriver); management endpoints (RetroServer asked for:
+   - Rights check (step 3): the word, the friend lists (read once per user-store change), the check
+     in front of the storage, Econet (access byte is the rights; owner through the home folder,
+     public from `$`) and the SINTRAN access word read from a pack are built (`RightsCheckingFileSystemBackend`,
+     on with `FileSystem:Folders:CheckRights`). Left: writing rights to a pack and the COSMOS listing
+     word (both in BUGS.md); management endpoints (RetroServer asked for:
      list a folder's entries on a storage id from GET api/v1/storage-folders, each with name,
      folder or file and a rights summary; GET and PUT owner/friend/other R W A C D and the lock per
      entry, admin only; friend endpoints in UsersController; every field with a plain-words

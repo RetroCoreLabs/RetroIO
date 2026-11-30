@@ -9,7 +9,9 @@ using System;
 using System.IO;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
+using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Commands;
 
@@ -73,19 +75,25 @@ public sealed class RenameCommand : IOsCliCommand
         if (string.IsNullOrEmpty(toPath))
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
+        // Owner standing only when both names are reached through the home folder; a name from $ makes
+        // the move public, and public may not rename.
+        ISecurityContext caller = PathResolver.HasOwnerStanding(call.Session!, parts[0], 0) && PathResolver.HasOwnerStanding(call.Session!, parts[1], 0)
+            ? call.Session!.Caller
+            : call.Session!.PublicCaller;
+
         if (call.Context.FileSystem.FileExists(call.Session!.Caller, toPath) || call.Context.FileSystem.DirectoryExists(call.Session!.Caller, toPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Already exists");
 
         // Through the backend: the paths belong to it and need not be paths on the host disk.
-        if (call.Context.FileSystem.FileExists(call.Session!.Caller, fromPath))
-            call.Context.FileSystem.MoveFile(call.Session!.Caller, fromPath, toPath);
-        else if (call.Context.FileSystem.DirectoryExists(call.Session!.Caller, fromPath))
-            call.Context.FileSystem.MoveDirectory(call.Session!.Caller, fromPath, toPath);
+        if (call.Context.FileSystem.FileExists(caller, fromPath))
+            call.Context.FileSystem.MoveFile(caller, fromPath, toPath);
+        else if (call.Context.FileSystem.DirectoryExists(caller, fromPath))
+            call.Context.FileSystem.MoveDirectory(caller, fromPath, toPath);
         else
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
         // The attribute file (here the property bag with the owner and the other Acorn attributes) is renamed with the object.
-        AcornAttributeStore.MoveAttributes(call.Context.FileSystem, call.Session!.Caller, fromPath, toPath);
+        AcornAttributeStore.MoveAttributes(call.Context.FileSystem, caller, fromPath, toPath);
 
         return FileServerReply.Success();
     }

@@ -85,6 +85,14 @@ internal sealed class EconetFsTestHarness
     {
     }
 
+    // Wrapped-storage variant: the server talks to what the wrapper makes of the seeded mock (for
+    // example the rights check in front of it), while FileSystem stays the plain mock.
+    public static EconetFsTestHarness WithBackend(Func<MockFileSystemBackend, IFileSystemBackend> wrapBackend)
+    {
+        MockFileSystemBackend mock = new MockFileSystemBackend();
+        return new EconetFsTestHarness(mock, wrapBackend(mock));
+    }
+
     // Server-address variant: the server reports this net.station as its own address.
     public EconetFsTestHarness(byte serverNet, byte serverStation)
         : this(new MockFileSystemBackend(), null, null, null, serverNet, serverStation)

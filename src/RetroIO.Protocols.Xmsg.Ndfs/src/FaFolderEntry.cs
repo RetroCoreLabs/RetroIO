@@ -182,6 +182,48 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </exception>
         public static byte[] BuildRecord(FaFileInfo file, byte userIndex, int ordinal)
         {
+            return BuildRecord(file, userIndex, ordinal, DefaultAccessWord);
+        }
+
+        /// <summary>
+        /// The access word to list for a file with this rights word. The two have the same layout
+        /// (own bits 0-4, friend 5-9, public 10-14); bit 15, the Acorn lock, has no place in a SINTRAN
+        /// access word and is left out.
+        /// </summary>
+        /// <param name="rights">
+        /// The file's rights word as the rights check sees it.
+        /// </param>
+        /// <returns>
+        /// The access word for record bytes 26-27.
+        /// </returns>
+        public static ushort AccessWordOf(RetroIO.Storage.Core.FileRights rights)
+        {
+            return (ushort)(rights.Word & 0x7FFF);
+        }
+
+        /// <summary>
+        /// Builds the 64-byte object-entry record for one served file, with the file's own access word.
+        /// </summary>
+        /// <param name="file">
+        /// The file as the store reports it.
+        /// </param>
+        /// <param name="userIndex">
+        /// The owning user's index, written to byte 34.
+        /// </param>
+        /// <param name="ordinal">
+        /// The entry's position in the directory walk, counting from zero.
+        /// </param>
+        /// <param name="accessWord">
+        /// The access word for bytes 26-27 (see <see cref="AccessWordOf"/>).
+        /// </param>
+        /// <returns>
+        /// The 64-byte record, ready to place in a listing reply.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="file"/> is null.
+        /// </exception>
+        public static byte[] BuildRecord(FaFileInfo file, byte userIndex, int ordinal, ushort accessWord)
+        {
             if (file == null)
             {
                 throw new ArgumentNullException(nameof(file));
@@ -218,7 +260,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             // Bytes 26-27, the ACCESS WORD. Named in the SINTRAN III Monitor Calls manual appendix C
             // and printed as "ACCESS WORD" by @DUMP-OBJECT-ENTRY; see DefaultAccessWord above for
             // the tier layout and for why leaving it at zero was a defect rather than a blank.
-            entry.AccessBits = DefaultAccessWord;
+            entry.AccessBits = accessWord;
 
             // Bytes 28-29, the ATTRIBUTE / logical-file-type word. ObjectEntry already defaults this
             // to IndexedFile, which is right for the ordinary files we serve and is what 37 of the 49

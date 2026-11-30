@@ -237,6 +237,104 @@ namespace RetroIO.Storage.Core
         }
 
         /// <summary>
+        /// The property key under which the Acorn (Econet) file server keeps its access byte. A file
+        /// with that byte and no rights word of its own is checked with the byte mapped onto the word.
+        /// </summary>
+        public const string AcornAccessPropertyKey = "acorn.access";
+
+        /// <summary>
+        /// The property key under which a SINTRAN pack (the NDFS driver) gives a file's access word.
+        /// That word has the same layout as this rights word (own bits 0-4, friend 5-9, public 10-14;
+        /// bit 15 unused), so a file on a pack is checked with its own access word, unchanged.
+        /// </summary>
+        public const string SintranAccessPropertyKey = "ndfs.access_bits";
+
+        /// <summary>
+        /// Reads a SINTRAN access word as rights. The layouts are the same; bit 15 is not used by
+        /// SINTRAN and is dropped, so a word from a pack is never locked.
+        /// </summary>
+        /// <param name="accessWord">
+        /// The access word from the object entry (bytes 26-27).
+        /// </param>
+        /// <returns>
+        /// The rights word.
+        /// </returns>
+        public static FileRights FromSintranAccess(ushort accessWord)
+        {
+            return new FileRights((ushort)(accessWord & 0x7FFF));
+        }
+
+        /// <summary>
+        /// Maps an Acorn access byte onto the rights word (Acorn Econet Level 2/3 user guide, pages
+        /// 14-15 and 24-26). Owner R and W go to owner read and write, public r and w to other read
+        /// and write; Acorn write means write anywhere, so it also gives append. L is the lock. The
+        /// owner always has D, because on an Acorn the owner may delete and set the access of its own
+        /// objects; public never has D. On a folder R and W mean nothing on an Acorn: the owner gets
+        /// everything there (create, delete, list) and everybody else may list it. Acorn has no
+        /// friends, so the friend level is empty. Bits of the byte: owner R 0x01, owner W 0x02,
+        /// L 0x04, public r 0x10, public w 0x20.
+        /// </summary>
+        /// <param name="access">
+        /// The Acorn access byte.
+        /// </param>
+        /// <param name="isDirectory">
+        /// True when the object is a folder.
+        /// </param>
+        /// <returns>
+        /// The rights word.
+        /// </returns>
+        public static FileRights FromAcornAccess(byte access, bool isDirectory)
+        {
+            bool locked = (access & 0x04) != 0;
+            if (isDirectory)
+            {
+                return Pack(FileRightBits.All, FileRightBits.None, FileRightBits.Read, locked);
+            }
+
+            FileRightBits owner = FileRightBits.Directory | AcornHalf((access & 0x01) != 0, (access & 0x02) != 0);
+            FileRightBits other = AcornHalf((access & 0x10) != 0, (access & 0x20) != 0);
+            return Pack(owner, FileRightBits.None, other, locked);
+        }
+
+        /// <summary>
+        /// Puts an Acorn access byte into an existing word: the owner and other read, write and append
+        /// rights and the lock come from the byte (as in <see cref="FromAcornAccess"/>), while the friend
+        /// level and the common and directory rights stay as they are.
+        /// </summary>
+        /// <param name="access">
+        /// The Acorn access byte.
+        /// </param>
+        /// <returns>
+        /// The changed word.
+        /// </returns>
+        public FileRights WithAcornAccess(byte access)
+        {
+            const FileRightBits kept = FileRightBits.Common | FileRightBits.Directory;
+            FileRightBits owner = (Owner & kept) | AcornHalf((access & 0x01) != 0, (access & 0x02) != 0);
+            FileRightBits other = (Other & kept) | AcornHalf((access & 0x10) != 0, (access & 0x20) != 0);
+            return Pack(owner, Friend, other, (access & 0x04) != 0);
+        }
+
+        /// <summary>
+        /// One half of an Acorn access byte as rights.
+        /// </summary>
+        private static FileRightBits AcornHalf(bool read, bool write)
+        {
+            FileRightBits bits = FileRightBits.None;
+            if (read)
+            {
+                bits |= FileRightBits.Read;
+            }
+
+            if (write)
+            {
+                bits |= FileRightBits.Write | FileRightBits.Append;
+            }
+
+            return bits;
+        }
+
+        /// <summary>
         /// The rights a caller at the given level actually has. A friend gets its own mask from the
         /// owner's friend list ANDed with the friend level of the file (ND-60.128.5, page 260).
         /// </summary>

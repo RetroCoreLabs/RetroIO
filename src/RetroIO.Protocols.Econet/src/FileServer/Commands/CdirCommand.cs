@@ -6,6 +6,7 @@
 //
 
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
@@ -79,7 +80,8 @@ public sealed class CdirCommand : IOsCliCommand
         if (call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath) || call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Already exists");
 
-        call.Context.FileSystem.CreateDirectory(call.Session!.Caller, unixPath);
+        // Owner or public by the path typed: from $ even the owner's own folder is public, and public may not create.
+        call.Context.FileSystem.CreateDirectory(PathResolver.CallerFor(call.Session!, dirname), unixPath);
 
         // A new directory is owned by the user who made it.
         ObjectOwnership.SetOwner(call.Context, call.Session!, unixPath);

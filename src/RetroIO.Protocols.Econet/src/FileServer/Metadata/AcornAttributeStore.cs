@@ -300,6 +300,12 @@ public static class AcornAttributeStore
         bag[AcornProperties.Load] = load;
         bag[AcornProperties.Exec] = exec;
         bag[AcornProperties.Access] = (int)access;
+
+        // A file that already has a rights word (set by another server or the management API) is
+        // checked by that word, so the access byte goes into it too; its friend level and its common
+        // and directory rights stay. A file without one is checked by the access byte itself.
+        if (TryGetNumber(bag, FileRights.PropertyKey, out long word) && word >= 0 && word <= ushort.MaxValue)
+            bag[FileRights.PropertyKey] = (int)new FileRights((ushort)word).WithAcornAccess(access).Word;
     }
 
     // The serializer returns a JSON number as int, long or double, so the value is read back as a long whatever the type.

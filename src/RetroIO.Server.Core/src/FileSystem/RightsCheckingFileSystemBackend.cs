@@ -29,7 +29,12 @@ namespace RetroIO.Server.Core.FileSystem;
 ///    a file from before has the owner of the home folder it sits in, or no owner when it is in none;
 ///  - the rights word is stored under <see cref="FileRights.PropertyKey"/>; a file without one gets
 ///    <see cref="FileRights.SintranDefault"/>;
-///  - the caller is the owner, a friend (on the owner's friend list), or other;
+///  - a file with no rights word but an Acorn access byte (set by the Econet server) is checked with the
+///    byte mapped onto the word (<see cref="FileRights.FromAcornAccess"/>), and changing that byte counts as
+///    changing the rights; a file on a SINTRAN pack is checked with its own access word
+///    (<see cref="FileRights.SintranAccessPropertyKey"/>), which has the same layout;
+///  - the caller is the owner, a friend (on the owner's friend list), or other; a
+///    <see cref="PublicStandingSecurityContext"/> is always other;
 ///  - read and listing need R; changing bytes needs W; writing at the end needs W or A; replacing a file
 ///    needs W and no lock; creating needs D on the folder; deleting and renaming need D and no lock;
 ///    changing the rights needs D.
@@ -342,6 +347,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     {
         IDictionary<string, object>? stored = _inner.GetObjectProperties(SystemSecurityContext.Instance, path);
         bool changesRights = ChangesKey(propertyBag, stored, FileRights.PropertyKey)
+            || ChangesKey(propertyBag, stored, FileRights.AcornAccessPropertyKey)
             || ChangesKey(propertyBag, stored, FileRights.OwnerPropertyKey);
         Demand(caller, path, changesRights ? FileOperation.ChangeRights : FileOperation.Write);
 
@@ -385,7 +391,8 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     /// </summary>
     private FileRightsLevel LevelOf(ISecurityContext caller, string? owner, ref FileRightBits friendMask)
     {
-        if (owner == null || caller.IsAnonymous)
+        // A caller that reached the file by a public path (an Acorn path from $) is other even to its own files.
+        if (owner == null || caller.IsAnonymous || caller is PublicStandingSecurityContext)
         {
             return FileRightsLevel.Other;
         }
@@ -432,6 +439,16 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
             if (properties.TryGetValue(FileRights.PropertyKey, out object? word) && TryReadWord(word, out ushort value))
             {
                 rights = new FileRights(value);
+            }
+            else if (properties.TryGetValue(FileRights.AcornAccessPropertyKey, out object? acorn) && TryReadWord(acorn, out ushort acornAccess))
+            {
+                // No rights word, but the Acorn file server has set an access byte: that byte is the rights.
+                rights = FileRights.FromAcornAccess((byte)acornAccess, _inner.DirectoryExists(SystemSecurityContext.Instance, path));
+            }
+            else if (properties.TryGetValue(FileRights.SintranAccessPropertyKey, out object? sintran) && TryReadWord(sintran, out ushort accessWord))
+            {
+                // A file on a SINTRAN pack: its access word is the rights word.
+                rights = FileRights.FromSintranAccess(accessWord);
             }
 
             if (properties.TryGetValue(FileRights.OwnerPropertyKey, out object? storedOwner)
@@ -557,7 +574,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
             stored.TryGetValue(key, out old);
         }
 
-        if (key == FileRights.PropertyKey)
+        if (key == FileRights.PropertyKey || key == FileRights.AcornAccessPropertyKey)
         {
             bool hasNew = TryReadWord(value, out ushort newWord);
             bool hasOld = TryReadWord(old, out ushort oldWord);
@@ -599,6 +616,10 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
                 return true;
             case short i16 when i16 >= 0:
                 word = (ushort)i16;
+                return true;
+            case double number when number >= 0 && number <= ushort.MaxValue:
+                // A JSON property store may give a number back as a double.
+                word = (ushort)number;
                 return true;
             case string text when ushort.TryParse(text, out ushort parsed):
                 word = parsed;
