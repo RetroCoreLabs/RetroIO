@@ -697,7 +697,35 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return Array.Empty<XmsgFrame>();
             }
 
+            // A NEW LETTER IS NOT A REPEAT. D100 opens every conversation from the same client port
+            // (0x0703 on 2026-11-30), so a conversation it gave up on (no close sent) is still keyed
+            // here when the next one starts. A repeat carries the first letter's Flags 1 unchanged;
+            // a letter under another Flags 1 is a new conversation, and replaying the old
+            // confirmation to it sent a datagram under an old Flags 1, which D100 drops: MEASURED
+            // 2026-11-30, letter at 0x0079 answered with the 0x006F confirmation, then "NO ANSWER
+            // FROM REMOTE SYSTEM". So the old conversation is closed and a new one opened.
+            FaServerSession? stale;
+            ushort letterFlags1 = request.Header!.Flags1;
+            if (_sessions.TryGetValue(SessionKey(clientSystem, clientPort), out stale)
+                && stale!.LetterFlags1.HasValue
+                && stale.LetterFlags1.Value != letterFlags1)
+            {
+                Log?.Invoke($"[fa] connect letter from system {clientSystem} port 0x{clientPort:X4} at Flags1 0x{letterFlags1:X4} is a new conversation (the open one began at 0x{stale.LetterFlags1.Value:X4}); the old one is closed");
+                if (stale.OpenHandle != 0 && stale.OpenStore != null)
+                {
+                    stale.OpenStore.Close(stale.OpenHandle);
+                    stale.OpenHandle = 0;
+                    stale.OpenStore = null;
+                }
+
+                CloseSession(stale);
+            }
+
             FaServerSession session = GetOrCreateSession(request, transport);
+            if (!session.LetterFlags1.HasValue)
+            {
+                session.LetterFlags1 = letterFlags1;
+            }
 
             // The confirmation body: 07D2 <echoed letter word> <our connection number> <system> 00.
             ushort echoed = ReadLetterEchoWord(request);

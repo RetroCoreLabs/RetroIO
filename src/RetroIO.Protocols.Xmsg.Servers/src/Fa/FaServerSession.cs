@@ -174,6 +174,14 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         public XmsgFrame? ConfirmationSent { get; set; }
 
         /// <summary>
+        /// Gets or sets the Flags 1 of the connect letter that opened this conversation, or null
+        /// before one is answered. A repeat of that letter carries the same Flags 1 (ConfirmationSent
+        /// above: D100 never resent a message under another number); a letter from the same client
+        /// port under a NEW Flags 1 is a new conversation.
+        /// </summary>
+        public ushort? LetterFlags1 { get; set; }
+
+        /// <summary>
         /// Gets the node the client sits on.
         /// </summary>
         public ushort RemoteNode { get; }

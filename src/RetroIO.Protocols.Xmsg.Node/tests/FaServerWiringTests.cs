@@ -719,6 +719,24 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         [Fact]
+        public void ANewLetterFromTheSamePort_UnderANewFlags1_IsANewConversation()
+        {
+            // MEASURED against D100 on 2026-11-30: it opens every conversation from the same client
+            // port, and after one it gave up on (no close) it sent a new letter under Flags 1 0x0079.
+            // We replayed the old confirmation, still stamped 0x006F, so D100 dropped it and said
+            // NO ANSWER FROM REMOTE SYSTEM. A repeat keeps its Flags 1; a new number is a new letter.
+            XmsgServerHost host = BuildHost(out FaServer server);
+
+            IReadOnlyList<XmsgFrame> first = host.Route(FaTestClient.BuildConnectLetter(0x0071));
+            ushort afterFirst = server.NextConnectionNumber;
+            IReadOnlyList<XmsgFrame> second = host.Route(FaTestClient.BuildConnectLetter(0x0079));
+
+            Assert.NotEmpty(second);
+            Assert.NotEqual(Convert.ToHexString(first[0].ToArray()), Convert.ToHexString(second[0].ToArray()));
+            Assert.NotEqual(afterFirst, server.NextConnectionNumber);
+        }
+
+        [Fact]
         public void ARepeatedConnectLetterReplaysTheSameDatagramNotANewOne()
         {
             // A RETRANSMISSION IS THE SAME DATAGRAM SENT AGAIN, Flags 1 included.

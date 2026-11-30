@@ -102,6 +102,21 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// </returns>
         public static XmsgFrame BuildConnectLetter()
         {
+            return BuildConnectLetter(0x0001);
+        }
+
+        /// <summary>
+        /// Builds the same connect letter under a chosen datagram number: a repeat keeps the number,
+        /// a new conversation from the same client port comes under a new one.
+        /// </summary>
+        /// <param name="flags1">
+        /// The letter's Flags 1.
+        /// </param>
+        /// <returns>
+        /// The letter frame, addressed to XROUT's port 0.
+        /// </returns>
+        public static XmsgFrame BuildConnectLetter(ushort flags1)
+        {
             List<byte> payload = new List<byte>(32);
             AppendString(payload, 0xFF, Servers.Fa.FaServer.ServerName);
             AppendString(payload, 0xFE, "D19999");
@@ -137,7 +152,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 destinationPort: 0x0000,
                 xmcsm: (ushort)(xsletLetter >> 16),
                 body: body.ToArray(),
-                flags1: 0x0001);
+                flags1: flags1);
         }
 
         /// <summary>
