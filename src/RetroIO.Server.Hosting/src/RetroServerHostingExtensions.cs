@@ -185,17 +185,26 @@ public static class RetroServerHostingExtensions
             if (logToConsole)
                 ServerHostingBanners.PrintAzureBackendDetails(azureOptions);
 
+            // The rights check sits in front of the storage, so it is the one place rights are checked.
             services.AddSingleton<IFileSystemBackend>(sp =>
-                new AzureBlobFileSystemBackend(
-                    azureOptions,
-                    sp.GetRequiredService<ILogger<AzureBlobFileSystemBackend>>()));
+                new RightsCheckingFileSystemBackend(
+                    new AzureBlobFileSystemBackend(
+                        azureOptions,
+                        sp.GetRequiredService<ILogger<AzureBlobFileSystemBackend>>()),
+                    sp.GetRequiredService<StorageFolderSettings>(),
+                    FriendsOf(sp)));
         }
         else
         {
             if (logToConsole)
                 ServerHostingBanners.PrintLocalBackendHeader();
 
-            services.AddSingleton<IFileSystemBackend, LocalFileSystemBackend>();
+            // The rights check sits in front of the storage, so it is the one place rights are checked.
+            services.AddSingleton<IFileSystemBackend>(sp =>
+                new RightsCheckingFileSystemBackend(
+                    ActivatorUtilities.CreateInstance<LocalFileSystemBackend>(sp),
+                    sp.GetRequiredService<StorageFolderSettings>(),
+                    FriendsOf(sp)));
         }
 
         // The folders this storage offers its users, and the user a client without a user gets.
@@ -203,6 +212,21 @@ public static class RetroServerHostingExtensions
         services.AddSingleton(ReadFolderSettings(configuration));
 
         return services;
+    }
+
+    /// <summary>
+    /// The friend lists the rights check asks, taken from the user store when there is one.
+    /// </summary>
+    /// <param name="sp">
+    /// The services.
+    /// </param>
+    /// <returns>
+    /// The friend lists, or null when no user store is registered.
+    /// </returns>
+    private static IFileFriendDirectory? FriendsOf(IServiceProvider sp)
+    {
+        IRetroIDP? idp = sp.GetService<IRetroIDP>();
+        return idp == null ? null : new RetroIdpFileFriendDirectory(idp);
     }
 
     /// <summary>
@@ -215,6 +239,7 @@ public static class RetroServerHostingExtensions
     ///  - FileSystem:Folders:MappedFolders:N:Name and :Path: other folders, the name users see and where it is. Empty: none.
     ///  - FileSystem:Folders:DefaultUser: the user a client that gives no user is treated as. Empty: such a client has no user, as before.
     ///  - FileSystem:Folders:DefaultUserGroups:N: the groups of the default user. Empty: none.
+    ///  - FileSystem:Folders:CheckRights: true to check file rights on this storage. Empty or false: no checks, as before.
     /// With none of them set, every server behaves exactly as before.
     /// </remarks>
     /// <param name="configuration">
@@ -231,6 +256,7 @@ public static class RetroServerHostingExtensions
             HomeFolderPattern = section["HomeFolderPattern"],
             PublicFolder = section["PublicFolder"],
             DefaultUser = section["DefaultUser"],
+            CheckRights = string.Equals(section["CheckRights"], "true", StringComparison.OrdinalIgnoreCase),
         };
 
         List<StorageMappedFolder> mapped = new List<StorageMappedFolder>();

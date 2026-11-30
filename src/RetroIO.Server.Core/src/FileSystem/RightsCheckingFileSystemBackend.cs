@@ -1,0 +1,684 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using RetroIO.Storage.Core;
+
+namespace RetroIO.Server.Core.FileSystem;
+
+/// <summary>
+/// Sits in front of the storage and is the one place file rights are checked, so every server (TNFS,
+/// Econet, COSMOS, the management API) gets the same rules without knowing them. Calls it allows are
+/// handed on unchanged to the storage behind it; a refused call throws
+/// <see cref="UnauthorizedAccessException"/>, which each server turns into its own error.
+/// </summary>
+/// <remarks>
+/// Checking is off unless the storage's folder settings turn it on (<see cref="StorageFolderSettings.CheckRights"/>);
+/// when off, every call goes straight through.
+///
+/// The rules, when on:
+///  - administrators and the server's own work (the system caller) pass every check;
+///  - the owner of a file is the user who created it, stored under <see cref="FileRights.OwnerPropertyKey"/>;
+///    a file from before has the owner of the home folder it sits in, or no owner when it is in none;
+///  - the rights word is stored under <see cref="FileRights.PropertyKey"/>; a file without one gets
+///    <see cref="FileRights.SintranDefault"/>;
+///  - the caller is the owner, a friend (on the owner's friend list), or other;
+///  - read and listing need R; changing bytes needs W; writing at the end needs W or A; replacing a file
+///    needs W and no lock; creating needs D on the folder; deleting and renaming need D and no lock;
+///    changing the rights needs D.
+///
+/// Speed: the owner and the word of each path are read once and kept in a cache, which is cleared for a
+/// path when its properties change, or it is moved or deleted (the whole cache for a folder). A check
+/// that hits the cache is one lookup and one AND, and allocates nothing.
+/// </remarks>
+public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
+{
+    private readonly IFileSystemBackend _inner;
+    private readonly bool _checking;
+    private readonly IFileFriendDirectory? _friends;
+    private readonly string[]? _homePattern;
+    private readonly int _homeUserIndex;
+    private readonly ConcurrentDictionary<string, RightsEntry> _cache =
+        new ConcurrentDictionary<string, RightsEntry>(PathKeyComparer.Instance);
+
+    /// <summary>
+    /// Puts a rights check that checks nothing in front of a storage.
+    /// </summary>
+    /// <param name="inner">
+    /// The storage the calls go to.
+    /// </param>
+    public RightsCheckingFileSystemBackend(IFileSystemBackend inner)
+        : this(inner, null, null)
+    {
+    }
+
+    /// <summary>
+    /// Puts the rights check in front of a storage.
+    /// </summary>
+    /// <param name="inner">
+    /// The storage the allowed calls go to.
+    /// </param>
+    /// <param name="settings">
+    /// The storage's folder settings: whether to check, and the home folder pattern that gives the
+    /// owner of a file from before. Null: no checks.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists. Null: nobody is anybody's friend.
+    /// </param>
+    public RightsCheckingFileSystemBackend(IFileSystemBackend inner, StorageFolderSettings? settings, IFileFriendDirectory? friends)
+    {
+        _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+        _checking = settings != null && settings.CheckRights;
+        _friends = friends;
+        _homeUserIndex = -1;
+
+        string? pattern = settings?.HomeFolderPattern;
+        if (!string.IsNullOrWhiteSpace(pattern))
+        {
+            string[] parts = pattern!.Replace('\\', '/').Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (string.Equals(parts[i], StorageFolderSettings.UserToken, StringComparison.OrdinalIgnoreCase))
+                {
+                    _homeUserIndex = i;
+                    break;
+                }
+            }
+
+            if (_homeUserIndex >= 0)
+            {
+                _homePattern = parts;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The storage behind the check.
+    /// </summary>
+    public IFileSystemBackend Inner => _inner;
+
+    /// <summary>
+    /// True when rights are checked on this storage.
+    /// </summary>
+    public bool IsChecking => _checking;
+
+    /// <summary>
+    /// How many paths are in the cache now.
+    /// </summary>
+    public int CachedPathCount => _cache.Count;
+
+    /// <summary>
+    /// Refuses the work unless the caller may do it on the path. This is the check every call below
+    /// makes; servers may also call it directly.
+    /// </summary>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="path">
+    /// The file or folder the work is done on (for <see cref="FileOperation.Create"/>, the folder the
+    /// new entry is made in).
+    /// </param>
+    /// <param name="operation">
+    /// The work asked for.
+    /// </param>
+    /// <exception cref="UnauthorizedAccessException">
+    /// Thrown when the caller may not do it.
+    /// </exception>
+    public void Demand(ISecurityContext caller, string path, FileOperation operation)
+    {
+        if (!_checking || caller.IsAdministrator)
+        {
+            return;
+        }
+
+        RightsEntry entry = Lookup(path);
+        FileRightBits friendMask = FileRightBits.None;
+        FileRightsLevel level = LevelOf(caller, entry.Owner, ref friendMask);
+        if (!entry.Rights.Allows(level, friendMask, operation))
+        {
+            throw new UnauthorizedAccessException("Access denied: " + operation.ToString() + " on " + path);
+        }
+    }
+
+    /// <summary>
+    /// Reads the owner and rights that apply to a path, as the check sees them.
+    /// </summary>
+    /// <param name="path">
+    /// The file or folder.
+    /// </param>
+    /// <param name="owner">
+    /// The owner's user name, or null when it has none.
+    /// </param>
+    /// <returns>
+    /// The rights word that applies (the stored one, or the SINTRAN defaults).
+    /// </returns>
+    public FileRights GetEffectiveRights(string path, out string? owner)
+    {
+        RightsEntry entry = Lookup(path);
+        owner = entry.Owner;
+        return entry.Rights;
+    }
+
+    /// <inheritdoc/>
+    public bool DirectoryExists(ISecurityContext caller, string path)
+    {
+        return _inner.DirectoryExists(caller, path);
+    }
+
+    /// <inheritdoc/>
+    public void CreateDirectory(ISecurityContext caller, string path)
+    {
+        bool made = false;
+        if (_checking && !caller.IsAdministrator && !_inner.DirectoryExists(SystemSecurityContext.Instance, path))
+        {
+            Demand(caller, ParentOf(path), FileOperation.Create);
+            made = true;
+        }
+
+        _inner.CreateDirectory(caller, path);
+        if (made)
+        {
+            RecordOwner(caller, path);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void DeleteFile(ISecurityContext caller, string path)
+    {
+        Demand(caller, path, FileOperation.Delete);
+        _inner.DeleteFile(caller, path);
+        _cache.TryRemove(path, out _);
+    }
+
+    /// <inheritdoc/>
+    public void DeleteDirectory(ISecurityContext caller, string path)
+    {
+        Demand(caller, path, FileOperation.Delete);
+        _inner.DeleteDirectory(caller, path);
+
+        // Everything below the folder went with it.
+        _cache.Clear();
+    }
+
+    /// <inheritdoc/>
+    public void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath)
+    {
+        DemandMove(caller, sourcePath, destinationPath);
+        _inner.MoveFile(caller, sourcePath, destinationPath);
+        _cache.TryRemove(sourcePath, out _);
+        _cache.TryRemove(destinationPath, out _);
+    }
+
+    /// <inheritdoc/>
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath)
+    {
+        DemandMove(caller, sourcePath, destinationPath);
+        _inner.MoveDirectory(caller, sourcePath, destinationPath);
+
+        // Everything below the folder moved with it.
+        _cache.Clear();
+    }
+
+    /// <inheritdoc/>
+    public bool FileExists(ISecurityContext caller, string path)
+    {
+        return _inner.FileExists(caller, path);
+    }
+
+    /// <inheritdoc/>
+    public IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path)
+    {
+        Demand(caller, path, FileOperation.Read);
+        return _inner.EnumerateFileSystemEntries(caller, path);
+    }
+
+    /// <inheritdoc/>
+    public string GetFileName(string path)
+    {
+        return _inner.GetFileName(path);
+    }
+
+    /// <inheritdoc/>
+    public bool IsDirectory(ISecurityContext caller, string path)
+    {
+        return _inner.IsDirectory(caller, path);
+    }
+
+    /// <inheritdoc/>
+    public BackendFileInfo? GetFileInfo(ISecurityContext caller, string path)
+    {
+        return _inner.GetFileInfo(caller, path);
+    }
+
+    /// <inheritdoc/>
+    public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
+    {
+        bool made = false;
+        if (_checking && !caller.IsAdministrator)
+        {
+            if (!_inner.FileExists(SystemSecurityContext.Instance, path))
+            {
+                // Opening a file that is not there either makes it (create in the folder) or fails
+                // in the storage behind, as before.
+                if (mode != FileMode.Open && mode != FileMode.Truncate)
+                {
+                    Demand(caller, ParentOf(path), FileOperation.Create);
+                    made = true;
+                }
+            }
+            else
+            {
+                if ((access & FileAccess.Read) != 0)
+                {
+                    Demand(caller, path, FileOperation.Read);
+                }
+
+                if ((access & FileAccess.Write) != 0)
+                {
+                    if (mode == FileMode.Append)
+                    {
+                        Demand(caller, path, FileOperation.Append);
+                    }
+                    else if (mode == FileMode.Create || mode == FileMode.Truncate)
+                    {
+                        Demand(caller, path, FileOperation.Overwrite);
+                    }
+                    else
+                    {
+                        // A stream opened for writing at any place: append-only is not enough.
+                        Demand(caller, path, FileOperation.Write);
+                    }
+                }
+            }
+        }
+
+        FileStream stream = _inner.OpenFile(caller, path, mode, access);
+        if (made)
+        {
+            RecordOwner(caller, path);
+        }
+
+        return stream;
+    }
+
+    /// <inheritdoc/>
+    public string GetFullPath(string path)
+    {
+        return _inner.GetFullPath(path);
+    }
+
+    /// <inheritdoc/>
+    public string CombinePath(params string[] paths)
+    {
+        return _inner.CombinePath(paths);
+    }
+
+    /// <inheritdoc/>
+    public FileSystemCapabilities GetAttributeCapabilities()
+    {
+        return _inner.GetAttributeCapabilities();
+    }
+
+    /// <inheritdoc/>
+    public IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path)
+    {
+        return _inner.GetObjectProperties(caller, path);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A server that does not know about rights writes its bag without the rights and owner keys; they
+    /// are carried over from what is stored, so such a write never drops them. Changing either key
+    /// needs D; any other change needs W.
+    /// </remarks>
+    public void SetObjectProperties(ISecurityContext caller, string path, IDictionary<string, object> propertyBag)
+    {
+        IDictionary<string, object>? stored = _inner.GetObjectProperties(SystemSecurityContext.Instance, path);
+        bool changesRights = ChangesKey(propertyBag, stored, FileRights.PropertyKey)
+            || ChangesKey(propertyBag, stored, FileRights.OwnerPropertyKey);
+        Demand(caller, path, changesRights ? FileOperation.ChangeRights : FileOperation.Write);
+
+        IDictionary<string, object> bag = propertyBag;
+        if (stored != null
+            && ((!propertyBag.ContainsKey(FileRights.PropertyKey) && stored.ContainsKey(FileRights.PropertyKey))
+                || (!propertyBag.ContainsKey(FileRights.OwnerPropertyKey) && stored.ContainsKey(FileRights.OwnerPropertyKey))))
+        {
+            bag = new Dictionary<string, object>(propertyBag);
+            CarryOver(stored, bag, FileRights.PropertyKey);
+            CarryOver(stored, bag, FileRights.OwnerPropertyKey);
+        }
+
+        _inner.SetObjectProperties(caller, path, bag);
+        _cache.TryRemove(path, out _);
+    }
+
+    /// <inheritdoc/>
+    public void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath)
+    {
+        _inner.MoveObjectProperties(caller, fromPath, toPath);
+        _cache.TryRemove(fromPath, out _);
+        _cache.TryRemove(toPath, out _);
+    }
+
+    /// <inheritdoc/>
+    public void DeleteObjectProperties(ISecurityContext caller, string path)
+    {
+        _inner.DeleteObjectProperties(caller, path);
+        _cache.TryRemove(path, out _);
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetSpace(ISecurityContext caller, string path, out long freeBytes, out long totalBytes)
+    {
+        return _inner.TryGetSpace(caller, path, out freeBytes, out totalBytes);
+    }
+
+    /// <summary>
+    /// Says which level a caller is at for a file with the given owner.
+    /// </summary>
+    private FileRightsLevel LevelOf(ISecurityContext caller, string? owner, ref FileRightBits friendMask)
+    {
+        if (owner == null || caller.IsAnonymous)
+        {
+            return FileRightsLevel.Other;
+        }
+
+        string? name = caller.UserDisplayName;
+        if (name == null)
+        {
+            return FileRightsLevel.Other;
+        }
+
+        if (string.Equals(name, owner, StringComparison.OrdinalIgnoreCase))
+        {
+            return FileRightsLevel.Owner;
+        }
+
+        if (_friends != null)
+        {
+            FileRightBits mask = _friends.FriendMask(owner, name);
+            if (mask != FileRightBits.None)
+            {
+                friendMask = mask;
+                return FileRightsLevel.Friend;
+            }
+        }
+
+        return FileRightsLevel.Other;
+    }
+
+    /// <summary>
+    /// The owner and word of a path, from the cache or read once from the storage.
+    /// </summary>
+    private RightsEntry Lookup(string path)
+    {
+        if (_cache.TryGetValue(path, out RightsEntry? cached))
+        {
+            return cached;
+        }
+
+        IDictionary<string, object>? properties = _inner.GetObjectProperties(SystemSecurityContext.Instance, path);
+        FileRights rights = FileRights.SintranDefault;
+        string? owner = null;
+        if (properties != null)
+        {
+            if (properties.TryGetValue(FileRights.PropertyKey, out object? word) && TryReadWord(word, out ushort value))
+            {
+                rights = new FileRights(value);
+            }
+
+            if (properties.TryGetValue(FileRights.OwnerPropertyKey, out object? storedOwner)
+                && storedOwner is string ownerName
+                && ownerName.Length > 0)
+            {
+                owner = ownerName;
+            }
+        }
+
+        if (owner == null)
+        {
+            owner = HomeOwnerOf(path);
+        }
+
+        RightsEntry entry = new RightsEntry(owner, rights);
+        _cache[path] = entry;
+        return entry;
+    }
+
+    /// <summary>
+    /// The user whose home folder holds the path, found with the home folder pattern, or null.
+    /// </summary>
+    private string? HomeOwnerOf(string path)
+    {
+        if (_homePattern == null)
+        {
+            return null;
+        }
+
+        string[] segments = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        int length = _homePattern.Length;
+        for (int start = 0; start + length <= segments.Length; start++)
+        {
+            bool matches = true;
+            for (int i = 0; i < length; i++)
+            {
+                if (i != _homeUserIndex
+                    && !string.Equals(segments[start + i], _homePattern[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (matches)
+            {
+                return segments[start + _homeUserIndex];
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Stores the creator of a new file or folder as its owner.
+    /// </summary>
+    private void RecordOwner(ISecurityContext caller, string path)
+    {
+        string? name = caller.UserDisplayName;
+        if (caller.IsAnonymous || string.IsNullOrEmpty(name))
+        {
+            _cache.TryRemove(path, out _);
+            return;
+        }
+
+        IDictionary<string, object>? stored = _inner.GetObjectProperties(SystemSecurityContext.Instance, path);
+        Dictionary<string, object> bag = stored == null
+            ? new Dictionary<string, object>()
+            : new Dictionary<string, object>(stored);
+        bag[FileRights.OwnerPropertyKey] = name!;
+        _inner.SetObjectProperties(SystemSecurityContext.Instance, path, bag);
+        _cache.TryRemove(path, out _);
+    }
+
+    /// <summary>
+    /// A move is a rename of the source and a create in the destination's folder.
+    /// </summary>
+    private void DemandMove(ISecurityContext caller, string sourcePath, string destinationPath)
+    {
+        if (!_checking || caller.IsAdministrator)
+        {
+            return;
+        }
+
+        Demand(caller, sourcePath, FileOperation.Rename);
+        Demand(caller, ParentOf(destinationPath), FileOperation.Create);
+    }
+
+    /// <summary>
+    /// The folder a path is in; the path itself when it has no folder above it.
+    /// </summary>
+    private static string ParentOf(string path)
+    {
+        string trimmed = path.TrimEnd('/', '\\');
+        int cut = trimmed.LastIndexOfAny(new[] { '/', '\\' });
+        if (cut < 0)
+        {
+            return path;
+        }
+
+        if (cut == 0)
+        {
+            return trimmed.Substring(0, 1);
+        }
+
+        return trimmed.Substring(0, cut);
+    }
+
+    /// <summary>
+    /// True when the new bag sets a key to something other than what is stored.
+    /// </summary>
+    private static bool ChangesKey(IDictionary<string, object> bag, IDictionary<string, object>? stored, string key)
+    {
+        if (!bag.TryGetValue(key, out object? value))
+        {
+            return false;
+        }
+
+        object? old = null;
+        if (stored != null)
+        {
+            stored.TryGetValue(key, out old);
+        }
+
+        if (key == FileRights.PropertyKey)
+        {
+            bool hasNew = TryReadWord(value, out ushort newWord);
+            bool hasOld = TryReadWord(old, out ushort oldWord);
+            return hasNew != hasOld || newWord != oldWord;
+        }
+
+        return !string.Equals(value as string, old as string, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Copies a key from the stored bag into the new one when the new one lacks it.
+    /// </summary>
+    private static void CarryOver(IDictionary<string, object> stored, IDictionary<string, object> bag, string key)
+    {
+        if (!bag.ContainsKey(key) && stored.TryGetValue(key, out object? value))
+        {
+            bag[key] = value;
+        }
+    }
+
+    /// <summary>
+    /// Reads a stored rights word, whatever number type the storage gave it back as.
+    /// </summary>
+    private static bool TryReadWord(object? value, out ushort word)
+    {
+        switch (value)
+        {
+            case ushort u16:
+                word = u16;
+                return true;
+            case int i32 when i32 >= 0 && i32 <= ushort.MaxValue:
+                word = (ushort)i32;
+                return true;
+            case long i64 when i64 >= 0 && i64 <= ushort.MaxValue:
+                word = (ushort)i64;
+                return true;
+            case uint u32 when u32 <= ushort.MaxValue:
+                word = (ushort)u32;
+                return true;
+            case short i16 when i16 >= 0:
+                word = (ushort)i16;
+                return true;
+            case string text when ushort.TryParse(text, out ushort parsed):
+                word = parsed;
+                return true;
+            default:
+                word = 0;
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// The owner and rights word of one path, as kept in the cache.
+    /// </summary>
+    private sealed class RightsEntry
+    {
+        public RightsEntry(string? owner, FileRights rights)
+        {
+            Owner = owner;
+            Rights = rights;
+        }
+
+        public string? Owner { get; }
+
+        public FileRights Rights { get; }
+    }
+
+    /// <summary>
+    /// Compares cache keys so that / and \ count as the same, and (on Windows, where file names are
+    /// not case sensitive) upper and lower case too. Allocates nothing.
+    /// </summary>
+    private sealed class PathKeyComparer : IEqualityComparer<string>
+    {
+        public static readonly PathKeyComparer Instance = new PathKeyComparer();
+
+        private static readonly bool IgnoreCase = OperatingSystem.IsWindows();
+
+        public bool Equals(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y))
+            {
+                return true;
+            }
+
+            if (x == null || y == null || x.Length != y.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < x.Length; i++)
+            {
+                char a = Fold(x[i]);
+                char b = Fold(y[i]);
+                if (a != b)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(string obj)
+        {
+            int hash = 17;
+            for (int i = 0; i < obj.Length; i++)
+            {
+                hash = unchecked((hash * 31) + Fold(obj[i]));
+            }
+
+            return hash;
+        }
+
+        private static char Fold(char c)
+        {
+            if (c == '\\')
+            {
+                return '/';
+            }
+
+            return IgnoreCase ? char.ToUpperInvariant(c) : c;
+        }
+    }
+}

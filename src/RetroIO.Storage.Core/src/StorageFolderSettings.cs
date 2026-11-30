@@ -59,6 +59,16 @@ namespace RetroIO.Storage.Core
         public List<string>? DefaultUserGroups { get; set; }
 
         /// <summary>
+        /// True to check file rights on this storage: who may read, write, append to, create, delete,
+        /// rename and change the rights of each file. Off by default, so a storage set up before
+        /// behaves as it always did. When on, a file with no rights of its own gets the SINTRAN
+        /// defaults (others read, friends read, write and append, the owner everything), the owner of
+        /// a file is the user who created it, and administrators and the server's own work pass every
+        /// check.
+        /// </summary>
+        public bool CheckRights { get; set; }
+
+        /// <summary>
         /// Tells whether any folder is set: a home folder pattern, a public folder or a mapped folder.
         /// When none is, a server shows the storage exactly as before.
         /// </summary>

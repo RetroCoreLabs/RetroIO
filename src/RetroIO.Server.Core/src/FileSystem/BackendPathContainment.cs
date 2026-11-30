@@ -40,6 +40,13 @@ public static class BackendPathContainment
     /// </returns>
     public static bool IsInside(IFileSystemBackend? backend, string rootFolder, string path)
     {
+        // The rights check in front of a storage does not change where its paths lead: look at the
+        // storage behind it, so a host folder still gets the link-following host check.
+        while (backend is RightsCheckingFileSystemBackend checkedBackend)
+        {
+            backend = checkedBackend.Inner;
+        }
+
         if (backend == null || backend is LocalFileSystemBackend)
         {
             return HostPathContainment.IsInside(rootFolder, path);

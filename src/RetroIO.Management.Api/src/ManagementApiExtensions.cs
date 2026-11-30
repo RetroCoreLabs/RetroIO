@@ -277,6 +277,11 @@ public static class ManagementApiExtensions
             }
         }
 
-        services.AddSingleton<IFileSystemBackend, LocalFileSystemBackend>();
+        // The rights check sits in front of the storage, so it is the one place rights are checked.
+        services.AddSingleton<IFileSystemBackend>(sp =>
+            new RightsCheckingFileSystemBackend(
+                ActivatorUtilities.CreateInstance<LocalFileSystemBackend>(sp),
+                sp.GetService<RetroIO.Storage.Core.StorageFolderSettings>(),
+                sp.GetService<RetroIO.Identity.IRetroIDP>() is RetroIO.Identity.IRetroIDP idp ? new RetroIdpFileFriendDirectory(idp) : null));
     }
 }

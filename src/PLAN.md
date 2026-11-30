@@ -55,13 +55,17 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    Ronny 2026-11-30:
    - RetroIO never acts as a Windows, Linux or Azure user; the service account does the storage
      access and the check is made above it.
-   - One rights check in the layer (step 3). Measured from the manuals (ND-60.128.5 pp.256-260;
-     Acorn Econet L2/3 user guide 412,018 pp.14-15, 24-26): levels owner, friend and other, each
-     with R W A C D (read, write, append, common, directory), plus a lock flag. SINTRAN friends:
-     each owner has up to 8, each with a mask; a friend gets (its mask AND the file's friend
-     level). Acorn: owner or not depends on the path (through the home folder = owner, through
-     `$` = public), so the protocol layer says who is owner. Not confirmed: what a system user
-     may override, on either machine; leave it out until a source says.
+   - Rights check (step 3): the word, the friend lists and the check in front of the storage are
+     built (`RightsCheckingFileSystemBackend`, on with `FileSystem:Folders:CheckRights`). Left:
+     Econet maps its access byte onto the word, and owner or not depends on the PATH (through the
+     home folder = owner, through `$` = public only, even your own folder): two callers per
+     session, one picked per call, Examine showing the same letters as before; COSMOS and NDFS map
+     their access words (FaFolderEntry, NdfsDriver); management endpoints (RetroServer asked for:
+     list a folder's entries on a storage id from GET api/v1/storage-folders, each with name,
+     folder or file and a rights summary; GET and PUT owner/friend/other R W A C D and the lock per
+     entry, admin only; friend endpoints in UsersController; every field with a plain-words
+     description), then pack Contracts and Client and tell RetroServer. Not confirmed: what a
+     system user may override, on either machine.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - The folder settings for the other storages too: the mounts.json volumes and the Econet discs
      made from them (today only the shared storage has them).
