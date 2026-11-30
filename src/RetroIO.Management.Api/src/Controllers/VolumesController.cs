@@ -7,7 +7,8 @@
 
 using Microsoft.AspNetCore.Mvc;
 using RetroIO.Management.Contracts;
-using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Management.Api.Controllers;
 
@@ -18,27 +19,35 @@ namespace RetroIO.Management.Api.Controllers;
 [Route("api/v1/[controller]")]
 public class VolumesController : ControllerBase
 {
-    private readonly IFileSystemBackend _fileSystem;
+    private readonly VolumeFolder _volumes;
+    private readonly IFileSource _source;
     private readonly ILogger<VolumesController> _logger;
     private readonly string _volumesPath;
 
     /// <summary>
-    /// Creates the controller and works out the volumes directory.
+    /// Creates the controller on the volumes folder.
     /// </summary>
-    /// <param name="fileSystem">
-    /// The file system backend used to list and read the volume files.
+    /// <param name="volumes">
+    /// The volumes folder and the file source it is read from.
     /// </param>
     /// <param name="logger">
     /// The logger for error messages.
     /// </param>
-    public VolumesController(IFileSystemBackend fileSystem, ILogger<VolumesController> logger)
+    public VolumesController(VolumeFolder volumes, ILogger<VolumesController> logger)
     {
-        _fileSystem = fileSystem;
+        _volumes = volumes ?? throw new ArgumentNullException(nameof(volumes));
+        _source = volumes.Source;
         _logger = logger;
-
-        // Get volumes path from RetroFS directory
-        _volumesPath = GetVolumesPath();
+        _volumesPath = volumes.HostFolder;
     }
+
+    /// <summary>
+    /// Gets the volumes folder in the RetroFS data folder of this user.
+    /// </summary>
+    /// <returns>
+    /// The folder path on this computer.
+    /// </returns>
+    public static string DefaultVolumesPath() => GetVolumesPath();
 
     /// <summary>
     /// List all volumes (disk images) in the volumes directory
@@ -48,38 +57,35 @@ public class VolumesController : ControllerBase
     {
         try
         {
-            if (!_fileSystem.DirectoryExists(_volumesPath))
-            {
-                Directory.CreateDirectory(_volumesPath);
-            }
-
+            // The folder is made when the source is opened (see VolumeFolder), so it is there.
             var volumes = new List<VolumeDto>();
-            var entries = _fileSystem.EnumerateFileSystemEntries(_volumesPath);
+            IReadOnlyList<FileMetadata> entries = ServedFile.Run(_source.ListAsync(_volumes.Root));
 
-            foreach (var entry in entries)
+            for (int i = 0; i < entries.Count; i++)
             {
-                if (_fileSystem.IsDirectory(entry))
+                if (entries[i].IsDirectory)
                 {
                     continue; // Skip directories
                 }
 
-                var fileInfo = _fileSystem.GetFileInfo(entry);
-                if (fileInfo == null)
+                // Asked again for each file, as the listing was before.
+                FileMetadata? fileInfo = ServedFile.Entry(_source, ServedFile.Combine(_volumes.Root, entries[i].Name));
+                if (fileInfo == null || fileInfo.IsDirectory)
                 {
                     continue;
                 }
 
-                var fileName = _fileSystem.GetFileName(entry);
+                string fileName = entries[i].Name;
                 var fileType = GetFileType(fileName);
 
                 volumes.Add(new VolumeDto
                 {
-                    Path = entry,
+                    Path = Path.Combine(_volumesPath, fileName),
                     Name = fileName,
                     Type = fileType,
-                    Size = fileInfo.Length,
-                    SizeFormatted = FormatBytes(fileInfo.Length),
-                    LastModified = fileInfo.LastWriteTimeUtc?.ToLocalTime(),
+                    Size = fileInfo.Size,
+                    SizeFormatted = FormatBytes(fileInfo.Size),
+                    LastModified = LocalTime(fileInfo.ModifiedTime),
                     IsDirectory = false
                 });
             }
@@ -110,34 +116,36 @@ public class VolumesController : ControllerBase
             var path = request.Path;
 
             // Security: Ensure path is within volumes directory
-            var fullPath = _fileSystem.GetFullPath(path);
-            if (!fullPath.StartsWith(_volumesPath, StringComparison.OrdinalIgnoreCase))
+            var fullPath = Path.GetFullPath(path);
+            string? sourcePath = ToSource(fullPath);
+            if (sourcePath == null)
             {
                 return BadRequest(ApiResponse<VolumeContentsResponse>.Fail("Invalid path", "INVALID_PATH"));
             }
 
-            if (!_fileSystem.DirectoryExists(fullPath))
+            if (!ServedFile.IsFolder(_source, sourcePath))
             {
                 return NotFound(ApiResponse<VolumeContentsResponse>.Fail("Directory not found", "DIRECTORY_NOT_FOUND"));
             }
 
             var entries = new List<VolumeEntryDto>();
-            var fileSystemEntries = _fileSystem.EnumerateFileSystemEntries(fullPath);
+            IReadOnlyList<FileMetadata> listed = ServedFile.Run(_source.ListAsync(sourcePath));
 
-            foreach (var entry in fileSystemEntries)
+            for (int i = 0; i < listed.Count; i++)
             {
-                var fileName = _fileSystem.GetFileName(entry);
-                var isDirectory = _fileSystem.IsDirectory(entry);
-                var fileInfo = _fileSystem.GetFileInfo(entry);
+                string fileName = listed[i].Name;
+                FileMetadata? entry = ServedFile.Entry(_source, ServedFile.Combine(sourcePath, fileName));
+                bool isDirectory = entry != null && entry.IsDirectory;
+                FileMetadata? fileInfo = isDirectory ? null : entry;
 
                 entries.Add(new VolumeEntryDto
                 {
                     Name = fileName,
-                    FullPath = entry,
+                    FullPath = Path.Combine(fullPath, fileName),
                     IsDirectory = isDirectory,
-                    Size = fileInfo?.Length ?? 0,
-                    SizeFormatted = FormatBytes(fileInfo?.Length ?? 0),
-                    LastModified = fileInfo?.LastWriteTimeUtc?.ToLocalTime()
+                    Size = fileInfo?.Size ?? 0,
+                    SizeFormatted = FormatBytes(fileInfo?.Size ?? 0),
+                    LastModified = LocalTime(fileInfo?.ModifiedTime)
                 });
             }
 
@@ -165,34 +173,30 @@ public class VolumesController : ControllerBase
     {
         try
         {
-            var fullPath = _fileSystem.GetFullPath(path);
+            var fullPath = Path.GetFullPath(path);
 
             // Security: Ensure path is within volumes directory
-            if (!fullPath.StartsWith(_volumesPath, StringComparison.OrdinalIgnoreCase))
+            string? sourcePath = ToSource(fullPath);
+            if (sourcePath == null)
             {
                 return BadRequest(ApiResponse<VolumeDto>.Fail("Invalid path", "INVALID_PATH"));
             }
 
-            if (!_fileSystem.FileExists(fullPath))
+            FileMetadata? fileInfo = ServedFile.Entry(_source, sourcePath);
+            if (fileInfo == null || fileInfo.IsDirectory)
             {
                 return NotFound(ApiResponse<VolumeDto>.Fail("Volume not found", "VOLUME_NOT_FOUND"));
             }
 
-            var fileInfo = _fileSystem.GetFileInfo(fullPath);
-            if (fileInfo == null)
-            {
-                return NotFound(ApiResponse<VolumeDto>.Fail("Volume not found", "VOLUME_NOT_FOUND"));
-            }
-
-            var fileName = _fileSystem.GetFileName(fullPath);
+            var fileName = Path.GetFileName(fullPath);
             var volumeDto = new VolumeDto
             {
                 Path = fullPath,
                 Name = fileName,
                 Type = GetFileType(fileName),
-                Size = fileInfo.Length,
-                SizeFormatted = FormatBytes(fileInfo.Length),
-                LastModified = fileInfo.LastWriteTimeUtc?.ToLocalTime(),
+                Size = fileInfo.Size,
+                SizeFormatted = FormatBytes(fileInfo.Size),
+                LastModified = LocalTime(fileInfo.ModifiedTime),
                 IsDirectory = false
             };
 
@@ -203,6 +207,21 @@ public class VolumesController : ControllerBase
             _logger.LogError(ex, "Error getting volume info for {Path}", path);
             return StatusCode(500, ApiResponse<VolumeDto>.Fail("Failed to get volume info"));
         }
+    }
+
+    // A time from the source, in local time as the API shows it, or null when the source has none.
+    private static DateTime? LocalTime(DateTime? time) => time.HasValue ? time.Value.ToUniversalTime().ToLocalTime() : null;
+
+    // The source path of a path on this computer under the volumes folder, or null when it is not
+    // under it (the same prefix check as before) or climbs out of it.
+    private string? ToSource(string fullPath)
+    {
+        if (!fullPath.StartsWith(_volumesPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return ServedFile.Inside(_volumes.Root, fullPath.Substring(_volumesPath.Length));
     }
 
     private static string GetVolumesPath()

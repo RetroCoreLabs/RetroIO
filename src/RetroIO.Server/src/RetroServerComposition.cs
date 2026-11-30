@@ -308,7 +308,7 @@ public static class RetroServerComposition
         if (opts.EnableManagementApi)
         {
             // Added LAST so the protocol servers' own registrations win where they overlap --
-            // notably IFileSystemBackend, which AddRetroManagementApi only supplies as a fallback.
+            // notably the volumes folder, which AddRetroManagementApi only supplies as a fallback.
             services.AddRetroManagementApi(loggingBuilder, opts.MaxLogEntries, opts.EnableSwagger);
         }
 
