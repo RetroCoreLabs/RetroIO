@@ -156,6 +156,11 @@ public class EconetSettingsDto
     /// Gets or sets the version text, or null when not set.
     /// </summary>
     public string? VersionString { get; set; }
+    /// <summary>
+    /// Gets or sets the command dialect: <c>Level3</c> or <c>PiEconetBridge</c>.
+    /// </summary>
+    [System.ComponentModel.Description("Econet command dialect. Level3 (the default) answers *PRIV, user free space and a few error numbers as Acorn's Level 3 file server. PiEconetBridge answers them as the file server in the Pi Econet Bridge: *PRIV takes U and a + or - in front of S and L, *PRIV name L locks the user out instead of giving low privilege, and free space is not counted.")]
+    public string Dialect { get; set; } = "Level3";
 }
 
 /// <summary>
@@ -211,6 +216,11 @@ public class UpdateEconetSettingsRequest
     /// Gets or sets the new version text, or null to keep the current one.
     /// </summary>
     public string? VersionString { get; set; }
+    /// <summary>
+    /// Gets or sets the command dialect (<c>Level3</c> or <c>PiEconetBridge</c>), or null to keep it.
+    /// </summary>
+    [System.ComponentModel.Description("Econet command dialect: Level3 or PiEconetBridge. Empty keeps the current value.")]
+    public string? Dialect { get; set; }
 }
 
 /// <summary>

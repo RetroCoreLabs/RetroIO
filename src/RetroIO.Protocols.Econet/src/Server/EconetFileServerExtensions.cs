@@ -85,7 +85,8 @@ public static class EconetFileServerExtensions
 
         services.AddSingleton<FileServerHandleManager>();
         services.AddSingleton<BulkTransferManager>();
-        services.AddSingleton<FileServerConfiguration>();
+        // The dialect comes from the options (econet-config Dialect); every other setting keeps its default.
+        services.AddSingleton(new FileServerConfiguration { Dialect = options.Dialect });
         services.AddSingleton<FileServerClock>();
 
         services.AddSingleton(sp =>
@@ -234,6 +235,13 @@ public sealed class EconetFileServerOptions
     /// so existing golden bytes are unchanged. A composition root sets this from econet-config.
     /// </summary>
     public WireProfile DefaultWireProfile { get; set; } = WireProfile.LaterFS;
+
+    /// <summary>
+    /// Gets or sets which file server this one copies where Acorn's Level 3 file server and the Pi
+    /// Econet Bridge file server answer differently. The default is <see cref="FileServerDialect.Level3"/>.
+    /// A composition root sets this from econet-config.
+    /// </summary>
+    public FileServerDialect Dialect { get; set; } = FileServerDialect.Level3;
 
     /// <summary>
     /// Optional per-machine wire-profile overrides (net, station → profile). An exact match wins over

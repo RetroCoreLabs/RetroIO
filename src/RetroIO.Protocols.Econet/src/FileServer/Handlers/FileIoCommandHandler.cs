@@ -7,6 +7,7 @@
 
 using RetroIO.Protocols.Econet.Common;
 using RetroIO.Protocols.Econet.FileServer.Bulk;
+using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Paths;
@@ -226,10 +227,14 @@ public sealed class FileIoCommandHandler
         if (_context.FileSystem.FileExists(caller, unixPath))
             oldLength = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
 
-        if (!_context.Users.TryTakeSpace(session.RetroUserId, length < 0 ? 0 : length))
+        // The Pi Econet Bridge dialect keeps no per-user space (its manual: "One function not
+        // implemented is user quotas"), so nothing is taken or given back there.
+        bool countSpace = _context.Configuration.Dialect == FileServerDialect.Level3;
+        if (countSpace && !_context.Users.TryTakeSpace(session.RetroUserId, length < 0 ? 0 : length))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
 
-        _context.Users.GiveBackSpace(session.RetroUserId, oldLength);
+        if (countSpace)
+            _context.Users.GiveBackSpace(session.RetroUserId, oldLength);
 
         if (length <= 0)
         {
@@ -403,7 +408,8 @@ public sealed class FileIoCommandHandler
             // table entry it works on, taken here as the user who deletes.
             long length = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
             _context.FileSystem.DeleteFile(caller, unixPath);
-            _context.Users.GiveBackSpace(session.RetroUserId, length);
+            if (_context.Configuration.Dialect == FileServerDialect.Level3)
+                _context.Users.GiveBackSpace(session.RetroUserId, length);
         }
         else if (_context.FileSystem.DirectoryExists(caller, unixPath))
         {

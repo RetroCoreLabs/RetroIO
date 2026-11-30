@@ -7,6 +7,7 @@
 
 using System;
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Users;
@@ -104,11 +105,17 @@ public sealed class SetHomeCommand : IOsCliCommand
         string acorn = AcornDirectoryNavigation.Resolve(call.Session!.AcornHomePath, dir);
         // Level 3 has no *SETHOME; its numbers for a missing name and a file are DRERRC 0xD6 "Not
         // found" and DRERRD 0xBE "Not a directory" (Uade01, ERRTAB in Uade20A).
+        // The Pi Econet Bridge dialect answers 0xA8 "Bad directory" for both, the number RetroIO sent
+        // before 2026-11-30 when it followed that bridge's file server, which has this command.
+        bool pi = call.Context.Configuration.Dialect == FileServerDialect.PiEconetBridge;
         if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _))
-            return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
+            return pi ? FileServerReply.Error(FileServerErrors.BadDirectory, "Bad directory") : FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
         if (!call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
+            if (pi)
+                return FileServerReply.Error(FileServerErrors.BadDirectory, "Bad directory");
+
             return call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath)
                 ? FileServerReply.Error(FileServerErrors.NotADirectory, "Not a directory")
                 : FileServerReply.Error(FileServerErrors.NotFound, "Not found");

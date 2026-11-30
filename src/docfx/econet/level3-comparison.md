@@ -56,8 +56,12 @@ space now work as in Level 3 and are listed under "Same".
 | Date counted from 1981 | `Common/AcornPath.cs`; Level 3 Baseyr |
 | Login returns URD, CSD and library handles and the boot option | `FileServer/Commands/LoginCommand.cs` |
 
-Removed from RetroIO because Level 3 does not have them: the `U` letter of `*PRIV`, a `+` or `-`
-before a `*PRIV` letter, `*PRIV name L` locking the account, and error A8 "Bad directory"/"Bad library"
-(now D6 "Not found" or BE "Not a directory").
+Not in Level 3, but kept as a second dialect: the `U` letter of `*PRIV`, a `+` or `-` before a
+`*PRIV` letter, `*PRIV name L` locking the account, a fixed answer to function 30 with no free space
+counted, and error A8 "Bad directory"/"Bad library" from `*SETHOME`/`*SETLIB`. They come from the
+Pi Econet Bridge file server, which RetroIO followed until 2026-11-30. The default answers as Level 3
+(D6 "Not found" or BE "Not a directory" for the folder errors); the server setting `Dialect` set to
+`PiEconetBridge` gives the old answers. See [Econet file server dialects](server-dialects.md). The
+account lock can also be set through the management API (`EconetLocked`) in either dialect.
 
 Not compared: Filestore-only commands (FSFORMAT, FSMODE and others, built only for the Filestore).

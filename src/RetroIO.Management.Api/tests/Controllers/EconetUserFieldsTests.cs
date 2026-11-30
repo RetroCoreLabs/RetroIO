@@ -53,6 +53,24 @@ public class EconetUserFieldsTests
 
         Assert.That(user.EconetFreeSpace, Is.EqualTo(263172u));
         Assert.That(user.EconetLowPrivilege, Is.False);
+        Assert.That(user.EconetLocked, Is.False);
+    }
+
+    [Test]
+    public async Task EconetLocked_IsStoredWhereTheFileServerReadsIt_AndCanBeCleared()
+    {
+        UserDto user = Data(await _controller.CreateUser(new CreateUserRequest { Username = "acorn", Password = "password123", EconetLocked = true }));
+        Assert.That(user.EconetLocked, Is.True);
+        RetroUser stored = (await _idp.GetUserAsync(Guid.Parse(user.UserId)))!;
+        Assert.That(stored.Metadata[EconetMetadataKeys.Locked], Is.EqualTo("true"));
+
+        UserDto kept = Data(await _controller.UpdateUser(user.UserId, new UpdateUserRequest { EconetFreeSpace = 10 }));
+        Assert.That(kept.EconetLocked, Is.True, "a field left out keeps its value");
+
+        UserDto cleared = Data(await _controller.UpdateUser(user.UserId, new UpdateUserRequest { EconetLocked = false }));
+        Assert.That(cleared.EconetLocked, Is.False);
+        stored = (await _idp.GetUserAsync(Guid.Parse(user.UserId)))!;
+        Assert.That(stored.Metadata[EconetMetadataKeys.Locked], Is.EqualTo("false"));
     }
 
     [Test]

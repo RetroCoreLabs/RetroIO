@@ -1,2 +1,4 @@
 - name: Level 3 file server in BeebEm
   href: level3-beebem-setup.md
+- name: File server dialects (Level 3, Pi Econet Bridge)
+  href: server-dialects.md

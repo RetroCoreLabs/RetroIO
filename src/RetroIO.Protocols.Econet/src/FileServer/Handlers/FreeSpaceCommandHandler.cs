@@ -7,6 +7,7 @@
 
 using System.IO;
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Discs;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.Aun;
@@ -58,11 +59,16 @@ public sealed class FreeSpaceCommandHandler
 
     // Function 30, read a user's free space: Level 3 RDFREE (Uade18). Any logged-in user may ask; the
     // argument is the user name ended by CR, and the reply is the 4 bytes of free space, low byte first.
+    // In the Pi Econet Bridge dialect the answer is the fixed one RetroIO gave before 2026-11-30: that
+    // bridge's manual says "READFREE will return something, but it will be erroneous".
     private EconetMessage HandleUserFreeSpace(EconetMessage request, FileServerRequest fsRequest)
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
+
+        if (_context.Configuration.Dialect == FileServerDialect.PiEconetBridge)
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.UserFreeSpaceFixed());
 
         string name = fsRequest.Parameters.Length > 0
             ? AcornPath.ReadCrTerminatedString(fsRequest.Parameters).Trim()

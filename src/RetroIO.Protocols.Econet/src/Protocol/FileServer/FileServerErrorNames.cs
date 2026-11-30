@@ -31,6 +31,7 @@ public static class FileServerErrorNames
         FileServerErrors.InsufficientPrivilege => "Insufficient privilege",
         FileServerErrors.NotFound => "Not found",
         FileServerErrors.NotADirectory => "Not a directory",
+        FileServerErrors.BadDirectory => "Bad directory",
         FileServerErrors.BadChannel => "Bad channel",
         FileServerErrors.EntryLocked => "Entry locked",
         FileServerErrors.TooManyOpenFiles => "Too many open files",

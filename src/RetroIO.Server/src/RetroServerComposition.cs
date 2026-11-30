@@ -123,6 +123,7 @@ public static class RetroServerComposition
                 o.AunStationOctetIndex = econetConfig.AunStationOctetIndex;
                 o.EnableUdp = econetConfig.EnableUdp;
                 o.DefaultWireProfile = econetConfig.WireProfile;
+                o.Dialect = econetConfig.Dialect;
                 o.WireProfileOverrides = econetConfig.ToWireProfileOverrides();
             });
 

@@ -281,8 +281,9 @@ public sealed class EconetUserDirectory
     /// </summary>
     /// <remarks>
     /// System is <see cref="RetroIO.Identity.RetroUser.IsAdmin"/>, low privilege the
-    /// <c>econet.lowPrivilege</c> metadata. The <c>econet.locked</c> mark that the old <c>*PRIV L</c>
-    /// set is cleared, so such an account can log in again. Saved at once; a live session keeps its
+    /// <c>econet.lowPrivilege</c> metadata, and the lock (login refused) the <c>econet.locked</c>
+    /// metadata. Level 3 has no lock, so its <c>*PRIV</c> passes null and leaves the lock as it is;
+    /// the Pi Econet Bridge letters set or clear it. Saved at once; a live session keeps its
     /// privilege until the user's next login.
     /// </remarks>
     /// <param name="userId">
@@ -294,10 +295,13 @@ public sealed class EconetUserDirectory
     /// <param name="isLowPrivilege">
     /// True for a low privilege user.
     /// </param>
+    /// <param name="isLocked">
+    /// True to lock the user out, false to let the user log in, or null to leave the lock as it is.
+    /// </param>
     /// <returns>
     /// True when the user was found and changed.
     /// </returns>
-    public bool TrySetPrivilege(Guid userId, bool isAdmin, bool isLowPrivilege)
+    public bool TrySetPrivilege(Guid userId, bool isAdmin, bool isLowPrivilege, bool? isLocked)
     {
         RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
         if (user == null)
@@ -305,7 +309,9 @@ public sealed class EconetUserDirectory
 
         user.IsAdmin = isAdmin;
         user.Metadata[EconetMetadataKeys.LowPrivilege] = isLowPrivilege ? "true" : "false";
-        user.Metadata.Remove(EconetMetadataKeys.Locked);
+        if (isLocked.HasValue)
+            user.Metadata[EconetMetadataKeys.Locked] = isLocked.Value ? "true" : "false";
+
         PersistUser(user);
         return true;
     }

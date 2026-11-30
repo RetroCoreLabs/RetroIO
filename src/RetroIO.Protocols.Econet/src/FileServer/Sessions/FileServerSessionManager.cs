@@ -195,9 +195,9 @@ public sealed class FileServerSessionManager
 
             // A valid password on a LOCKED account is refused with the "Wrong password" number 0xBB
             // and the text "Account locked", checked AFTER the password, so a wrong password still
-            // reads "Wrong password". Level 3 has no locked account. Only accounts locked by *PRIV L
-            // before *PRIV L became Level 3's low privilege (2026-11-30) carry the mark; *PRIV now
-            // clears it.
+            // reads "Wrong password". Level 3 has no locked account; this is the Pi Econet Bridge
+            // file server's "Locked - User cannot log in" flag. It is set by *PRIV name L in that
+            // dialect, or through the management API (EconetLocked) in either dialect.
             if (profile.IsLocked)
             {
                 errorCode = FileServerErrors.WrongPassword;

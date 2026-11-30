@@ -460,8 +460,9 @@ public sealed class ManagementApiClient : IDisposable
     /// </summary>
     /// <remarks>
     /// Besides the name, password and protocol switches, the request may set the Econet free space
-    /// (bytes the user may save; empty gives 263,172) and Econet low privilege (may not change the
-    /// password or boot option). The reply's user carries both.
+    /// (bytes the user may save; empty gives 263,172), Econet low privilege (may not change the
+    /// password or boot option) and Econet locked (the Econet file server refuses the login). The
+    /// reply's user carries all three.
     /// </remarks>
     /// <param name="request">
     /// User to create.
@@ -505,7 +506,8 @@ public sealed class ManagementApiClient : IDisposable
     /// </summary>
     /// <remarks>
     /// Fields left null keep their value. This includes the Econet free space (bytes the user may still
-    /// save) and Econet low privilege; the Econet file server reads both at the user's next login.
+    /// save), Econet low privilege and Econet locked (login refused); the Econet file server reads
+    /// them at the user's next login.
     /// </remarks>
     /// <param name="userId">
     /// Identifier of the user.
@@ -1350,6 +1352,12 @@ public sealed class ManagementApiClient : IDisposable
     /// <summary>
     /// Updates the Econet settings.
     /// </summary>
+    /// <remarks>
+    /// Fields left null keep their value. Among them is the command dialect: <c>Level3</c> (the
+    /// default) answers *PRIV, user free space and a few error numbers as Acorn's Level 3 file server;
+    /// <c>PiEconetBridge</c> answers them as the Pi Econet Bridge file server. It takes effect when
+    /// the server starts.
+    /// </remarks>
     /// <param name="request">
     /// Fields to update.
     /// </param>

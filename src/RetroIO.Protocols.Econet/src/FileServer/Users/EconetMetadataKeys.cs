@@ -38,8 +38,15 @@ public static class EconetMetadataKeys
     public const string AllowEmptyPassword = "econet.allowEmptyPassword";
     // Locked account: the password verifies but login is refused.
     /// <summary>
-    /// Metadata key of the flag that marks an account as locked.
+    /// Metadata key of the flag that marks an account as locked: the password is checked, then the
+    /// login is refused with 0xBB "Account locked".
     /// </summary>
+    /// <remarks>
+    /// Level 3 has no such lock. It is the "Locked - User cannot log in" flag of the Pi Econet
+    /// Bridge file server, set there with <c>*PRIV name L</c>; here that letter sets it when the
+    /// server's dialect is <see cref="Configuration.FileServerDialect.PiEconetBridge"/>. In either
+    /// dialect it can be set through the management API (the user's EconetLocked field).
+    /// </remarks>
     public const string Locked = "econet.locked";
 
     /// <summary>

@@ -121,6 +121,18 @@ public sealed class FileServerConfiguration
     public byte FilenameLength { get; set; } = 10;
 
     /// <summary>
+    /// Gets or sets which file server this one copies where Acorn's Level 3 file server and the
+    /// Pi Econet Bridge file server answer differently. The default is <see cref="FileServerDialect.Level3"/>.
+    /// </summary>
+    /// <remarks>
+    /// Plain words for a settings screen: "Econet command dialect. Level 3 answers *PRIV, free space
+    /// and a few error numbers as Acorn's Level 3 file server. Pi Econet Bridge answers them as the
+    /// file server in the Pi Econet Bridge: *PRIV takes U, + and -, *PRIV L locks the user out, and
+    /// free space is not counted." Read on every request, so a change takes effect at once.
+    /// </remarks>
+    public FileServerDialect Dialect { get; set; } = FileServerDialect.Level3;
+
+    /// <summary>
     /// Delay before SAVE close reply (ms). About 20 ms suits Beeb clients.
     /// </summary>
     public int SaveCloseDelayMs { get; set; } = 20;

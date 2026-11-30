@@ -95,6 +95,11 @@ public class MoreSettingsControllerTests
         Assert.That(econet.Discs[1].MountRef, Is.EqualTo("work-volume"));
         Assert.That(econet.Discs[1].ReadOnly, Is.True);
 
+        // The command dialect: Level 3 unless set, written as the server reads it.
+        Assert.That(econet.Dialect.ToString(), Is.EqualTo("Level3"));
+        controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { Dialect = "piEconetBridge" });
+        Assert.That(ProtocolConfigurationLoader.LoadEconetConfiguration(_data, Empty()).Dialect.ToString(), Is.EqualTo("PiEconetBridge"));
+
         // Clearing the disc list writes "no list", which is one folder per disc again.
         controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { Discs = new List<EconetDiscDto>() });
         Assert.That(ProtocolConfigurationLoader.LoadEconetConfiguration(_data, Empty()).Discs, Is.Null);
@@ -111,6 +116,8 @@ public class MoreSettingsControllerTests
         Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { WireProfile = "Fast" }).Result,
             Is.InstanceOf<BadRequestObjectResult>());
         Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { AunStationOctetIndex = 4 }).Result,
+            Is.InstanceOf<BadRequestObjectResult>());
+        Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { Dialect = "Level4" }).Result,
             Is.InstanceOf<BadRequestObjectResult>());
         Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest
         {

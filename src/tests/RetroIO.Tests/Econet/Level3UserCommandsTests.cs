@@ -187,8 +187,10 @@ public sealed class Level3UserCommandsTests
     }
 
     [Test]
-    public void Priv_ReleasesAnAccountLockedByTheOldPrivL()
+    public void Priv_LeavesTheAccountLockAlone()
     {
+        // Level 3 has no account lock, so its *PRIV neither sets nor clears it. The lock is the Pi
+        // Econet Bridge dialect's *PRIV L, or the management API's EconetLocked field.
         RetroUser user = Find("USER")!;
         user.Metadata[EconetMetadataKeys.Locked] = "true";
         _harness.IdentityProvider.UpdateUserAsync(user).AsTask().GetAwaiter().GetResult();
@@ -196,6 +198,6 @@ public sealed class Level3UserCommandsTests
 
         Assert.That(Status(_harness.HandleOsCli("PRIV USER\r")), Is.EqualTo(0));
 
-        Relogin("USER");
+        Assert.That(Find("USER")!.Metadata[EconetMetadataKeys.Locked], Is.EqualTo("true"));
     }
 }

@@ -109,6 +109,8 @@ public class UsersController : ControllerBase
                 CreatedAt = DateTime.UtcNow
             };
             SetEconetFields(newUser, request.EconetFreeSpace ?? EconetUserDirectory.DefaultFreeSpace, request.EconetLowPrivilege ?? false);
+            if (request.EconetLocked == true)
+                newUser.Metadata[EconetMetadataKeys.Locked] = "true";
 
             await _idp.CreateUserAsync(newUser);
             await _idp.SetPasswordAsync(userId, request.Password);
@@ -191,6 +193,8 @@ public class UsersController : ControllerBase
                 user.AllowDialUp = request.AllowDialUp.Value;
             if (request.EconetFreeSpace.HasValue || request.EconetLowPrivilege.HasValue)
                 SetEconetFields(user, request.EconetFreeSpace ?? ReadEconetFreeSpace(user), request.EconetLowPrivilege ?? ReadEconetLowPrivilege(user));
+            if (request.EconetLocked.HasValue)
+                user.Metadata[EconetMetadataKeys.Locked] = request.EconetLocked.Value ? "true" : "false";
             if (request.DialUpAddress != null)
             {
                 if (request.DialUpAddress.Length > 0 && !IsDottedIpv4(request.DialUpAddress))
@@ -560,7 +564,9 @@ public class UsersController : ControllerBase
             LastFailedLoginAt = user.LastFailedLoginAt,
             CanUseSecuredCosmosPacks = user.SintranPasswordWord.HasValue,
             EconetFreeSpace = ReadEconetFreeSpace(user),
-            EconetLowPrivilege = ReadEconetLowPrivilege(user)
+            EconetLowPrivilege = ReadEconetLowPrivilege(user),
+            EconetLocked = user.Metadata.TryGetValue(EconetMetadataKeys.Locked, out string? locked)
+                && string.Equals(locked, "true", StringComparison.OrdinalIgnoreCase)
         };
     }
 

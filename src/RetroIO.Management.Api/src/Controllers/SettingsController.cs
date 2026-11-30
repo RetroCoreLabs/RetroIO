@@ -145,6 +145,7 @@ public class SettingsController : ControllerBase
             if (request.Enabled.HasValue) settings.Enabled = request.Enabled.Value;
             if (request.AunStationOctetIndex.HasValue) settings.AunStationOctetIndex = request.AunStationOctetIndex.Value;
             if (request.WireProfile != null) settings.WireProfile = request.WireProfile;
+            if (request.Dialect != null) settings.Dialect = request.Dialect;
             if (request.WireProfileOverrides != null) settings.WireProfileOverrides = request.WireProfileOverrides;
             if (request.Discs != null) settings.Discs = request.Discs;
 
@@ -342,6 +343,7 @@ public class SettingsController : ControllerBase
         config.Enabled = settings.Enabled;
         config.AunStationOctetIndex = settings.AunStationOctetIndex;
         config.WireProfile = ParseWireProfile(settings.WireProfile);
+        config.Dialect = Enum.Parse<RetroIO.Protocols.Econet.FileServer.Configuration.FileServerDialect>(settings.Dialect, true);
 
         List<EconetMachineWireProfile> overrides = new List<EconetMachineWireProfile>();
         for (int i = 0; i < settings.WireProfileOverrides.Count; i++)
@@ -407,6 +409,7 @@ public class SettingsController : ControllerBase
             Enabled = config.Enabled,
             AunStationOctetIndex = config.AunStationOctetIndex,
             WireProfile = config.WireProfile.ToString(),
+            Dialect = config.Dialect.ToString(),
             WireProfileOverrides = MapOverrides(config.WireProfileOverrides),
             Discs = MapDiscs(config.Discs),
         };
@@ -491,6 +494,14 @@ public class SettingsController : ControllerBase
         if (!IsWireProfile(settings.WireProfile))
         {
             return "The reply format must be LaterFS or Classic1983.";
+        }
+
+        // A number would parse too, so the name must also be one of the two the server knows.
+        if (string.IsNullOrEmpty(settings.Dialect)
+            || !Enum.TryParse<RetroIO.Protocols.Econet.FileServer.Configuration.FileServerDialect>(settings.Dialect, true, out RetroIO.Protocols.Econet.FileServer.Configuration.FileServerDialect dialect)
+            || !Enum.IsDefined(dialect))
+        {
+            return "The command dialect must be Level3 or PiEconetBridge.";
         }
 
         for (int i = 0; i < settings.WireProfileOverrides.Count; i++)

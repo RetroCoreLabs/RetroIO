@@ -121,6 +121,14 @@ public class UserDto
     /// </summary>
     [System.ComponentModel.Description("Econet low privilege. The user can log in to the Econet file server but may not change the password or the boot option. Set from an Econet station with *PRIV name L; *PRIV name with no letter clears it.")]
     public bool EconetLowPrivilege { get; set; }
+    /// <summary>
+    /// Gets or sets whether the user is locked out of the Econet file server.
+    /// </summary>
+    /// <remarks>
+    /// Kept in the user's metadata as <c>econet.locked</c>, which the file server reads at login.
+    /// </remarks>
+    [System.ComponentModel.Description("Econet account locked. The password is checked, then the Econet file server refuses the login with \"Account locked\". Acorn's Level 3 file server has no such lock; it is the locked user of the Pi Econet Bridge file server, which a server set to that dialect also sets with *PRIV name L and clears with *PRIV name U.")]
+    public bool EconetLocked { get; set; }
 }
 /// <summary>
 /// A request to create a user account.
@@ -178,6 +186,11 @@ public class CreateUserRequest
     /// </summary>
     [System.ComponentModel.Description("Econet low privilege: the user can log in to the Econet file server but may not change the password or the boot option.")]
     public bool? EconetLowPrivilege { get; set; }
+    /// <summary>
+    /// Gets or sets whether the user is locked out of the Econet file server. Null means no.
+    /// </summary>
+    [System.ComponentModel.Description("Econet account locked: the Econet file server refuses this user's login with \"Account locked\". Empty means not locked.")]
+    public bool? EconetLocked { get; set; }
 }
 /// <summary>
 /// A request to change a user account. A property left null is not changed.
@@ -228,6 +241,11 @@ public class UpdateUserRequest
     /// </summary>
     [System.ComponentModel.Description("Econet low privilege: the user can log in to the Econet file server but may not change the password or the boot option. Empty keeps the current value.")]
     public bool? EconetLowPrivilege { get; set; }
+    /// <summary>
+    /// Gets or sets whether the user is locked out of the Econet file server, or null to keep it.
+    /// </summary>
+    [System.ComponentModel.Description("Econet account locked: the Econet file server refuses this user's login with \"Account locked\". Empty keeps the current value.")]
+    public bool? EconetLocked { get; set; }
 }
 /// <summary>
 /// A request to change a password.

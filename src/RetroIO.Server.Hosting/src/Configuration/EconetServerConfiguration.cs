@@ -64,6 +64,13 @@ public sealed class EconetServerConfiguration
     public WireProfile WireProfile { get; set; } = WireProfile.LaterFS;
 
     /// <summary>
+    /// Which file server the Econet file server copies where Acorn's Level 3 file server and the Pi
+    /// Econet Bridge file server answer differently (*PRIV letters, user free space, the *SETHOME and
+    /// *SETLIB error number). The default is <see cref="FileServerDialect.Level3"/>.
+    /// </summary>
+    public FileServerDialect Dialect { get; set; } = FileServerDialect.Level3;
+
+    /// <summary>
     /// Optional per-machine wire-profile overrides. Pin a single old client to
     /// <see cref="WireProfile.Classic1983"/> while everyone else stays on the default. An exact
     /// (Net, Station) match wins over <see cref="WireProfile"/>.
