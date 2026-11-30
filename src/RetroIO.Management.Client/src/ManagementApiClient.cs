@@ -904,6 +904,43 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<StartupSettingsDto, StartupSettingsDto>("update start-up settings", "/api/v1/startup", settings);
 
     /// <summary>
+    /// Lists the storages that have folder settings (home folders, public folder, mapped folders, default user).
+    /// </summary>
+    /// <returns>
+    /// List envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<StorageFolderStorageDto>>?> GetStorageFolderStoragesAsync() =>
+        GetAsync<List<StorageFolderStorageDto>>("list storages with folder settings", "/api/v1/storage-folders");
+
+    /// <summary>
+    /// Gets the folder settings of one storage.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// </param>
+    /// <returns>
+    /// Settings envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<StorageFolderSettingsDto>?> GetStorageFolderSettingsAsync(string storageId) =>
+        GetAsync<StorageFolderSettingsDto>("get storage folder settings", "/api/v1/storage-folders/" + Uri.EscapeDataString(storageId));
+
+    /// <summary>
+    /// Saves the folder settings of one storage. New TNFS mounts and Econet logins use them at once, with no
+    /// restart; connected clients keep their folders until they connect again.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// </param>
+    /// <param name="settings">
+    /// Every setting; an empty value means the setting is not used.
+    /// </param>
+    /// <returns>
+    /// The saved settings envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<StorageFolderSettingsDto>?> UpdateStorageFolderSettingsAsync(string storageId, StorageFolderSettingsDto settings) =>
+        PutAsync<StorageFolderSettingsDto, StorageFolderSettingsDto>("update storage folder settings", "/api/v1/storage-folders/" + Uri.EscapeDataString(storageId), settings);
+
+    /// <summary>
     /// Gets the TNFS sessions currently mounted.
     /// </summary>
     /// <returns>

@@ -1,0 +1,110 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System.ComponentModel;
+
+namespace RetroIO.Management.Contracts;
+
+/// <summary>
+/// One storage that has folder settings, as the list of storages shows it.
+/// </summary>
+/// <remarks>
+/// Each property carries a <see cref="DescriptionAttribute"/> with the text the admin page shows next to it.
+/// </remarks>
+public class StorageFolderStorageDto
+{
+    /// <summary>
+    /// Gets or sets the id used in the address of the storage's folder settings.
+    /// </summary>
+    [Description("The id of the storage, used to read and save its folder settings.")]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the name shown for the storage.
+    /// </summary>
+    [Description("The name of the storage.")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets where the storage keeps its files: Local or Azure.
+    /// </summary>
+    [Description("Where the storage keeps its files: Local (a folder on this computer) or Azure (a blob container).")]
+    public string Backend { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets which servers use the storage.
+    /// </summary>
+    [Description("The servers that show these folders to their users.")]
+    public string UsedBy { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets whether any folder is set (a home folder pattern, a public folder or a mapped folder).
+    /// </summary>
+    [Description("Whether any folder is set. When none is, every server shows the storage as it did before these settings existed.")]
+    public bool HasFolders { get; set; }
+}
+
+/// <summary>
+/// The folders a storage shows its users, and the user a client without a user name gets.
+/// </summary>
+/// <remarks>
+/// Every path is relative to the folder a server serves from the storage (for TNFS its served folder, for
+/// Econet the root of the disc). An empty value means the setting is not used, and with every value empty
+/// the servers behave as before. Each property carries a <see cref="DescriptionAttribute"/> with the text
+/// the admin page shows next to it.
+/// </remarks>
+[Description("The folders this storage shows its users, and the user a client without a user name gets. Paths are relative to the folder each server serves from the storage. A save is used by every new TNFS mount and every new Econet login straight away, with no restart; a client already connected keeps the folders it got until it connects again.")]
+public class StorageFolderSettingsDto
+{
+    /// <summary>
+    /// Gets or sets where each user's home folder is, with {user} for the user name.
+    /// </summary>
+    [Description("Where each user's home folder is, with {user} standing for the user name, for example home/{user}. Empty: users have no home folder here; TNFS shows no home, and Econet keeps its own rule (the USER folder of the disc, or the disc root).")]
+    public string HomeFolderPattern { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the folder every user sees.
+    /// </summary>
+    [Description("A folder every user sees, for example public. TNFS shows it as public. Empty: there is no public folder.")]
+    public string PublicFolder { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets other folders to show, each with the name users see and the path it maps to.
+    /// </summary>
+    [Description("Other folders to show, each with the name users see and the folder it is. Empty: there are none.")]
+    public List<StorageMappedFolderDto> MappedFolders { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets the user a client that gives no user name is treated as.
+    /// </summary>
+    [Description("The user a client that gives no user name is treated as, for example guest. Empty: such a client has no user, as before (no home folder).")]
+    public string DefaultUser { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the groups of the default user.
+    /// </summary>
+    [Description("The groups of the default user. Empty: none. Not used when there is no default user.")]
+    public List<string> DefaultUserGroups { get; set; } = new();
+}
+
+/// <summary>
+/// One extra folder a storage shows: the name users see and the folder it is.
+/// </summary>
+public class StorageMappedFolderDto
+{
+    /// <summary>
+    /// Gets or sets the name users see.
+    /// </summary>
+    [Description("The name users see, for example games. One folder level, no slashes, and different from every other shown folder (home and public included).")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the folder it maps to, relative to the served folder.
+    /// </summary>
+    [Description("The folder it shows, relative to the folder the server serves, for example shared/games. It must stay inside that folder. Must not be empty.")]
+    public string Path { get; set; } = string.Empty;
+}

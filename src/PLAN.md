@@ -64,8 +64,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      may override, on either machine; leave it out until a source says.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - The folder settings for the other storages too: the mounts.json volumes and the Econet discs
-     made from them (today only the shared storage has them), and in the management API and UI
-     (today only the host configuration keys).
+     made from them (today only the shared storage has them).
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide. COSMOS: `(BOB)FILE`
      opens when BOB's rights allow it.
    - COSMOS packs (step 4): any number, each a name, so `(PACK-ONE:BOB)FILE` and
@@ -83,7 +82,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      Names repeat, so the full MD5 is the key. Search, download, check the MD5, cache, mount.
    - Management endpoints for all of it live in RetroIO (Management.Api controllers,
      Management.Contracts, Management.Client), never in RetroServer, which builds the admin UI and
-     docs on top: storage folder settings; packs (list, add, remove, rename, read-only or
+     docs on top: packs (list, add, remove, rename, read-only or
      read/write, security); archive search (md5, id, pack name, image name, product, size, kind)
      and mount by md5; rights view AND change per file or folder (Ronny chose this). Every setting
      carries a plain-words description. Tell RetroServer the commit and package version for each.
