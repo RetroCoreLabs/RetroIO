@@ -60,13 +60,13 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - Rights check (step 3): the word, the friend lists (read once per user-store change), the check
      in front of the storage, Econet (access byte is the rights; owner through the home folder,
      public from `$`) and the SINTRAN access word read from a pack are built (`RightsCheckingFileSystemBackend`,
-     on with `FileSystem:Folders:CheckRights`). Left: the XMSG file server's single store from a mounts.json volume has no
-     rights check in front of it (a plain local folder is served straight from disk, not through the
-     storage layer). Not confirmed: what a system user may override, on
+     on with `FileSystem:Folders:CheckRights`), also in front of the XMSG file server's single store from a mounts.json
+     volume. Left: the rights API opens that volume a second time (not through `ServedStorages`), so a
+     change there reaches the running file server only after a restart. Not confirmed: what a system user may override, on
      either machine.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide. COSMOS: `(BOB)FILE`
-     opens when BOB's rights allow it.
+     opens when BOB's rights allow it. Today a name reaching a secure pack needs the password of that user, proved by the conversation (error 48 otherwise); BOB's files reached by ALICE through friend or public rights wait for (d).
    - COSMOS packs (step 4), what is left. Built: `(PACK:USER)` parsing, the pack list
      (`FaPackSet`), `Packs[]` settings (folder, image, archive MD5, read-only, name override,
      security), the NDFS driver in the servers, `.img.gz` cache, the archive client, passwords on a

@@ -257,8 +257,15 @@ public static class RetroServerComposition
                             new System.Net.Http.HttpClient(), imageCache);
 
                         List<RetroIO.Server.Hosting.CosmosPackOrigin> origins = new List<RetroIO.Server.Hosting.CosmosPackOrigin>();
+                        // A store made from a mounts.json volume has the rights check in front of it, reading
+                        // the volume's settings object that the management API saves into.
+                        RetroIO.Storage.Core.StorageFolderRegistry folderRegistry =
+                            RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredFolderRegistry(services);
+                        RetroIO.Storage.Core.IFileFriendDirectory? friends = idp == null
+                            ? null
+                            : new RetroIO.Server.Hosting.RetroIdpFileFriendDirectory(idp);
                         filePacks = XmsgFileServerStore.BuildPacks(
-                            nodeConfig, faCache, registry, userExists, archive, origins, out IDisposable? fileSource);
+                            nodeConfig, faCache, registry, userExists, archive, origins, folderRegistry, friends, out IDisposable? fileSource);
                         if (filePacks != null && idp != null)
                         {
                             // A pack with security on checks the SINTRAN password word stored beside the hash.

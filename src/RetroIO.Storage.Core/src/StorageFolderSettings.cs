@@ -64,7 +64,9 @@ namespace RetroIO.Storage.Core
         /// behaves as it always did. When on, a file with no rights of its own gets the SINTRAN
         /// defaults (others read, friends read, write and append, the owner everything), the owner of
         /// a file is the user who created it, and administrators and the server's own work pass every
-        /// check.
+        /// check. A change reaches the running servers at once, except one case: an Econet disc made
+        /// from a volume, whose own settings were all empty at start-up, reads the volume's settings, so
+        /// setting anything in the disc's own settings later takes effect only after a restart.
         /// </summary>
         public bool CheckRights { get; set; }
 

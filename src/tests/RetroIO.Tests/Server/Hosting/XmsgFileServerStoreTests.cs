@@ -1,4 +1,4 @@
-//
+﻿//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -12,6 +12,7 @@ using System.IO;
 using NUnit.Framework;
 
 using RetroIO.Protocols.Xmsg.Ndfs;
+using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
@@ -94,6 +95,70 @@ public class XmsgFileServerStoreTests
             Assert.That(store, Is.Not.Null);
             Assert.That(store!.ForUser("SYSTEM")!.ListFiles().Count, Is.EqualTo(1));
             Assert.That(store.Location, Does.StartWith("native:"));
+        }
+        finally
+        {
+            vfs?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// A writable local folder made from a mounts.json volume has the rights check in front of it: with
+    /// CheckRights on in the volume's settings, a file whose rights give nobody write cannot be opened for
+    /// writing; with it off, the same open works as before.
+    /// </summary>
+    /// <param name="checkRights">
+    /// The volume's rights switch.
+    /// </param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void WritableVolume_HasTheRightsCheckInFront(bool checkRights)
+    {
+        string files = Path.Combine(_folder, "files");
+
+        // Read only, for the owner, friends and others alike: nobody may write.
+        FileRights readOnly = FileRights.Pack(FileRightBits.Read, FileRightBits.Read, FileRightBits.Read, false);
+        LocalFileSystemBackend local = new LocalFileSystemBackend();
+        string hello = Path.Combine(files, "SYSTEM", "HELLO.SYMB");
+        IDictionary<string, object> bag = local.GetObjectProperties(SystemSecurityContext.Instance, hello) ?? new Dictionary<string, object>();
+        bag[FileRights.PropertyKey] = (int)readOnly.Word;
+        local.SetObjectProperties(SystemSecurityContext.Instance, hello, bag);
+
+        List<UnifiedMountEntry> registry = new List<UnifiedMountEntry>
+        {
+            new UnifiedMountEntry
+            {
+                VolumeId = "cosmos-volume",
+                ProviderType = "native",
+                SourceUri = files,
+                IsReadOnly = false,
+                Folders = new StorageFolderSettings { HomeFolderPattern = "{user}", CheckRights = checkRights },
+            },
+        };
+        XmsgNodeServerConfiguration config = new XmsgNodeServerConfiguration
+        {
+            FileServerEnabled = true,
+            FileServerMountRef = "cosmos-volume",
+        };
+
+        FaUserFolders? store = XmsgFileServerStore.Build(config, Path.Combine(_folder, "cache"), registry, out IDisposable? vfs);
+        try
+        {
+            IFaFileStore system = store!.ForUser("SYSTEM")!;
+            FaStoreStatus status = system.Open("HELLO:SYMB", true, out ushort handle);
+            if (status == FaStoreStatus.Ok)
+            {
+                system.Close(handle);
+            }
+
+            if (checkRights)
+            {
+                Assert.That(status, Is.Not.EqualTo(FaStoreStatus.Ok), "nobody may write this file");
+            }
+            else
+            {
+                Assert.That(status, Is.EqualTo(FaStoreStatus.Ok));
+            }
         }
         finally
         {

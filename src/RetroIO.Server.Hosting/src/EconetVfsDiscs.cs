@@ -197,9 +197,17 @@ public static class EconetVfsDiscs
         return folders;
     }
 
-    // The registry already added to the services, or a new one added now. One object for the whole
-    // host, so the management API finds the objects the servers read.
-    private static StorageFolderRegistry RegisteredFolderRegistry(IServiceCollection services)
+    /// <summary>
+    /// Gets the folder settings registry already added to the services, or adds a new one now. One object
+    /// for the whole host, so the management API finds the objects the servers read.
+    /// </summary>
+    /// <param name="services">
+    /// The host's services.
+    /// </param>
+    /// <returns>
+    /// The registry.
+    /// </returns>
+    public static StorageFolderRegistry RegisteredFolderRegistry(IServiceCollection services)
     {
         for (int i = 0; i < services.Count; i++)
         {

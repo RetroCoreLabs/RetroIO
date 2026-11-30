@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 
 using RetroIO.Protocols.Xmsg.Ndfs;
+using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
@@ -23,10 +24,11 @@ namespace RetroIO.Server.Hosting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A plain local folder is served straight from disk (<see cref="FaUserFolders(string)"/>), so it keeps
-/// the file sharing rules of an open <c>FileStream</c>; the storage layer has no share mode. Everything
-/// else - TNFS, a read-only folder, a referenced mount - is opened as a file source and served through
-/// <see cref="FileSourceFileSystemBackend"/>.
+/// A plain local folder named in the node settings is served straight from disk
+/// (<see cref="FaUserFolders(string)"/>), so it keeps the file sharing rules of an open
+/// <c>FileStream</c>; the storage layer has no share mode. Everything else - TNFS, a read-only folder, a
+/// referenced mount - is opened as a file source and served through
+/// <see cref="FileSourceFileSystemBackend"/>, and a referenced mount also through the rights check.
 /// </para>
 /// <para>
 /// A TNFS mount connects at once, so an unreachable server fails here, at start-up, with its reason.
@@ -71,6 +73,58 @@ public static class XmsgFileServerStore
         IReadOnlyList<UnifiedMountEntry>? registryMounts,
         out IDisposable? keepOpen)
     {
+        return Build(config, tempCacheDir, registryMounts, null, null, out keepOpen);
+    }
+
+    /// <summary>
+    /// Builds the store, with the rights check in front of it when it is a <c>mounts.json</c> volume.
+    /// Returns null when the file server is switched off.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for the storage layer's temporary copies of open files.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of <c>mounts.json</c>; needed only when <see cref="XmsgNodeServerConfiguration.FileServerMountRef"/>
+    /// is set.
+    /// </param>
+    /// <param name="folderRegistry">
+    /// The folder settings objects the management API saves into; null to read the volume's settings
+    /// straight from <paramref name="registryMounts"/>.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists for the rights check; null when there is no user store.
+    /// </param>
+    /// <param name="keepOpen">
+    /// Receives the file source the store reads through, which the caller must dispose at shutdown;
+    /// null for a plain local folder.
+    /// </param>
+    /// <returns>
+    /// The store, or null when <see cref="XmsgNodeServerConfiguration.FileServerEnabled"/> is false.
+    /// </returns>
+    /// <remarks>
+    /// A store made from a <c>mounts.json</c> volume always goes through the storage layer with
+    /// <see cref="RightsCheckingFileSystemBackend"/> in front of it, like an Econet disc made from a
+    /// volume. The check reads the volume's <see cref="StorageFolderSettings.CheckRights"/> on every
+    /// call, so switching it in the management tool reaches the running server. A local folder named
+    /// straight in the node settings (no volume) is still served from disk, as before.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the setting is incomplete or names a mount that does not exist.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    /// Thrown for a kind of storage other than <c>native</c> and <c>tnfs</c>.
+    /// </exception>
+    public static FaUserFolders? Build(
+        XmsgNodeServerConfiguration config,
+        string tempCacheDir,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        StorageFolderRegistry? folderRegistry,
+        IFileFriendDirectory? friends,
+        out IDisposable? keepOpen)
+    {
         if (config == null)
         {
             throw new ArgumentNullException(nameof(config));
@@ -91,18 +145,22 @@ public static class XmsgFileServerStore
                 $"The XMSG file server's storage '{provider}' is not wired yet (native and tnfs are).");
         }
 
-        if (provider == "native" && !readOnly)
+        StorageFolderSettings? volume = VolumeSettings(config.FileServerMountRef, registryMounts, folderRegistry);
+        if (provider == "native" && !readOnly && volume == null)
         {
             return new FaUserFolders(uri);
         }
 
-        // Every other case is served through a file source: a read-only folder, or a TNFS server.
+        // Every other case is served through a file source: a volume, a read-only folder, or a TNFS server.
         ServedSources sources = new ServedSources();
         try
         {
             IFileSource source = sources.Open(provider, uri, readOnly);
             FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, tempCacheDir);
-            FaUserFolders store = new FaUserFolders(backend, MountPath, provider + ":" + uri);
+            IFileSystemBackend checkedBackend = volume == null
+                ? backend
+                : new RightsCheckingFileSystemBackend(backend, volume, friends);
+            FaUserFolders store = new FaUserFolders(checkedBackend, MountPath, provider + ":" + uri);
             keepOpen = sources;
             return store;
         }
@@ -111,6 +169,47 @@ public static class XmsgFileServerStore
             sources.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Gets the folder settings of the <c>mounts.json</c> volume the single store is made from: the
+    /// registry's object when there is a registry (the one the management API saves into), else the
+    /// volume's own; null when the store is not made from a volume.
+    /// </summary>
+    /// <param name="mountRef">
+    /// The volume id from the node settings, or null.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of <c>mounts.json</c>.
+    /// </param>
+    /// <param name="folderRegistry">
+    /// The settings objects the management API saves into, or null.
+    /// </param>
+    /// <returns>
+    /// The settings the rights check reads, or null.
+    /// </returns>
+    private static StorageFolderSettings? VolumeSettings(
+        string? mountRef,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        StorageFolderRegistry? folderRegistry)
+    {
+        if (string.IsNullOrEmpty(mountRef) || registryMounts == null)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < registryMounts.Count; i++)
+        {
+            if (string.Equals(registryMounts[i].VolumeId, mountRef, StringComparison.OrdinalIgnoreCase))
+            {
+                StorageFolderSettings? own = registryMounts[i].Folders;
+                return folderRegistry != null
+                    ? folderRegistry.GetOrAdd(StorageFolderRegistry.MountId(registryMounts[i].VolumeId), own)
+                    : own ?? new StorageFolderSettings();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -232,6 +331,57 @@ public static class XmsgFileServerStore
         List<CosmosPackOrigin>? origins,
         out IDisposable? keepOpen)
     {
+        return BuildPacks(config, tempCacheDir, registryMounts, userExists, archive, origins, null, null, out keepOpen);
+    }
+
+    /// <summary>
+    /// Builds every pack the file server offers, records where each came from, and puts the rights check
+    /// in front of the single store when it is made from a <c>mounts.json</c> volume.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for the storage layer's temporary copies of open files.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of <c>mounts.json</c>; needed only for the single store's mount reference.
+    /// </param>
+    /// <param name="userExists">
+    /// Answers whether the shared user store knows a user; null when there is no user store.
+    /// </param>
+    /// <param name="archive">
+    /// The Norsk Data archive client; null when no pack comes from the archive.
+    /// </param>
+    /// <param name="origins">
+    /// Receives one entry per pack, in list order; null when the caller does not need them.
+    /// </param>
+    /// <param name="folderRegistry">
+    /// The folder settings objects the management API saves into, or null.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists for the rights check; null when there is no user store.
+    /// </param>
+    /// <param name="keepOpen">
+    /// Receives everything the packs read through, to dispose at shutdown.
+    /// </param>
+    /// <returns>
+    /// The packs, or null when the file server is off.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when a setting is incomplete or two packs end up with the same name.
+    /// </exception>
+    public static FaPackSet? BuildPacks(
+        XmsgNodeServerConfiguration config,
+        string tempCacheDir,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        Func<string, bool>? userExists,
+        NdArchiveClient? archive,
+        List<CosmosPackOrigin>? origins,
+        StorageFolderRegistry? folderRegistry,
+        IFileFriendDirectory? friends,
+        out IDisposable? keepOpen)
+    {
         ArgumentNullException.ThrowIfNull(config);
         keepOpen = null;
         if (!config.FileServerEnabled)
@@ -250,7 +400,7 @@ public static class XmsgFileServerStore
                 || !string.IsNullOrEmpty(config.FileServerMountRef);
             if (single || config.Packs.Count == 0)
             {
-                FaUserFolders? first = Build(config, tempCacheDir, registryMounts, out IDisposable? firstOpen);
+                FaUserFolders? first = Build(config, tempCacheDir, registryMounts, folderRegistry, friends, out IDisposable? firstOpen);
                 owned.Add(firstOpen);
                 packs.Add(new FaPack(FaPackSet.DefaultPackName, first!, false, false));
                 origins?.Add(new CosmosPackOrigin(FaPackSet.DefaultPackName, null, null));
