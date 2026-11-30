@@ -50,6 +50,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         private int _nextId;
         private volatile bool _closed;
 
+        // The gRPC error that ended the stream, or null when it ended normally or has not ended. Kept so a
+        // later call reports the real reason (for example the node's port refusing the connection) and
+        // not only that the stream has ended.
+        private volatile RpcException? _endedBy;
+
         private PluginConnection(AsyncDuplexStreamingCall<PluginRequest, HostEvent> call)
         {
             _call = call;
@@ -133,6 +138,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// </exception>
         /// <exception cref="InvalidOperationException">
         /// Thrown when the node refuses the Hello or does not answer it.
+        /// </exception>
+        /// <exception cref="RpcException">
+        /// Thrown when the stream to the node fails, for example because its port refuses the connection.
         /// </exception>
         public static async Task<PluginConnection> ConnectAsync(
             ChannelBase channel,
@@ -334,6 +342,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         {
             if (_closed)
             {
+                // The reader ended first. When a gRPC error ended it, that error is the answer: until
+                // 2026-11-30 this always said only "has ended", so a refused port looked like a stream
+                // that had ended after working. A channel whose connect has just failed fails the next
+                // call at once, so from the second try on the reader had always ended before this check
+                // (29 of 30 tries against a closed port), and a caller that tries again on RpcException
+                // while the port opens gave up after one try (GitHub run 46411127925).
+                RpcException? endedBy = _endedBy;
+                if (endedBy != null)
+                {
+                    throw new RpcException(endedBy.Status, endedBy.Trailers, endedBy.Message);
+                }
+
                 throw new InvalidOperationException("The connection to the node has ended.");
             }
 
@@ -388,12 +408,21 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
                     }
                 }
             }
+            catch (RpcException ex)
+            {
+                // Kept before the stream is marked closed, so a call that sees it closed also sees why.
+                _endedBy = ex;
+                throw;
+            }
             finally
             {
                 _closed = true;
+                RpcException? endedBy = _endedBy;
                 foreach (System.Collections.Generic.KeyValuePair<uint, TaskCompletionSource<Result>> pending in _waiting)
                 {
-                    pending.Value.TrySetException(new InvalidOperationException("The connection to the node has ended."));
+                    pending.Value.TrySetException(endedBy != null
+                        ? new RpcException(endedBy.Status, endedBy.Trailers, endedBy.Message)
+                        : new InvalidOperationException("The connection to the node has ended."));
                 }
             }
         }
