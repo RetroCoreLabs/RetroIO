@@ -82,6 +82,48 @@ public sealed class EconetVfsDiscsTests
         Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/1BBB/F0"), Is.False);
     }
 
+    /// <summary>
+    /// An Econet disc has the rights check in front of it: with CheckRights on in the disc's settings, a
+    /// user who reached a WR/ file by a public path (only public rights) cannot write it; with it off,
+    /// the same write works as before.
+    /// </summary>
+    /// <param name="checkRights">
+    /// The disc's rights switch.
+    /// </param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void BuildComposite_DiscWithCheckRights_RefusesAPublicWriteToAWrFile(bool checkRights)
+    {
+        EconetServerConfiguration config = ConfigWithTwoDiscs();
+        config.Discs![0].Folders = new StorageFolderSettings { HomeFolderPattern = "0AAA/{user}", CheckRights = checkRights };
+        Directory.CreateDirectory(Path.Combine(_disc0Dir, "USER"));
+        File.WriteAllText(Path.Combine(_disc0Dir, "USER", "WRFILE"), "x");
+
+        (CompositeVfsFileSystemBackend composite, ServedSources vfs) =
+            EconetVfsDiscs.BuildComposite(config, Path.Combine(_baseDir, "cache"));
+        _vfs = vfs;
+
+        // WR/: the owner reads and writes, the public nothing.
+        string path = Root + "/0AAA/USER/WRFILE";
+        RetroIO.Protocols.Econet.FileServer.Metadata.AcornAttributeStore.WriteAttributes(
+            composite, SystemSecurityContext.Instance, path, 0, 0,
+            (byte)(RetroIO.Protocols.Econet.Protocol.FileServer.EconetAccess.OwnerWrite | RetroIO.Protocols.Econet.Protocol.FileServer.EconetAccess.OwnerRead));
+
+        UserSecurityContext user = new UserSecurityContext("USER", "USER");
+        PublicStandingSecurityContext publicOnly = new PublicStandingSecurityContext(user);
+        if (checkRights)
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => composite.OpenFile(publicOnly, path, FileMode.Open, FileAccess.Write).Dispose());
+
+            // The owner through the home folder still writes, so the refusal is the rights, not the disc.
+            composite.OpenFile(user, path, FileMode.Open, FileAccess.Write).Dispose();
+        }
+        else
+        {
+            composite.OpenFile(publicOnly, path, FileMode.Open, FileAccess.Write).Dispose();
+        }
+    }
+
     [Test]
     public void BuildComposite_ReadOnlyDisc_RejectsWrites_WritableDiscAllows()
     {

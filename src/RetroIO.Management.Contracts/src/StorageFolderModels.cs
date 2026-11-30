@@ -91,6 +91,12 @@ public class StorageFolderSettingsDto
     /// </summary>
     [Description("The groups of the default user. Empty: none. Not used when there is no default user.")]
     public List<string> DefaultUserGroups { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets whether the servers check file rights on this storage.
+    /// </summary>
+    [Description("Whether the servers check file rights on this storage: who may read, write, add to, create, delete and rename each file, and change its rights. Off: the rights are stored and shown, but every user may do everything, as before rights existed. On: a file with no rights of its own gets the SINTRAN defaults (others read; friends read, write and add to; the owner everything), the owner of a file is the user who made it, and administrators always pass. A change is used by the running servers at once, with no restart.")]
+    public bool CheckRights { get; set; }
 }
 
 /// <summary>

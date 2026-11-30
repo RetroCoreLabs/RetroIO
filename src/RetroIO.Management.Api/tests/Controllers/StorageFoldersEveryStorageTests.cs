@@ -189,6 +189,36 @@ public class StorageFoldersEveryStorageTests
     /// <summary>
     /// Saving the Econet settings page keeps each disc's folder settings.
     /// </summary>
+    /// <summary>
+    /// The rights check is switched on through the API for every kind of storage: it is read back, kept
+    /// in the storage's record, and a rights check the running server already built starts checking at
+    /// once, with no restart.
+    /// </summary>
+    /// <param name="id">
+    /// The storage id.
+    /// </param>
+    [TestCase("shared")]
+    [TestCase("mount:work")]
+    [TestCase("econet-disc:0")]
+    public void PutCheckRights_IsReadBack_AndSwitchesOnTheRunningRightsCheck(string id)
+    {
+        StorageFolderRegistry registry = new StorageFolderRegistry();
+        StorageFolderSettings running = id == "shared" ? new StorageFolderSettings() : registry.GetOrAdd(id, null);
+        RetroIO.Server.Core.FileSystem.RightsCheckingFileSystemBackend serverCheck =
+            new RetroIO.Server.Core.FileSystem.RightsCheckingFileSystemBackend(new RetroIO.Server.Core.FileSystem.LocalFileSystemBackend(), running, null);
+        Assert.That(serverCheck.IsChecking, Is.False);
+
+        StorageFoldersController controller = new StorageFoldersController(null, running, null, _app, _data, registry);
+        Data(controller.PutSettings(id, new StorageFolderSettingsDto { CheckRights = true }));
+
+        Assert.That(Data(new StorageFoldersController(null, null, null, _app, _data, null).GetSettings(id)).CheckRights, Is.True, "not kept in the record");
+        Assert.That(running.CheckRights, Is.True, "did not reach the running server's settings");
+        Assert.That(serverCheck.IsChecking, Is.True, "the running rights check did not switch on");
+
+        Data(controller.PutSettings(id, new StorageFolderSettingsDto()));
+        Assert.That(serverCheck.IsChecking, Is.False, "switching off did not reach the running rights check");
+    }
+
     [Test]
     public void EconetSettingsPut_KeepsTheFolderSettingsOfEachDisc()
     {

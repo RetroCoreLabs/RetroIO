@@ -46,7 +46,9 @@ namespace RetroIO.Server.Core.FileSystem;
 public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
 {
     private readonly IFileSystemBackend _inner;
-    private readonly bool _checking;
+    // The storage's folder settings, read on every call: the management API changes this object in place,
+    // so switching the check on or off reaches a running server at once.
+    private readonly StorageFolderSettings? _settings;
     private readonly IFileFriendDirectory? _friends;
     private readonly string[]? _homePattern;
     private readonly int _homeUserIndex;
@@ -80,7 +82,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     public RightsCheckingFileSystemBackend(IFileSystemBackend inner, StorageFolderSettings? settings, IFileFriendDirectory? friends)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
-        _checking = settings != null && settings.CheckRights;
+        _settings = settings;
         _friends = friends;
         _homeUserIndex = -1;
 
@@ -112,7 +114,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     /// <summary>
     /// True when rights are checked on this storage.
     /// </summary>
-    public bool IsChecking => _checking;
+    public bool IsChecking => _settings != null && _settings.CheckRights;
 
     /// <summary>
     /// How many paths are in the cache now.
@@ -138,7 +140,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     /// </exception>
     public void Demand(ISecurityContext caller, string path, FileOperation operation)
     {
-        if (!_checking || caller.IsAdministrator)
+        if (!IsChecking || caller.IsAdministrator)
         {
             return;
         }
@@ -181,7 +183,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     public void CreateDirectory(ISecurityContext caller, string path)
     {
         bool made = false;
-        if (_checking && !caller.IsAdministrator && !_inner.DirectoryExists(SystemSecurityContext.Instance, path))
+        if (IsChecking && !caller.IsAdministrator && !_inner.DirectoryExists(SystemSecurityContext.Instance, path))
         {
             Demand(caller, ParentOf(path), FileOperation.Create);
             made = true;
@@ -266,7 +268,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
     {
         bool made = false;
-        if (_checking && !caller.IsAdministrator)
+        if (IsChecking && !caller.IsAdministrator)
         {
             if (!_inner.FileExists(SystemSecurityContext.Instance, path))
             {
@@ -529,7 +531,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     /// </summary>
     private void DemandMove(ISecurityContext caller, string sourcePath, string destinationPath)
     {
-        if (!_checking || caller.IsAdministrator)
+        if (!IsChecking || caller.IsAdministrator)
         {
             return;
         }

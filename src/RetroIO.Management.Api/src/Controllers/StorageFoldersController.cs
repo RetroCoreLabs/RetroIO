@@ -183,7 +183,7 @@ public class StorageFoldersController : ControllerBase
             else
             {
                 // Kept with the record; nothing set is written as no settings, as a record from before has.
-                StorageFolderSettings? kept = StorageFolderRegistry.HasAnySetting(fresh) ? fresh : null;
+                StorageFolderSettings? kept = StorageFolderRegistry.HasAnySetting(fresh) || fresh.CheckRights ? fresh : null;
                 if (!SaveWithRecord(target, kept))
                 {
                     return NotFound(ApiResponse<StorageFolderSettingsDto>.Fail("There is no storage '" + id + "'."));
@@ -389,6 +389,7 @@ public class StorageFoldersController : ControllerBase
             HomeFolderPattern = CleanPath(request.HomeFolderPattern),
             PublicFolder = CleanPath(request.PublicFolder),
             DefaultUser = (request.DefaultUser ?? string.Empty).Trim(),
+            CheckRights = request.CheckRights,
         };
 
         List<StorageMappedFolderDto>? mapped = request.MappedFolders;
@@ -591,6 +592,7 @@ public class StorageFoldersController : ControllerBase
             HomeFolderPattern = settings.HomeFolderPattern ?? string.Empty,
             PublicFolder = settings.PublicFolder ?? string.Empty,
             DefaultUser = settings.DefaultUser ?? string.Empty,
+            CheckRights = settings.CheckRights,
         };
 
         List<StorageMappedFolder>? mapped = settings.MappedFolders;
@@ -622,6 +624,7 @@ public class StorageFoldersController : ControllerBase
             HomeFolderPattern = dto.HomeFolderPattern.Length > 0 ? dto.HomeFolderPattern : null,
             PublicFolder = dto.PublicFolder.Length > 0 ? dto.PublicFolder : null,
             DefaultUser = dto.DefaultUser.Length > 0 ? dto.DefaultUser : null,
+            CheckRights = dto.CheckRights,
         };
 
         if (dto.MappedFolders.Count > 0)
@@ -682,6 +685,11 @@ public class StorageFoldersController : ControllerBase
             }
 
             folders["DefaultUserGroups"] = groups;
+        }
+
+        if (settings.CheckRights)
+        {
+            folders["CheckRights"] = true;
         }
 
         return folders;

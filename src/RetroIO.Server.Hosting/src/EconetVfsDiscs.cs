@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
@@ -60,18 +61,87 @@ public static class EconetVfsDiscs
             registryMounts = registry.Mounts;
         }
 
-        (CompositeVfsFileSystemBackend composite, ServedSources sources) = BuildComposite(config, tempCacheDir, registryMounts);
-
-        // DI owns the sources so they are closed at shutdown. A factory on purpose: the container
-        // disposes only what it creates, never an instance handed to it ready-made.
-        services.AddSingleton(_ => sources);
-        services.AddSingleton(new EconetFileSystem(composite));
-
         // Each disc's folder settings, in objects the management API saves into, so a change reaches the
         // next login with no restart.
         StorageFolderRegistry folderRegistry = RegisteredFolderRegistry(services);
         services.AddSingleton(BuildDiscFolders(config, registryMounts, folderRegistry));
+
+        // The discs are opened when the server is made, at start-up, because the rights check in front
+        // of each disc needs the user store's friend lists from the services. Every holder of a disc
+        // (the server, and the management API through ServedStorages) gets this one opening.
+        ServedStorages served = new ServedStorages();
+        services.AddSingleton(sp =>
+        {
+            (CompositeVfsFileSystemBackend composite, ServedSources sources) = BuildComposite(
+                config, tempCacheDir, registryMounts, folderRegistry, RetroServerHostingExtensions.FriendsOf(sp), served);
+            return new OpenedDiscs(composite, sources);
+        });
+
+        // DI owns the sources so they are closed at shutdown. A factory on purpose: the container
+        // disposes only what it creates, never an instance handed to it ready-made.
+        services.AddSingleton(sp => sp.GetRequiredService<OpenedDiscs>().Sources);
+        services.AddSingleton(sp => new EconetFileSystem(sp.GetRequiredService<OpenedDiscs>().Composite));
+
+        // Asking for the served storages opens the discs first, so the management API never finds the
+        // list empty and opens a disc a second time.
+        services.AddSingleton(sp =>
+        {
+            sp.GetRequiredService<OpenedDiscs>();
+            return served;
+        });
         return services;
+    }
+
+    /// <summary>
+    /// The discs as opened once for the Econet server: the composite it serves and the sources to close.
+    /// </summary>
+    private sealed class OpenedDiscs : IDisposable
+    {
+        public OpenedDiscs(CompositeVfsFileSystemBackend composite, ServedSources sources)
+        {
+            Composite = composite;
+            Sources = sources;
+        }
+
+        public CompositeVfsFileSystemBackend Composite { get; }
+
+        public ServedSources Sources { get; }
+
+        // Closing twice is harmless: the set is empty after the first close.
+        public void Dispose()
+        {
+            Sources.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Picks the settings object the rights check of a disc reads: the disc's own when any value in it is
+    /// set (the rights switch counts), else the volume's when it is made from a volume with any value set,
+    /// else the disc's own. The same object stays in use while the server runs, so switching the check on
+    /// or off in it reaches the server at once; a disc that starts using the other object needs a restart.
+    /// </summary>
+    /// <param name="own">
+    /// The disc's own settings.
+    /// </param>
+    /// <param name="volume">
+    /// The settings of the volume the disc is made from, or null.
+    /// </param>
+    /// <returns>
+    /// The settings object the rights check reads.
+    /// </returns>
+    public static StorageFolderSettings RightsSettingsOf(StorageFolderSettings own, StorageFolderSettings? volume)
+    {
+        if (StorageFolderRegistry.HasAnySetting(own) || own.CheckRights)
+        {
+            return own;
+        }
+
+        if (volume != null && (StorageFolderRegistry.HasAnySetting(volume) || volume.CheckRights))
+        {
+            return volume;
+        }
+
+        return own;
     }
 
     /// <summary>
@@ -172,10 +242,28 @@ public static class EconetVfsDiscs
     /// <c>MountRef</c> into a concrete provider/uri/read-only definition. May be null when no disc uses a
     /// <c>MountRef</c>; a <c>MountRef</c> with a null or non-matching registry throws.
     /// </param>
+    /// <param name="folderRegistry">
+    /// The registry of the settings objects the running servers hold, so the rights check of each disc
+    /// reads the object the management API saves into. Null: each disc's settings from the configuration.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists for the rights check. Null: nobody is anybody's friend.
+    /// </param>
+    /// <param name="served">
+    /// Receives each disc, as the server uses it, under its storage id; null when nobody needs them.
+    /// </param>
+    /// <remarks>
+    /// Every disc gets the rights check in front of it. It checks only when the disc's settings (or the
+    /// settings of the volume it is made from) switch it on with CheckRights; otherwise every call passes
+    /// as before.
+    /// </remarks>
     public static (CompositeVfsFileSystemBackend Composite, ServedSources Sources) BuildComposite(
         EconetServerConfiguration config,
         string tempCacheDir,
-        IReadOnlyList<UnifiedMountEntry>? registryMounts = null)
+        IReadOnlyList<UnifiedMountEntry>? registryMounts = null,
+        StorageFolderRegistry? folderRegistry = null,
+        IFileFriendDirectory? friends = null,
+        ServedStorages? served = null)
     {
         // One set holds every disc's open source, closed together.
         ServedSources sources = new ServedSources();
@@ -201,7 +289,13 @@ public static class EconetVfsDiscs
             // Each disc's bridge is rooted at that disc's path under the logical Econet root.
             string hostRoot = config.RootDirectory.Replace('\\', '/').TrimEnd('/') + "/" + dirName;
             FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, hostRoot, tempCacheDir);
-            mounts.Add(new CompositeVfsFileSystemBackend.DiscMount(dirName, backend));
+
+            // The rights check sits in front of each disc, as in front of the shared storage, so it is the
+            // one place rights are checked.
+            StorageFolderSettings rightsSettings = DiscRightsSettings(disc, registryMounts, folderRegistry);
+            RightsCheckingFileSystemBackend rights = new RightsCheckingFileSystemBackend(backend, rightsSettings, friends);
+            served?.Add(StorageFolderRegistry.EconetDiscId(disc.Index), rights, hostRoot);
+            mounts.Add(new CompositeVfsFileSystemBackend.DiscMount(dirName, rights));
         }
 
         CompositeVfsFileSystemBackend composite =
@@ -213,6 +307,35 @@ public static class EconetVfsDiscs
             sources.Dispose();
             throw;
         }
+    }
+
+    // The settings object the rights check of one disc reads: from the registry when there is one (the
+    // objects the management API saves into), else straight from the configuration.
+    private static StorageFolderSettings DiscRightsSettings(
+        EconetDiscConfiguration disc,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        StorageFolderRegistry? folderRegistry)
+    {
+        StorageFolderSettings own = folderRegistry != null
+            ? folderRegistry.GetOrAdd(StorageFolderRegistry.EconetDiscId(disc.Index), disc.Folders)
+            : disc.Folders ?? new StorageFolderSettings();
+
+        StorageFolderSettings? volume = null;
+        if (!string.IsNullOrEmpty(disc.MountRef) && registryMounts != null)
+        {
+            for (int j = 0; j < registryMounts.Count; j++)
+            {
+                if (string.Equals(registryMounts[j].VolumeId, disc.MountRef, StringComparison.OrdinalIgnoreCase))
+                {
+                    volume = folderRegistry != null
+                        ? folderRegistry.GetOrAdd(StorageFolderRegistry.MountId(registryMounts[j].VolumeId), registryMounts[j].Folders)
+                        : registryMounts[j].Folders;
+                    break;
+                }
+            }
+        }
+
+        return RightsSettingsOf(own, volume);
     }
 
     /// <summary>

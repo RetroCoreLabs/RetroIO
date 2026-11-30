@@ -142,6 +142,7 @@ namespace RetroIO.Storage.Core
             target.MappedFolders = source?.MappedFolders;
             target.DefaultUserGroups = source?.DefaultUserGroups;
             target.DefaultUser = source?.DefaultUser;
+            target.CheckRights = source != null && source.CheckRights;
         }
     }
 }

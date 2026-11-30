@@ -248,6 +248,62 @@ public class RightsControllerTests
     }
 
     /// <summary>
+    /// A rights change on an Econet disc the server has open reaches the server at once: the API works on
+    /// the server's own opening of the disc, not on a second one whose rights cache the server never sees.
+    /// </summary>
+    [Test]
+    public async Task Put_OnADiscTheServerHasOpen_IsSeenByTheServerAtOnce()
+    {
+        string discFolder = Path.Combine(_top, "disc0");
+        Directory.CreateDirectory(discFolder);
+        File.WriteAllBytes(Path.Combine(discFolder, "F"), new byte[] { 1 });
+        EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
+        econet.RootDirectory = "/econet-root";
+        econet.Discs = new List<EconetDiscConfiguration>
+        {
+            new EconetDiscConfiguration
+            {
+                Index = 0,
+                AcornName = "AAA",
+                Provider = "native",
+                Uri = discFolder,
+                Folders = new StorageFolderSettings { CheckRights = true },
+            },
+        };
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.EconetConfigurationFileName, econet);
+
+        StorageFolderRegistry registry = new StorageFolderRegistry();
+        ServedStorages served = new ServedStorages();
+        (RetroIO.Storage.Providers.CompositeVfsFileSystemBackend server, ServedSources sources) =
+            EconetVfsDiscs.BuildComposite(econet, Path.Combine(_top, "cache"), null, registry, null, served);
+        using (sources)
+        {
+            // Bob reads the file through the server: the defaults let others read, and the server now
+            // holds those rights in its cache.
+            UserSecurityContext bob = new UserSecurityContext("bob", "bob");
+            using (server.OpenFile(bob, "/econet-root/0AAA/F", FileMode.Open, FileAccess.Read))
+            {
+            }
+
+            RightsController controller = new RightsController(null, null, null, _data, registry, served);
+            ClaimsIdentity identity = new ClaimsIdentity(new[]
+            {
+                new Claim(ManagementAuth.UserIdClaim, Guid.NewGuid().ToString()),
+                new Claim(ClaimTypes.Name, "admin"),
+                new Claim(ManagementAuth.AdminClaim, "true"),
+            }, "test");
+            controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } };
+
+            FileRightsDto change = new FileRightsDto { Owner = "eve", OwnerRights = "RWACD", FriendRights = string.Empty, OtherRights = string.Empty };
+            Data(await controller.PutEntry("econet-disc:0", "F", change));
+
+            Assert.Throws<UnauthorizedAccessException>(
+                () => server.OpenFile(bob, "/econet-root/0AAA/F", FileMode.Open, FileAccess.Read).Dispose(),
+                "the server still reads with the rights from before the change");
+        }
+    }
+
+    /// <summary>
     /// The friend list shows each friend's user name and letters.
     /// </summary>
     [Test]

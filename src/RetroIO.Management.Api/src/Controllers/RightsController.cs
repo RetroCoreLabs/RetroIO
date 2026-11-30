@@ -53,6 +53,7 @@ public class RightsController : ControllerBase
     private readonly IRetroIDP? _idp;
     private readonly string _dataPath;
     private readonly StorageFolderRegistry? _registry;
+    private readonly ServedStorages? _served;
 
     /// <summary>
     /// Creates the controller.
@@ -73,13 +74,19 @@ public class RightsController : ControllerBase
     /// <param name="registry">
     /// The folder settings the running servers hold for the volumes and the Econet discs.
     /// </param>
+    /// <param name="served">
+    /// The storages the running servers have open. A storage found here is used as the server uses it,
+    /// never opened a second time, so a change is seen by the server at once.
+    /// </param>
     public RightsController(
         IFileSystemBackend? shared = null,
         StorageFolderSettings? sharedSettings = null,
         IRetroIDP? idp = null,
         string? dataPath = null,
-        StorageFolderRegistry? registry = null)
+        StorageFolderRegistry? registry = null,
+        ServedStorages? served = null)
     {
+        _served = served;
         _shared = shared;
         _sharedSettings = sharedSettings;
         _idp = idp;
@@ -463,6 +470,13 @@ public class RightsController : ControllerBase
             }
 
             return new Opened(rights, roots, null);
+        }
+
+        // A disc a running server has open: use that opening. A second opening would have its own rights
+        // cache, so the server would go on checking with the rights it read before the change.
+        if (_served != null && _served.TryGet(id, out RightsCheckingFileSystemBackend? servedRights, out string? servedRoot))
+        {
+            return new Opened(servedRights!, new List<Root> { new Root(string.Empty, servedRoot!) }, null);
         }
 
         // A volume or a disc: find its provider, address and read-only flag, as the servers do.

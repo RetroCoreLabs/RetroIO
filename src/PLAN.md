@@ -60,8 +60,9 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      in front of the storage, Econet (access byte is the rights; owner through the home folder,
      public from `$`) and the SINTRAN access word read from a pack are built (`RightsCheckingFileSystemBackend`,
      on with `FileSystem:Folders:CheckRights`). Left: writing rights to a pack and the COSMOS listing
-     word (both in BUGS.md); the Econet disc servers (`Discs[]`) have no rights check in front of
-     them yet, only the shared storage has. Not confirmed: what a system user may override, on
+     word (both in BUGS.md); the XMSG file server's single store from a mounts.json volume has no
+     rights check in front of it (a plain local folder is served straight from disk, not through the
+     storage layer). Not confirmed: what a system user may override, on
      either machine.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide. COSMOS: `(BOB)FILE`
