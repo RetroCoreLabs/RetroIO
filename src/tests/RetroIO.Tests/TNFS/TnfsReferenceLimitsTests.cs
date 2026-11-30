@@ -16,7 +16,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using RetroIO.Server.Core.FileSystem;
-using RetroIO.Storage.Core.FileSources;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Protocols.Tnfs.Server.Handlers;
@@ -32,7 +31,7 @@ namespace RetroIO.Tests.TNFS;
 [Category("TNFS")]
 public class TnfsReferenceLimitsTests
 {
-    private MockFileSource _mockFS = null!;
+    private MockFileSystemBackend _mockFS = null!;
     private SessionManager _sessionManager = null!;
     private DirectoryCommandHandler _directoryHandler = null!;
     private FileCommandHandler _fileHandler = null!;
@@ -41,7 +40,7 @@ public class TnfsReferenceLimitsTests
     [SetUp]
     public void Setup()
     {
-        _mockFS = new MockFileSource();
+        _mockFS = new MockFileSystemBackend();
         _mockFS.AddDirectory("/tmp/tnfs");
         _mockFS.AddDirectory("/tmp/tnfs/test");
         _mockFS.AddFile("/tmp/tnfs/big.bin", new byte[4000]);
@@ -55,7 +54,6 @@ public class TnfsReferenceLimitsTests
     [TearDown]
     public void TearDown()
     {
-        _mockFS?.Dispose();
         _sessionManager.Dispose();
     }
 
@@ -278,7 +276,7 @@ public class TnfsReferenceLimitsTests
     [Test]
     public void Stat_FileTimesUnknown_FallBackToNow_AndSizeIsKept()
     {
-        _mockFS.FileTimesMode = MockFileSource.MockFileTimes.Unknown;
+        _mockFS.FileTimesMode = MockFileSystemBackend.MockFileTimes.Unknown;
         long before = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
         TnfsMessage stat = _fileHandler.HandleStat(StatRequest(_session.SessionId, "/big.bin"));
@@ -298,7 +296,7 @@ public class TnfsReferenceLimitsTests
     [Test]
     public void Stat_FileTimesKnown_AreReportedAsGiven()
     {
-        _mockFS.FileTimesMode = MockFileSource.MockFileTimes.Fixed;
+        _mockFS.FileTimesMode = MockFileSystemBackend.MockFileTimes.Fixed;
         _mockFS.FixedAccessTime = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
         _mockFS.FixedWriteTime = new DateTime(2002, 3, 4, 5, 6, 7, DateTimeKind.Utc);
         _mockFS.FixedCreationTime = new DateTime(2003, 4, 5, 6, 7, 8, DateTimeKind.Utc);
@@ -437,7 +435,7 @@ public class TnfsReferenceLimitsTests
     {
         ServiceCollection services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IFileSource>(_mockFS);
+        services.AddSingleton<IFileSystemBackend>(_mockFS);
         services.AddTnfsServer(o =>
         {
             o.EnableUdp = false;
@@ -461,7 +459,7 @@ public class TnfsReferenceLimitsTests
     {
         ServiceCollection services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IFileSource>(_mockFS);
+        services.AddSingleton<IFileSystemBackend>(_mockFS);
         services.AddTnfsServer(o =>
         {
             o.EnableUdp = false;

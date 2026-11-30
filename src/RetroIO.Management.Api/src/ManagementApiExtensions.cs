@@ -17,6 +17,7 @@ using RetroIO.Management.Api.Authentication;
 using RetroIO.Management.Api.Hubs;
 using RetroIO.Management.Api.Services;
 using RetroIO.Management.Contracts;
+using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 
 namespace RetroIO.Management.Api;
@@ -179,9 +180,9 @@ public static class ManagementApiExtensions
 
         services.AddSingleton<IServerManager, ServerManager>();
 
-        // Only added if the host has not already supplied one. It reads from the storage the host
-        // chose (ServedStorage) when the host added one.
-        services.TryAddVolumeFolder();
+        // Only added if the host has not already supplied one. A host that runs the protocol
+        // servers registers its own backend, and that one must win.
+        services.TryAddFileSystemBackend();
 
         services.AddHostedService<LiveDataService>();
 
@@ -260,28 +261,22 @@ public static class ManagementApiExtensions
     }
 
     /// <summary>
-    /// Registers the volumes folder the volume browser reads, unless the host already registered a
-    /// <see cref="Controllers.VolumeFolder"/>. It is read from the storage FileSystem:Backend chose
-    /// (<see cref="ServedStorage"/>) when the host added it, else from this computer's disk.
+    /// Registers <see cref="LocalFileSystemBackend"/> unless the host already registered an
+    /// <see cref="IFileSystemBackend"/>.
     /// </summary>
     /// <param name="services">
     /// Service collection to add to.
     /// </param>
-    private static void TryAddVolumeFolder(this IServiceCollection services)
+    private static void TryAddFileSystemBackend(this IServiceCollection services)
     {
         for (int i = 0; i < services.Count; i++)
         {
-            if (services[i].ServiceType == typeof(Controllers.VolumeFolder))
+            if (services[i].ServiceType == typeof(IFileSystemBackend))
             {
                 return;
             }
         }
 
-        services.AddSingleton(sp =>
-        {
-            ServedStorage storage = sp.GetService<ServedStorage>() ?? new ServedStorage(null);
-            string folder = Controllers.VolumesController.DefaultVolumesPath();
-            return new Controllers.VolumeFolder(folder, storage.Open(folder), storage.ServerRoot(folder));
-        });
+        services.AddSingleton<IFileSystemBackend, LocalFileSystemBackend>();
     }
 }

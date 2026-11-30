@@ -9,9 +9,8 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
+using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Core.Utils;
-using RetroIO.Storage.Core;
-using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Protocols.Tnfs.Server.Handlers;
 
@@ -22,7 +21,7 @@ public sealed class DirectoryCommandHandler
 {
     private readonly SessionManager _sessionManager;
     private readonly ILogger<DirectoryCommandHandler> _logger;
-    private readonly IFileSource _source;
+    private readonly IFileSystemBackend _fileSystem;
 
     /// <summary>
     /// Creates the handler.
@@ -33,17 +32,17 @@ public sealed class DirectoryCommandHandler
     /// <param name="logger">
     /// The logger to write to.
     /// </param>
-    /// <param name="source">
-    /// The file source that directory operations run against. The session roots are folders in it.
+    /// <param name="fileSystem">
+    /// The file system backend that directory operations run against.
     /// </param>
     public DirectoryCommandHandler(
         SessionManager sessionManager,
         ILogger<DirectoryCommandHandler> logger,
-        IFileSource source)
+        IFileSystemBackend fileSystem)
     {
         _sessionManager = sessionManager;
         _logger = logger;
-        _source = source;
+        _fileSystem = fileSystem;
     }
 
     /// <summary>
@@ -74,16 +73,16 @@ public sealed class DirectoryCommandHandler
         _logger.LogInformation("OPENDIR: Session=0x{SessionId:X4}, Path='{Path}'",
             session.SessionId, dirPath);
 
-        // Validate and resolve path: the result must stay inside the session root
-        string? fullPath = ServedFile.Inside(session.RootPath, dirPath);
+        // Validate and resolve path
+        string fullPath = _fileSystem.CombinePath(session.RootPath, dirPath.TrimStart('/'));
 
-        if (fullPath == null)
+        if (!PathValidator.IsPathSafe(dirPath, session.RootPath, _fileSystem))
         {
             _logger.LogWarning("OPENDIR: Path '{Path}' rejected (security)", dirPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
-        if (!ServedFile.IsFolder(_source, fullPath))
+        if (!_fileSystem.DirectoryExists(fullPath))
         {
             _logger.LogWarning("OPENDIR: Directory '{Path}' not found", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
@@ -101,18 +100,12 @@ public sealed class DirectoryCommandHandler
         try
         {
             // Enumerate directory entries
-            IReadOnlyList<FileMetadata> listed = ServedFile.Run(_source.ListAsync(fullPath));
-            string[] entries = new string[listed.Count];
-            for (int i = 0; i < listed.Count; i++)
-            {
-                entries[i] = ServedFile.Combine(fullPath, listed[i].Name);
-            }
-
+            var entries = _fileSystem.EnumerateFileSystemEntries(fullPath);
             session.DirectoryHandles[handle] = new DirectoryHandle
             {
                 IsOpen = true,
                 Path = fullPath,
-                Enumerator = ((IEnumerable<string>)entries).GetEnumerator(),
+                Enumerator = entries.GetEnumerator(),
                 OpenedAt = DateTime.UtcNow
             };
 
@@ -181,7 +174,7 @@ public sealed class DirectoryCommandHandler
         }
 
         string entryPath = dirHandle.Enumerator.Current;
-        string entryName = ServedFile.NameOf(entryPath);
+        string entryName = _fileSystem.GetFileName(entryPath);
 
         try
         {
@@ -254,15 +247,13 @@ public sealed class DirectoryCommandHandler
         }
 
         string entryPath = dirHandle.Enumerator.Current;
-        string entryName = ServedFile.NameOf(entryPath);
+        string entryName = _fileSystem.GetFileName(entryPath);
 
         try
         {
             // Get file/directory attributes
-            // Asked again for each entry, so a file changed since OPENDIR is told as it is now.
-            FileMetadata? entry = ServedFile.Entry(_source, entryPath);
-            bool isDirectory = entry != null && entry.IsDirectory;
-            FileMetadata? fileInfo = isDirectory ? null : entry;
+            bool isDirectory = _fileSystem.IsDirectory(entryPath);
+            BackendFileInfo? fileInfo = isDirectory ? null : _fileSystem.GetFileInfo(entryPath);
 
             // Build response: flags(1) + size(4) + mtime(4) + ctime(4) + name + 0x00
             // 13 fixed bytes, the name (one byte per ASCII character) and the terminator. A fixed 256 bytes
@@ -276,14 +267,14 @@ public sealed class DirectoryCommandHandler
             span[offset++] = (byte)(isDirectory ? 0x01 : 0x00);
 
             // Size (4 bytes, little-endian uint32)
-            uint size = isDirectory ? 0u : (uint)(fileInfo?.Size ?? 0);
+            uint size = isDirectory ? 0u : (uint)(fileInfo?.Length ?? 0);
             span[offset++] = (byte)(size & 0xFF);
             span[offset++] = (byte)((size >> 8) & 0xFF);
             span[offset++] = (byte)((size >> 16) & 0xFF);
             span[offset++] = (byte)((size >> 24) & 0xFF);
 
             // Modified time (4 bytes, little-endian uint32 Unix timestamp)
-            DateTime modTime = fileInfo?.ModifiedTime?.ToUniversalTime() ?? DateTime.UtcNow;
+            DateTime modTime = fileInfo?.LastWriteTimeUtc ?? DateTime.UtcNow;
             uint mtime = (uint)((DateTimeOffset)modTime).ToUnixTimeSeconds();
             span[offset++] = (byte)(mtime & 0xFF);
             span[offset++] = (byte)((mtime >> 8) & 0xFF);
@@ -291,7 +282,7 @@ public sealed class DirectoryCommandHandler
             span[offset++] = (byte)((mtime >> 24) & 0xFF);
 
             // Creation/change time (4 bytes, little-endian uint32 Unix timestamp)
-            DateTime ctime = fileInfo?.CreatedTime?.ToUniversalTime() ?? DateTime.UtcNow;
+            DateTime ctime = fileInfo?.CreationTimeUtc ?? DateTime.UtcNow;
             uint ctimeVal = (uint)((DateTimeOffset)ctime).ToUnixTimeSeconds();
             span[offset++] = (byte)(ctimeVal & 0xFF);
             span[offset++] = (byte)((ctimeVal >> 8) & 0xFF);
@@ -389,11 +380,11 @@ public sealed class DirectoryCommandHandler
         _logger.LogInformation("MKDIR: Session=0x{SessionId:X4}, Path='{Path}'",
             session.SessionId, path);
 
-        // Resolve to a path in the source; it must stay inside the session root
-        string? fullPath = ServedFile.Inside(session.RootPath, path);
+        // Resolve to absolute path
+        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
 
         // Validate path security
-        if (fullPath == null)
+        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
         {
             _logger.LogWarning("MKDIR: Path '{Path}' rejected (security)", path);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
@@ -402,9 +393,8 @@ public sealed class DirectoryCommandHandler
         try
         {
             // Create directory with default permissions (0755)
-            // Through the source, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
-            // As before: missing parents are made too, and a folder that is already there is a success.
-            CreateFolderWithParents(fullPath);
+            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
+            _fileSystem.CreateDirectory(fullPath);
             _logger.LogDebug("MKDIR: Success - {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS);
         }
@@ -418,9 +408,8 @@ public sealed class DirectoryCommandHandler
             _logger.LogDebug("MKDIR: Access denied: {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
-        catch (Exception ex) when (ex is DirectoryNotFoundException || ex is FileNotFoundException)
+        catch (DirectoryNotFoundException)
         {
-            // A source says "not there" as a file-not-found, a host folder as a directory-not-found.
             _logger.LogDebug("MKDIR: Parent directory not found: {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
         }
@@ -461,11 +450,11 @@ public sealed class DirectoryCommandHandler
         _logger.LogInformation("RMDIR: Session=0x{SessionId:X4}, Path='{Path}'",
             session.SessionId, path);
 
-        // Resolve to a path in the source; it must stay inside the session root
-        string? fullPath = ServedFile.Inside(session.RootPath, path);
+        // Resolve to absolute path
+        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
 
         // Validate path security
-        if (fullPath == null)
+        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
         {
             _logger.LogWarning("RMDIR: Path '{Path}' rejected (security)", path);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
@@ -474,14 +463,13 @@ public sealed class DirectoryCommandHandler
         try
         {
             // Remove directory (must be empty)
-            // Through the source, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
-            ServedFile.Run(_source.DeleteFolderAsync(fullPath)); // an empty folder only
+            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
+            _fileSystem.DeleteDirectory(fullPath); // an empty folder only
             _logger.LogDebug("RMDIR: Success - {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS);
         }
-        catch (Exception ex) when (ex is DirectoryNotFoundException || ex is FileNotFoundException)
+        catch (DirectoryNotFoundException)
         {
-            // A source says "not there" as a file-not-found, a host folder as a directory-not-found.
             _logger.LogDebug("RMDIR: Directory not found: {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
         }
@@ -500,29 +488,5 @@ public sealed class DirectoryCommandHandler
             _logger.LogError(ex, "RMDIR: Error removing directory {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EIO);
         }
-    }
-
-    // Makes a folder and any missing folder above it, and says nothing when it is already there:
-    // what the host's own folder call did, which this server answered MKDIR with before.
-    private void CreateFolderWithParents(string path)
-    {
-        FileMetadata? entry = ServedFile.Entry(_source, path);
-        if (entry != null)
-        {
-            if (!entry.IsDirectory)
-            {
-                throw new IOException("A file " + path + " already exists.");
-            }
-
-            return;
-        }
-
-        int slash = path.LastIndexOf('/');
-        if (slash > 0)
-        {
-            CreateFolderWithParents(path.Substring(0, slash));
-        }
-
-        ServedFile.Run(_source.CreateFolderAsync(path));
     }
 }

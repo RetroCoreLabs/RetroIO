@@ -188,9 +188,6 @@ public static class RetroServerHostingExtensions
                 new AzureBlobFileSystemBackend(
                     azureOptions,
                     sp.GetRequiredService<ILogger<AzureBlobFileSystemBackend>>()));
-
-            // The servers written on file sources take their source from the same container.
-            services.AddSingleton(new ServedStorage(azureOptions));
         }
         else
         {
@@ -198,9 +195,6 @@ public static class RetroServerHostingExtensions
                 ServerHostingBanners.PrintLocalBackendHeader();
 
             services.AddSingleton<IFileSystemBackend, LocalFileSystemBackend>();
-
-            // The servers written on file sources serve their own root folder on this computer.
-            services.AddSingleton(new ServedStorage(null));
         }
 
         return services;

@@ -10,8 +10,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using RetroIO.Management.Api.Controllers;
 using RetroIO.Management.Contracts;
-using RetroIO.Storage.Core;
-using RetroIO.Storage.Core.FileSources;
+using RetroIO.Server.Core.FileSystem;
 
 namespace RetroIO.Management.Api.Tests.Controllers;
 
@@ -24,55 +23,42 @@ public class VolumesControllerTimeTests
 {
     private static readonly DateTime WrittenUtc = new DateTime(2023, 8, 9, 10, 11, 12, DateTimeKind.Utc);
 
-    private Mock<IFileSource> _backend = null!;
-    private VolumeFolder _folder = null!;
+    private Mock<IFileSystemBackend> _backend = null!;
     private VolumesController _controller = null!;
     private string _volumesPath = string.Empty;
 
     [SetUp]
     public void SetUp()
     {
-        // A volumes folder that is never touched on disk: the source answers for it.
-        _volumesPath = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "retroio-volumes-time-test"));
-        _backend = new Mock<IFileSource>();
-        _backend.Setup(b => b.GetEntryAsync("/", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new FileMetadata { Name = string.Empty, Path = "/", IsDirectory = true });
-        _backend.Setup(b => b.ListAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<FileMetadata>());
+        _backend = new Mock<IFileSystemBackend>();
+        _backend.Setup(b => b.DirectoryExists(It.IsAny<string>()))
+            .Returns<string>(p =>
+            {
+                // The first path the controller asks about is its own volumes folder.
+                if (_volumesPath.Length == 0)
+                    _volumesPath = p;
+                return true;
+            });
+        _backend.Setup(b => b.GetFileName(It.IsAny<string>())).Returns<string>(Path.GetFileName);
+        _backend.Setup(b => b.GetFullPath(It.IsAny<string>())).Returns<string>(p => p);
+        _backend.Setup(b => b.FileExists(It.IsAny<string>())).Returns(true);
+        _backend.Setup(b => b.IsDirectory(It.IsAny<string>())).Returns(false);
 
-        _folder = new VolumeFolder(_volumesPath, _backend.Object, "/");
-        _controller = new VolumesController(_folder, new Mock<ILogger<VolumesController>>().Object);
-    }
-
-    [TearDown]
-    public void TearDown()
-    {
-        _folder.Dispose();
+        _controller = new VolumesController(_backend.Object, new Mock<ILogger<VolumesController>>().Object);
     }
 
     private string VolumeFile()
     {
+        // Ask once so the controller reveals its folder, then name a file inside it.
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<string>())).Returns(Array.Empty<string>());
+        _controller.GetVolumes();
+        Assert.That(_volumesPath, Is.Not.Empty);
         return Path.Combine(_volumesPath, "DISK.d64");
     }
 
     private void BackendKnowsFile(string path, long length, DateTime? lastWriteUtc)
     {
-        string name = Path.GetFileName(path);
-        _backend.Setup(b => b.GetEntryAsync("/" + name, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new FileMetadata { Name = name, Path = "/" + name, Size = length, ModifiedTime = lastWriteUtc });
-    }
-
-    // Makes the source list these files in the volumes folder.
-    private void BackendLists(params string[] paths)
-    {
-        FileMetadata[] entries = new FileMetadata[paths.Length];
-        for (int i = 0; i < paths.Length; i++)
-        {
-            string name = Path.GetFileName(paths[i]);
-            entries[i] = new FileMetadata { Name = name, Path = "/" + name };
-        }
-
-        _backend.Setup(b => b.ListAsync("/", It.IsAny<CancellationToken>())).ReturnsAsync(entries);
+        _backend.Setup(b => b.GetFileInfo(path)).Returns(new BackendFileInfo(length, null, lastWriteUtc, null));
     }
 
     private static T Data<T>(ActionResult<ApiResponse<T>> result)
@@ -92,7 +78,7 @@ public class VolumesControllerTimeTests
     {
         string file = VolumeFile();
         BackendKnowsFile(file, 1024, WrittenUtc);
-        BackendLists(file);
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<string>())).Returns(new[] { file });
 
         VolumeListResponse data = Data(_controller.GetVolumes());
 
@@ -110,7 +96,7 @@ public class VolumesControllerTimeTests
     {
         string file = VolumeFile();
         BackendKnowsFile(file, 1024, null);
-        BackendLists(file);
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<string>())).Returns(new[] { file });
 
         VolumeListResponse data = Data(_controller.GetVolumes());
 
@@ -128,7 +114,7 @@ public class VolumesControllerTimeTests
         string unknown = Path.Combine(_volumesPath, "OTHER.d64");
         BackendKnowsFile(file, 10, WrittenUtc);
         BackendKnowsFile(unknown, 20, null);
-        BackendLists(file, unknown);
+        _backend.Setup(b => b.EnumerateFileSystemEntries(_volumesPath)).Returns(new[] { file, unknown });
 
         VolumeContentsResponse data = Data(_controller.BrowseVolume(new VolumeContentsRequest { Path = _volumesPath }));
 

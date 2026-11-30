@@ -21,7 +21,6 @@ using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Protocols.Tnfs.Server.Handlers;
 using RetroIO.Protocols.Tnfs.Server.Transport;
 using RetroIO.Server.Core.FileSystem;
-using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Tests.TNFS;
 
@@ -33,21 +32,15 @@ namespace RetroIO.Tests.TNFS;
 [Category("TNFS")]
 public class TnfsSessionFlagsAndNamesTests
 {
-    private MockFileSource _mockFS = null!;
+    private MockFileSystemBackend _mockFS = null!;
 
     [SetUp]
     public void Setup()
     {
-        _mockFS = new MockFileSource();
+        _mockFS = new MockFileSystemBackend();
         _mockFS.AddDirectory("/tmp/tnfs");
         _mockFS.AddDirectory("/tmp/tnfs/test");
         _mockFS.AddFile("/tmp/tnfs/big.bin", new byte[100]);
-    }
-
-    [TearDown]
-    public void TearDown()
-    {
-        _mockFS?.Dispose();
     }
 
     // ---- Row 1: session limits -------------------------------------------------------------------------------
@@ -140,7 +133,7 @@ public class TnfsSessionFlagsAndNamesTests
     {
         ServiceCollection services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IFileSource>(_mockFS);
+        services.AddSingleton<IFileSystemBackend>(_mockFS);
         services.AddTnfsServer(o =>
         {
             o.EnableUdp = false;

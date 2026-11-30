@@ -9,8 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
-using RetroIO.Storage.Core;
-using RetroIO.Storage.Core.FileSources;
+using RetroIO.Server.Core.FileSystem;
 
 namespace RetroIO.Protocols.Xmsg.Ndfs
 {
@@ -39,9 +38,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         public const int MaxUserNameLength = 15;
 
         private readonly string _root;
-        private readonly IFileSource? _source;
-        private readonly string _tempFolder = string.Empty;
-        private readonly long _maxBytes;
+        private readonly IFileSystemBackend? _backend;
         private readonly string _location;
         private readonly Dictionary<string, FolderFileStore> _stores =
             new Dictionary<string, FolderFileStore>(StringComparer.OrdinalIgnoreCase);
@@ -69,44 +66,36 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         }
 
         /// <summary>
-        /// Initialises the user folders over any file source (a TNFS server, a read-only folder, a disk image).
+        /// Initialises the user folders over any storage the backend reaches (TNFS, a mounts.json volume).
         /// </summary>
-        /// <param name="source">
-        /// The storage. It stays owned by the caller.
+        /// <param name="backend">
+        /// The storage.
         /// </param>
         /// <param name="rootFolder">
-        /// The folder in that source that holds one folder per user, <c>/</c> for its top folder.
+        /// The folder on that storage that holds one folder per user.
         /// </param>
         /// <param name="location">
         /// How the storage is named in logs, for example <c>tnfs:tnfs://host/cosmos</c>.
         /// </param>
-        /// <param name="tempFolder">
-        /// Where the copies of open files are kept (a source has no file to seek in).
-        /// </param>
-        /// <param name="maxBytes">
-        /// The largest file a client can open.
-        /// </param>
         /// <exception cref="ArgumentNullException">
-        /// Thrown when <paramref name="source"/> or <paramref name="tempFolder"/> is null.
+        /// Thrown when <paramref name="backend"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// Thrown when <paramref name="rootFolder"/> is empty or climbs above the top folder.
+        /// Thrown when <paramref name="rootFolder"/> is empty.
         /// </exception>
-        public FaUserFolders(IFileSource source, string rootFolder, string location, string tempFolder, long maxBytes = 16L * 1024 * 1024)
+        public FaUserFolders(IFileSystemBackend backend, string rootFolder, string location)
         {
             if (string.IsNullOrWhiteSpace(rootFolder))
             {
                 throw new ArgumentException("A root folder is required.", nameof(rootFolder));
             }
 
-            _source = source ?? throw new ArgumentNullException(nameof(source));
-            _tempFolder = tempFolder ?? throw new ArgumentNullException(nameof(tempFolder));
-            _maxBytes = maxBytes;
-            _root = ServedFile.Resolve(rootFolder) ?? throw new ArgumentException("The root folder climbs above the top folder: " + rootFolder, nameof(rootFolder));
+            _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+            _root = backend.GetFullPath(rootFolder);
             _location = string.IsNullOrEmpty(location) ? _root : location;
-            if (!ServedFile.IsFolder(_source, _root))
+            if (!backend.DirectoryExists(_root))
             {
-                ServedFile.Run(_source.CreateFolderAsync(_root));
+                backend.CreateDirectory(_root);
             }
         }
 
@@ -148,9 +137,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                     return null;
                 }
 
-                FolderFileStore store = _source == null
+                FolderFileStore store = _backend == null
                     ? new FolderFileStore(folder)
-                    : new FolderFileStore(_source, folder, _location + "/" + user, _tempFolder, _maxBytes);
+                    : new FolderFileStore(_backend, folder, _location + "/" + user);
                 _stores[user] = store;
                 return store;
             }
@@ -244,18 +233,20 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </summary>
         private string[] ListFolders()
         {
-            if (_source == null)
+            if (_backend == null)
             {
                 return Directory.GetDirectories(_root);
             }
 
-            IReadOnlyList<FileMetadata> entries = ServedFile.Run(_source.ListAsync(_root));
             List<string> folders = new List<string>();
-            for (int i = 0; i < entries.Count; i++)
+            using (IEnumerator<string> entries = _backend.EnumerateFileSystemEntries(_root).GetEnumerator())
             {
-                if (entries[i].IsDirectory)
+                while (entries.MoveNext())
                 {
-                    folders.Add(ServedFile.Combine(_root, entries[i].Name));
+                    if (_backend.IsDirectory(entries.Current))
+                    {
+                        folders.Add(entries.Current);
+                    }
                 }
             }
 

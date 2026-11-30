@@ -80,11 +80,7 @@ public static class RetroServerComposition
         {
             services.AddTnfsServer(o =>
             {
-                // The server serves its root folder from the storage FileSystem:Backend chose: on this
-                // computer the folder itself (served from its top folder), in Azure a folder of the container.
-                ServedStorage storage = ServedStorage.From(services);
-                o.RootDirectory = storage.ServerRoot(tnfsConfig.RootDirectory);
-                o.Source = sp => storage.Open(tnfsConfig.RootDirectory);
+                o.RootDirectory = tnfsConfig.RootDirectory;
                 o.UdpPort = tnfsConfig.UdpPort;
                 o.TcpPort = tnfsConfig.TcpPort;
                 o.EnableUdp = tnfsConfig.EnableUdp;
@@ -308,7 +304,7 @@ public static class RetroServerComposition
         if (opts.EnableManagementApi)
         {
             // Added LAST so the protocol servers' own registrations win where they overlap --
-            // notably the volumes folder, which AddRetroManagementApi only supplies as a fallback.
+            // notably IFileSystemBackend, which AddRetroManagementApi only supplies as a fallback.
             services.AddRetroManagementApi(loggingBuilder, opts.MaxLogEntries, opts.EnableSwagger);
         }
 
