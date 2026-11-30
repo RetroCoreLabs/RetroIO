@@ -202,6 +202,99 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Contains("F20001A20027", Hex(unknown));
         }
 
+        [Fact]
+        public void TheSameFileNameOnTwoPacks_LandsInTwoPlaces_AndTheUserIsTheSameUserOnBoth()
+        {
+            string second = Path.Combine(_root, "second-pack");
+            Directory.CreateDirectory(Path.Combine(second, "RONNY"));
+            File.WriteAllText(Path.Combine(second, "RONNY", "LETTER.SYMB"), "the other letter");
+            string first = Path.Combine(_root, "first-pack");
+            Directory.CreateDirectory(Path.Combine(first, "RONNY"));
+            File.WriteAllText(Path.Combine(first, "RONNY", "LETTER.SYMB"), "first");
+
+            FaPackSet packs = new FaPackSet();
+            packs.Add(new FaPack("PACK-ONE", new FaUserFolders(first), false, false));
+            packs.Add(new FaPack("pack-two", new FaUserFolders(second), false, false));
+
+            IFaFileStore? one = packs.ForUser("PACK-ONE", "RONNY", out FaPack? onePack);
+            IFaFileStore? two = packs.ForUser("PACK-TWO", "ronny", out FaPack? twoPack);
+            IFaFileStore? byDefault = packs.ForUser(null, "RONNY", out FaPack? defaultPack);
+            Assert.NotNull(one);
+            Assert.NotNull(two);
+            Assert.Equal("PACK-TWO", twoPack!.Name);
+            Assert.Equal("PACK-ONE", defaultPack!.Name);
+            Assert.Same(one, byDefault);
+            Assert.NotEqual(one!.Location, two!.Location);
+            Assert.Null(packs.ForUser("PACK-THREE", "RONNY", out FaPack? none));
+            Assert.Null(none);
+
+            // Over the wire: the same name reads from the pack it names.
+            XmsgServerHost host = BuildHost(packs);
+            host.Route(FaTestClient.BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));
+            IReadOnlyList<XmsgFrame> openTwo = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 1, FaReadRequests.OpenFile("(PACK-TWO:RONNY)LETTER:SYMB")), 0x0002));
+            Assert.DoesNotContain("F20001A2", Hex(openTwo));
+            IReadOnlyList<XmsgFrame> openThree = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 2, FaReadRequests.OpenFile("(PACK-THREE:RONNY)LETTER:SYMB")), 0x0004));
+            Assert.Contains("F20001A20027", Hex(openThree));
+        }
+
+        [Fact]
+        public void AListing_ReportsTheRealNameOfThePackTheUserIsOn()
+        {
+            FaPackSet packs = new FaPackSet();
+            packs.Add(new FaPack("PACK-ONE", new FaUserFolders(_root), false, false));
+            packs.Add(new FaPack("P2", new FaUserFolders(_root), false, false));
+
+            XmsgServerHost host = BuildHost(packs);
+            host.Route(FaTestClient.BuildConnectLetter());
+            // The test client fits at most eight letters in the reserve, so the pack has a short name.
+            host.Route(FaTestClient.BuildReserve("P2:RONNY"));
+            IReadOnlyList<XmsgFrame> directory = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildFunctionRequest(1, FaSpecialFunction.DirectoryEntry), 0x0002));
+
+            Assert.Contains(Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes("P2")), Hex(directory));
+            Assert.DoesNotContain(Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes("PACK-ONE")), Hex(directory));
+        }
+
+        [Fact]
+        public void AReadOnlyPack_RefusesAWrite_AndNothingChangesOnDisk()
+        {
+            FaPackSet packs = new FaPackSet();
+            packs.Add(new FaPack("PACK-ONE", new FaUserFolders(_root), true, false));
+            IFaFileStore store = packs.ForUser(null, "RONNY", out _)!;
+
+            Assert.NotEqual(FaStoreStatus.Ok, store.Create("NEW:SYMB", out _));
+            Assert.NotEqual(FaStoreStatus.Ok, store.Delete("LETTER:SYMB"));
+            Assert.NotEqual(FaStoreStatus.Ok, store.Open("LETTER:SYMB", true, out _));
+            Assert.Equal(FaStoreStatus.Ok, store.Open("LETTER:SYMB", false, out ushort handle));
+            store.Close(handle);
+
+            Assert.False(File.Exists(Path.Combine(_root, "Ronny", "NEW.SYMB")));
+            Assert.Equal("dear ronny", File.ReadAllText(Path.Combine(_root, "Ronny", "LETTER.SYMB")));
+        }
+
+        [Fact]
+        public void SecurityOn_LetsInOnlyUsersTheUserStoreKnows_SecurityOffLetsEveryoneIn()
+        {
+            FaPackSet packs = new FaPackSet(name => name.Equals("RONNY", StringComparison.OrdinalIgnoreCase));
+            packs.Add(new FaPack("OPEN", new FaUserFolders(_root), false, false));
+            packs.Add(new FaPack("SECURE", new FaUserFolders(_root), false, true));
+
+            Assert.NotNull(packs.ForUser("SECURE", "ronny", out _));
+            Assert.Null(packs.ForUser("SECURE", "SYSTEM", out _));
+            Assert.NotNull(packs.ForUser("OPEN", "SYSTEM", out _));
+        }
+
+        [Fact]
+        public void TwoPacksWithOneName_AreRefused()
+        {
+            FaPackSet packs = new FaPackSet();
+            packs.Add(new FaPack("PACK-ONE", new FaUserFolders(_root), false, false));
+            Assert.Throws<InvalidOperationException>(() => packs.Add(new FaPack("pack-one", new FaUserFolders(_root), false, false)));
+        }
+
         /// <summary>
         /// The FA body D102 sent for its second listing on one conversation, frame 90 of
         /// <c>DOC/captures/2026-11-22-fa-two-listings-change-user-d102.pcap</c>: operation 4 naming
@@ -232,7 +325,12 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
         private XmsgServerHost BuildHost()
         {
-            FaServer server = new FaServer(new FaUserFolders(_root));
+            return BuildHost(FaPackSet.Single(new FaUserFolders(_root)));
+        }
+
+        private XmsgServerHost BuildHost(FaPackSet packs)
+        {
+            FaServer server = new FaServer(packs);
             server.Log += line => _output.WriteLine(line);
             XmsgServerHost host = new XmsgServerHost(FaTestClient.ServerNode);
             host.Register(server);

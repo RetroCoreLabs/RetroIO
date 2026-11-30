@@ -236,9 +236,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             (byte)QformTagByte.Selector, 0x00, 0xFF,
         };
 
-        // The served root: one folder per SINTRAN user. Each conversation reaches its user's files
-        // through it - see FaServerSession.Store.
-        private readonly FaUserFolders _folders;
+        // The served packs, each one folder per SINTRAN user. Each conversation reaches its user's
+        // files through them - see FaServerSession.Store. The list can change while the server runs.
+        private readonly FaPackSet _packs;
         private readonly Dictionary<uint, FaServerSession> _sessions;
         private readonly List<FaServerSession> _sessionList;
 
@@ -385,8 +385,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// <c>D100.(PACK-ONE:SYSTEM)SINTRAN:DATA;1</c>. We serve a Windows folder and have no pack,
         /// so the name is a CHOICE. <c>PACK-ONE</c> is what the real machines in this setup call
         /// theirs, which keeps our listings looking like theirs.
-        /// <para><b>Not yet configurable</b></para>
-        /// It belongs in the topology file beside the served root once there is a reason to vary it.
+        /// <para><b>Now only the fallback</b></para>
+        /// A listing reports the real name of the pack the conversation is on (<see cref="FaPackSet"/>);
+        /// this name is used only when there are no packs at all.
         /// </remarks>
         public const string DirectoryName = "PACK-ONE";
 
@@ -439,8 +440,25 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// Thrown when <paramref name="folders"/> is null.
         /// </exception>
         public FaServer(FaUserFolders folders, byte userIndex = 0)
+            : this(FaPackSet.Single(folders ?? throw new ArgumentNullException(nameof(folders))), userIndex)
         {
-            _folders = folders ?? throw new ArgumentNullException(nameof(folders));
+        }
+
+        /// <summary>
+        /// Initialises the server over a list of packs.
+        /// </summary>
+        /// <param name="packs">
+        /// The packs, each one folder per SINTRAN user; a request with no pack name uses the default.
+        /// </param>
+        /// <param name="userIndex">
+        /// The user index stamped into synthesised directory entries.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="packs"/> is null.
+        /// </exception>
+        public FaServer(FaPackSet packs, byte userIndex = 0)
+        {
+            _packs = packs ?? throw new ArgumentNullException(nameof(packs));
             _userIndex = userIndex;
             _sessions = new Dictionary<uint, FaServerSession>();
             _sessionList = new List<FaServerSession>();
@@ -461,7 +479,21 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// </summary>
         public string RootFolder
         {
-            get { return _folders.Location; }
+            get { return DefaultLocation(); }
+        }
+
+        /// <summary>
+        /// Gets the packs being served; the management tool changes them while the server runs.
+        /// </summary>
+        public FaPackSet Packs
+        {
+            get { return _packs; }
+        }
+
+        private string DefaultLocation()
+        {
+            FaPack? pack = _packs.Find(null);
+            return pack != null ? pack.Folders.Location : "(no packs)";
         }
 
         /// <summary>
@@ -695,7 +727,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
 
             Log?.Invoke(
                 $"[fa] connect letter from node {request.Header!.SourceNode} (system {clientSystem} port 0x{clientPort:X4}); "
-                + $"serving {_folders.Location}; answering from session port 0x{session.SessionWirePort:X4} "
+                + $"serving {DefaultLocation()}; answering from session port 0x{session.SessionWirePort:X4} "
                 + $"with an FA ConnectionConfirm {Convert.ToHexString(confirm)}");
 
             // From the SESSION port, not the registered directory port - see FaServerWirePort.
@@ -1157,8 +1189,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return OkFields;
             }
 
-            session.User = user.ToUpperInvariant();
-            session.Store = _folders.ForUser(user);
+            SetUser(session, user);
             Log?.Invoke(
                 $"[fa] ReserveFileEntry seq {sequence} from system {session.ClientSystem}: user {session.User}"
                 + (session.Store == null ? " - NO FOLDER for this user; its file requests get error 39" : " - " + session.Store.Location)
@@ -1207,8 +1238,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return ErrorFields(FaServerStatus.NotSupported);
             }
 
-            session.User = user.ToUpperInvariant();
-            session.Store = _folders.ForUser(user);
+            SetUser(session, user);
             Log?.Invoke(
                 $"[fa] ChangeFileEntryId seq {sequence} from system {session.ClientSystem}: conversation moves to user {session.User}"
                 + (session.Store == null ? " - NO FOLDER for this user; its file requests get error 39" : " - " + session.Store.Location)
@@ -1241,18 +1271,67 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 && parsed != null
                 && !string.IsNullOrEmpty(parsed.User))
             {
-                // (PACK:USER) names a pack. This server has one pack; any other name is refused the
-                // same way an unknown user is (error 39), the code measured for a missing directory.
-                if (parsed.Pack != null && !string.Equals(parsed.Pack, DirectoryName, StringComparison.OrdinalIgnoreCase))
+                // (PACK:USER) names a pack; no pack means the default one. An unknown pack is refused
+                // the same way an unknown user is (error 39), the code measured for a missing user
+                // directory; what a real server sends for an unknown pack has not been captured.
+                FaPack? pack;
+                IFaFileStore? store = _packs.ForUser(parsed.Pack, parsed.User, out pack);
+                if (pack == null)
                 {
                     Log?.Invoke($"[fa] {specification}: no pack named {parsed.Pack} here");
-                    return null;
                 }
 
-                return _folders.ForUser(parsed.User);
+                return store;
             }
 
             return session.Store;
+        }
+
+        /// <summary>
+        /// Sets the conversation's user, and the pack it is on, from the name in a reserve or a change
+        /// of user: <c>BOB</c> is BOB on the default pack, <c>PACK-TWO:BOB</c> is BOB on PACK-TWO.
+        /// </summary>
+        /// <param name="session">
+        /// The conversation.
+        /// </param>
+        /// <param name="name">
+        /// The user name as the client sent it.
+        /// </param>
+        private void SetUser(FaServerSession session, string name)
+        {
+            string? packName = null;
+            string user = name;
+            int colon = name.IndexOf(':');
+            if (colon >= 0)
+            {
+                packName = name.Substring(0, colon).Trim();
+                user = name.Substring(colon + 1).Trim();
+            }
+
+            FaPack? pack;
+            session.User = user.ToUpperInvariant();
+            session.Store = _packs.ForUser(packName, user, out pack);
+            session.Pack = pack != null ? pack.Name : string.Empty;
+        }
+
+        /// <summary>
+        /// Gets the pack name a listing reports for the conversation: its own pack, else the default.
+        /// </summary>
+        /// <param name="session">
+        /// The conversation.
+        /// </param>
+        /// <returns>
+        /// The pack name.
+        /// </returns>
+        private string PackNameFor(FaServerSession session)
+        {
+            if (session.Pack.Length > 0)
+            {
+                return session.Pack;
+            }
+
+            string name = _packs.DefaultName;
+            return name.Length > 0 ? name : DirectoryName;
         }
 
         /// <summary>
@@ -2130,9 +2209,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
 
             if (function == FaSpecialFunction.DirectoryEntry)
             {
-                Log?.Invoke($"[fa] system {session.ClientSystem} asked for the DIRECTORY entry: pack {DirectoryName}");
+                Log?.Invoke($"[fa] system {session.ClientSystem} asked for the DIRECTORY entry: pack {PackNameFor(session)}");
                 return StripOperationAndSequence(
-                    FaListFilesCodec.BuildDirectoryReply(sequence, FaDirectoryEntry.BuildRecord(DirectoryName)));
+                    FaListFilesCodec.BuildDirectoryReply(sequence, FaDirectoryEntry.BuildRecord(PackNameFor(session))));
             }
 
             if (function == FaSpecialFunction.UserEntry)
@@ -2147,7 +2226,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             {
                 entries = SnapshotFor(session, body);
                 session.BeginWalk(entries);
-                Log?.Invoke($"[fa] directory walk started by system {session.ClientSystem}: {entries.Count} file(s) in {_folders.Location}");
+                Log?.Invoke($"[fa] directory walk started by system {session.ClientSystem}: {entries.Count} file(s) in {(session.Store != null ? session.Store.Location : DefaultLocation())}");
             }
             else
             {

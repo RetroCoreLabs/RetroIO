@@ -1,0 +1,453 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+
+namespace RetroIO.Protocols.Xmsg.Ndfs
+{
+    /// <summary>
+    /// One pack (a SINTRAN directory) the COSMOS file server offers: its name, its user folders, and
+    /// whether it may be changed and whether it checks who asks.
+    /// </summary>
+    public sealed class FaPack
+    {
+        /// <summary>
+        /// Initialises a pack.
+        /// </summary>
+        /// <param name="name">
+        /// The pack name a client writes in <c>(PACK:USER)</c>, for example <c>PACK-TWO</c>.
+        /// </param>
+        /// <param name="folders">
+        /// The pack's user folders.
+        /// </param>
+        /// <param name="readOnly">
+        /// True to refuse every change to the pack.
+        /// </param>
+        /// <param name="security">
+        /// True to let in only users the shared user store knows; false lets everyone in.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the name is empty.
+        /// </exception>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when the folders are null.
+        /// </exception>
+        public FaPack(string name, FaUserFolders folders, bool readOnly, bool security)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new ArgumentException("A pack needs a name.", nameof(name));
+            }
+
+            Name = name.Trim().ToUpperInvariant();
+            Folders = folders ?? throw new ArgumentNullException(nameof(folders));
+            ReadOnly = readOnly;
+            Security = security;
+        }
+
+        /// <summary>
+        /// Gets the pack name, in capitals as SINTRAN shows it.
+        /// </summary>
+        public string Name { get; }
+
+        /// <summary>
+        /// Gets the pack's user folders.
+        /// </summary>
+        public FaUserFolders Folders { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether every change to the pack is refused.
+        /// </summary>
+        public bool ReadOnly { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether only users the shared user store knows are let in.
+        /// </summary>
+        public bool Security { get; }
+
+        /// <summary>
+        /// Makes a copy of this pack with other settings; the user folders stay the same.
+        /// </summary>
+        /// <param name="name">
+        /// The new name.
+        /// </param>
+        /// <param name="readOnly">
+        /// The new read-only setting.
+        /// </param>
+        /// <param name="security">
+        /// The new security setting.
+        /// </param>
+        /// <returns>
+        /// The copy.
+        /// </returns>
+        public FaPack With(string name, bool readOnly, bool security)
+        {
+            return new FaPack(name, Folders, readOnly, security);
+        }
+    }
+
+    /// <summary>
+    /// The packs a COSMOS file server offers, by name, with the one used when a client names none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A client names a pack as <c>(PACK-TWO:BOB)FILE:SYMB</c>; with no pack, <c>(BOB)FILE:SYMB</c>,
+    /// the default pack is used. A user is the same user in every pack: BOB on PACK-ONE and BOB on
+    /// PACK-TWO is one person, so the security check asks the same question for both.
+    /// </para>
+    /// <para>
+    /// The list can change while the server runs (the management tool adds, removes and renames
+    /// packs), so every read and change goes through one lock. A conversation that already holds a
+    /// pack's files keeps them until it asks again.
+    /// </para>
+    /// <para>
+    /// NOT BUILT, waiting on a decision: passwords are not checked (the wire carries a 16-bit password
+    /// word, not text); which of an image's own users a secure pack shows; friend access on packs.
+    /// </para>
+    /// </remarks>
+    public sealed class FaPackSet
+    {
+        /// <summary>
+        /// The pack name a server with one store has always shown.
+        /// </summary>
+        public const string DefaultPackName = "PACK-ONE";
+
+        private readonly object _gate = new object();
+        private readonly List<FaPack> _packs = new List<FaPack>();
+        private readonly Func<string, bool>? _userExists;
+        private string _defaultName = string.Empty;
+
+        /// <summary>
+        /// Initialises an empty pack list.
+        /// </summary>
+        /// <param name="userExists">
+        /// Answers whether the shared user store knows a user; asked only for a pack with security on.
+        /// Null means no user store, so a secure pack lets nobody in.
+        /// </param>
+        public FaPackSet(Func<string, bool>? userExists = null)
+        {
+            _userExists = userExists;
+        }
+
+        /// <summary>
+        /// Makes a pack list holding one pack, <see cref="DefaultPackName"/>, over the given folders,
+        /// writable and with security off - what a server with one store has always served.
+        /// </summary>
+        /// <param name="folders">
+        /// The user folders.
+        /// </param>
+        /// <returns>
+        /// The pack list.
+        /// </returns>
+        public static FaPackSet Single(FaUserFolders folders)
+        {
+            FaPackSet set = new FaPackSet();
+            set.Add(new FaPack(DefaultPackName, folders, false, false));
+            return set;
+        }
+
+        /// <summary>
+        /// Gets the name of the pack used when a client names none, or empty when there are no packs.
+        /// </summary>
+        public string DefaultName
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _defaultName;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets a copy of the packs, in the order they were added.
+        /// </summary>
+        /// <returns>
+        /// The packs.
+        /// </returns>
+        public IReadOnlyList<FaPack> List()
+        {
+            lock (_gate)
+            {
+                return _packs.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Adds a pack. The first pack added becomes the default.
+        /// </summary>
+        /// <param name="pack">
+        /// The pack.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when a pack of that name is already there.
+        /// </exception>
+        public void Add(FaPack pack)
+        {
+            ArgumentNullException.ThrowIfNull(pack);
+            lock (_gate)
+            {
+                if (IndexOf(pack.Name) >= 0)
+                {
+                    throw new InvalidOperationException(
+                        "Two packs are both named " + pack.Name + ". Give one of them a name override.");
+                }
+
+                _packs.Add(pack);
+                if (_defaultName.Length == 0)
+                {
+                    _defaultName = pack.Name;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Removes a pack. When it was the default, the first pack left becomes the default.
+        /// </summary>
+        /// <param name="name">
+        /// The pack name.
+        /// </param>
+        /// <returns>
+        /// The removed pack, or null when there is none of that name.
+        /// </returns>
+        public FaPack? Remove(string name)
+        {
+            lock (_gate)
+            {
+                int index = IndexOf(name);
+                if (index < 0)
+                {
+                    return null;
+                }
+
+                FaPack removed = _packs[index];
+                _packs.RemoveAt(index);
+                if (string.Equals(_defaultName, removed.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _defaultName = _packs.Count > 0 ? _packs[0].Name : string.Empty;
+                }
+
+                return removed;
+            }
+        }
+
+        /// <summary>
+        /// Changes a pack's name, read-only setting and security setting in one step.
+        /// </summary>
+        /// <param name="name">
+        /// The pack's current name.
+        /// </param>
+        /// <param name="newName">
+        /// The new name; the same name keeps it.
+        /// </param>
+        /// <param name="readOnly">
+        /// The new read-only setting.
+        /// </param>
+        /// <param name="security">
+        /// The new security setting.
+        /// </param>
+        /// <returns>
+        /// The changed pack, or null when there is none of that name.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the new name is taken by another pack.
+        /// </exception>
+        public FaPack? Change(string name, string newName, bool readOnly, bool security)
+        {
+            lock (_gate)
+            {
+                int index = IndexOf(name);
+                if (index < 0)
+                {
+                    return null;
+                }
+
+                int taken = IndexOf(newName);
+                if (taken >= 0 && taken != index)
+                {
+                    throw new InvalidOperationException("A pack named " + newName.Trim().ToUpperInvariant() + " is already there.");
+                }
+
+                FaPack old = _packs[index];
+                FaPack changed = old.With(newName, readOnly, security);
+                _packs[index] = changed;
+                if (string.Equals(_defaultName, old.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _defaultName = changed.Name;
+                }
+
+                return changed;
+            }
+        }
+
+        /// <summary>
+        /// Finds a pack by name.
+        /// </summary>
+        /// <param name="name">
+        /// The pack name, or null or empty for the default pack.
+        /// </param>
+        /// <returns>
+        /// The pack, or null when there is none of that name.
+        /// </returns>
+        public FaPack? Find(string? name)
+        {
+            lock (_gate)
+            {
+                int index = IndexOf(string.IsNullOrWhiteSpace(name) ? _defaultName : name);
+                return index >= 0 ? _packs[index] : null;
+            }
+        }
+
+        /// <summary>
+        /// Gets one user's files on one pack, as that pack allows them to be used.
+        /// </summary>
+        /// <param name="packName">
+        /// The pack name, or null or empty for the default pack.
+        /// </param>
+        /// <param name="user">
+        /// The SINTRAN user name.
+        /// </param>
+        /// <param name="pack">
+        /// Receives the pack, or null when there is none of that name.
+        /// </param>
+        /// <returns>
+        /// The user's files, or null when the pack or the user is not there, or the pack has security
+        /// on and the shared user store does not know the user. On a read-only pack every change to the
+        /// files is refused.
+        /// </returns>
+        public IFaFileStore? ForUser(string? packName, string? user, out FaPack? pack)
+        {
+            pack = Find(packName);
+            if (pack == null || user == null)
+            {
+                return null;
+            }
+
+            // Security on: only users the shared user store knows. The same question for every pack,
+            // because a user is the same user everywhere. Passwords are not checked yet.
+            if (pack.Security && (_userExists == null || !_userExists(user.Trim())))
+            {
+                return null;
+            }
+
+            IFaFileStore? store = pack.Folders.ForUser(user);
+            if (store == null || !pack.ReadOnly)
+            {
+                return store;
+            }
+
+            return new ReadOnlyFaFileStore(store);
+        }
+
+        private int IndexOf(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return -1;
+            }
+
+            string wanted = name.Trim();
+            for (int i = 0; i < _packs.Count; i++)
+            {
+                if (string.Equals(_packs[i].Name, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>
+    /// A user's files on a read-only pack: reading works, and every change is refused before it
+    /// reaches the storage, so nothing on disk changes.
+    /// </summary>
+    /// <remarks>
+    /// The refusal is <see cref="FaStoreStatus.WrongAccess"/>, which the server reports with its
+    /// general refusal. What a real file server sends for a write-protected pack has not been
+    /// measured (BUGS.md), so no other code is made up for it.
+    /// </remarks>
+    internal sealed class ReadOnlyFaFileStore : IFaFileStore
+    {
+        private readonly IFaFileStore _inner;
+
+        /// <summary>
+        /// Initialises the read-only view.
+        /// </summary>
+        /// <param name="inner">
+        /// The files it reads from.
+        /// </param>
+        public ReadOnlyFaFileStore(IFaFileStore inner)
+        {
+            _inner = inner;
+        }
+
+        /// <inheritdoc/>
+        public string Location
+        {
+            get { return _inner.Location; }
+        }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<FaFileInfo> ListFiles()
+        {
+            return _inner.ListFiles();
+        }
+
+        /// <inheritdoc/>
+        public FaStoreStatus Create(string specification, out ushort fileNumber)
+        {
+            fileNumber = 0;
+            return FaStoreStatus.WrongAccess;
+        }
+
+        /// <inheritdoc/>
+        public FaStoreStatus Delete(string specification)
+        {
+            return FaStoreStatus.WrongAccess;
+        }
+
+        /// <inheritdoc/>
+        public FaStoreStatus Open(string specification, bool forWrite, out ushort handle)
+        {
+            if (forWrite)
+            {
+                handle = 0;
+                return FaStoreStatus.WrongAccess;
+            }
+
+            return _inner.Open(specification, false, out handle);
+        }
+
+        /// <inheritdoc/>
+        public FaStoreStatus Close(ushort handle)
+        {
+            return _inner.Close(handle);
+        }
+
+        /// <inheritdoc/>
+        public FaStoreStatus Read(ushort handle, long offset, Span<byte> destination, out int bytesRead)
+        {
+            return _inner.Read(handle, offset, destination, out bytesRead);
+        }
+
+        /// <inheritdoc/>
+        public FaStoreStatus Write(ushort handle, long offset, ReadOnlySpan<byte> source)
+        {
+            return FaStoreStatus.WrongAccess;
+        }
+
+        /// <inheritdoc/>
+        public FaStoreStatus SetLength(ushort handle, long byteLength)
+        {
+            return FaStoreStatus.WrongAccess;
+        }
+    }
+}

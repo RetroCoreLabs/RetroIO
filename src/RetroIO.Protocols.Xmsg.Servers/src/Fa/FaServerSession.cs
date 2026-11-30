@@ -358,6 +358,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         public IFaFileStore? Store { get; set; }
 
         /// <summary>
+        /// Gets or sets the name of the pack the conversation's user is on; empty before the reserve.
+        /// A listing reports this name.
+        /// </summary>
+        public string Pack { get; set; } = string.Empty;
+
+        /// <summary>
         /// Gets or sets the file bytes a <c>ReadFile</c> has promised but not yet sent, or
         /// <c>null</c> when nothing is outstanding.
         /// </summary>
