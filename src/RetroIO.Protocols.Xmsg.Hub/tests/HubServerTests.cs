@@ -341,10 +341,18 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
                     members[i] = new TestMember(hub.Port, HubServer.RoleMachine);
                 }
 
-                Thread.Sleep(200);
+                // Wait for the real signal: the hub has every machine as a member.
+                Stopwatch joined = Stopwatch.StartNew();
+                while (hub.MemberCount != Machines && joined.ElapsedMilliseconds < 10000)
+                {
+                    Thread.Sleep(10);
+                }
+
+                Assert.Equal(Machines, hub.MemberCount);
 
                 // seen[receiver][sender * FramesEach + n]: how often that frame arrived.
                 int[][] seen = new int[Machines][];
+                int[] received = new int[Machines];
                 Thread[] readers = new Thread[Machines];
                 for (int i = 0; i < Machines; i++)
                 {
@@ -364,11 +372,25 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
 
                             seen[me][frame[17] * FramesEach + ((frame[18] << 8) | frame[19])]++;
                             got++;
+                            Interlocked.Increment(ref received[me]);
                         }
                     });
                     readers[me].Start();
                 }
 
+                // SENT IN STEPS. In each step all 16 machines send 10 frames at the same time from their
+                // own threads, and the next step starts only when every machine has the step's 150 frames
+                // from the other 15. The hub drops copies for a member that falls more than
+                // HubServer.MemberQueueDepth (256) frames behind, on purpose, so a slow member cannot stall
+                // the segment. Until 2026-11-30 the senders only paused 1 ms every 10 frames, so all 3,000
+                // frames to a member could pile up in its queue when its sending thread was held up on a
+                // busy machine, and the hub dropped them as designed. With one member's sending thread
+                // held 2 s that failed 3 of 3. This test is about every frame reaching every other machine
+                // when all send at once, so each member stays far below the queue depth.
+                const int FramesPerStep = 10;
+                const int Steps = FramesEach / FramesPerStep;
+                using Barrier stepStart = new Barrier(Machines + 1);
+                using Barrier stepSent = new Barrier(Machines + 1);
                 System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
                 Thread[] senders = new Thread[Machines];
                 for (int i = 0; i < Machines; i++)
@@ -376,25 +398,43 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
                     int me = i;
                     senders[me] = new Thread(() =>
                     {
-                        for (int n = 0; n < FramesEach; n++)
+                        for (int s = 0; s < Steps; s++)
                         {
-                            byte[] frame = Frame((byte)me);
-                            frame[11] = (byte)me;            // each machine its own source address
-                            frame[18] = (byte)(n >> 8);
-                            frame[19] = (byte)n;
-                            members[me].Send(frame);
-
-                            // A steady pace, not one burst: 10 frames, then a short pause. The whole
-                            // burst at once (3,000 frames to each machine's 256-frame queue) loses
-                            // frames by design - the hub drops for a member that is behind rather
-                            // than stall everybody - and measured 2026-11-23 it lost about a third.
-                            if (n % 10 == 9)
+                            stepStart.SignalAndWait();
+                            for (int k = 0; k < FramesPerStep; k++)
                             {
-                                Thread.Sleep(1);
+                                int n = s * FramesPerStep + k;
+                                byte[] frame = Frame((byte)me);
+                                frame[11] = (byte)me;            // each machine its own source address
+                                frame[18] = (byte)(n >> 8);
+                                frame[19] = (byte)n;
+                                members[me].Send(frame);
                             }
+
+                            stepSent.SignalAndWait();
                         }
                     });
                     senders[me].Start();
+                }
+
+                for (int s = 0; s < Steps; s++)
+                {
+                    stepStart.SignalAndWait();
+                    stepSent.SignalAndWait();
+
+                    // Wait for the real signal: every machine has this step's frames from the other 15.
+                    int stepTotal = (s + 1) * FramesPerStep * (Machines - 1);
+                    for (int i = 0; i < Machines; i++)
+                    {
+                        System.Diagnostics.Stopwatch step = System.Diagnostics.Stopwatch.StartNew();
+                        while (Volatile.Read(ref received[i]) < stepTotal && step.ElapsedMilliseconds < 10000)
+                        {
+                            Thread.Sleep(1);
+                        }
+
+                        Assert.True(Volatile.Read(ref received[i]) >= stepTotal,
+                            $"step {s}: machine {i} got {Volatile.Read(ref received[i])} of {stepTotal} frames, hub dropped {hub.FramesDroppedSlow} as slow");
+                    }
                 }
 
                 for (int i = 0; i < Machines; i++)
