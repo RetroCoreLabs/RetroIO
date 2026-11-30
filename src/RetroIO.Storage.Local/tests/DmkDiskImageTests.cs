@@ -145,6 +145,31 @@ namespace RetroIO.Storage.Local.Tests
             driver.Dispose();
         }
 
+        // The space for files is the sectors of the disk less the 36 that DSKINIT marks in use: 18 on track 20 (two BAM sectors and
+        // sixteen directory sectors) and 18 on the backup track 16. DragonDOS 1.2 (ddos12.asm, BuildBAM and LC4C4) clears 16 bits and 2 more at
+        // each of the two places, on side 0 only, so a double sided disk loses 36 as well. The files take 47 + 28 + 44 + 23 + 14 = 156
+        // sectors, and TEST.TXT one more on the 40 track single sided disk.
+        [TestCase(0, 40 * 18, 157)]
+        [TestCase(1, 40 * 36, 156)]
+        [TestCase(2, 80 * 18, 156)]
+        [TestCase(3, 80 * 36, 156)]
+        public void Driver_ReportsTheSpaceDragonDosGivesForFiles(int index, int sectors, int usedByFiles)
+        {
+            DragonDmkDriver driver = new DragonDmkDriver();
+            using (FileStream stream = File.OpenRead(ImagePath(Images[index])))
+            {
+                driver.Mount(stream, true);
+
+                bool known = driver.TryGetSpace(out long freeBytes, out long totalBytes);
+
+                Assert.That(known, Is.True);
+                Assert.That(totalBytes, Is.EqualTo((long)(sectors - 36) * 256), "total");
+                Assert.That(freeBytes, Is.EqualTo((long)(sectors - 36 - usedByFiles) * 256), "free");
+            }
+
+            driver.Dispose();
+        }
+
         [Test]
         public void Driver_ReadsTheSameFilesFromAllFourDisks()
         {

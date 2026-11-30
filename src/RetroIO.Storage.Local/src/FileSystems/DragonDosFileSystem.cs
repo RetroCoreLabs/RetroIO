@@ -46,7 +46,7 @@ namespace RetroIO.Storage.Local.FileSystems
     /// first free run after the directory track, then the first free run before it. Overwriting a file deletes it and creates it again (the DOS
     /// BASIC command instead renames the old file to BAK; that is a BASIC feature, not the file system).
     /// </remarks>
-    public class DragonDosFileSystem : IBlockFileSystem
+    public class DragonDosFileSystem : ISpaceReport, IBlockFileSystem
     {
         private IBlockDevice? _device;
         private string _volumeLabel = string.Empty;
@@ -558,6 +558,41 @@ namespace RetroIO.Storage.Local.FileSystems
                 Attributes = entry.IsDeleted ? "Deleted" : "Active",
                 UrnIdentifier = UrnIdentifier.Encode(fullName)
             };
+        }
+
+        /// <summary>
+        /// Reads the free space and the space for files from the BAM.
+        /// </summary>
+        /// <remarks>
+        /// The free space is the free sectors of <see cref="GetBlocksFree"/>. The space for files is every sector of the disk (tracks times
+        /// sectors per track, from the geometry bytes of the BAM) less the 36 that DSKINIT marks in use. DragonDOS 1.2 (ddos12.asm, BuildBAM
+        /// and LC4C4) clears 16 bits and then 2 more at two places: the 18 sectors of track 20 (the two BAM sectors and the sixteen directory
+        /// sectors) and the 18 of the backup track 16. On a double sided disk both places are on side 0, so the other side of tracks 20 and 16
+        /// stays free and the loss is still 36. A 40 track single sided disk has 684 sectors for files, an 80 track double sided one 2844.
+        /// </remarks>
+        /// <param name="freeBytes">
+        /// The free sectors times 256.
+        /// </param>
+        /// <param name="totalBytes">
+        /// The sectors for files times 256.
+        /// </param>
+        /// <returns>
+        /// True when the file system is mounted.
+        /// </returns>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            if (_device == null)
+            {
+                return false;
+            }
+
+            // The 18 sectors of track 20 and the 18 of track 16 that DSKINIT marks in use (ddos12.asm LC4C4).
+            const int SectorsDskInitMarksInUse = 2 * 18;
+            freeBytes = (long)GetBlocksFree() * SECTOR_SIZE;
+            totalBytes = ((long)_trackCount * _sectorsPerTrack - SectorsDskInitMarksInUse) * SECTOR_SIZE;
+            return true;
         }
 
         /// <summary>
