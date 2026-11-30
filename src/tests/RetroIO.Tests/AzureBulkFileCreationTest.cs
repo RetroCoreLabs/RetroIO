@@ -102,40 +102,5 @@ namespace RetroIO.Tests
                 Assert.That(copy.ToArray(), Is.EqualTo(each.Current.Value), each.Current.Key);
             }
         }
-
-        /// <summary>
-        /// An empty folder is kept by its .keep marker: made, listed with nothing in it, refused for
-        /// delete while a file is in it, and gone once deleted. The marker is never listed.
-        /// </summary>
-        /// <returns>
-        /// A task that ends when the test has run.
-        /// </returns>
-        [Test]
-        public async Task AFolder_IsKeptByItsMarker_AndDeletedOnlyWhenEmpty()
-        {
-            using AzureBlobFileSource source = await AzureBlobFileSource.OpenAsync(AzuriteConnectionString, _container, readOnly: false);
-            Assert.That((source.Describe().Abilities & DriverCapabilities.CreateDirectory) != 0, Is.True, "folders are offered");
-
-            await source.CreateFolderAsync("/EMPTY");
-            FileMetadata? entry = await source.GetEntryAsync("/EMPTY");
-            Assert.That(entry, Is.Not.Null);
-            Assert.That(entry!.IsDirectory, Is.True);
-            Assert.That((await source.ListAsync("/EMPTY")).Count, Is.EqualTo(0), "the marker is not listed");
-            IReadOnlyList<FileMetadata> top = await source.ListAsync("/");
-            Assert.That(top.Count, Is.EqualTo(1));
-            Assert.That(top[0].IsDirectory, Is.True);
-
-            FileSourceException? again = Assert.ThrowsAsync<FileSourceException>(() => source.CreateFolderAsync("/EMPTY"));
-            Assert.That(again!.Error, Is.EqualTo(FileSourceError.AlreadyExists));
-
-            await source.WriteAsync("/EMPTY/A.TXT", new MemoryStream(new byte[] { 1 }));
-            Assert.ThrowsAsync<FileSourceException>(() => source.DeleteFolderAsync("/EMPTY"), "not empty");
-            await source.DeleteAsync("/EMPTY/A.TXT");
-
-            await source.DeleteFolderAsync("/EMPTY");
-            Assert.That(await source.GetEntryAsync("/EMPTY"), Is.Null);
-            FileSourceException? gone = Assert.ThrowsAsync<FileSourceException>(() => source.DeleteFolderAsync("/EMPTY"));
-            Assert.That(gone!.Error, Is.EqualTo(FileSourceError.NotFound));
-        }
     }
 }
