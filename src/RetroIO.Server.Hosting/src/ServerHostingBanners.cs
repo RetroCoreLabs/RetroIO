@@ -151,21 +151,35 @@ public static class ServerHostingBanners
         ConsoleBox.Divider();
         ConsoleBox.LabelValue("  System number:   ", config.SystemNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
         ConsoleBox.LabelValue("  Peer:            ", config.PeerSystemNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        if (string.Equals(config.Link, XmsgNodeServerConfiguration.LinkHdlc, StringComparison.OrdinalIgnoreCase))
-        {
-            string line = string.Equals(config.HdlcMode, XmsgNodeServerConfiguration.HdlcSerial, StringComparison.OrdinalIgnoreCase)
-                ? $"serial {config.SerialPort} at {config.SerialSpeed} 8N1"
-                : string.Equals(config.HdlcMode, XmsgNodeServerConfiguration.HdlcTcpWait, StringComparison.OrdinalIgnoreCase)
-                    ? $"TCP, waiting on port {config.HdlcPort}"
-                    : $"TCP, connect to {config.HdlcHost}:{config.HdlcPort}";
-            ConsoleBox.LabelValue("  HDLC line:       ", line);
-        }
-        else
+        // Every link that is on: several paths to the one peer.
+        bool anyLink = false;
+        if (config.EthernetEnabled == true)
         {
             ConsoleBox.LabelValue("  Ethernet:        ", config.Ethernet);
+            anyLink = true;
         }
 
-        ConsoleBox.LabelValue("  Programs:      ", $"{config.ProgramBindAddress}:{config.ProgramPort}");
+        if (config.HdlcTcpEnabled == true)
+        {
+            string line = string.Equals(config.HdlcTcpMode, XmsgNodeServerConfiguration.HdlcTcpWait, StringComparison.OrdinalIgnoreCase)
+                ? $"waiting on port {config.HdlcPort}"
+                : $"connect to {config.HdlcHost}:{config.HdlcPort}";
+            ConsoleBox.LabelValue("  HDLC over TCP:   ", line);
+            anyLink = true;
+        }
+
+        if (config.HdlcSerialEnabled == true)
+        {
+            ConsoleBox.LabelValue("  HDLC serial:     ", $"{config.SerialPort} at {config.SerialSpeed} 8N1");
+            anyLink = true;
+        }
+
+        if (!anyLink)
+        {
+            ConsoleBox.LabelValue("  Links:           ", "none switched on - the node does not start");
+        }
+
+        ConsoleBox.LabelValue("  Programs:        ", $"{config.ProgramBindAddress}:{config.ProgramPort}");
         // Never print the token itself; only whether one is set.
         ConsoleBox.LabelValue("  Program logs:    ", config.ProgramLogMinimum + " and above");
         ConsoleBox.LabelValue("  Program token:   ", string.IsNullOrEmpty(config.ProgramToken) ? "none (insecure mode)" : "set");

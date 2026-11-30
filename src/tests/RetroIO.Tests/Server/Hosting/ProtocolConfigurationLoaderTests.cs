@@ -328,11 +328,13 @@ public sealed class ProtocolConfigurationLoaderTests
             File.WriteAllText(file, old);
 
             XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, new ConfigurationBuilder().Build());
-            Assert.That(result.Link, Is.EqualTo(XmsgNodeServerConfiguration.LinkEthernet));
+            Assert.That(result.EthernetEnabled, Is.True);
+            Assert.That(result.HdlcTcpEnabled, Is.False);
+            Assert.That(result.HdlcSerialEnabled, Is.False);
             Assert.That(result.Ethernet, Is.EqualTo("tcp:10.0.0.7:5010"));
             Assert.That(result.SystemNumber, Is.EqualTo(19998));
             Assert.That(result.PeerSystemNumber, Is.EqualTo(100));
-            Assert.That(result.HdlcMode, Is.EqualTo(XmsgNodeServerConfiguration.HdlcTcpConnect));
+            Assert.That(result.HdlcTcpMode, Is.EqualTo(XmsgNodeServerConfiguration.HdlcTcpConnect));
             Assert.That(result.HdlcPort, Is.EqualTo(10362));
             Assert.That(result.SerialSpeed, Is.EqualTo(115200));
             Assert.That(File.ReadAllText(file), Is.EqualTo(old));
@@ -345,7 +347,7 @@ public sealed class ProtocolConfigurationLoaderTests
     }
 
     /// <summary>
-    /// The HDLC link settings are read from the file, and the start-up overrides reach them too.
+    /// An old HDLC file (Link and HdlcMode) is read as its one line, and the old start-up overrides reach it too.
     /// </summary>
     [Test]
     public void LoadXmsgNodeConfiguration_HdlcFile_ThenOverrides()
@@ -367,12 +369,91 @@ public sealed class ProtocolConfigurationLoaderTests
                 .Build();
 
             XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
-            Assert.That(result.Link, Is.EqualTo("hdlc"));
+
+            // The old override HdlcMode=serial moves the one old HDLC line to the serial port.
+            Assert.That(result.EthernetEnabled, Is.False);
+            Assert.That(result.HdlcTcpEnabled, Is.False);
+            Assert.That(result.HdlcSerialEnabled, Is.True);
+            Assert.That(result.Link, Is.Null);
+            Assert.That(result.HdlcMode, Is.Null);
             Assert.That(result.HdlcHost, Is.EqualTo("10.0.0.9"));
             Assert.That(result.HdlcPort, Is.EqualTo(10364));
-            Assert.That(result.HdlcMode, Is.EqualTo("serial"));
             Assert.That(result.SerialPort, Is.EqualTo("COM7"));
             Assert.That(result.SerialSpeed, Is.EqualTo(921600));
+        }
+        finally
+        {
+            if (Directory.Exists(tempPath))
+                Directory.Delete(tempPath, true);
+        }
+    }
+
+    /// <summary>
+    /// Old files from before the three link switches load to the same one link: Link=hdlc with each old way, and
+    /// Link=ethernet. A Link that is neither switches every link off, so the node refuses to start as it did.
+    /// </summary>
+    [TestCase("{ \"Link\": \"hdlc\", \"HdlcMode\": \"serial\", \"SerialPort\": \"COM3\" }", false, false, true, "tcp_client")]
+    [TestCase("{ \"Link\": \"hdlc\", \"HdlcMode\": \"tcp_server\" }", false, true, false, "tcp_server")]
+    [TestCase("{ \"Link\": \"hdlc\", \"HdlcMode\": \"tcp_client\" }", false, true, false, "tcp_client")]
+    [TestCase("{ \"Link\": \"hdlc\" }", false, true, false, "tcp_client")]
+    [TestCase("{ \"Link\": \"ethernet\", \"HdlcMode\": \"serial\" }", true, false, false, "tcp_client")]
+    [TestCase("{ \"Link\": \"x25\" }", false, false, false, "tcp_client")]
+    [TestCase("{ \"EthernetEnabled\": true, \"HdlcSerialEnabled\": true, \"Link\": \"hdlc\" }", true, false, true, "tcp_client")]
+    [TestCase("{ \"HdlcTcpEnabled\": true, \"HdlcTcpMode\": \"tcp_server\" }", false, true, false, "tcp_server")]
+    public void LoadXmsgNodeConfiguration_OldAndNewLinkFiles(string json, bool ethernet, bool tcp, bool serial, string tcpMode)
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+
+        try
+        {
+            string file = Path.Combine(tempPath, "xmsgnode-config.json");
+            File.WriteAllText(file, json);
+            XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, new ConfigurationBuilder().Build());
+            Assert.That(result.EthernetEnabled, Is.EqualTo(ethernet), "Ethernet");
+            Assert.That(result.HdlcTcpEnabled, Is.EqualTo(tcp), "HDLC over TCP");
+            Assert.That(result.HdlcSerialEnabled, Is.EqualTo(serial), "HDLC serial");
+            Assert.That(result.HdlcTcpMode, Is.EqualTo(tcpMode));
+            Assert.That(File.ReadAllText(file), Is.EqualTo(json), "an existing file is not rewritten");
+        }
+        finally
+        {
+            if (Directory.Exists(tempPath))
+                Directory.Delete(tempPath, true);
+        }
+    }
+
+    /// <summary>
+    /// A new file gets the three switches (Ethernet on) and no old Link or HdlcMode; the switch overrides turn
+    /// several links on at once.
+    /// </summary>
+    [Test]
+    public void LoadXmsgNodeConfiguration_NewFileHasTheSwitches_AndOverridesTurnSeveralOn()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+
+        try
+        {
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["XmsgNode:HdlcTcpEnabled"] = "true",
+                    ["XmsgNode:HdlcTcpMode"] = "tcp_server",
+                    ["XmsgNode:HdlcSerialEnabled"] = "true",
+                })
+                .Build();
+            XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
+            Assert.That(result.EthernetEnabled, Is.True);
+            Assert.That(result.HdlcTcpEnabled, Is.True);
+            Assert.That(result.HdlcTcpMode, Is.EqualTo("tcp_server"));
+            Assert.That(result.HdlcSerialEnabled, Is.True);
+
+            string written = File.ReadAllText(Path.Combine(tempPath, "xmsgnode-config.json"));
+            Assert.That(written, Does.Contain("\"EthernetEnabled\": true"));
+            Assert.That(written, Does.Contain("\"HdlcTcpEnabled\": false"), "the override is for this run only");
+            Assert.That(written, Does.Not.Contain("\"Link\""));
+            Assert.That(written, Does.Not.Contain("\"HdlcMode\""));
         }
         finally
         {

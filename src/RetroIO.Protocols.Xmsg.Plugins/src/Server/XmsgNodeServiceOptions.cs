@@ -28,55 +28,62 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </summary>
         /// <remarks>
         /// One peer only for now: the Ethernet link binds a single peer (RetroIO <c>EthernetLink</c>).
-        /// Many peers on one node is Phase 2 of the RetroServer XMSG plan. On HDLC the line itself
+        /// Many peers on one node is Phase 2 of the RetroServer XMSG plan. Every link that is on
+        /// reaches this one peer. On HDLC the line itself
         /// tells the peer's number when it comes up; a number other than this one is logged as a
         /// warning, because the routes are built from this one.
         /// </remarks>
         public ushort PeerSystemNumber { get; set; }
 
         /// <summary>
-        /// Gets or sets the Ethernet segment to join, in the form
-        /// <c>EthernetBackendFactory.FromSpec</c> takes. Default <c>tcp:127.0.0.1:5010</c>, the hub
-        /// RetroServer itself runs.
+        /// Gets or sets a value indicating whether the node joins the Ethernet segment in
+        /// <see cref="Ethernet"/>. Default true.
+        /// </summary>
+        /// <remarks>
+        /// The three links (<see cref="EthernetEnabled"/>, <see cref="HdlcTcpEnabled"/>,
+        /// <see cref="HdlcSerialEnabled"/>) are independent switches, and any number may be on at
+        /// once. All of them reach the SAME peer, <see cref="PeerSystemNumber"/>: they are several
+        /// paths to one machine, not links to several machines. With none on, the node does not
+        /// start and says so in the log.
+        /// </remarks>
+        public bool EthernetEnabled { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the Ethernet segment to join when <see cref="EthernetEnabled"/> is on, in
+        /// the form <c>EthernetBackendFactory.FromSpec</c> takes. Default <c>tcp:127.0.0.1:5010</c>,
+        /// the hub RetroServer itself runs.
         /// </summary>
         public string Ethernet { get; set; } = "tcp:127.0.0.1:5010";
 
         /// <summary>
-        /// The <see cref="Link"/> value for Ethernet, the setting in <see cref="Ethernet"/>.
-        /// </summary>
-        public const string LinkEthernet = "ethernet";
-
-        /// <summary>
-        /// The <see cref="Link"/> value for one HDLC line.
-        /// </summary>
-        public const string LinkHdlc = "hdlc";
-
-        /// <summary>
-        /// The <see cref="HdlcMode"/> value for HDLC over TCP, the node dialling the line.
+        /// The <see cref="HdlcTcpMode"/> value for HDLC over TCP, the node dialling the line.
         /// </summary>
         public const string HdlcTcpConnect = "tcp_client";
 
         /// <summary>
-        /// The <see cref="HdlcMode"/> value for HDLC over TCP, the node waiting for the line to dial it.
+        /// The <see cref="HdlcTcpMode"/> value for HDLC over TCP, the node waiting for the line to dial it.
         /// </summary>
         public const string HdlcTcpWait = "tcp_server";
 
         /// <summary>
-        /// The <see cref="HdlcMode"/> value for HDLC on a serial port.
+        /// Gets or sets a value indicating whether the node runs an HDLC line over TCP, set by
+        /// <see cref="HdlcTcpMode"/>, <see cref="HdlcHost"/> and <see cref="HdlcPort"/>. Default false.
         /// </summary>
-        public const string HdlcSerial = "serial";
+        public bool HdlcTcpEnabled { get; set; }
 
         /// <summary>
-        /// Gets or sets how the node reaches its peer: <c>ethernet</c> (the default) or <c>hdlc</c>.
-        /// Any other value is refused when the node starts, with a log line.
+        /// Gets or sets the way of the HDLC line over TCP: <c>tcp_client</c> (the node dials
+        /// <see cref="HdlcHost"/>:<see cref="HdlcPort"/>, the default) or <c>tcp_server</c> (the
+        /// node waits on <see cref="HdlcPort"/> of 127.0.0.1 for the line to dial it). Any other
+        /// value is refused when the node starts, with a log line.
         /// </summary>
-        public string Link { get; set; } = LinkEthernet;
+        public string HdlcTcpMode { get; set; } = HdlcTcpConnect;
 
         /// <summary>
-        /// Gets or sets the way of the HDLC line: <c>tcp_client</c>, <c>tcp_server</c> or
-        /// <c>serial</c>. Used only when <see cref="Link"/> is <c>hdlc</c>.
+        /// Gets or sets a value indicating whether the node runs an HDLC line on the serial port in
+        /// <see cref="SerialPort"/> at <see cref="SerialSpeed"/>. Default false.
         /// </summary>
-        public string HdlcMode { get; set; } = HdlcTcpConnect;
+        public bool HdlcSerialEnabled { get; set; }
 
         /// <summary>
         /// Gets or sets the computer dialled for <c>tcp_client</c>. Default <c>127.0.0.1</c>.
@@ -90,18 +97,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public int HdlcPort { get; set; } = 10362;
 
         /// <summary>
-        /// Gets or sets the serial port for <c>serial</c>, such as <c>COM3</c>.
+        /// Gets or sets the serial port of the serial HDLC line, such as <c>COM3</c>.
         /// </summary>
         public string? SerialPort { get; set; }
 
         /// <summary>
-        /// Gets or sets the serial speed for <c>serial</c>, in bits per second: 8N1, no flow control.
+        /// Gets or sets the speed of the serial HDLC line, in bits per second: 8N1, no flow control.
         /// Default 115200.
         /// </summary>
         public int SerialSpeed { get; set; } = 115200;
 
         /// <summary>
-        /// Gets or sets what opens the serial port for <c>serial</c>, or null for the real port
+        /// Gets or sets what opens the serial port of the serial HDLC line, or null for the real port
         /// (<c>SerialBridgeTransport.OpenPort</c>). Tests give a stream that is not a port.
         /// </summary>
         public RetroIO.Protocols.Xmsg.Hosting.FileSources.SerialPortOpener? SerialPortOpener { get; set; }

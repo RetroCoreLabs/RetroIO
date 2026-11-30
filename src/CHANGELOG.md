@@ -5,11 +5,14 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
-- RetroServer's XMSG node (`XmsgNodeService`) can take **one HDLC line** to its peer instead of
-  Ethernet: TCP connect, TCP wait, or a serial port (8N1), with LAPB under the same node, file
-  server and program port. New settings `Link`, `HdlcMode`, `HdlcHost`, `HdlcPort`, `SerialPort`,
-  `SerialSpeed` in `xmsgnode-config.json`, `--XmsgNode:*` and the management API; a file without
-  them is Ethernet as before. They apply at the next start.
+- RetroServer's XMSG node (`XmsgNodeService`) runs **Ethernet, an HDLC line over TCP and an HDLC
+  line on a serial port, each switched on on its own, any number at once**, all as paths to the
+  same peer under one node, file server and program port (`MultiPathLink`): it sends on the first
+  path that is up (Ethernet, then HDLC over TCP, then serial) until it goes down, takes frames from
+  every path, and moves waiting frames to the next path that is up. Settings `EthernetEnabled`,
+  `HdlcTcpEnabled`, `HdlcTcpMode` (`tcp_client`, `tcp_server`), `HdlcSerialEnabled`, `HdlcHost`,
+  `HdlcPort`, `SerialPort`, `SerialSpeed` in `xmsgnode-config.json`, `--XmsgNode:*` and the
+  management API. With no link on the node does not start. They apply at the next start.
 - `RetroIO.Storage.Core`: **`IFileSource`, one shape for anything with files in it** (see
   FILE-SOURCES.md): describe, list, read, write, delete, rename, folders, and properties read and
   changed as text; every failure is one `FileSourceException` that keeps its cause.
@@ -203,6 +206,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - X.25 switch, end-to-end interrupt confirmation (X.25 4.3.7, X.75 3.3.5): `X25Config.ConfirmInterruptsFromFarEnd`, `X25Layer.ConfirmInterrupt`, `ISwitchPort.InterruptConfirmed` / `ConfirmInterrupt`. The switch passes the far end's confirmation back across the call instead of confirming at once; a second interrupt before it is a procedure error (reset, diagnostic 44).
 
 ### Changed
+- The XMSG node's single link choice `Link` / `HdlcMode` (added earlier in this release) is
+  replaced by the three switches above. A file or command line that still says `Link` and
+  `HdlcMode` keeps its one link; the management API no longer has the two fields.
 - `SwitchConfigLoader` now throws `InvalidDataException` for a `transport` value it does not know (it was read as XOT). A missing `transport` key still means XOT. `x25switch` and the Desktop built-in switch build their ports through `SwitchPortFactory` and stop with a message naming the port and the transport when one cannot be run, instead of running every port as XOT.
 - `RetroIO.Protocols.Xmsg.Live`: `LapbLayerAdapter` and `EthernetLink` no longer write to the
   console. Their lines (a refused send, a link failure, a shutdown handler that threw) go to the

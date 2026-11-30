@@ -1,0 +1,516 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Buffers;
+using System.Collections.Concurrent;
+
+using RetroIO.Protocols.Xmsg.Node.Seam;
+
+namespace RetroIO.Protocols.Xmsg.Plugins.Server
+{
+    /// <summary>
+    /// Several links to the SAME peer machine, shown to the node as one link: the node sends on one
+    /// link at a time, takes frames from all of them, and moves to another link when the one it
+    /// sends on goes down.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>What ND's XMSG does, and where it says so</b></para>
+    /// <para>
+    /// The X-MESSAGE version L release notes (ND-210373L, section 1 and sections 5.7/5.8) say that
+    /// when an HDLC or Megalink link is started, every other HDLC or Megalink link to the same
+    /// neighbour system becomes its ALTERNATIVE link; the main link carries the traffic, and when it
+    /// is stopped by fatal errors the datagrams set up for (re)transmission on it are re-routed by
+    /// the link layer onto a running alternative link at once. XROUT's XSLSY answer (section 7.7)
+    /// keeps ONE send and ONE receive sequence number per remote system, and one current link per
+    /// system, with counts of how many WAN and LAN links reach it. So the datagram sequence belongs
+    /// to the system, not to the link: that is why one node (one sequence per peer) sits on top of
+    /// all the links here.
+    /// </para>
+    /// <para><b>What is OUR rule, not measured</b></para>
+    /// <para>
+    /// The sources do not say which link is the main one when an Ethernet link and HDLC lines reach
+    /// the same system, whether a frame arriving on a link other than the main one is taken, or
+    /// whether the main link is taken back when it comes up again. Our rule, the narrowest safe
+    /// one: links are tried in the order they were added (the service adds Ethernet, then HDLC over
+    /// TCP, then HDLC on a serial port); the node sends on the first one that is up and STAYS on it
+    /// until it goes down (no switching back, so frames are never split over two links while both
+    /// work); a frame arriving on ANY link is taken; and when the sending link goes down, the frames
+    /// still waiting for it here move to the next link that is up. Frames already handed to LAPB on
+    /// a line that drops are not moved (LAPB keeps them inside). Written up as unmeasured in RetroIO
+    /// <c>src/BUGS.md</c>.
+    /// </para>
+    /// <para><b>Threads</b></para>
+    /// <para>
+    /// <see cref="SendData"/> may be called from the node's pump thread while links come and go on
+    /// their own threads, so choosing the link and attaching or detaching one share one lock. A link
+    /// that must only be touched from its own loop (the LAPB adapter) is added with
+    /// <c>sendOnItsOwnThread</c>: frames for it are copied into pooled buffers and queued, and its
+    /// loop sends them with <see cref="SendQueued"/>.
+    /// </para>
+    /// </remarks>
+    public sealed class MultiPathLink : ILink
+    {
+        private readonly object _gate = new object();
+        private readonly Path[] _paths;
+        private readonly string _name;
+        private int _count;
+        private int _sending = -1;
+
+        /// <summary>
+        /// Initialises an empty set; add the links with <see cref="AddPath"/>.
+        /// </summary>
+        /// <param name="name">
+        /// The name the node sees, for the log.
+        /// </param>
+        /// <param name="capacity">
+        /// The most links that will be added.
+        /// </param>
+        public MultiPathLink(string name, int capacity)
+        {
+            _name = name ?? throw new ArgumentNullException(nameof(name));
+            _paths = new Path[capacity];
+        }
+
+        /// <inheritdoc/>
+        public event LinkPayloadReceived? PayloadReceived;
+
+        /// <inheritdoc/>
+        public event LinkStatusChanged? StatusChanged;
+
+        /// <summary>
+        /// Gets or sets where the set writes a line when the sending link changes or a frame cannot go.
+        /// </summary>
+        public XmsgLogHandler? Log { get; set; }
+
+        /// <inheritdoc/>
+        public string Name
+        {
+            get { return _name; }
+        }
+
+        /// <summary>
+        /// Gets <see cref="LinkStatus.Active"/> while at least one link is up, otherwise
+        /// <see cref="LinkStatus.Starting"/>.
+        /// </summary>
+        public LinkStatus Status
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    for (int i = 0; i < _count; i++)
+                    {
+                        if (IsUp(_paths[i]))
+                        {
+                            return LinkStatus.Active;
+                        }
+                    }
+                }
+
+                return LinkStatus.Starting;
+            }
+        }
+
+        /// <summary>
+        /// Gets the name of the link frames are sent on now, or null when none has been chosen or
+        /// none is up.
+        /// </summary>
+        public string? SendingPathName
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _sending >= 0 && IsUp(_paths[_sending]) ? _paths[_sending].Name : null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds one path. Paths are tried for sending in the order they are added.
+        /// </summary>
+        /// <param name="name">
+        /// The path in words, for the log.
+        /// </param>
+        /// <param name="sendOnItsOwnThread">
+        /// True when frames for this path must be queued and sent by its own loop through
+        /// <see cref="SendQueued"/>; false when <see cref="ILink.SendData"/> may be called from any thread.
+        /// </param>
+        /// <param name="isReachable">
+        /// An extra test that the path can carry frames now, beside its link being
+        /// <see cref="LinkStatus.Active"/>, or null for none.
+        /// </param>
+        /// <returns>
+        /// The path's number, for <see cref="Attach"/>, <see cref="Detach"/> and <see cref="SendQueued"/>.
+        /// </returns>
+        public int AddPath(string name, bool sendOnItsOwnThread, Func<bool>? isReachable)
+        {
+            lock (_gate)
+            {
+                if (_count == _paths.Length)
+                {
+                    throw new InvalidOperationException("No room for another path.");
+                }
+
+                _paths[_count] = new Path(name, sendOnItsOwnThread, isReachable);
+                _count++;
+                return _count - 1;
+            }
+        }
+
+        /// <summary>
+        /// Puts a link on a path: its frames go up to the node from now on, and it can be chosen
+        /// for sending once it is up.
+        /// </summary>
+        /// <param name="path">
+        /// The path's number from <see cref="AddPath"/>.
+        /// </param>
+        /// <param name="link">
+        /// The link.
+        /// </param>
+        public void Attach(int path, ILink link)
+        {
+            if (link == null)
+            {
+                throw new ArgumentNullException(nameof(link));
+            }
+
+            link.PayloadReceived += OnPayloadReceived;
+            link.StatusChanged += OnStatusChanged;
+            lock (_gate)
+            {
+                _paths[path].Link = link;
+            }
+        }
+
+        /// <summary>
+        /// Takes the link off a path (its line closed). The frames still queued for it move to the
+        /// next path that is up, or are dropped with a log line when none is.
+        /// </summary>
+        /// <param name="path">
+        /// The path's number from <see cref="AddPath"/>.
+        /// </param>
+        public void Detach(int path)
+        {
+            ILink? link;
+            lock (_gate)
+            {
+                link = _paths[path].Link;
+                _paths[path].Link = null;
+                if (_sending == path)
+                {
+                    _sending = -1;
+                }
+            }
+
+            if (link != null)
+            {
+                link.PayloadReceived -= OnPayloadReceived;
+                link.StatusChanged -= OnStatusChanged;
+            }
+
+            // Moved through SendData, so they take the same choice of path as a new frame.
+            ConcurrentQueue<Pending> queue = _paths[path].Queue;
+            int moved = 0;
+            int lost = 0;
+            while (queue.TryDequeue(out Pending pending))
+            {
+                bool sent = SendData(new ReadOnlySpan<byte>(pending.Buffer, 0, pending.Length));
+                ArrayPool<byte>.Shared.Return(pending.Buffer);
+                if (sent)
+                {
+                    moved++;
+                }
+                else
+                {
+                    lost++;
+                }
+            }
+
+            if (moved > 0 || lost > 0)
+            {
+                Log?.Invoke($"[link] {_paths[path].Name} closed: {moved} waiting frame(s) moved to another path, {lost} dropped (no other path up)");
+            }
+        }
+
+        /// <summary>
+        /// Sends the frames queued for a path. Called by that path's own loop only.
+        /// </summary>
+        /// <param name="path">
+        /// The path's number from <see cref="AddPath"/>.
+        /// </param>
+        /// <returns>
+        /// The number of frames handed to the link.
+        /// </returns>
+        public int SendQueued(int path)
+        {
+            ILink? link;
+            lock (_gate)
+            {
+                link = _paths[path].Link;
+            }
+
+            if (link == null || link.Status != LinkStatus.Active)
+            {
+                // Kept for now: they move to another path when this one is detached.
+                return 0;
+            }
+
+            ConcurrentQueue<Pending> queue = _paths[path].Queue;
+            int sent = 0;
+            while (queue.TryDequeue(out Pending pending))
+            {
+                link.SendData(new ReadOnlySpan<byte>(pending.Buffer, 0, pending.Length));
+                ArrayPool<byte>.Shared.Return(pending.Buffer);
+                sent++;
+            }
+
+            return sent;
+        }
+
+        /// <summary>
+        /// Gets the number of frames queued for a path and not yet sent.
+        /// </summary>
+        /// <param name="path">
+        /// The path's number from <see cref="AddPath"/>.
+        /// </param>
+        /// <returns>
+        /// The number of frames.
+        /// </returns>
+        public int QueuedFrames(int path)
+        {
+            return _paths[path].Queue.Count;
+        }
+
+        /// <inheritdoc/>
+        public bool Start()
+        {
+            // The service starts and stops each link itself.
+            return true;
+        }
+
+        /// <inheritdoc/>
+        public void Stop()
+        {
+        }
+
+        /// <summary>
+        /// Sends one frame on the path chosen by the rule in the class remarks.
+        /// </summary>
+        /// <param name="payload">
+        /// The frame.
+        /// </param>
+        /// <returns>
+        /// True when a path took the frame; false when no path is up (logged).
+        /// </returns>
+        public bool SendData(ReadOnlySpan<byte> payload)
+        {
+            lock (_gate)
+            {
+                int chosen = ChooseLocked();
+                if (chosen < 0)
+                {
+                    Log?.Invoke($"[link] {_name}: frame of {payload.Length} bytes not sent, no path to the peer is up");
+                    return false;
+                }
+
+                Path path = _paths[chosen];
+                if (!path.SendOnItsOwnThread)
+                {
+                    return path.Link!.SendData(payload);
+                }
+
+                byte[] copy = ArrayPool<byte>.Shared.Rent(payload.Length);
+                payload.CopyTo(copy);
+                path.Queue.Enqueue(new Pending(copy, payload.Length));
+                return true;
+            }
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                ConcurrentQueue<Pending> queue = _paths[i].Queue;
+                while (queue.TryDequeue(out Pending pending))
+                {
+                    ArrayPool<byte>.Shared.Return(pending.Buffer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Keeps the current sending path while it is up; otherwise picks the first path that is
+        /// up, and says so when that is a change. Called with the lock held.
+        /// </summary>
+        /// <returns>
+        /// The path's number, or -1 when none is up.
+        /// </returns>
+        private int ChooseLocked()
+        {
+            if (_sending >= 0 && IsUp(_paths[_sending]))
+            {
+                return _sending;
+            }
+
+            int before = _sending;
+            _sending = -1;
+            for (int i = 0; i < _count; i++)
+            {
+                if (IsUp(_paths[i]))
+                {
+                    _sending = i;
+                    break;
+                }
+            }
+
+            if (_sending >= 0 && _sending != before)
+            {
+                Log?.Invoke(before < 0
+                    ? $"[link] {_name}: sending to the peer on {_paths[_sending].Name}"
+                    : $"[link] {_name}: {_paths[before].Name} is down; sending to the peer on {_paths[_sending].Name} now");
+            }
+
+            return _sending;
+        }
+
+        /// <summary>
+        /// Tells whether a path can carry frames now.
+        /// </summary>
+        /// <param name="path">
+        /// The path.
+        /// </param>
+        /// <returns>
+        /// True when it has a link that is Active and passes the path's extra test.
+        /// </returns>
+        private static bool IsUp(Path path)
+        {
+            ILink? link = path.Link;
+            return link != null && link.Status == LinkStatus.Active && (path.IsReachable == null || path.IsReachable());
+        }
+
+        /// <summary>
+        /// Passes a frame from any path up to the node.
+        /// </summary>
+        /// <param name="link">
+        /// The path's link.
+        /// </param>
+        /// <param name="payload">
+        /// The frame buffer.
+        /// </param>
+        /// <param name="length">
+        /// The number of valid bytes.
+        /// </param>
+        private void OnPayloadReceived(ILink link, byte[] payload, int length)
+        {
+            PayloadReceived?.Invoke(this, payload, length);
+        }
+
+        /// <summary>
+        /// Passes a path's status change on, naming the path in the reason.
+        /// </summary>
+        /// <param name="link">
+        /// The path's link.
+        /// </param>
+        /// <param name="oldStatus">
+        /// The status before.
+        /// </param>
+        /// <param name="newStatus">
+        /// The status now.
+        /// </param>
+        /// <param name="reason">
+        /// Why it changed.
+        /// </param>
+        private void OnStatusChanged(ILink link, LinkStatus oldStatus, LinkStatus newStatus, string reason)
+        {
+            StatusChanged?.Invoke(this, oldStatus, newStatus, link.Name + ": " + reason);
+        }
+
+        /// <summary>
+        /// One frame waiting for a path's own loop.
+        /// </summary>
+        private readonly struct Pending
+        {
+            /// <summary>
+            /// Initialises the entry.
+            /// </summary>
+            /// <param name="buffer">
+            /// A pooled copy of the frame; may be longer than <paramref name="length"/>.
+            /// </param>
+            /// <param name="length">
+            /// The number of valid bytes.
+            /// </param>
+            public Pending(byte[] buffer, int length)
+            {
+                Buffer = buffer;
+                Length = length;
+            }
+
+            /// <summary>
+            /// Gets the pooled copy of the frame.
+            /// </summary>
+            public byte[] Buffer { get; }
+
+            /// <summary>
+            /// Gets the number of valid bytes.
+            /// </summary>
+            public int Length { get; }
+        }
+
+        /// <summary>
+        /// One path to the peer.
+        /// </summary>
+        private sealed class Path
+        {
+            /// <summary>
+            /// Initialises the path, with no link on it yet.
+            /// </summary>
+            /// <param name="name">
+            /// The path in words.
+            /// </param>
+            /// <param name="sendOnItsOwnThread">
+            /// Whether frames are queued for the path's own loop.
+            /// </param>
+            /// <param name="isReachable">
+            /// The extra test that the path can carry frames, or null.
+            /// </param>
+            public Path(string name, bool sendOnItsOwnThread, Func<bool>? isReachable)
+            {
+                Name = name;
+                SendOnItsOwnThread = sendOnItsOwnThread;
+                IsReachable = isReachable;
+            }
+
+            /// <summary>
+            /// Gets the path in words.
+            /// </summary>
+            public string Name { get; }
+
+            /// <summary>
+            /// Gets a value indicating whether frames are queued for the path's own loop.
+            /// </summary>
+            public bool SendOnItsOwnThread { get; }
+
+            /// <summary>
+            /// Gets the extra test that the path can carry frames, or null.
+            /// </summary>
+            public Func<bool>? IsReachable { get; }
+
+            /// <summary>
+            /// Gets or sets the link on the path now, or null while its line is closed.
+            /// </summary>
+            public ILink? Link { get; set; }
+
+            /// <summary>
+            /// Gets the frames waiting for the path's own loop.
+            /// </summary>
+            public ConcurrentQueue<Pending> Queue { get; } = new ConcurrentQueue<Pending>();
+        }
+    }
+}

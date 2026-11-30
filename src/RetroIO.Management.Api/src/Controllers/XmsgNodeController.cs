@@ -93,15 +93,12 @@ public class XmsgNodeController : ControllerBase
         }
 
         // A link field that is not sent (null, or 0 for a number) keeps the stored value, so a client
-        // written before these fields existed cannot switch an HDLC node back to Ethernet by saving.
+        // written before these fields existed cannot switch a link on or off by saving.
         XmsgNodeServerConfiguration stored = Read();
-        string link = (request.Link == null ? stored.Link : request.Link).Trim().ToLowerInvariant();
-        if (link != XmsgNodeServerConfiguration.LinkEthernet && link != XmsgNodeServerConfiguration.LinkHdlc)
-        {
-            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The link must be ethernet or hdlc."));
-        }
-
-        string hdlcMode = (request.HdlcMode == null ? stored.HdlcMode : request.HdlcMode).Trim().ToLowerInvariant();
+        bool ethernetOn = request.EthernetEnabled ?? stored.EthernetEnabled == true;
+        bool hdlcTcpOn = request.HdlcTcpEnabled ?? stored.HdlcTcpEnabled == true;
+        bool hdlcSerialOn = request.HdlcSerialEnabled ?? stored.HdlcSerialEnabled == true;
+        string hdlcTcpMode = (request.HdlcTcpMode == null ? stored.HdlcTcpMode : request.HdlcTcpMode).Trim().ToLowerInvariant();
         string hdlcHost = (request.HdlcHost == null ? stored.HdlcHost : request.HdlcHost).Trim();
         int hdlcPort = request.HdlcPort == 0 ? stored.HdlcPort : request.HdlcPort;
         string? serialPort = request.SerialPort == null ? stored.SerialPort : request.SerialPort.Trim();
@@ -111,18 +108,24 @@ public class XmsgNodeController : ControllerBase
         }
 
         int serialSpeed = request.SerialSpeed == 0 ? stored.SerialSpeed : request.SerialSpeed;
-        if (link == XmsgNodeServerConfiguration.LinkEthernet && string.IsNullOrWhiteSpace(request.Ethernet))
+        string ethernet = string.IsNullOrWhiteSpace(request.Ethernet) ? stored.Ethernet : request.Ethernet.Trim();
+
+        // NONE ON: refused for a node that is switched on, because the node would not start.
+        if (request.Enabled && !ethernetOn && !hdlcTcpOn && !hdlcSerialOn)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail(
+                "Switch on at least one link: Ethernet, HDLC over TCP or HDLC on a serial port. With none on, the node does not start."));
+        }
+
+        if (ethernetOn && string.IsNullOrWhiteSpace(ethernet))
         {
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The Ethernet segment is needed, for example tcp:127.0.0.1:5010."));
         }
 
-        if (link == XmsgNodeServerConfiguration.LinkHdlc)
+        string? refused = CheckHdlc(hdlcTcpOn, hdlcTcpMode, hdlcHost, hdlcPort, hdlcSerialOn, serialPort, serialSpeed);
+        if (refused != null)
         {
-            string? refused = CheckHdlc(hdlcMode, hdlcHost, hdlcPort, serialPort, serialSpeed);
-            if (refused != null)
-            {
-                return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail(refused));
-            }
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail(refused));
         }
 
         if (request.FileServerEnabled)
@@ -172,10 +175,12 @@ public class XmsgNodeController : ControllerBase
             Enabled = request.Enabled,
             SystemNumber = request.SystemNumber,
             PeerSystemNumber = request.PeerSystemNumber,
-            // The Ethernet setting is kept while HDLC is chosen, so switching back finds it again.
-            Ethernet = string.IsNullOrWhiteSpace(request.Ethernet) ? stored.Ethernet : request.Ethernet.Trim(),
-            Link = link,
-            HdlcMode = hdlcMode,
+            // The Ethernet setting is kept while Ethernet is off, so switching it on again finds it.
+            EthernetEnabled = ethernetOn,
+            Ethernet = ethernet,
+            HdlcTcpEnabled = hdlcTcpOn,
+            HdlcTcpMode = hdlcTcpMode,
+            HdlcSerialEnabled = hdlcSerialOn,
             HdlcHost = hdlcHost,
             HdlcPort = hdlcPort,
             SerialPort = serialPort,
@@ -203,10 +208,13 @@ public class XmsgNodeController : ControllerBase
     }
 
     /// <summary>
-    /// Checks the HDLC line fields, the same rules the node applies when it starts.
+    /// Checks the fields of the HDLC lines that are switched on, the same rules the node applies when it starts.
     /// </summary>
+    /// <param name="tcpOn">
+    /// Whether the HDLC line over TCP is on.
+    /// </param>
     /// <param name="mode">
-    /// The HDLC way, in lower case.
+    /// The way of the line over TCP, in lower case.
     /// </param>
     /// <param name="host">
     /// The computer to connect to, for tcp_client.
@@ -214,35 +222,41 @@ public class XmsgNodeController : ControllerBase
     /// <param name="port">
     /// The TCP port, for tcp_client and tcp_server.
     /// </param>
+    /// <param name="serialOn">
+    /// Whether the HDLC line on a serial port is on.
+    /// </param>
     /// <param name="serialPort">
-    /// The serial port, for serial, or null.
+    /// The serial port, or null.
     /// </param>
     /// <param name="speed">
-    /// The serial speed, for serial.
+    /// The serial speed.
     /// </param>
     /// <returns>
     /// Null when they are usable, or why not in plain words.
     /// </returns>
-    private static string? CheckHdlc(string mode, string host, int port, string? serialPort, int speed)
+    private static string? CheckHdlc(bool tcpOn, string mode, string host, int port, bool serialOn, string? serialPort, int speed)
     {
-        if (mode == XmsgNodeServerConfiguration.HdlcSerial)
+        if (serialOn)
         {
             if (serialPort == null)
             {
-                return "The HDLC line is a serial port: name the port, such as COM3 or /dev/ttyUSB0.";
+                return "The HDLC line on a serial port is switched on: name the port, such as COM3 or /dev/ttyUSB0.";
             }
 
             if (Array.IndexOf(XmsgNodeServerConfiguration.SerialSpeeds, speed) < 0)
             {
                 return "The serial speed must be one of " + string.Join(", ", XmsgNodeServerConfiguration.SerialSpeeds) + ".";
             }
+        }
 
+        if (!tcpOn)
+        {
             return null;
         }
 
         if (mode != XmsgNodeServerConfiguration.HdlcTcpConnect && mode != XmsgNodeServerConfiguration.HdlcTcpWait)
         {
-            return "The HDLC way must be tcp_client, tcp_server or serial.";
+            return "The way of the HDLC line over TCP must be tcp_client or tcp_server.";
         }
 
         if (port < 1 || port > 65535)
@@ -260,8 +274,12 @@ public class XmsgNodeController : ControllerBase
 
     private XmsgNodeServerConfiguration Read()
     {
-        return ProtocolConfigurationLoader.ReadSettingsFile(
+        XmsgNodeServerConfiguration config = ProtocolConfigurationLoader.ReadSettingsFile(
             _retroFsPath, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName, XmsgNodeServerConfiguration.GetDefault);
+
+        // A file from before the three link switches keeps its one link.
+        config.ResolveLinks();
+        return config;
     }
 
     private static XmsgNodeSettingsDto ToDto(XmsgNodeServerConfiguration config)
@@ -272,8 +290,10 @@ public class XmsgNodeController : ControllerBase
             SystemNumber = config.SystemNumber,
             PeerSystemNumber = config.PeerSystemNumber,
             Ethernet = config.Ethernet,
-            Link = config.Link,
-            HdlcMode = config.HdlcMode,
+            EthernetEnabled = config.EthernetEnabled == true,
+            HdlcTcpEnabled = config.HdlcTcpEnabled == true,
+            HdlcTcpMode = config.HdlcTcpMode,
+            HdlcSerialEnabled = config.HdlcSerialEnabled == true,
             HdlcHost = config.HdlcHost,
             HdlcPort = config.HdlcPort,
             SerialPort = config.SerialPort,

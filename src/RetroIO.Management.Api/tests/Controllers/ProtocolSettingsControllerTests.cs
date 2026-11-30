@@ -119,46 +119,56 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
-    /// The HDLC link choice saved through the API is what the server loads and what the API reads back;
-    /// a save that leaves the link fields out (a client from before them) keeps them; the Ethernet
-    /// setting is kept for switching back.
+    /// The three link switches saved through the API are what the server loads and what the API reads back, with two
+    /// on at once; a save that leaves the link fields out (a client from before them) keeps them; the Ethernet setting
+    /// is kept while Ethernet is off.
     /// </summary>
     [Test]
-    public void XmsgNode_HdlcLink_RoundTrips_AndASaveWithoutTheFieldsKeepsThem()
+    public void XmsgNode_LinkSwitches_RoundTrip_TwoOnAtOnce_AndASaveWithoutTheFieldsKeepsThem()
     {
         XmsgNodeController controller = new XmsgNodeController(_data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
-        Assert.That(settings.Link, Is.EqualTo("ethernet"), "the default");
+        Assert.That(settings.EthernetEnabled, Is.True, "the default");
+        Assert.That(settings.HdlcTcpEnabled, Is.False, "the default");
+        Assert.That(settings.HdlcSerialEnabled, Is.False, "the default");
         settings.Enabled = true;
         settings.SystemNumber = 19998;
         settings.PeerSystemNumber = 100;
-        settings.Link = "HDLC";
-        settings.HdlcMode = "tcp_client";
-        settings.HdlcHost = "127.0.0.1";
-        settings.HdlcPort = 10362;
+        settings.EthernetEnabled = false;
+        settings.HdlcTcpEnabled = true;
+        settings.HdlcTcpMode = "TCP_SERVER";
+        settings.HdlcPort = 10364;
+        settings.HdlcSerialEnabled = true;
+        settings.SerialPort = "COM7";
+        settings.SerialSpeed = 921600;
 
         XmsgNodeSettingsDto saved = Data(controller.PutSettings(settings));
-        Assert.That(saved.Link, Is.EqualTo("hdlc"));
+        Assert.That(saved.HdlcTcpEnabled, Is.True);
+        Assert.That(saved.HdlcSerialEnabled, Is.True);
+        Assert.That(saved.HdlcTcpMode, Is.EqualTo("tcp_server"));
 
         XmsgNodeServerConfiguration loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
-        Assert.That(loaded.Link, Is.EqualTo("hdlc"));
-        Assert.That(loaded.HdlcMode, Is.EqualTo("tcp_client"));
-        Assert.That(loaded.HdlcHost, Is.EqualTo("127.0.0.1"));
-        Assert.That(loaded.HdlcPort, Is.EqualTo(10362));
+        Assert.That(loaded.EthernetEnabled, Is.False);
+        Assert.That(loaded.HdlcTcpEnabled, Is.True);
+        Assert.That(loaded.HdlcTcpMode, Is.EqualTo("tcp_server"));
+        Assert.That(loaded.HdlcPort, Is.EqualTo(10364));
+        Assert.That(loaded.HdlcSerialEnabled, Is.True);
+        Assert.That(loaded.SerialPort, Is.EqualTo("COM7"));
+        Assert.That(loaded.SerialSpeed, Is.EqualTo(921600));
         Assert.That(loaded.Ethernet, Is.EqualTo("tcp:127.0.0.1:5010"));
 
         XmsgNodeSettingsDto read = Data(controller.GetSettings());
-        Assert.That(read.Link, Is.EqualTo("hdlc"));
-        Assert.That(read.HdlcHost, Is.EqualTo("127.0.0.1"));
-        Assert.That(read.HdlcPort, Is.EqualTo(10362));
+        Assert.That(read.EthernetEnabled, Is.False);
+        Assert.That(read.HdlcTcpEnabled, Is.True);
+        Assert.That(read.HdlcSerialEnabled, Is.True);
+        Assert.That(read.HdlcPort, Is.EqualTo(10364));
 
-        // An older client sends none of the link fields.
+        // An older client sends none of the link fields: nothing changes.
         XmsgNodeSettingsDto older = new XmsgNodeSettingsDto
         {
             Enabled = true,
             SystemNumber = 19998,
             PeerSystemNumber = 100,
-            Ethernet = read.Ethernet,
             ProgramBindAddress = read.ProgramBindAddress,
             ProgramPort = read.ProgramPort,
             ProgramLogMinimum = read.ProgramLogMinimum,
@@ -166,52 +176,66 @@ public class ProtocolSettingsControllerTests
         };
         Assert.That(controller.PutSettings(older).Result, Is.InstanceOf<OkObjectResult>());
         loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
-        Assert.That(loaded.Link, Is.EqualTo("hdlc"));
-        Assert.That(loaded.HdlcPort, Is.EqualTo(10362));
+        Assert.That(loaded.EthernetEnabled, Is.False);
+        Assert.That(loaded.HdlcTcpEnabled, Is.True);
+        Assert.That(loaded.HdlcSerialEnabled, Is.True);
+        Assert.That(loaded.HdlcPort, Is.EqualTo(10364));
 
-        // Serial, then back to Ethernet with the old segment still there.
+        // All three on, the Ethernet segment still there.
         read = Data(controller.GetSettings());
-        read.HdlcMode = "serial";
-        read.SerialPort = "COM7";
-        read.SerialSpeed = 921600;
+        read.EthernetEnabled = true;
         Data(controller.PutSettings(read));
         loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
-        Assert.That(loaded.HdlcMode, Is.EqualTo("serial"));
-        Assert.That(loaded.SerialPort, Is.EqualTo("COM7"));
-        Assert.That(loaded.SerialSpeed, Is.EqualTo(921600));
-
-        read.Link = "ethernet";
-        Data(controller.PutSettings(read));
-        loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
-        Assert.That(loaded.Link, Is.EqualTo("ethernet"));
+        Assert.That(loaded.EthernetEnabled, Is.True);
+        Assert.That(loaded.HdlcTcpEnabled, Is.True);
+        Assert.That(loaded.HdlcSerialEnabled, Is.True);
         Assert.That(loaded.Ethernet, Is.EqualTo("tcp:127.0.0.1:5010"));
     }
 
     /// <summary>
-    /// An HDLC link that cannot work is refused and nothing is saved: an unknown link or way, a TCP
-    /// port out of range, a serial line with no port or a speed not in the list.
+    /// A file written before the switches (Link=hdlc, HdlcMode=serial) reads back through the API as its one link.
     /// </summary>
     [Test]
-    public void XmsgNode_BadHdlcSettings_AreRefused()
+    public void XmsgNode_OldHdlcFile_ReadsAsItsOneLink()
+    {
+        Directory.CreateDirectory(_data);
+        File.WriteAllText(Path.Combine(_data, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName),
+            "{ \"SystemNumber\": 19998, \"PeerSystemNumber\": 100, \"Link\": \"hdlc\", \"HdlcMode\": \"serial\", \"SerialPort\": \"COM3\" }");
+        XmsgNodeSettingsDto read = Data(new XmsgNodeController(_data).GetSettings());
+        Assert.That(read.EthernetEnabled, Is.False);
+        Assert.That(read.HdlcTcpEnabled, Is.False);
+        Assert.That(read.HdlcSerialEnabled, Is.True);
+        Assert.That(read.SerialPort, Is.EqualTo("COM3"));
+    }
+
+    /// <summary>
+    /// A link that cannot work is refused and nothing is saved: no link on for a node switched on, an unknown way
+    /// over TCP, a TCP port out of range, a serial line with no port or a speed not in the list.
+    /// </summary>
+    [Test]
+    public void XmsgNode_BadLinkSettings_AreRefused()
     {
         XmsgNodeController controller = new XmsgNodeController(_data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        settings.Enabled = true;
         settings.SystemNumber = 19998;
         settings.PeerSystemNumber = 100;
 
-        settings.Link = "x25";
-        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "unknown link");
+        settings.EthernetEnabled = false;
+        settings.HdlcTcpEnabled = false;
+        settings.HdlcSerialEnabled = false;
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "no link on");
 
-        settings.Link = "hdlc";
-        settings.HdlcMode = "modem";
-        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "unknown way");
+        settings.HdlcTcpEnabled = true;
+        settings.HdlcTcpMode = "serial";
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "serial is not a way over TCP");
 
-        settings.HdlcMode = "tcp_client";
+        settings.HdlcTcpMode = "tcp_client";
         settings.HdlcPort = 70000;
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "port");
 
-        settings.HdlcMode = "serial";
         settings.HdlcPort = 10362;
+        settings.HdlcSerialEnabled = true;
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "no serial port");
 
         settings.SerialPort = "COM7";
@@ -219,6 +243,20 @@ public class ProtocolSettingsControllerTests
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "speed");
 
         Assert.That(File.Exists(Path.Combine(_data, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName)), Is.False);
+    }
+
+    /// <summary>
+    /// A node switched off may be saved with no link on.
+    /// </summary>
+    [Test]
+    public void XmsgNode_SwitchedOff_MayHaveNoLinkOn()
+    {
+        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        settings.Enabled = false;
+        settings.EthernetEnabled = false;
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<OkObjectResult>());
+        Assert.That(ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty()).EthernetEnabled, Is.False);
     }
 
     /// <summary>

@@ -37,7 +37,8 @@ public class EverySettingHasAnApiFieldTests
         yield return Case(typeof(DriveWireDriveConfiguration), typeof(DriveWireDriveSettingDto));
         yield return Case(typeof(XmsgHubServerConfiguration), typeof(XmsgHubSettingsDto));
         yield return Case(typeof(XmsgNodeServerConfiguration), typeof(XmsgNodeSettingsDto),
-            "ProgramToken=ProgramTokenSet+NewProgramToken", "Packs=@CosmosPackDto");
+            "ProgramToken=ProgramTokenSet+NewProgramToken", "Packs=@CosmosPackDto",
+            "Link=EthernetEnabled+HdlcTcpEnabled+HdlcSerialEnabled", "HdlcMode=HdlcTcpMode+HdlcSerialEnabled");
         yield return Case(typeof(SecurityServerConfiguration), typeof(SecuritySettingsDto));
         yield return Case(typeof(FirewallConfiguration), typeof(FirewallConfigDto));
         yield return Case(typeof(UnifiedMountEntry), typeof(MountDto), "Password=PasswordSet+NewPassword", "Folders=@StorageFolderSettingsDto");

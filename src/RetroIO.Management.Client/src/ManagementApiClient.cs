@@ -823,10 +823,16 @@ public sealed class ManagementApiClient : IDisposable
     /// Gets RetroServer's XMSG node settings (xmsgnode-config.json). The program token is never sent; only whether one is set.
     /// </summary>
     /// <remarks>
-    /// The settings are what is stored, which is what the node uses from its next start. They include the link to the
-    /// peer machine: Link is ethernet (the Ethernet setting, such as tcp:127.0.0.1:5010 for RetroServer's own hub) or
-    /// hdlc (one HDLC line). For hdlc, HdlcMode is tcp_client (connect to HdlcHost:HdlcPort), tcp_server (wait on
-    /// HdlcPort for the line to connect) or serial (SerialPort at SerialSpeed, 8N1).
+    /// The settings are what is stored, which is what the node uses from its next start. They include the links to the
+    /// peer machine, three independent switches of which any number may be on at once: EthernetEnabled (the Ethernet
+    /// setting, such as tcp:127.0.0.1:5010 for RetroServer's own hub), HdlcTcpEnabled (an HDLC line over TCP; HdlcTcpMode
+    /// is tcp_client to connect to HdlcHost:HdlcPort, or tcp_server to wait on HdlcPort for the line to connect) and
+    /// HdlcSerialEnabled (an HDLC line on SerialPort at SerialSpeed, 8N1). Every link that is on reaches the same peer
+    /// machine, PeerSystemNumber: they are several paths to one machine. The node sends on one path at a time, the first
+    /// that is up in the order Ethernet, HDLC over TCP, HDLC serial, and stays on it until it goes down; frames arriving
+    /// on any path are taken; when the sending path goes down, frames still waiting for it move to the next path that is
+    /// up. That order and failover are RetroIO's own rule, not measured on a real ND machine. With no link on, the node
+    /// does not start. A settings file from before the switches (with Link and HdlcMode) is read as its one link.
     /// </remarks>
     /// <returns>
     /// Settings envelope, or null on failure.
@@ -839,14 +845,20 @@ public sealed class ManagementApiClient : IDisposable
     /// the settings it started with until then.
     /// </summary>
     /// <remarks>
-    /// To serve over an HDLC line instead of Ethernet, set Link to hdlc and HdlcMode to tcp_client (with HdlcHost and
-    /// HdlcPort), tcp_server (with HdlcPort) or serial (with SerialPort and SerialSpeed, one of 9600 to 921600). The
-    /// node's own SystemNumber and the PeerSystemNumber of the machine on the line are needed either way. A refused
-    /// setting comes back with the reason in plain words and nothing is saved.
+    /// Switch each link on or off on its own; any number may be on at once, all reaching the same peer machine
+    /// (PeerSystemNumber) as several paths to it. EthernetEnabled uses the Ethernet setting. HdlcTcpEnabled uses
+    /// HdlcTcpMode: tcp_client (with HdlcHost and HdlcPort) or tcp_server (with HdlcPort). HdlcSerialEnabled uses
+    /// SerialPort and SerialSpeed (one of 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600; 8N1). The node sends
+    /// on the first path that is up in the order Ethernet, HDLC over TCP, HDLC serial, stays on it until it goes down,
+    /// takes frames from every path, and moves waiting frames to the next path that is up when the sending one goes
+    /// down (RetroIO's own rule, not measured on a real ND machine). A node switched on with no link on is refused,
+    /// because it would not start. The node's own SystemNumber and the PeerSystemNumber are needed either way. The old
+    /// fields Link and HdlcMode are gone; a client that still sends them changes no link. A refused setting comes back
+    /// with the reason in plain words and nothing is saved.
     /// </remarks>
     /// <param name="settings">
     /// Every setting; <see cref="XmsgNodeSettingsDto.NewProgramToken"/> null keeps the token, empty removes it. A link
-    /// field left null (or 0 for a number) keeps the stored value.
+    /// field left null (or 0 for a number, or an empty Ethernet) keeps the stored value.
     /// </param>
     /// <returns>
     /// The saved settings envelope, or null on failure.

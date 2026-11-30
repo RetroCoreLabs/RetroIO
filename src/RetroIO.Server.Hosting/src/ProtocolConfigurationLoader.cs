@@ -447,9 +447,11 @@ public static class ProtocolConfigurationLoader
     /// <remarks>
     /// Works like <see cref="LoadXmsgHubConfiguration"/>: a missing or unreadable file means the defaults (node off), and
     /// an existing file is never overwritten here. The keys XmsgNode:Enabled, XmsgNode:SystemNumber,
-    /// XmsgNode:PeerSystemNumber, XmsgNode:Ethernet, XmsgNode:Link, XmsgNode:HdlcMode, XmsgNode:HdlcHost, XmsgNode:HdlcPort,
+    /// XmsgNode:PeerSystemNumber, XmsgNode:EthernetEnabled, XmsgNode:Ethernet, XmsgNode:HdlcTcpEnabled, XmsgNode:HdlcTcpMode,
+    /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort,
     /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
-    /// override the loaded values.
+    /// override the loaded values. The old keys XmsgNode:Link and XmsgNode:HdlcMode are still taken, and switch on
+    /// exactly the one link they name, before the switch keys apply.
     /// </remarks>
     /// <param name="retroFsPath">
     /// The folder that holds the JSON file.
@@ -472,6 +474,9 @@ public static class ProtocolConfigurationLoader
             {
                 string json = File.ReadAllText(configPath);
                 config = JsonSerializer.Deserialize<XmsgNodeServerConfiguration>(json) ?? XmsgNodeServerConfiguration.GetDefault();
+
+                // A file from before the three link switches keeps its one link (Link and HdlcMode).
+                config.ResolveLinks();
             }
             catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
             {
@@ -515,13 +520,28 @@ public static class ProtocolConfigurationLoader
         if (!string.IsNullOrEmpty(ethernet))
             config.Ethernet = ethernet;
 
+        // The old single link choice, as before the three switches: it sets them so that exactly that one link is on.
         string? link = configuration["XmsgNode:Link"];
-        if (!string.IsNullOrEmpty(link))
-            config.Link = link;
-
         string? hdlcMode = configuration["XmsgNode:HdlcMode"];
-        if (!string.IsNullOrEmpty(hdlcMode))
-            config.HdlcMode = hdlcMode;
+        if (!string.IsNullOrEmpty(link) || !string.IsNullOrEmpty(hdlcMode))
+            config.ApplyOldLinkChoice(string.IsNullOrEmpty(link) ? null : link, string.IsNullOrEmpty(hdlcMode) ? null : hdlcMode);
+
+        // The switches themselves, after the old choice, so a switch named on the command line wins.
+        string? ethernetEnabled = configuration["XmsgNode:EthernetEnabled"];
+        if (!string.IsNullOrEmpty(ethernetEnabled) && bool.TryParse(ethernetEnabled, out bool ethernetOn))
+            config.EthernetEnabled = ethernetOn;
+
+        string? hdlcTcpEnabled = configuration["XmsgNode:HdlcTcpEnabled"];
+        if (!string.IsNullOrEmpty(hdlcTcpEnabled) && bool.TryParse(hdlcTcpEnabled, out bool hdlcTcpOn))
+            config.HdlcTcpEnabled = hdlcTcpOn;
+
+        string? hdlcTcpMode = configuration["XmsgNode:HdlcTcpMode"];
+        if (!string.IsNullOrEmpty(hdlcTcpMode))
+            config.HdlcTcpMode = hdlcTcpMode;
+
+        string? hdlcSerialEnabled = configuration["XmsgNode:HdlcSerialEnabled"];
+        if (!string.IsNullOrEmpty(hdlcSerialEnabled) && bool.TryParse(hdlcSerialEnabled, out bool hdlcSerialOn))
+            config.HdlcSerialEnabled = hdlcSerialOn;
 
         string? hdlcHost = configuration["XmsgNode:HdlcHost"];
         if (!string.IsNullOrEmpty(hdlcHost))

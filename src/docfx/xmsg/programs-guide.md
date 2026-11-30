@@ -28,9 +28,10 @@ is **off** until you switch it on.
 | `Enabled` | Runs the node | `false` |
 | `SystemNumber` | RetroServer's own XMSG system number. Must be unique on the network, and not the number an `xmsgrunner` on the same computer uses | none: required |
 | `PeerSystemNumber` | The one machine the node talks to (one only, for now) | none: required |
-| `Link` | How the node reaches its peer: `ethernet` (the `Ethernet` key) or `hdlc` (one HDLC line, the keys below). A file without this key means `ethernet` | `ethernet` |
-| `Ethernet` | The segment to join when `Link` is `ethernet`; normally RetroServer's own hub, which must be on as well (`xmsghub-config.json`) | `tcp:127.0.0.1:5010` |
-| `HdlcMode` | The way of the HDLC line: `tcp_client` (connect to `HdlcHost`:`HdlcPort`, such as an emulated ND machine's line bridge), `tcp_server` (wait on `HdlcPort` on this computer for the line to connect) or `serial` (`SerialPort` at `SerialSpeed`, 8N1, no flow control) | `tcp_client` |
+| `EthernetEnabled` | Joins the Ethernet segment in `Ethernet`. The three link switches are independent: any number may be on at once, and all reach the same `PeerSystemNumber` as several paths to it. With none on, the node does not start. A file from before the switches (with `Link` and `HdlcMode`) keeps its one link | `true` |
+| `Ethernet` | The segment to join when `EthernetEnabled` is on; normally RetroServer's own hub, which must be on as well (`xmsghub-config.json`) | `tcp:127.0.0.1:5010` |
+| `HdlcTcpEnabled`, `HdlcTcpMode` | An HDLC line over TCP: `tcp_client` (connect to `HdlcHost`:`HdlcPort`, such as an emulated ND machine's line bridge) or `tcp_server` (wait on `HdlcPort` on this computer for the line to connect) | `false`, `tcp_client` |
+| `HdlcSerialEnabled` | An HDLC line on `SerialPort` at `SerialSpeed`, 8N1, no flow control | `false` |
 | `HdlcHost`, `HdlcPort` | The TCP end of the HDLC line | `127.0.0.1`, `10362` |
 | `SerialPort`, `SerialSpeed` | The serial HDLC line: a port such as `COM3`, and 9600 to 921600 bits per second | none, `115200` |
 | `ProgramBindAddress`, `ProgramPort` | Where programs connect | `127.0.0.1`, `5011` |
@@ -39,6 +40,13 @@ is **off** until you switch it on.
 | `Motd` | Middle line of the login banner of RetroServer's own terminal server | built in |
 
 Every key can also be given for one run on RetroServer's command line, for example `--XmsgNode:Enabled=true`.
+
+**Several links to the one peer.** The node sends on one link at a time: the first that is up in the order Ethernet,
+HDLC over TCP, HDLC serial, and it stays on that link until it goes down. Frames arriving on any link are taken. When
+the sending link goes down, frames still waiting for it move to the next link that is up. ND's own XMSG keeps one
+datagram sequence per remote system and moves waiting datagrams to an alternative HDLC link when the main one fails
+(X-MESSAGE L release notes, ND-210373L); the order between Ethernet and HDLC, and taking frames on every link, are
+RetroIO's own rule and not measured on a real machine (BUGS.md).
 
 **RetroServer keeps no settings for programs.** A program tells RetroServer what it needs when it connects: the name
 to claim, the seats, the ports. The token is the only thing the two must agree on.

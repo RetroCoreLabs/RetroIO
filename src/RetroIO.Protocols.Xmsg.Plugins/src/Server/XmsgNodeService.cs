@@ -34,7 +34,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 {
     /// <summary>
     /// Runs an XMSG node inside a server program: it joins an Ethernet segment (normally the hub the
-    /// same program runs) or takes one HDLC line (over TCP or a serial port), and takes connections from client and server programs over gRPC.
+    /// same program runs), takes an HDLC line over TCP, takes an HDLC line on a serial port, or any of these
+    /// at once as several paths to its one peer (<see cref="MultiPathLink"/>), and takes connections from client and server programs over gRPC.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -48,10 +49,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// <c>Pump()</c> (<see cref="XmsgNodeOptions.DeliverInboundOnPump"/>), and gRPC requests are
     /// queued and done inside <see cref="PluginServerHost.Pump"/>. Both run here, one after the
     /// other, every 20 ms - the tick the runner uses, short enough for the TAD server's paired
-    /// replies (TAD-Message-Formats.md 22.16).
+    /// replies (TAD-Message-Formats.md 22.16). That holds for every link: an HDLC line's frames
+    /// are queued for the node the same way, and the node's frames for an HDLC line are queued
+    /// for the line's own loop, the one thread its LAPB may be touched from.
     /// </para>
     /// <para>
-    /// LIMITS, named in RetroIO <c>src/BUGS.md</c>: one peer only (the Ethernet link binds one, and an HDLC line has one), and
+    /// LIMITS, named in RetroIO <c>src/BUGS.md</c>: one peer only (the Ethernet link binds one, and an HDLC line has one; every link that is on reaches that same peer), and
     /// the bridge's ports come from a second port allocator beside the TAD server's.
     /// </para>
     /// </remarks>
@@ -155,42 +158,43 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return;
             }
 
-            // The link: Ethernet as before, or one HDLC line. A value that is neither is refused, never
-            // guessed at.
-            if (string.Equals(_options.Link, XmsgNodeServiceOptions.LinkHdlc, StringComparison.OrdinalIgnoreCase))
+            // NO LINK ON: the node does not start, the same as a link setting that cannot be used.
+            // A node with no way to its peer would only hold the program port open for nothing.
+            if (!_options.EthernetEnabled && !_options.HdlcTcpEnabled && !_options.HdlcSerialEnabled)
             {
-                await RunHdlcAsync(stoppingToken);
+                Telemetry.Log(LogLevel.Error, "XMSG node: no link is switched on (Ethernet, HDLC over TCP, HDLC on a serial port); the node is not started.");
                 return;
             }
 
-            if (!string.Equals(_options.Link, XmsgNodeServiceOptions.LinkEthernet, StringComparison.OrdinalIgnoreCase))
+            // Every link that is on is checked before anything opens: one bad setting stops the
+            // node, never guessed at and never quietly left out.
+            string? refused = CheckHdlcSettings();
+            if (refused != null)
             {
-                Telemetry.Log(LogLevel.Error, "XMSG node: the link setting is not understood (ethernet or hdlc); the node is not started.",
-                    new KeyValuePair<string, string>("link", _options.Link ?? string.Empty));
+                Telemetry.Log(LogLevel.Error, "XMSG node: " + refused + " The node is not started.",
+                    new KeyValuePair<string, string>("hdlcTcpMode", _options.HdlcTcpMode ?? string.Empty));
                 return;
             }
 
-            IEthernetBackend? backend = EthernetBackendFactory.FromSpec(_options.Ethernet);
-            if (backend == null)
+            IEthernetBackend? backend = null;
+            if (_options.EthernetEnabled)
             {
-                Telemetry.Log(LogLevel.Error, "XMSG node: the Ethernet setting is not understood; the node is not started.",
-                    new KeyValuePair<string, string>("ethernet", _options.Ethernet ?? string.Empty));
-                return;
+                backend = EthernetBackendFactory.FromSpec(_options.Ethernet);
+                if (backend == null)
+                {
+                    Telemetry.Log(LogLevel.Error, "XMSG node: the Ethernet setting is not understood; the node is not started.",
+                        new KeyValuePair<string, string>("ethernet", _options.Ethernet ?? string.Empty));
+                    return;
+                }
             }
 
             ushort self = _options.SystemNumber;
             ushort peer = _options.PeerSystemNumber;
-            using EthernetLink link = new EthernetLink("eth:" + peer, self, peer, backend);
-            link.Log = Log;
 
-            // A datagram held back behind the send window is NOT sent, and nothing else says so: the
-            // send call reports it as taken. Without this line a reply that never left looked, in the
-            // log, exactly like a reply the peer ignored (live test from D102, 2026-11-22).
-            link.DatagramParked += delegate (EthernetLink parkedOn, int byteCount, int queueDepth)
-            {
-                Interlocked.Increment(ref _datagramsParked);
-                Log($"[link] {parkedOn.Name}: datagram of {byteCount} bytes held back, {queueDepth} waiting ({parkedOn.ParkedDetail})");
-            };
+            // ONE NODE ON TOP OF EVERY LINK. XMSG keeps the datagram sequence per remote system,
+            // not per link (MultiPathLink remarks), so the links share one node, one TAD server,
+            // one file server and one program port.
+            using MultiPathLink paths = new MultiPathLink("peer:" + peer, 3) { Log = Log };
 
             // The bridge: every connected program's ports and names live in its kernel and name table.
             XmsgKernelServer bridge = XmsgKernelServer.Create(self, (ushort)Environment.TickCount, BridgeName, 4);
@@ -198,58 +202,81 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             List<RoutingTableEntry> routes = BuildRoutes(self, peer);
             RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? fileServer = CreateFileServer();
 
-            XmsgHostedNode node = XmsgNodeBuilder.Build(link, self, routes, new XmsgNodeOptions
+            // The paths in the order they are tried for sending: Ethernet, HDLC over TCP, HDLC on a
+            // serial port. The order is our rule, not measured (MultiPathLink remarks).
+            EthernetLink? ethernet = null;
+            int ethernetPath = -1;
+            if (backend != null)
+            {
+                ethernet = new EthernetLink("eth:" + peer, self, peer, backend);
+                ethernet.Log = Log;
+                EthernetLink carried = ethernet;
+
+                // The hub connection is part of being up: a hub that went away cannot carry frames.
+                ethernetPath = paths.AddPath("Ethernet " + _options.Ethernet, false, () => carried.IsBackendConnected);
+            }
+
+            HdlcLine? tcpLine = null;
+            if (_options.HdlcTcpEnabled)
+            {
+                string mode = _options.HdlcTcpMode.ToLowerInvariant();
+                tcpLine = new HdlcLine(mode, DescribeLine(mode));
+                tcpLine.Path = paths.AddPath("HDLC " + tcpLine.Where, true, null);
+            }
+
+            HdlcLine? serialLine = null;
+            if (_options.HdlcSerialEnabled)
+            {
+                serialLine = new HdlcLine(HdlcSerialWay, DescribeLine(HdlcSerialWay));
+                serialLine.Path = paths.AddPath("HDLC " + serialLine.Where, true, null);
+            }
+
+            XmsgHostedNode node = XmsgNodeBuilder.Build(paths, self, routes, new XmsgNodeOptions
             {
                 FileServer = fileServer,
                 StateDirectory = _options.StateDirectory,
                 Motd = _options.Motd,
                 Log = Log,
+                // Frames from every link are queued and handled on this service's own loop, the one
+                // thread that touches the node.
                 DeliverInboundOnPump = true,
                 ExtraServers = new IXmsgServer[] { bridge },
             });
-
-            if (!link.Start())
-            {
-                Telemetry.Log(LogLevel.Error, "XMSG node: the Ethernet link did not start; the node is not running.",
-                    new KeyValuePair<string, string>("system", self.ToString()),
-                    new KeyValuePair<string, string>("ethernet", _options.Ethernet ?? string.Empty));
-                return;
-            }
 
             // A restart opens a NEW network connection and sends the XMSG INIT first, as a restarting
             // SINTRAN does (hub capture 2026-11-21, DOC/captures/2026-11-21-xmsg-restart-d102-over-
             // ethernet-hub.pcap). Measured live against D100 the same day: after it D100 counted from
             // 0 with us, so no saved message number is needed on Ethernet. Our own counter is set
             // to 0 too, because the peer's now is. The confirm arrives on the receive thread, so it
-            // only raises a flag; the INIT is sent from the pump loop below.
+            // only raises a flag; the INIT is sent from the pump loop below. The counter is the
+            // peer's, not the link's, so this also holds for the HDLC lines to the same peer.
             int connectionOpened = 0;
-            link.ConnectionOpened += delegate (EthernetLink opened)
+            if (ethernet != null)
             {
-                Interlocked.Exchange(ref connectionOpened, 1);
-            };
+                // A datagram held back behind the send window is NOT sent, and nothing else says so: the
+                // send call reports it as taken. Without this line a reply that never left looked, in the
+                // log, exactly like a reply the peer ignored (live test from D102, 2026-11-22).
+                ethernet.DatagramParked += delegate (EthernetLink parkedOn, int byteCount, int queueDepth)
+                {
+                    Interlocked.Increment(ref _datagramsParked);
+                    Log($"[link] {parkedOn.Name}: datagram of {byteCount} bytes held back, {queueDepth} waiting ({parkedOn.ParkedDetail})");
+                };
 
-            // WAIT FOR THE HUB CONNECTION BEFORE THE REOPEN. The TCP backend connects on its own
-            // thread and drops every frame sent before that, so a reopen sent at once was lost, the
-            // link waited for ever for a confirm with its send window at 0, and every answer to the
-            // peer was held back (live test from D102, 2026-11-22: "NO ANSWER FROM REMOTE SYSTEM").
-            while (!link.IsBackendConnected && !stoppingToken.IsCancellationRequested)
-            {
-                try
+                ethernet.ConnectionOpened += delegate (EthernetLink opened)
                 {
-                    await Task.Delay(TickMs, stoppingToken);
-                }
-                catch (OperationCanceledException)
+                    Interlocked.Exchange(ref connectionOpened, 1);
+                };
+
+                paths.Attach(ethernetPath, ethernet);
+                if (!ethernet.Start())
                 {
-                    break;
+                    Telemetry.Log(LogLevel.Error, "XMSG node: the Ethernet link did not start; the node is not running.",
+                        new KeyValuePair<string, string>("system", self.ToString()),
+                        new KeyValuePair<string, string>("ethernet", _options.Ethernet ?? string.Empty));
+                    ethernet.Dispose();
+                    return;
                 }
             }
-
-            if (stoppingToken.IsCancellationRequested)
-            {
-                return;
-            }
-
-            link.Reopen();
 
             WebApplication web;
             try
@@ -261,18 +288,37 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 Telemetry.Log(LogLevel.Error, ex, "XMSG node: the port for programs could not be opened.",
                     new KeyValuePair<string, string>("system", self.ToString()),
                     new KeyValuePair<string, string>("address", _options.PluginBindAddress + ":" + _options.PluginPort));
+                ethernet?.Dispose();
                 return;
             }
 
+            // The HDLC lines run on their own loops until the node stops; their own token, so they
+            // stop only after the TAD users have been logged out over them.
+            using CancellationTokenSource linesStop = new CancellationTokenSource();
+            Task tcpTask = tcpLine != null ? RunHdlcLineLoopAsync(tcpLine, paths, peer, linesStop.Token) : Task.CompletedTask;
+            Task serialTask = serialLine != null ? RunHdlcLineLoopAsync(serialLine, paths, peer, linesStop.Token) : Task.CompletedTask;
+
             Telemetry.Log(LogLevel.Information,
-                $"XMSG node {self} is up on {_options.Ethernet}, peer {peer}. Programs connect to http://{_options.PluginBindAddress}:{_options.PluginPort}.",
+                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine)}. Programs connect to http://{_options.PluginBindAddress}:{_options.PluginPort}.",
                 new KeyValuePair<string, string>("system", self.ToString()),
                 new KeyValuePair<string, string>("peer", peer.ToString()));
 
+            // WAIT FOR THE HUB CONNECTION BEFORE THE REOPEN. The TCP backend connects on its own
+            // thread and drops every frame sent before that, so a reopen sent at once was lost, the
+            // link waited for ever for a confirm with its send window at 0, and every answer to the
+            // peer was held back (live test from D102, 2026-11-22: "NO ANSWER FROM REMOTE SYSTEM").
+            // Checked every turn of the loop, so the HDLC lines are served meanwhile.
+            bool reopened = ethernet == null;
             try
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
+                    if (!reopened && ethernet!.IsBackendConnected)
+                    {
+                        ethernet.Reopen();
+                        reopened = true;
+                    }
+
                     if (Interlocked.Exchange(ref connectionOpened, 0) == 1)
                     {
                         Interlocked.Increment(ref _connectionsOpened);
@@ -284,13 +330,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     programs.Pump();
                     node.Host.Pump();
 
-                    if (!PeerHeard && link.HasLearnedPeer)
+                    bool heard = (ethernet != null && ethernet.HasLearnedPeer)
+                        || (tcpLine != null && tcpLine.Heard)
+                        || (serialLine != null && serialLine.Heard);
+                    if (heard && !PeerHeard)
                     {
-                        PeerHeard = true;
                         Telemetry.Log(LogLevel.Information, $"XMSG node {self}: heard from {peer}; the link is up.",
                             new KeyValuePair<string, string>("peer", peer.ToString()));
                     }
 
+                    PeerHeard = heard;
                     ConnectedPrograms = programs.CopySessions().Length;
 
                     try
@@ -308,12 +357,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             finally
             {
                 // LOG THE TAD USERS OUT WHILE WE CAN STILL SEND. Stopping with sessions open left
-                // D100's XMSG holding half a session and killed it (2026-08-17). Ethernet has no
-                // LAPB, so there is no DISC to send after.
-                if (XmsgNodeShutdown.LogOutTadSessions(node, Log) > 0)
+                // D100's XMSG holding half a session and killed it (2026-08-17). The goodbyes go
+                // on the path the node sends on; an HDLC line sends what is queued for it before
+                // its LAPB DISC (its Stopping handler).
+                if (XmsgNodeShutdown.LogOutTadSessions(node, Log) > 0 && ethernet != null
+                    && string.Equals(paths.SendingPathName, "Ethernet " + _options.Ethernet, StringComparison.Ordinal))
                 {
-                    await XmsgNodeShutdown.WaitForEthernetQueueAsync(link, ShutdownGrace, Log);
+                    await XmsgNodeShutdown.WaitForEthernetQueueAsync(ethernet, ShutdownGrace, Log);
                 }
+
+                linesStop.Cancel();
+                await Task.WhenAll(tcpTask, serialTask);
+                ethernet?.Dispose();
 
                 await web.StopAsync(CancellationToken.None);
                 await web.DisposeAsync();
@@ -322,27 +377,36 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
-        /// Runs the node on one HDLC line: over TCP (dialling the line, or waiting for it to dial us)
-        /// or on a serial port. The line is opened again whenever it closes, until the service stops.
+        /// Runs one HDLC line (over TCP, dialling it or waiting for it, or on a serial port) as a path
+        /// of the node, opening it again whenever it closes, until the node stops.
         /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="paths">
+        /// The node's paths to the peer.
+        /// </param>
+        /// <param name="peer">
+        /// The configured peer's system number.
+        /// </param>
         /// <param name="stoppingToken">
-        /// Stops the node.
+        /// Stops the line.
         /// </param>
         /// <returns>
-        /// A task that ends when the node has stopped.
+        /// A task that ends when the line has stopped.
         /// </returns>
         /// <remarks>
         /// <para>
         /// The same layers as the COSMOS file source's HDLC link (<c>CosmosLink</c>) and the RetroXmsg
-        /// runner's HDLC path: the line's byte stream, LAPB (<c>LapbLayer</c>), the LAPB adapter, and
-        /// above it the same node the Ethernet path builds. Nothing above the link knows which one
-        /// carries it.
+        /// runner's HDLC path: the line's byte stream, LAPB (<c>LapbLayer</c>), and the LAPB adapter,
+        /// put on the node as one path of <see cref="MultiPathLink"/>. Nothing above the link knows
+        /// which path carries a frame.
         /// </para>
         /// <para>
-        /// ONE LOOP STILL TOUCHES THE NODE: the adapter's own loop. It raises a tick at least every
-        /// 20 ms and after every frame read, and the programs and the node are pumped there, on that
-        /// one thread, as the Ethernet path does in its own loop. A program's call can wait up to one
-        /// tick here; the Ethernet path answers at once.
+        /// THE NODE OUTLIVES THE LINE. A line that closes and opens again meets the same node, the
+        /// same TAD sessions and the same datagram sequence, as ND keeps the system's sequence when a
+        /// link stops (MultiPathLink remarks). Before several links, the node was built again for
+        /// every line.
         /// </para>
         /// <para>
         /// NO XMSG RESTART ANNOUNCEMENT on HDLC. The RetroXmsg runner measured it against D100 over
@@ -351,93 +415,45 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// folder instead, which the peer remembers across our restarts.
         /// </para>
         /// </remarks>
-        private async Task RunHdlcAsync(CancellationToken stoppingToken)
+        private async Task RunHdlcLineLoopAsync(HdlcLine line, MultiPathLink paths, ushort peer, CancellationToken stoppingToken)
         {
             ushort self = _options.SystemNumber;
-            ushort peer = _options.PeerSystemNumber;
-            string? refused = CheckHdlcSettings();
-            if (refused != null)
+            while (!stoppingToken.IsCancellationRequested)
             {
-                Telemetry.Log(LogLevel.Error, "XMSG node: " + refused + " The node is not started.",
-                    new KeyValuePair<string, string>("hdlcMode", _options.HdlcMode ?? string.Empty));
-                return;
-            }
-
-            string mode = _options.HdlcMode.ToLowerInvariant();
-            string where = DescribeLine(mode);
-
-            XmsgKernelServer bridge = XmsgKernelServer.Create(self, (ushort)Environment.TickCount, BridgeName, 4);
-            PluginServerHost programs = CreatePrograms(bridge);
-            List<RoutingTableEntry> routes = BuildRoutes(self, peer);
-            RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? fileServer = CreateFileServer();
-
-            WebApplication? web = null;
-            try
-            {
-                while (!stoppingToken.IsCancellationRequested)
+                IByteDuplex? duplex = await OpenLineAsync(line.Mode, line.Where, stoppingToken);
+                if (duplex == null)
                 {
-                    IByteDuplex? line = await OpenLineAsync(mode, where, stoppingToken);
-                    if (line == null)
-                    {
-                        break;
-                    }
-
-                    try
-                    {
-                        if (web == null)
-                        {
-                            try
-                            {
-                                web = await StartProgramPortAsync(programs, stoppingToken);
-                            }
-                            catch (Exception ex) when (ex is System.IO.IOException || ex is InvalidOperationException || ex is FormatException)
-                            {
-                                Telemetry.Log(LogLevel.Error, ex, "XMSG node: the port for programs could not be opened.",
-                                    new KeyValuePair<string, string>("system", self.ToString()),
-                                    new KeyValuePair<string, string>("address", _options.PluginBindAddress + ":" + _options.PluginPort));
-                                return;
-                            }
-
-                            Telemetry.Log(LogLevel.Information,
-                                $"XMSG node {self} is up on HDLC {where}, peer {peer}. Programs connect to http://{_options.PluginBindAddress}:{_options.PluginPort}.",
-                                new KeyValuePair<string, string>("system", self.ToString()),
-                                new KeyValuePair<string, string>("peer", peer.ToString()));
-                        }
-
-                        await RunLineAsync(line, where, self, peer, routes, programs, bridge, fileServer, stoppingToken);
-                    }
-                    finally
-                    {
-                        (line as IDisposable)?.Dispose();
-                    }
-
-                    if (!stoppingToken.IsCancellationRequested)
-                    {
-                        Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: the HDLC line {where} closed; opening it again.",
-                            new KeyValuePair<string, string>("peer", peer.ToString()));
-                    }
-                }
-            }
-            finally
-            {
-                if (web != null)
-                {
-                    await web.StopAsync(CancellationToken.None);
-                    await web.DisposeAsync();
+                    break;
                 }
 
-                Telemetry.Log(LogLevel.Information, $"XMSG node {self} stopped.");
+                try
+                {
+                    await RunLineAsync(duplex, line, paths, self, peer, stoppingToken);
+                }
+                finally
+                {
+                    (duplex as IDisposable)?.Dispose();
+                }
+
+                if (!stoppingToken.IsCancellationRequested)
+                {
+                    Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: the HDLC line {line.Where} closed; opening it again.",
+                        new KeyValuePair<string, string>("peer", peer.ToString()));
+                }
             }
         }
 
         /// <summary>
-        /// Runs the node on one open HDLC line until the line closes or the service stops.
+        /// Runs one open HDLC line as a path of the node until the line closes or the node stops.
         /// </summary>
-        /// <param name="line">
-        /// The open line.
+        /// <param name="duplex">
+        /// The open line's byte stream.
         /// </param>
-        /// <param name="where">
-        /// The line in words, for the log.
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="paths">
+        /// The node's paths to the peer.
         /// </param>
         /// <param name="self">
         /// Our system number.
@@ -445,87 +461,62 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <param name="peer">
         /// The configured peer's system number.
         /// </param>
-        /// <param name="routes">
-        /// The routes: ourselves and the peer as a neighbour.
-        /// </param>
-        /// <param name="programs">
-        /// The host of the connected programs.
-        /// </param>
-        /// <param name="bridge">
-        /// The programs' server on the node.
-        /// </param>
-        /// <param name="fileServer">
-        /// The file server, or null.
-        /// </param>
         /// <param name="stoppingToken">
-        /// Stops the node.
+        /// Stops the line.
         /// </param>
         /// <returns>
-        /// A task that ends when the line has closed or the service stops.
+        /// A task that ends when the line has closed or the node stops.
         /// </returns>
         private async Task RunLineAsync(
-            IByteDuplex line,
-            string where,
+            IByteDuplex duplex,
+            HdlcLine line,
+            MultiPathLink paths,
             ushort self,
             ushort peer,
-            List<RoutingTableEntry> routes,
-            PluginServerHost programs,
-            XmsgKernelServer bridge,
-            RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? fileServer,
             CancellationToken stoppingToken)
         {
             LapbLayer lapb = new LapbLayer(self);
-            using LapbLayerAdapter adapter = new LapbLayerAdapter("hdlc:" + where, line, lapb) { Log = Log };
-            XmsgHostedNode node = XmsgNodeBuilder.Build(adapter, self, routes, new XmsgNodeOptions
-            {
-                FileServer = fileServer,
-                StateDirectory = _options.StateDirectory,
-                Motd = _options.Motd,
-                Log = Log,
-                DeliverInboundOnPump = true,
-                ExtraServers = new IXmsgServer[] { bridge },
-            });
-
-            PeerHeard = false;
+            using LapbLayerAdapter adapter = new LapbLayerAdapter("hdlc:" + line.Where, duplex, lapb) { Log = Log };
+            line.Heard = false;
             adapter.StatusChanged += delegate (ILink changed, LinkStatus oldStatus, LinkStatus newStatus, string reason)
             {
                 Log($"[link] {changed.Name}: {oldStatus} -> {newStatus} ({reason})");
             };
 
-            // Every turn of the adapter's loop, on its own thread: the programs' requests, then the
-            // node's queued frames and timed sends.
+            // Every turn of the adapter's loop, on its own thread: the frames the node queued for
+            // this line go to LAPB here, the one thread LAPB may be touched from.
             adapter.LoopTick += delegate
             {
-                programs.Pump();
-                node.Host.Pump();
+                paths.SendQueued(line.Path);
 
-                if (!PeerHeard && lapb.IsUp && lapb.PeerNode > 0)
+                if (!line.Heard && lapb.IsUp && lapb.PeerNode > 0)
                 {
-                    PeerHeard = true;
+                    line.Heard = true;
                     Interlocked.Increment(ref _connectionsOpened);
-                    Telemetry.Log(LogLevel.Information, $"XMSG node {self}: LAPB is up to {lapb.PeerNode} on {where}; the link is up.",
+                    Telemetry.Log(LogLevel.Information, $"XMSG node {self}: LAPB is up to {lapb.PeerNode} on {line.Where}; the line is up.",
                         new KeyValuePair<string, string>("peer", lapb.PeerNode.ToString()));
                     if (lapb.PeerNode != peer)
                     {
                         // The routes name the configured peer, so frames for the machine really on
                         // the line are not routed to it. Said, not corrected: the setting is wrong.
                         Telemetry.Log(LogLevel.Warning,
-                            $"XMSG node {self}: the machine on the HDLC line is {lapb.PeerNode}, but the peer setting is {peer}. Set the peer's system number to {lapb.PeerNode}.",
+                            $"XMSG node {self}: the machine on the HDLC line {line.Where} is {lapb.PeerNode}, but the peer setting is {peer}. Set the peer's system number to {lapb.PeerNode}.",
                             new KeyValuePair<string, string>("peer", peer.ToString()));
                     }
                 }
-
-                ConnectedPrograms = programs.CopySessions().Length;
             };
 
-            // On the way down, while the line can still carry it: log the TAD users out, then say
-            // goodbye at the link layer. The adapter sends both before it ends (its closing flush).
+            // On the way down, while the line can still carry it: the frames still queued for this
+            // line (the TAD users' logouts when the node stops), then goodbye at the link layer. The
+            // adapter sends both before it ends (its closing flush). The TAD users are NOT logged
+            // out when only this line closes: the node and its sessions live on over another path.
             adapter.Stopping += delegate
             {
-                XmsgNodeShutdown.LogOutTadSessions(node, Log);
+                paths.SendQueued(line.Path);
                 XmsgNodeShutdown.DisconnectLapb(lapb, Log);
             };
 
+            paths.Attach(line.Path, adapter);
             adapter.Initiate();
             try
             {
@@ -533,22 +524,27 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
             catch (OperationCanceledException)
             {
-                // The service is stopping.
+                // The node is stopping.
             }
             catch (System.IO.IOException ex)
             {
-                Telemetry.Log(LogLevel.Warning, ex, $"XMSG node {self}: the HDLC line {where} failed.",
+                Telemetry.Log(LogLevel.Warning, ex, $"XMSG node {self}: the HDLC line {line.Where} failed.",
                     new KeyValuePair<string, string>("peer", peer.ToString()));
             }
-
-            PeerHeard = false;
+            finally
+            {
+                // Off the node before the adapter goes: what was still queued for it moves to
+                // another path that is up.
+                line.Heard = false;
+                paths.Detach(line.Path);
+            }
         }
 
         /// <summary>
-        /// Opens the HDLC line, trying again every few seconds until it opens or the service stops.
+        /// Opens an HDLC line, trying again every few seconds until it opens or the node stops.
         /// </summary>
         /// <param name="mode">
-        /// The way of the line, in lower case.
+        /// The way of the line, in lower case: <c>tcp_client</c>, <c>tcp_server</c> or the serial way.
         /// </param>
         /// <param name="where">
         /// The line in words, for the log.
@@ -557,7 +553,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Stops the trying.
         /// </param>
         /// <returns>
-        /// The open line, or null when the service stopped first.
+        /// The open line, or null when the node stopped first.
         /// </returns>
         /// <remarks>
         /// A machine is often started after RetroServer, so a line that cannot be opened yet is said
@@ -570,7 +566,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             {
                 try
                 {
-                    if (mode == XmsgNodeServiceOptions.HdlcSerial)
+                    if (mode == HdlcSerialWay)
                     {
                         // The same HDLC byte stream as over TCP, on a cable: 8N1, no flow control.
                         RetroIO.Protocols.Xmsg.Hosting.FileSources.SerialPortOpener open =
@@ -595,7 +591,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 {
                     return null;
                 }
-                catch (Exception ex) when (ex is System.Net.Sockets.SocketException || ex is System.IO.IOException)
+                catch (Exception ex) when (ex is System.Net.Sockets.SocketException || ex is System.IO.IOException || ex is UnauthorizedAccessException)
                 {
                     if (!told)
                     {
@@ -619,32 +615,35 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
-        /// Checks the HDLC settings.
+        /// Checks the settings of the HDLC lines that are switched on.
         /// </summary>
         /// <returns>
         /// Null when they are usable, or why not in plain words.
         /// </returns>
         private string? CheckHdlcSettings()
         {
-            string mode = (_options.HdlcMode ?? string.Empty).ToLowerInvariant();
-            if (mode == XmsgNodeServiceOptions.HdlcSerial)
+            if (_options.HdlcSerialEnabled)
             {
                 if (string.IsNullOrWhiteSpace(_options.SerialPort))
                 {
-                    return "the HDLC line is a serial port, but no port is set.";
+                    return "the HDLC line on a serial port is switched on, but no port is set.";
                 }
 
                 if (Array.IndexOf(SerialBridgeTransport.Speeds, _options.SerialSpeed) < 0)
                 {
                     return "the serial speed " + _options.SerialSpeed + " is not one of " + string.Join(", ", SerialBridgeTransport.Speeds) + ".";
                 }
+            }
 
+            if (!_options.HdlcTcpEnabled)
+            {
                 return null;
             }
 
+            string mode = (_options.HdlcTcpMode ?? string.Empty).ToLowerInvariant();
             if (mode != XmsgNodeServiceOptions.HdlcTcpConnect && mode != XmsgNodeServiceOptions.HdlcTcpWait)
             {
-                return "the HDLC way is not understood (tcp_client, tcp_server or serial).";
+                return "the way of the HDLC line over TCP is not understood (tcp_client or tcp_server).";
             }
 
             if (_options.HdlcPort < 1 || _options.HdlcPort > 65535)
@@ -661,7 +660,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
-        /// Says where the HDLC line is, for the log.
+        /// Says where an HDLC line is, for the log.
         /// </summary>
         /// <param name="mode">
         /// The way of the line, in lower case.
@@ -671,7 +670,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </returns>
         private string DescribeLine(string mode)
         {
-            if (mode == XmsgNodeServiceOptions.HdlcSerial)
+            if (mode == HdlcSerialWay)
             {
                 return "serial " + _options.SerialPort + " at " + _options.SerialSpeed + " bits per second";
             }
@@ -682,6 +681,39 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
 
             return "tcp port " + _options.HdlcPort + " on 127.0.0.1 (waiting)";
+        }
+
+        /// <summary>
+        /// Says which links are on, for the start-up line.
+        /// </summary>
+        /// <param name="tcpLine">
+        /// The HDLC line over TCP, or null.
+        /// </param>
+        /// <param name="serialLine">
+        /// The HDLC line on a serial port, or null.
+        /// </param>
+        /// <returns>
+        /// The links in words.
+        /// </returns>
+        private string DescribeLinks(HdlcLine? tcpLine, HdlcLine? serialLine)
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder(128);
+            if (_options.EthernetEnabled)
+            {
+                text.Append("Ethernet ").Append(_options.Ethernet);
+            }
+
+            if (tcpLine != null)
+            {
+                text.Append(text.Length > 0 ? " and " : string.Empty).Append("HDLC ").Append(tcpLine.Where);
+            }
+
+            if (serialLine != null)
+            {
+                text.Append(text.Length > 0 ? " and " : string.Empty).Append("HDLC ").Append(serialLine.Where);
+            }
+
+            return text.ToString();
         }
 
         /// <summary>
@@ -805,6 +837,60 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private void Log(string message)
         {
             Telemetry.Log(LogLevel.Information, message);
+        }
+
+        /// <summary>
+        /// The way of the HDLC line on a serial port, inside the service.
+        /// </summary>
+        private const string HdlcSerialWay = "serial";
+
+        /// <summary>
+        /// One HDLC line of the node: how it is reached, its path on the node, and whether its
+        /// LAPB has come up to the peer.
+        /// </summary>
+        private sealed class HdlcLine
+        {
+            /// <summary>
+            /// Initialises the line.
+            /// </summary>
+            /// <param name="mode">
+            /// The way of the line, in lower case.
+            /// </param>
+            /// <param name="where">
+            /// The line in words.
+            /// </param>
+            public HdlcLine(string mode, string where)
+            {
+                Mode = mode;
+                Where = where;
+            }
+
+            /// <summary>
+            /// Gets the way of the line, in lower case.
+            /// </summary>
+            public string Mode { get; }
+
+            /// <summary>
+            /// Gets the line in words.
+            /// </summary>
+            public string Where { get; }
+
+            /// <summary>
+            /// Gets or sets the line's path number on the node.
+            /// </summary>
+            public int Path { get; set; }
+
+            /// <summary>
+            /// Gets or sets a value indicating whether LAPB is up to the peer on the open line.
+            /// Written on the line's loop, read on the node's.
+            /// </summary>
+            public bool Heard
+            {
+                get { return Volatile.Read(ref _heard); }
+                set { Volatile.Write(ref _heard, value); }
+            }
+
+            private bool _heard;
         }
     }
 }

@@ -89,31 +89,43 @@ public class XmsgNodeSettingsDto
     /// <summary>
     /// Gets or sets the one machine the node talks to; 0 means not set.
     /// </summary>
-    [System.ComponentModel.Description("The system number of the one machine the node talks to, for example 100. 0 means not set. On an HDLC line the machine also says its number when the line comes up; a different number is logged as a warning.")]
+    [System.ComponentModel.Description("The system number of the one machine the node talks to, for example 100. 0 means not set. Every link that is on reaches this same machine. On an HDLC line the machine also says its number when the line comes up; a different number is logged as a warning.")]
     public int PeerSystemNumber { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the node joins the Ethernet segment; null when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("Switches the Ethernet link on or off (the segment in Ethernet). Ethernet, HDLC over TCP and HDLC on a serial port are independent switches; any number may be on at once, and all of them reach the same peer machine (PeerSystemNumber) as several paths to it. The node sends on one path at a time: the first that is up in the order Ethernet, HDLC over TCP, HDLC serial, and it stays on that path until it goes down. Frames arriving on any path are taken. When the sending path goes down, frames still waiting for it move to the next path that is up; frames already inside a dropped HDLC line's LAPB are not moved. This order and failover are RetroIO's own rule, not measured on a real ND machine. With none on, the node does not start and says so in the log. A settings file from before these switches keeps its one link. Left out (null) when saving keeps the stored value.")]
+    public bool? EthernetEnabled { get; set; }
 
     /// <summary>
     /// Gets or sets the Ethernet segment to join, for example <c>tcp:127.0.0.1:5010</c>.
     /// </summary>
-    [System.ComponentModel.Description("The Ethernet segment to join when Link is ethernet: tcp:host:port (a hub, RetroServer's own is tcp:127.0.0.1:5010), udp:group:port, or pcap:adapter. Kept but not used when Link is hdlc.")]
+    [System.ComponentModel.Description("The Ethernet segment to join when EthernetEnabled is on: tcp:host:port (a hub, RetroServer's own is tcp:127.0.0.1:5010), udp:group:port, or pcap:adapter. Kept but not used while Ethernet is off. Empty when saving keeps the stored value.")]
     public string Ethernet { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets how the node reaches its peer: <c>ethernet</c> or <c>hdlc</c>.
+    /// Gets or sets whether the node runs an HDLC line over TCP; null when saving keeps the stored value.
     /// </summary>
-    [System.ComponentModel.Description("How the node reaches its peer: ethernet (the Ethernet setting) or hdlc (one HDLC line, set by HdlcMode and the fields under it). A settings file from before this field means ethernet. Left out (null) when saving keeps the stored value.")]
-    public string? Link { get; set; }
+    [System.ComponentModel.Description("Switches the HDLC line over TCP on or off, set by HdlcTcpMode, HdlcHost and HdlcPort. Ethernet, HDLC over TCP and HDLC on a serial port are independent switches; any number may be on at once, and all of them reach the same peer machine (PeerSystemNumber) as several paths to it. The node sends on one path at a time: the first that is up in the order Ethernet, HDLC over TCP, HDLC serial, and it stays on that path until it goes down. Frames arriving on any path are taken. When the sending path goes down, frames still waiting for it move to the next path that is up; frames already inside a dropped HDLC line's LAPB are not moved. This order and failover are RetroIO's own rule, not measured on a real ND machine. With none on, the node does not start and says so in the log. Left out (null) when saving keeps the stored value.")]
+    public bool? HdlcTcpEnabled { get; set; }
 
     /// <summary>
-    /// Gets or sets the way of the HDLC line: <c>tcp_client</c>, <c>tcp_server</c> or <c>serial</c>.
+    /// Gets or sets the way of the HDLC line over TCP: <c>tcp_client</c> or <c>tcp_server</c>.
     /// </summary>
-    [System.ComponentModel.Description("The way of the HDLC line when Link is hdlc: tcp_client (the node connects to a TCP port that carries the machine's HDLC line, such as an emulated ND machine's line bridge), tcp_server (the node waits on a TCP port of this computer for the line to connect to it), or serial (a serial port of this computer cabled to the machine's HDLC line). Left out (null) when saving keeps the stored value.")]
-    public string? HdlcMode { get; set; }
+    [System.ComponentModel.Description("The way of the HDLC line over TCP when HdlcTcpEnabled is on: tcp_client (the node connects to a TCP port that carries the machine's HDLC line, such as an emulated ND machine's line bridge, at HdlcHost:HdlcPort) or tcp_server (the node waits on HdlcPort of this computer, on 127.0.0.1, for the line to connect to it). Left out (null) when saving keeps the stored value.")]
+    public string? HdlcTcpMode { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the node runs an HDLC line on a serial port; null when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("Switches the HDLC line on a serial port of this computer on or off, set by SerialPort and SerialSpeed. Ethernet, HDLC over TCP and HDLC on a serial port are independent switches; any number may be on at once, and all of them reach the same peer machine (PeerSystemNumber) as several paths to it. The node sends on one path at a time: the first that is up in the order Ethernet, HDLC over TCP, HDLC serial, and it stays on that path until it goes down. Frames arriving on any path are taken. When the sending path goes down, frames still waiting for it move to the next path that is up; frames already inside a dropped HDLC line's LAPB are not moved. This order and failover are RetroIO's own rule, not measured on a real ND machine. With none on, the node does not start and says so in the log. Left out (null) when saving keeps the stored value.")]
+    public bool? HdlcSerialEnabled { get; set; }
 
     /// <summary>
     /// Gets or sets the computer the node connects to for <c>tcp_client</c>.
     /// </summary>
-    [System.ComponentModel.Description("The computer the node connects to when HdlcMode is tcp_client, for example 127.0.0.1. Left out (null) when saving keeps the stored value.")]
+    [System.ComponentModel.Description("The computer the node connects to when HdlcTcpMode is tcp_client, for example 127.0.0.1. Left out (null) when saving keeps the stored value.")]
     public string? HdlcHost { get; set; }
 
     /// <summary>
@@ -123,15 +135,15 @@ public class XmsgNodeSettingsDto
     public int HdlcPort { get; set; }
 
     /// <summary>
-    /// Gets or sets the serial port for <c>serial</c>, or null.
+    /// Gets or sets the serial port of the serial HDLC line, or null.
     /// </summary>
-    [System.ComponentModel.Description("The serial port cabled to the machine's HDLC line when HdlcMode is serial, such as COM3 on Windows or /dev/ttyUSB0 on Linux. A port another program has open cannot be used. Left out (null) when saving keeps the stored value; empty removes it.")]
+    [System.ComponentModel.Description("The serial port cabled to the machine's HDLC line when HdlcSerialEnabled is on, such as COM3 on Windows or /dev/ttyUSB0 on Linux. A port another program has open cannot be used. Left out (null) when saving keeps the stored value; empty removes it.")]
     public string? SerialPort { get; set; }
 
     /// <summary>
-    /// Gets or sets the serial speed in bits per second for <c>serial</c>.
+    /// Gets or sets the speed of the serial HDLC line, in bits per second.
     /// </summary>
-    [System.ComponentModel.Description("The serial speed in bits per second when HdlcMode is serial: 9600, 19200, 38400, 57600, 115200, 230400, 460800 or 921600. The machine's line must be set to the same. Always 8 data bits, no parity, 1 stop bit, no flow control. Default 115200. Left out (0) when saving keeps the stored value.")]
+    [System.ComponentModel.Description("The serial speed in bits per second when HdlcSerialEnabled is on: 9600, 19200, 38400, 57600, 115200, 230400, 460800 or 921600. The machine's line must be set to the same. Always 8 data bits, no parity, 1 stop bit, no flow control. Default 115200. Left out (0) when saving keeps the stored value.")]
     public int SerialSpeed { get; set; }
 
     /// <summary>

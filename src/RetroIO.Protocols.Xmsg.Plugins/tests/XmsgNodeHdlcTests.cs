@@ -73,8 +73,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 {
                     SystemNumber = NodeSystem,
                     PeerSystemNumber = ClientSystem,
-                    Link = XmsgNodeServiceOptions.LinkHdlc,
-                    HdlcMode = XmsgNodeServiceOptions.HdlcSerial,
+                    EthernetEnabled = false,
+                    HdlcSerialEnabled = true,
                     SerialPort = "COM9",
                     SerialSpeed = 115200,
                     SerialPortOpener = (name, speed) =>
@@ -156,44 +156,6 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 }
 
                 Directory.Delete(root, true);
-            }
-        }
-
-        /// <summary>
-        /// A link setting that is neither Ethernet nor HDLC is refused: the node does not start, and
-        /// says why.
-        /// </summary>
-        /// <returns>
-        /// The test.
-        /// </returns>
-        [Fact]
-        public async Task UnknownLink_IsRefused_AndSaid()
-        {
-            string state = Path.Combine(Path.GetTempPath(), "xmsg-node-hdlc-test-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(state);
-            XmsgNodeService service = new XmsgNodeService(
-                new XmsgNodeServiceOptions
-                {
-                    SystemNumber = NodeSystem,
-                    PeerSystemNumber = ClientSystem,
-                    Link = "x25",
-                    PluginPort = FreePort(),
-                    StateDirectory = state,
-                },
-                null);
-            try
-            {
-                await service.StartAsync(CancellationToken.None);
-                await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
-                List<TelemetryLogRecord> said = new List<TelemetryLogRecord>();
-                service.Telemetry.CollectLog(0, said);
-                Assert.Contains(said, m => m.Message.Contains("link setting is not understood", StringComparison.Ordinal));
-            }
-            finally
-            {
-                await service.StopAsync(CancellationToken.None);
-                service.Dispose();
-                Directory.Delete(state, true);
             }
         }
 
