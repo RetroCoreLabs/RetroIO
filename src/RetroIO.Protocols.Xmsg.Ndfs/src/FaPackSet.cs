@@ -418,8 +418,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             // Security on: only users the shared user store knows. The same question for every pack,
-            // because a user is the same user everywhere. The password word is checked at the
-            // reserve (PasswordAccepted), not here.
+            // because a user is the same user everywhere. The password word is checked by the file
+            // server on every request that reaches the pack (PasswordAccepted), not here.
             if (pack.Security && (_userExists == null || !_userExists(user.Trim())))
             {
                 return null;

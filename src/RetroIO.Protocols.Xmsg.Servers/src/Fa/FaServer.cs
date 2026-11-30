@@ -1192,10 +1192,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 Log?.Invoke($"[fa] ReserveFileEntry seq {sequence} from system {session.ClientSystem} names no user; accepted, but every file request will be refused");
                 session.User = string.Empty;
                 session.Store = null;
+                session.PasswordWord = 0;
                 return OkFields;
             }
 
             SetUser(session, user);
+            session.PasswordWord = passwordWord;
             if (!PasswordAccepted(session, passwordWord))
             {
                 Log?.Invoke($"[fa] ReserveFileEntry seq {sequence} from system {session.ClientSystem}: user {session.User} on secure pack {session.Pack}, wrong password word; error 48");
@@ -1251,6 +1253,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             }
 
             SetUser(session, user);
+            session.PasswordWord = passwordWord;
             if (!PasswordAccepted(session, passwordWord))
             {
                 Log?.Invoke($"[fa] ChangeFileEntryId seq {sequence} from system {session.ClientSystem}: user {session.User} on secure pack {session.Pack}, wrong password word; error 48");
@@ -1288,6 +1291,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
 
             session.User = string.Empty;
             session.Store = null;
+            session.PasswordWord = 0;
             return false;
         }
 
@@ -1301,15 +1305,35 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// <param name="specification">
         /// The file specification, for example <c>(NOUSR)A:T</c> or <c>A:T</c>; empty for a listing.
         /// </param>
+        /// <param name="store">
+        /// Receives the user's files, or null when the request is refused.
+        /// </param>
         /// <returns>
-        /// The user's files, or null when that user has no folder.
+        /// <see cref="FaServerStatus.Ok"/>; <see cref="FaServerStatus.WrongPassword"/> when the files
+        /// are on a pack with security on and the conversation has not proved the password of that
+        /// user; or <see cref="FaServerStatus.NoSuchUser"/> when the pack or the user is not there.
         /// </returns>
         /// <remarks>
+        /// <para>
         /// A specification can name another user: the measured D100 refusal (error 39) was for a push
         /// to <c>(NOUSR)A:T</c>, so the user in the name is what a real server looks up.
+        /// </para>
+        /// <para>
+        /// The password is checked HERE, on every request, and not only at the reserve. A name can
+        /// point at another pack and user, <c>(SECURE:BOB)FILE</c>, and the conversation may have
+        /// been reserved on an open pack where no password was asked for. On a COSMOS client the
+        /// password travels with the user it belongs to, <c>d100(user(password))</c> (NDInsight,
+        /// XMSG-FA-ACCESS-PASSWORD-ON-THE-WIRE-2026-07-29.md, sections 1 and 6.2), and a missing or
+        /// wrong one is answered with error 48. So a request reaching a secure pack is let through
+        /// only when the user it reaches is the conversation's own user and the word sent with that
+        /// user passes that pack's check. Reaching another user's files through rights (friend or
+        /// public access on a pack) is not built (PLAN item 3), so it is refused the same way.
+        /// </para>
         /// </remarks>
-        private IFaFileStore? StoreFor(FaServerSession session, string specification)
+        private FaServerStatus StoreFor(FaServerSession session, string specification, out IFaFileStore? store)
         {
+            FaPack? pack;
+            string user;
             FaFileName? parsed;
             if (specification.Length > 0
                 && FaFileName.TryParse(specification, out parsed)
@@ -1319,17 +1343,55 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 // (PACK:USER) names a pack; no pack means the default one. An unknown pack is refused
                 // the same way an unknown user is (error 39), the code measured for a missing user
                 // directory; what a real server sends for an unknown pack has not been captured.
-                FaPack? pack;
-                IFaFileStore? store = _packs.ForUser(parsed.Pack, parsed.User, out pack);
+                store = _packs.ForUser(parsed.Pack, parsed.User, out pack);
+                user = parsed.User;
                 if (pack == null)
                 {
                     Log?.Invoke($"[fa] {specification}: no pack named {parsed.Pack} here");
                 }
-
-                return store;
+            }
+            else
+            {
+                store = session.Store;
+                user = session.User;
+                pack = store != null ? _packs.Find(session.Pack.Length > 0 ? session.Pack : null) : null;
             }
 
-            return session.Store;
+            if (pack != null && pack.Security && !PasswordProvedFor(session, pack, user))
+            {
+                Log?.Invoke($"[fa] '{specification}' for system {session.ClientSystem}: pack {pack.Name} has security on and the conversation has not proved the password of {user}; error 48");
+                store = null;
+                return FaServerStatus.WrongPassword;
+            }
+
+            return store != null ? FaServerStatus.Ok : FaServerStatus.NoSuchUser;
+        }
+
+        /// <summary>
+        /// Says whether the conversation has proved the password of a user on a pack: the user is the
+        /// conversation's own user, and the word sent with it passes that pack's check.
+        /// </summary>
+        /// <param name="session">
+        /// The conversation.
+        /// </param>
+        /// <param name="pack">
+        /// The pack the request reaches.
+        /// </param>
+        /// <param name="user">
+        /// The user whose files the request reaches.
+        /// </param>
+        /// <returns>
+        /// True when the request may go on.
+        /// </returns>
+        private bool PasswordProvedFor(FaServerSession session, FaPack pack, string user)
+        {
+            if (session.User.Length == 0
+                || !string.Equals(user.Trim(), session.User, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return _packs.PasswordAccepted(pack, session.User, session.PasswordWord);
         }
 
         /// <summary>
@@ -1421,11 +1483,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return ErrorFields(FaServerStatus.BadRequest);
             }
 
-            IFaFileStore? store = StoreFor(session, named);
+            IFaFileStore? store;
+            FaServerStatus reach = StoreFor(session, named, out store);
             if (store == null)
             {
-                Log?.Invoke($"[fa] CreateFile '{named}' for system {session.ClientSystem}: no such user; answering error 39");
-                return ErrorFields(FaServerStatus.NoSuchUser);
+                Log?.Invoke($"[fa] CreateFile '{named}' for system {session.ClientSystem}: {reach}; answering error {(int)reach}");
+                return ErrorFields(reach);
             }
 
             ushort fileNumber;
@@ -1481,11 +1544,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return ErrorFields(FaServerStatus.BadRequest);
             }
 
-            IFaFileStore? store = StoreFor(session, named);
+            IFaFileStore? store;
+            FaServerStatus reach = StoreFor(session, named, out store);
             if (store == null)
             {
-                Log?.Invoke($"[fa] DeleteFile '{named}' for system {session.ClientSystem}: no such user; answering error 39");
-                return ErrorFields(FaServerStatus.NoSuchUser);
+                Log?.Invoke($"[fa] DeleteFile '{named}' for system {session.ClientSystem}: {reach}; answering error {(int)reach}");
+                return ErrorFields(reach);
             }
 
             FaStoreStatus status = store.Delete(named);
@@ -1588,11 +1652,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 session.OpenStore = null;
             }
 
-            IFaFileStore? store = StoreFor(session, fileName);
+            IFaFileStore? store;
+            FaServerStatus reach = StoreFor(session, fileName, out store);
             if (store == null)
             {
-                Log?.Invoke($"[fa] OpenFile '{fileName}' for system {session.ClientSystem}: no such user; answering error 39");
-                return ErrorFields(FaServerStatus.NoSuchUser);
+                Log?.Invoke($"[fa] OpenFile '{fileName}' for system {session.ClientSystem}: {reach}; answering error {(int)reach}");
+                return ErrorFields(reach);
             }
 
             ushort handle;
@@ -2358,13 +2423,17 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             // The walk lists the conversation's user, named in the reserve. A user with no folder
             // has no files: what a real server answers to a walk for an unknown user is NOT captured,
             // so the walk simply ends at once rather than inventing a refusal here.
-            if (session.Store == null)
+            // The same password check as every other request (StoreFor): the pack's security can be
+            // switched on after the reserve, and the walk has no refusal of its own, so it lists nothing.
+            IFaFileStore? store;
+            FaServerStatus reach = StoreFor(session, string.Empty, out store);
+            if (store == null)
             {
-                Log?.Invoke($"[fa] directory walk for system {session.ClientSystem}: user '{session.User}' has no folder; listing nothing");
+                Log?.Invoke($"[fa] directory walk for system {session.ClientSystem}: user '{session.User}': {reach}; listing nothing");
                 return Array.Empty<FaFileInfo>();
             }
 
-            IReadOnlyList<FaFileInfo> all = session.Store.ListFiles();
+            IReadOnlyList<FaFileInfo> all = store.ListFiles();
 
             string named;
             if (!FaListFilesCodec.TryReadRequestedFileName(

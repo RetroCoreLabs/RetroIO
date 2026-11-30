@@ -13,6 +13,7 @@ using RetroIO.Protocols.Xmsg;
 using RetroIO.Protocols.Xmsg.Fa;
 using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Protocols.Xmsg.Node.Services;
+using RetroIO.Protocols.Xmsg.Qform;
 using RetroIO.Protocols.Xmsg.Servers.Fa;
 
 using Xunit;
@@ -348,6 +349,59 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             host.Route(FaTestClient.BuildConnectLetter());
             IReadOnlyList<XmsgFrame> reserve = host.Route(ReserveWithWord("BOB", 0));
             Assert.Contains("F20001A20030", Hex(reserve));
+        }
+
+        /// <summary>
+        /// Opens <paramref name="name"/> on a conversation reserved as <paramref name="user"/> with
+        /// <paramref name="word"/>, and gives the hex of the open's reply.
+        /// </summary>
+        private static string OpenAs(XmsgServerHost host, string user, ushort word, string name)
+        {
+            host.Route(FaTestClient.BuildConnectLetter());
+            IReadOnlyList<XmsgFrame> reserve = host.Route(ReserveWithWord(user, word));
+            Assert.DoesNotContain("F20001A2", Hex(reserve));
+            IReadOnlyList<XmsgFrame> open = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 1, FaReadRequests.OpenFile(name)), 0x0002));
+
+            // Close it again, so the folder can be removed when the test ends. A close carries no
+            // parameters, only the end of the list.
+            byte[] fields = new byte[3];
+            QformWriter writer = new QformWriter(fields);
+            writer.WriteEndOfList();
+            writer.EnsureComplete("Close request");
+            host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.CloseFile, 2, fields), 0x0003));
+            return Hex(open);
+        }
+
+        [Fact]
+        public void AFileNameNamingASecurePack_IsRefusedWithError48_WhenTheLoginWasOnAnOpenPack()
+        {
+            // Logged in on the open pack with no password, then a name reaching RONNY on the secure pack.
+            string open = OpenAs(SecureHost(), "OPEN:SYSTEM", 0, "(SECURE:RONNY)LETTER:SYMB");
+            Assert.Contains("F20001A20030", open);
+        }
+
+        [Fact]
+        public void AFileNameNamingASecurePack_IsRefused_WhenTheWordSentWithThatUserIsWrong()
+        {
+            // An open pack takes the wrong word at the reserve; the secure pack must not.
+            string open = OpenAs(SecureHost(), "OPEN:RONNY", 0x382A, "(SECURE:RONNY)LETTER:SYMB");
+            Assert.Contains("F20001A20030", open);
+        }
+
+        [Fact]
+        public void AFileNameNamingASecurePack_Opens_WhenThatUsersPasswordWasProved()
+        {
+            string open = OpenAs(SecureHost(), "OPEN:RONNY", 0x6D2A, "(SECURE:RONNY)LETTER:SYMB");
+            Assert.DoesNotContain("F20001A2", open);
+        }
+
+        [Fact]
+        public void AFileNameNamingAnotherUserOnAnOpenPack_StillOpens()
+        {
+            string open = OpenAs(SecureHost(), "OPEN:SYSTEM", 0, "(OPEN:RONNY)LETTER:SYMB");
+            Assert.DoesNotContain("F20001A2", open);
         }
 
         [Fact]

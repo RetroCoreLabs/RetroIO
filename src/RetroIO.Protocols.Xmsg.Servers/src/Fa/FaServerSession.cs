@@ -353,6 +353,18 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         public string User { get; set; } = string.Empty;
 
         /// <summary>
+        /// Gets or sets the password word the client sent with <see cref="User"/> in the reserve or the
+        /// last change of user; 0 when none was sent.
+        /// </summary>
+        /// <remarks>
+        /// A COSMOS client sends the user and its password word together (NDInsight,
+        /// XMSG-FA-ACCESS-PASSWORD-ON-THE-WIRE-2026-07-29.md, section 6.2: field 4 of the reserve holds
+        /// both). The word is kept so that every request reaching a pack with security on can be
+        /// checked against that pack's rules, whichever pack the file name points at.
+        /// </remarks>
+        public ushort PasswordWord { get; set; }
+
+        /// <summary>
         /// Gets or sets that user's files; null when the user has no folder or no reserve was seen.
         /// </summary>
         public IFaFileStore? Store { get; set; }
