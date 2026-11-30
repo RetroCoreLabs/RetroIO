@@ -34,6 +34,11 @@ namespace RetroIO.Storage.Azure
     /// </remarks>
     public sealed class AzureBlobFileSource : FileSourceBase, IFileSource
     {
+        /// <summary>
+        /// The name of the empty blob that keeps an empty folder.
+        /// </summary>
+        public const string FolderMarker = ".keep";
+
         private readonly BlobContainerClient _container;
         private readonly bool _readOnly;
 
@@ -110,7 +115,8 @@ namespace RetroIO.Storage.Azure
             DriverCapabilities abilities = DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.Subdirectories;
             if (!_readOnly)
             {
-                abilities |= DriverCapabilities.Write | DriverCapabilities.Delete;
+                abilities |= DriverCapabilities.Write | DriverCapabilities.Delete
+                    | DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory;
             }
 
             return new FileSourceDescription { Kind = "azure", Name = _container.Name, IsReadOnly = _readOnly, Abilities = abilities };
@@ -122,6 +128,7 @@ namespace RetroIO.Storage.Azure
             string p = NormalizePath(path);
             string prefix = p == "/" ? string.Empty : p.Substring(1) + "/";
             List<FileMetadata> list = new List<FileMetadata>();
+            bool marker = false;
             try
             {
                 IAsyncEnumerator<BlobHierarchyItem> items = _container.GetBlobsByHierarchyAsync(delimiter: "/", prefix: prefix, cancellationToken: cancellationToken).GetAsyncEnumerator(cancellationToken);
@@ -138,6 +145,14 @@ namespace RetroIO.Storage.Azure
                         else
                         {
                             string name = item.Blob.Name.Substring(prefix.Length);
+
+                            // The marker of a folder made empty is never shown; it only says the folder is there.
+                            if (name == FolderMarker)
+                            {
+                                marker = true;
+                                continue;
+                            }
+
                             list.Add(new FileMetadata
                             {
                                 Name = name,
@@ -159,8 +174,8 @@ namespace RetroIO.Storage.Azure
                 throw Failure(e, p);
             }
 
-            // A folder exists only while a blob is in it; an empty answer for a deeper path means it is not there.
-            if (list.Count == 0 && p != "/")
+            // A folder exists only while a blob is in it (its marker counts); an empty answer for a deeper path means it is not there.
+            if (list.Count == 0 && !marker && p != "/")
             {
                 throw new FileSourceException(FileSourceError.NotFound, p, "No folder " + p + ".");
             }
@@ -284,15 +299,75 @@ namespace RetroIO.Storage.Azure
         }
 
         /// <inheritdoc/>
-        public Task CreateFolderAsync(string path, CancellationToken cancellationToken = default)
+        /// <remarks>
+        /// A container has no folders of its own: a folder is there while any blob name starts with it.
+        /// An empty folder is kept by an empty marker blob <c>.keep</c> inside it, the rule the older
+        /// Azure storage of the servers used, so folders made by either are the same blobs.
+        /// </remarks>
+        public async Task CreateFolderAsync(string path, CancellationToken cancellationToken = default)
         {
-            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, NormalizePath(path), "A blob container has no folders of its own; one appears when a file is written into it."));
+            string p = NormalizePath(path);
+            CheckWritable(p);
+            if (p == "/" || await GetEntryAsync(p, cancellationToken).ConfigureAwait(false) != null)
+            {
+                throw new FileSourceException(FileSourceError.AlreadyExists, p, p + " is already there.");
+            }
+
+            try
+            {
+                using MemoryStream empty = new MemoryStream(Array.Empty<byte>());
+                await _container.GetBlobClient(p.Substring(1) + "/" + FolderMarker).UploadAsync(empty, overwrite: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (RequestFailedException e)
+            {
+                throw Failure(e, p);
+            }
         }
 
         /// <inheritdoc/>
-        public Task DeleteFolderAsync(string path, CancellationToken cancellationToken = default)
+        /// <remarks>
+        /// Removes the folder's <c>.keep</c> marker. A folder that holds any other blob is refused, as
+        /// a folder that is not empty is on every source.
+        /// </remarks>
+        public async Task DeleteFolderAsync(string path, CancellationToken cancellationToken = default)
         {
-            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, NormalizePath(path), "A blob container has no folders of its own; one goes when its last file is deleted."));
+            string p = NormalizePath(path);
+            CheckWritable(p);
+            string prefix = p.Substring(1) + "/";
+            bool any = false;
+            bool other = false;
+            try
+            {
+                IAsyncEnumerator<BlobItem> items = _container.GetBlobsAsync(prefix: prefix, cancellationToken: cancellationToken).GetAsyncEnumerator(cancellationToken);
+                try
+                {
+                    while (!other && await items.MoveNextAsync().ConfigureAwait(false))
+                    {
+                        any = true;
+                        other = items.Current.Name != prefix + FolderMarker;
+                    }
+                }
+                finally
+                {
+                    await items.DisposeAsync().ConfigureAwait(false);
+                }
+
+                if (!any)
+                {
+                    throw new FileSourceException(FileSourceError.NotFound, p, "No folder " + p + ".");
+                }
+
+                if (other)
+                {
+                    throw new FileSourceException(FileSourceError.Other, p, "The directory is not empty: " + p);
+                }
+
+                await _container.GetBlobClient(prefix + FolderMarker).DeleteIfExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (RequestFailedException e)
+            {
+                throw Failure(e, p);
+            }
         }
 
         /// <inheritdoc/>

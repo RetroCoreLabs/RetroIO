@@ -239,7 +239,8 @@ Step 2, 2026-11-29:
 - Sources: `LocalFolderFileSource`, `FtpFileSource` (FTP and FTPS), `SftpFileSource` (host key
   checked by `SftpHostKeyPolicy`, password or key), `TnfsFileSource` (now with delete, rename and
   folders), `EconetFileSource` (read-only: the AUN client cannot save yet) and `AzureBlobFileSource`
-  (no folders of its own and no rename, so those are refused).
+  (no rename; folders are kept by an empty `.keep` marker blob, the rule the old Azure storage
+  used, added 2026-11-30 so the TNFS server on Azure still makes and removes folders).
 - The old FTP and TNFS providers run on their sources; the other old providers are left for step 6.
 - Tested: TNFS against RetroIO's own TNFS server, Econet against RetroIO's own Econet server, Azure
   on the Azurite emulator, the local folder. FTP and SFTP have no server on this computer: the SFTP
