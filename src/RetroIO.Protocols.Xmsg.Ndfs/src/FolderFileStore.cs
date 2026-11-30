@@ -76,11 +76,35 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// Last write time, UTC.
         /// </param>
         public FaFileInfo(ushort fileNumber, FaFileName name, long byteLength, DateTime modifiedUtc)
+            : this(fileNumber, name, byteLength, modifiedUtc, FaFolderEntry.DefaultAccessWord)
+        {
+        }
+
+        /// <summary>
+        /// Initialises the entry with the file's own access word.
+        /// </summary>
+        /// <param name="fileNumber">
+        /// The stable file number.
+        /// </param>
+        /// <param name="name">
+        /// The SINTRAN name.
+        /// </param>
+        /// <param name="byteLength">
+        /// The file length in bytes.
+        /// </param>
+        /// <param name="modifiedUtc">
+        /// Last write time, UTC.
+        /// </param>
+        /// <param name="accessWord">
+        /// The SINTRAN access word a listing sends for the file (own bits 0-4, friend 5-9, public 10-14).
+        /// </param>
+        public FaFileInfo(ushort fileNumber, FaFileName name, long byteLength, DateTime modifiedUtc, ushort accessWord)
         {
             FileNumber = fileNumber;
             Name = name;
             ByteLength = byteLength;
             ModifiedUtc = modifiedUtc;
+            AccessWord = accessWord;
         }
 
         /// <summary>
@@ -102,6 +126,12 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// Gets the last write time, UTC.
         /// </summary>
         public DateTime ModifiedUtc { get; }
+
+        /// <summary>
+        /// Gets the access word a listing sends for the file: its own rights, or
+        /// <see cref="FaFolderEntry.DefaultAccessWord"/> when the storage keeps none.
+        /// </summary>
+        public ushort AccessWord { get; }
     }
 
     /// <summary>
@@ -282,7 +312,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
 
                     GetHostInfo(paths[i], out long length, out DateTime modifiedUtc);
                     results.Add(new FaFileInfo(
-                        FileNumberFor(name), name, length, modifiedUtc));
+                        FileNumberFor(name), name, length, modifiedUtc, AccessWordOf(paths[i])));
                 }
             }
 
@@ -768,6 +798,46 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             modifiedUtc = backendInfo == null || backendInfo.LastWriteTimeUtc == null
                 ? DateTime.MinValue
                 : backendInfo.LastWriteTimeUtc.Value;
+        }
+
+        /// <summary>
+        /// The access word a listing sends for a file: the rights the rights check applies when the
+        /// storage has one in front, else a rights word or SINTRAN access word kept with the file, else
+        /// the ordinary default.
+        /// </summary>
+        /// <param name="path">
+        /// The host path.
+        /// </param>
+        /// <returns>
+        /// The access word.
+        /// </returns>
+        private ushort AccessWordOf(string path)
+        {
+            if (_backend == null)
+            {
+                return FaFolderEntry.DefaultAccessWord;
+            }
+
+            if (_backend is RightsCheckingFileSystemBackend rights)
+            {
+                return FaFolderEntry.AccessWordOf(rights.GetEffectiveRights(path, out _));
+            }
+
+            IDictionary<string, object>? properties = _backend.GetObjectProperties(_caller, path);
+            if (properties != null)
+            {
+                if (properties.TryGetValue(FileRights.PropertyKey, out object? word) && FileRights.TryReadWord(word, out ushort value))
+                {
+                    return FaFolderEntry.AccessWordOf(new FileRights(value));
+                }
+
+                if (properties.TryGetValue(FileRights.SintranAccessPropertyKey, out object? sintran) && FileRights.TryReadWord(sintran, out ushort access))
+                {
+                    return FaFolderEntry.AccessWordOf(FileRights.FromSintranAccess(access));
+                }
+            }
+
+            return FaFolderEntry.DefaultAccessWord;
         }
 
         /// <summary>

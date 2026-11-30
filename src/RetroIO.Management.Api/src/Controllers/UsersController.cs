@@ -521,7 +521,8 @@ public class UsersController : ControllerBase
             LastLoginTnfsAt = user.LastLoginTnfsAt,
             LastLoginEconetAt = user.LastLoginEconetAt,
             LastLoginDialUpAt = user.LastLoginDialUpAt,
-            LastFailedLoginAt = user.LastFailedLoginAt
+            LastFailedLoginAt = user.LastFailedLoginAt,
+            CanUseSecuredCosmosPacks = user.SintranPasswordWord.HasValue
         };
     }
 

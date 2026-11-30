@@ -10,6 +10,8 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Ndfs.PropertyBags;
+using RetroIO.Storage.Ndfs.Security;
 
 namespace RetroIO.Server.Core.FileSystem;
 
@@ -343,7 +345,8 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     /// <remarks>
     /// A server that does not know about rights writes its bag without the rights and owner keys; they
     /// are carried over from what is stored, so such a write never drops them. Changing either key
-    /// needs D; any other change needs W.
+    /// needs D; any other change needs W. On a SINTRAN pack the write is turned into what the pack can
+    /// hold (see <see cref="ForSintranPack"/>).
     /// </remarks>
     public void SetObjectProperties(ISecurityContext caller, string path, IDictionary<string, object> propertyBag)
     {
@@ -352,6 +355,18 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
             || ChangesKey(propertyBag, stored, FileRights.AcornAccessPropertyKey)
             || ChangesKey(propertyBag, stored, FileRights.OwnerPropertyKey);
         Demand(caller, path, changesRights ? FileOperation.ChangeRights : FileOperation.Write);
+
+        if (stored != null && stored.ContainsKey(FileRights.SintranAccessPropertyKey))
+        {
+            Dictionary<string, object> packChanges = ForSintranPack(propertyBag, stored);
+            if (packChanges.Count > 0)
+            {
+                _inner.SetObjectProperties(caller, path, packChanges);
+            }
+
+            _cache.TryRemove(path, out _);
+            return;
+        }
 
         IDictionary<string, object> bag = propertyBag;
         if (stored != null
@@ -438,16 +453,16 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         string? owner = null;
         if (properties != null)
         {
-            if (properties.TryGetValue(FileRights.PropertyKey, out object? word) && TryReadWord(word, out ushort value))
+            if (properties.TryGetValue(FileRights.PropertyKey, out object? word) && FileRights.TryReadWord(word, out ushort value))
             {
                 rights = new FileRights(value);
             }
-            else if (properties.TryGetValue(FileRights.AcornAccessPropertyKey, out object? acorn) && TryReadWord(acorn, out ushort acornAccess))
+            else if (properties.TryGetValue(FileRights.AcornAccessPropertyKey, out object? acorn) && FileRights.TryReadWord(acorn, out ushort acornAccess))
             {
                 // No rights word, but the Acorn file server has set an access byte: that byte is the rights.
                 rights = FileRights.FromAcornAccess((byte)acornAccess, _inner.DirectoryExists(SystemSecurityContext.Instance, path));
             }
-            else if (properties.TryGetValue(FileRights.SintranAccessPropertyKey, out object? sintran) && TryReadWord(sintran, out ushort accessWord))
+            else if (properties.TryGetValue(FileRights.SintranAccessPropertyKey, out object? sintran) && FileRights.TryReadWord(sintran, out ushort accessWord))
             {
                 // A file on a SINTRAN pack: its access word is the rights word.
                 rights = FileRights.FromSintranAccess(accessWord);
@@ -458,6 +473,14 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
                 && ownerName.Length > 0)
             {
                 owner = ownerName;
+            }
+            else if (properties.ContainsKey(FileRights.SintranAccessPropertyKey)
+                && properties.TryGetValue(NdfsPropertyBagKeys.UserName, out object? packUser)
+                && packUser is string packUserName
+                && packUserName.Length > 0)
+            {
+                // A file on a SINTRAN pack belongs to the user whose folder holds it.
+                owner = packUserName;
             }
         }
 
@@ -506,12 +529,105 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     }
 
     /// <summary>
-    /// Stores the creator of a new file or folder as its owner.
+    /// Turns a property write on a SINTRAN pack into the changes the pack can hold. The pack keeps the
+    /// rights in the file's own access word, which has the same layout as the rights word (public bits
+    /// 14-10, friend 9-5, own 4-0), and takes it as SINTRAN letters, the one access key it changes in
+    /// place. The owner is not stored per file: an NDFS object entry names its owner only as the user
+    /// whose object chain holds it (byte 34, the user index), so the owner is the user folder the file
+    /// is in, and an owner key naming anybody else is refused. Every other key is passed on only when
+    /// it differs from what is stored, so the pack still refuses a real change it cannot make.
+    /// </summary>
+    /// <param name="bag">
+    /// The properties given with the write.
+    /// </param>
+    /// <param name="stored">
+    /// The pack's properties for the file as they are now.
+    /// </param>
+    /// <returns>
+    /// The changes to hand to the pack; empty when nothing changes.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// Thrown when the owner key names a user other than the one whose folder holds the file.
+    /// </exception>
+    private static Dictionary<string, object> ForSintranPack(IDictionary<string, object> bag, IDictionary<string, object> stored)
+    {
+        Dictionary<string, object> changes = new Dictionary<string, object>(StringComparer.Ordinal);
+        using IEnumerator<KeyValuePair<string, object>> e = bag.GetEnumerator();
+        while (e.MoveNext())
+        {
+            string key = e.Current.Key;
+            if (key == FileRights.PropertyKey)
+            {
+                if (!FileRights.TryReadWord(e.Current.Value, out ushort word))
+                {
+                    throw new ArgumentException("The rights word " + e.Current.Value + " is not a number from 0 to 65535.", nameof(bag));
+                }
+
+                // Bit 15, the Acorn lock, has no place in a SINTRAN access word.
+                ushort access = (ushort)(word & 0x7FFF);
+                if (!stored.TryGetValue(FileRights.SintranAccessPropertyKey, out object? old)
+                    || !FileRights.TryReadWord(old, out ushort oldAccess)
+                    || (ushort)(oldAccess & 0x7FFF) != access)
+                {
+                    changes[NdfsPropertyBagKeys.AccessPermissionString] = SintranAccessForm.FormatAccessTriple(access);
+                }
+
+                continue;
+            }
+
+            if (key == FileRights.OwnerPropertyKey)
+            {
+                string owner = e.Current.Value as string ?? string.Empty;
+                string folderOwner = stored.TryGetValue(NdfsPropertyBagKeys.UserName, out object? user) ? user as string ?? string.Empty : string.Empty;
+                if (owner.Length > 0 && !string.Equals(owner, folderOwner, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new NotSupportedException("On a SINTRAN pack the owner of a file is the user whose folder holds it (" + folderOwner + "); it cannot be set to " + owner + ".");
+                }
+
+                continue;
+            }
+
+            if (!stored.TryGetValue(key, out object? storedValue)
+                || !string.Equals(AsText(storedValue), AsText(e.Current.Value), StringComparison.Ordinal))
+            {
+                changes[key] = e.Current.Value;
+            }
+        }
+
+        return changes;
+    }
+
+    /// <summary>
+    /// A property value as text, for comparing a given value with a stored one of another type.
+    /// </summary>
+    private static string AsText(object? value)
+    {
+        if (value == null)
+        {
+            return string.Empty;
+        }
+
+        return value is IFormattable formattable
+            ? formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture)
+            : value.ToString() ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Stores the creator of a new file or folder as its owner. On a SINTRAN pack nothing is stored:
+    /// the owner there is the user folder the file is in (<see cref="ForSintranPack"/>).
     /// </summary>
     private void RecordOwner(ISecurityContext caller, string path)
     {
         string? name = caller.UserDisplayName;
         if (caller.IsAnonymous || string.IsNullOrEmpty(name))
+        {
+            _cache.TryRemove(path, out _);
+            return;
+        }
+
+        // Asked of the storage's keys, not of the file: on a disk image the new file is written into
+        // the image only when its stream closes, so it cannot be read back yet.
+        if (Array.IndexOf(_inner.GetAttributeCapabilities().SupportedPropertyKeys, FileRights.SintranAccessPropertyKey) >= 0)
         {
             _cache.TryRemove(path, out _);
             return;
@@ -578,8 +694,8 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
 
         if (key == FileRights.PropertyKey || key == FileRights.AcornAccessPropertyKey)
         {
-            bool hasNew = TryReadWord(value, out ushort newWord);
-            bool hasOld = TryReadWord(old, out ushort oldWord);
+            bool hasNew = FileRights.TryReadWord(value, out ushort newWord);
+            bool hasOld = FileRights.TryReadWord(old, out ushort oldWord);
             return hasNew != hasOld || newWord != oldWord;
         }
 
@@ -594,41 +710,6 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         if (!bag.ContainsKey(key) && stored.TryGetValue(key, out object? value))
         {
             bag[key] = value;
-        }
-    }
-
-    /// <summary>
-    /// Reads a stored rights word, whatever number type the storage gave it back as.
-    /// </summary>
-    private static bool TryReadWord(object? value, out ushort word)
-    {
-        switch (value)
-        {
-            case ushort u16:
-                word = u16;
-                return true;
-            case int i32 when i32 >= 0 && i32 <= ushort.MaxValue:
-                word = (ushort)i32;
-                return true;
-            case long i64 when i64 >= 0 && i64 <= ushort.MaxValue:
-                word = (ushort)i64;
-                return true;
-            case uint u32 when u32 <= ushort.MaxValue:
-                word = (ushort)u32;
-                return true;
-            case short i16 when i16 >= 0:
-                word = (ushort)i16;
-                return true;
-            case double number when number >= 0 && number <= ushort.MaxValue:
-                // A JSON property store may give a number back as a double.
-                word = (ushort)number;
-                return true;
-            case string text when ushort.TryParse(text, out ushort parsed):
-                word = parsed;
-                return true;
-            default:
-                word = 0;
-                return false;
         }
     }
 

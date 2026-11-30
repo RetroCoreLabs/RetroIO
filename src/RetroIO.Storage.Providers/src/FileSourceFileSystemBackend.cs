@@ -353,7 +353,22 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
             return XatSidecar.Read(this, caller, path);
         }
 
-        IReadOnlyDictionary<string, string> text = Run(_source.GetPropertiesAsync(ToSource(path)));
+        IReadOnlyDictionary<string, string> text;
+        try
+        {
+            text = _source.GetPropertiesAsync(ToSource(path)).GetAwaiter().GetResult();
+        }
+        catch (FileSourceException missing) when (missing.Error == FileSourceError.NotFound && DirectoryExists(caller, path))
+        {
+            // A folder the source keeps no properties for, such as a user folder on a SINTRAN pack:
+            // the object has none, which is null, not a missing file.
+            return null;
+        }
+        catch (FileSourceException failed)
+        {
+            throw failed.ToIoException();
+        }
+
         Dictionary<string, object> bag = new Dictionary<string, object>(StringComparer.Ordinal);
         using IEnumerator<KeyValuePair<string, string>> e = text.GetEnumerator();
         while (e.MoveNext())

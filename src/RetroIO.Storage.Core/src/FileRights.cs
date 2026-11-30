@@ -250,6 +250,50 @@ namespace RetroIO.Storage.Core
         public const string SintranAccessPropertyKey = "ndfs.access_bits";
 
         /// <summary>
+        /// Reads a stored rights or access word, whatever number type the storage gave it back as.
+        /// </summary>
+        /// <param name="value">
+        /// The stored value: a whole number, a double from a JSON store, or text.
+        /// </param>
+        /// <param name="word">
+        /// Receives the word, or 0.
+        /// </param>
+        /// <returns>
+        /// True when the value is a number from 0 to 65535.
+        /// </returns>
+        public static bool TryReadWord(object? value, out ushort word)
+        {
+            switch (value)
+            {
+                case ushort u16:
+                    word = u16;
+                    return true;
+                case int i32 when i32 >= 0 && i32 <= ushort.MaxValue:
+                    word = (ushort)i32;
+                    return true;
+                case long i64 when i64 >= 0 && i64 <= ushort.MaxValue:
+                    word = (ushort)i64;
+                    return true;
+                case uint u32 when u32 <= ushort.MaxValue:
+                    word = (ushort)u32;
+                    return true;
+                case short i16 when i16 >= 0:
+                    word = (ushort)i16;
+                    return true;
+                case double number when number >= 0 && number <= ushort.MaxValue:
+                    // A JSON property store may give a number back as a double.
+                    word = (ushort)number;
+                    return true;
+                case string text when ushort.TryParse(text, out ushort parsed):
+                    word = parsed;
+                    return true;
+                default:
+                    word = 0;
+                    return false;
+            }
+        }
+
+        /// <summary>
         /// Reads a SINTRAN access word as rights. The layouts are the same; bit 15 is not used by
         /// SINTRAN and is dropped, so a word from a pack is never locked.
         /// </summary>

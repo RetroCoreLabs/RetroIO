@@ -287,6 +287,81 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.NotNull(packs.ForUser("OPEN", "SYSTEM", out _));
         }
 
+        /// <summary>
+        /// A reserve for RONNY with the given password word, as a COSMOS client sends it after folding
+        /// the typed password.
+        /// </summary>
+        private static XmsgFrame ReserveWithWord(string user, ushort word)
+        {
+            return FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.ReserveFileEntry, 0, FaWriteRequests.ReserveFileEntry("BAK04", "SYSTEM", user, word)),
+                FaTestClient.ReserveFlags1);
+        }
+
+        /// <summary>
+        /// A secure pack whose user store knows RONNY with the word for "secret" (0x6D2A) and BOB with
+        /// no stored word, and an open pack beside it.
+        /// </summary>
+        private XmsgServerHost SecureHost()
+        {
+            FaPackSet packs = new FaPackSet(name => name.Equals("RONNY", StringComparison.OrdinalIgnoreCase) || name.Equals("BOB", StringComparison.OrdinalIgnoreCase));
+            packs.PasswordWordOf = name => name.Equals("RONNY", StringComparison.OrdinalIgnoreCase) ? (ushort)0x6D2A : null;
+            packs.Add(new FaPack("SECURE", new FaUserFolders(_root), false, true));
+            packs.Add(new FaPack("OPEN", new FaUserFolders(_root), false, false));
+            return BuildHost(packs);
+        }
+
+        [Fact]
+        public void ASecurePack_TakesTheStoredPasswordWord()
+        {
+            XmsgServerHost host = SecureHost();
+            host.Route(FaTestClient.BuildConnectLetter());
+            IReadOnlyList<XmsgFrame> reserve = host.Route(ReserveWithWord("RONNY", 0x6D2A));
+            Assert.DoesNotContain("F20001A2", Hex(reserve));
+
+            IReadOnlyList<XmsgFrame> walk = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildListingRequest(1, FaListFilesCodec.FirstEntryCursor), 0x0002));
+            Assert.Contains(Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes("LETTER")), Hex(walk));
+        }
+
+        [Fact]
+        public void ASecurePack_RefusesAWrongPasswordWord_WithError48_AndTheConversationGetsNoFiles()
+        {
+            XmsgServerHost host = SecureHost();
+            host.Route(FaTestClient.BuildConnectLetter());
+
+            // 0x382A is the word for ORANGE, the wrong password in the measured capture.
+            IReadOnlyList<XmsgFrame> reserve = host.Route(ReserveWithWord("RONNY", 0x382A));
+
+            // F2 0001 A2 0030: selector 1 carrying SINTRAN error 48, WRONG PASSWORD, as D100 answered.
+            Assert.Contains("F20001A20030", Hex(reserve));
+
+            IReadOnlyList<XmsgFrame> open = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 1, FaReadRequests.OpenFile("LETTER:SYMB")), 0x0002));
+            Assert.Contains("F20001A2", Hex(open));
+        }
+
+        [Fact]
+        public void ASecurePack_RefusesAUserWithNoStoredWord_EvenWithNoPasswordSent()
+        {
+            XmsgServerHost host = SecureHost();
+            host.Route(FaTestClient.BuildConnectLetter());
+            IReadOnlyList<XmsgFrame> reserve = host.Route(ReserveWithWord("BOB", 0));
+            Assert.Contains("F20001A20030", Hex(reserve));
+        }
+
+        [Fact]
+        public void AnOpenPack_DoesNotCheckThePasswordWord()
+        {
+            FaPackSet packs = new FaPackSet();
+            packs.PasswordWordOf = name => (ushort)0x6D2A;
+            packs.Add(new FaPack("OPEN", new FaUserFolders(_root), false, false));
+            XmsgServerHost host = BuildHost(packs);
+            host.Route(FaTestClient.BuildConnectLetter());
+            IReadOnlyList<XmsgFrame> reserve = host.Route(ReserveWithWord("RONNY", 0x382A));
+            Assert.DoesNotContain("F20001A2", Hex(reserve));
+        }
+
         [Fact]
         public void TwoPacksWithOneName_AreRefused()
         {

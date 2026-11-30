@@ -445,7 +445,8 @@ namespace RetroIO.Identity
         // ====================================================================
 
         /// <summary>
-        /// Hashes a password with Argon2id and stores it on the user.
+        /// Hashes a password with Argon2id and stores it on the user, together with its SINTRAN
+        /// password word (<see cref="RetroUser.SintranPasswordWord"/>) for COSMOS logins.
         /// </summary>
         /// <remarks>
         /// The change is held in memory until SaveAsync is called.
@@ -477,6 +478,8 @@ namespace RetroIO.Identity
                     return false;
 
                 user.PasswordHash = Argon2idPasswordHasher.Hash(password);
+                // A COSMOS client sends only the SINTRAN word, so it is kept beside the hash.
+                user.SintranPasswordWord = SintranPasswordWord.Fold(password);
                 return true;
             }
             finally

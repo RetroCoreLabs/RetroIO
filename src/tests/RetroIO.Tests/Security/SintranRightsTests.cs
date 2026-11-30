@@ -112,6 +112,89 @@ public sealed class SintranRightsTests
                 : FileRightBits.None;
         }
     }
+    private RightsCheckingFileSystemBackend CheckedPack(string image, out NdfsDriver driver, out DriverFileSource source)
+    {
+        driver = Mount(image);
+        source = new DriverFileSource(driver, "pack", image, false, driver);
+        FileSourceFileSystemBackend pack = new FileSourceFileSystemBackend(source, string.Empty, Path.Combine(_directory, "temp"));
+        StorageFolderSettings settings = new StorageFolderSettings { HomeFolderPattern = "{user}", CheckRights = true };
+        return new RightsCheckingFileSystemBackend(pack, settings, new EveIsBobsFriend());
+    }
+
+    [Test]
+    public void ChangingTheRights_WritesTheAccessWordIntoTheImage()
+    {
+        string image = MakeImage();
+        string file = "/" + DataFile;
+        RightsCheckingFileSystemBackend backend = CheckedPack(image, out _, out DriverFileSource source);
+        using (source)
+        {
+            // PUBLIC R, FRIEND RW, OWN RWACD, and the Acorn lock, which a SINTRAN word cannot hold.
+            FileRights wanted = FileRights.Pack(FileRightBits.All, FileRightBits.Read | FileRightBits.Write, FileRightBits.Read, true);
+            backend.SetObjectProperties(Bob, file, new System.Collections.Generic.Dictionary<string, object> { [FileRights.PropertyKey] = wanted.Word });
+            Assert.That(backend.GetEffectiveRights(file, out _).Word, Is.EqualTo((ushort)(wanted.Word & 0x7FFF)));
+        }
+
+        // Read back from the image itself.
+        using NdfsDriver reread = Mount(image);
+        Assert.That(reread.GetFileSystem()!.GetFileAccess(DataFile), Is.EqualTo((ushort)0x047F));
+    }
+
+    [Test]
+    public void ChangingTheRights_NeedsD_SoAFriendCannot()
+    {
+        string image = MakeImage();
+        RightsCheckingFileSystemBackend backend = CheckedPack(image, out _, out DriverFileSource source);
+        using (source)
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => backend.SetObjectProperties(Eve, "/" + DataFile,
+                new System.Collections.Generic.Dictionary<string, object> { [FileRights.PropertyKey] = (ushort)0x7FFF }));
+        }
+
+        using NdfsDriver reread = Mount(image);
+        Assert.That(reread.GetFileSystem()!.GetFileAccess(DataFile), Is.EqualTo((ushort)0x003F), "nothing changed");
+    }
+
+    [Test]
+    public void ANewFile_IsOwnedByTheUserWhoseFolderHoldsIt()
+    {
+        string image = MakeImage();
+        RightsCheckingFileSystemBackend backend = CheckedPack(image, out _, out DriverFileSource source);
+        using (source)
+        {
+            // Before, recording the creator wrote an owner key the pack has no place for, and failed.
+            using (FileStream stream = backend.OpenFile(Bob, "/BOB/NEW:SYMB", FileMode.CreateNew, FileAccess.Write))
+            {
+                stream.WriteByte(0x41);
+            }
+
+            backend.GetEffectiveRights("/BOB/NEW:SYMB", out string? owner);
+            Assert.That(owner, Is.EqualTo("BOB"));
+
+            // An NDFS object entry has no owner but its user folder, so another owner is refused.
+            Assert.Throws<NotSupportedException>(() => backend.SetObjectProperties(Bob, "/BOB/NEW:SYMB",
+                new System.Collections.Generic.Dictionary<string, object> { [FileRights.OwnerPropertyKey] = "EVE" }));
+        }
+    }
+
+    [Test]
+    public void CosmosListing_OfAPack_SendsTheFilesOwnAccessWord()
+    {
+        string image = MakeImage();
+        RightsCheckingFileSystemBackend backend = CheckedPack(image, out _, out DriverFileSource source);
+        using (source)
+        {
+            FolderFileStore store = new FolderFileStore(backend, "/BOB", "pack", Bob);
+            System.Collections.Generic.IReadOnlyList<FaFileInfo> files = store.ListFiles();
+            Assert.That(files.Count, Is.EqualTo(1));
+            Assert.That(files[0].AccessWord, Is.EqualTo((ushort)0x003F), "N,R,RWACD, not the default 0x04F7");
+
+            // The listing record is built the way FaServer builds it: bytes 26-27 carry the word.
+            byte[] record = FaFolderEntry.BuildRecord(files[0], 0, 0, files[0].AccessWord);
+            Assert.That((record[26] << 8) | record[27], Is.EqualTo(0x003F));
+        }
+    }
+
     [Test]
     public void CosmosListing_CarriesTheFilesOwnAccessWord()
     {

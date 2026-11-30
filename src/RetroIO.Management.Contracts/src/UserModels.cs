@@ -99,6 +99,14 @@ public class UserDto
     /// Gets or sets the time of the last failed login, or null when there is none.
     /// </summary>
     public DateTime? LastFailedLoginAt { get; set; }
+    /// <summary>
+    /// Gets or sets whether the user can log in to a COSMOS pack with security on. A COSMOS client
+    /// never sends the password, only a 16-bit SINTRAN word folded from it, so that word is stored
+    /// each time the password is set or changed. False means the password was set before the word was
+    /// kept: the user must set the password again before using a secured COSMOS pack.
+    /// </summary>
+    [System.ComponentModel.Description("Whether this user can log in to a COSMOS pack with security on. A COSMOS client never sends the password, only a 16-bit SINTRAN word made from it, and that word is stored only when the password is set or changed. False means the user must set the password again before using a secured COSMOS pack.")]
+    public bool CanUseSecuredCosmosPacks { get; set; }
 }
 
 /// <summary>

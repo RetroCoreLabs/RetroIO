@@ -259,6 +259,12 @@ public static class RetroServerComposition
                         List<RetroIO.Server.Hosting.CosmosPackOrigin> origins = new List<RetroIO.Server.Hosting.CosmosPackOrigin>();
                         filePacks = XmsgFileServerStore.BuildPacks(
                             nodeConfig, faCache, registry, userExists, archive, origins, out IDisposable? fileSource);
+                        if (filePacks != null && idp != null)
+                        {
+                            // A pack with security on checks the SINTRAN password word stored beside the hash.
+                            filePacks.PasswordWordOf = name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult()?.SintranPasswordWord;
+                        }
+
                         if (filePacks != null)
                         {
                             // The management tool changes the packs while the server runs.

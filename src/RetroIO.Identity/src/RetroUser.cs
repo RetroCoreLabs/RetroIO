@@ -42,6 +42,14 @@ namespace RetroIO.Identity
         public string? PasswordHash { get; set; }
 
         /// <summary>
+        /// The SINTRAN password word (<see cref="SintranPasswordWord.Fold"/>), stored beside the hash
+        /// each time the password is set or changed, because a COSMOS client sends this word and never
+        /// the password. Null when the password has not been set since this was added: such a user
+        /// cannot log in to a COSMOS pack with security on until the password is set again.
+        /// </summary>
+        public ushort? SintranPasswordWord { get; set; }
+
+        /// <summary>
         /// Member of these groups (list of group GUIDs)
         /// </summary>
         public List<Guid> Groups { get; set; } = new();

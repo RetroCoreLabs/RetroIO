@@ -152,6 +152,49 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         }
 
         /// <summary>
+        /// Gets or sets how a user's stored SINTRAN password word is found: given a user name, the
+        /// word stored beside the password hash, or null when the user has none (the password has not
+        /// been set since words were kept) or is unknown. Null means no user store, so a pack with
+        /// security on lets nobody in.
+        /// </summary>
+        public Func<string, ushort?>? PasswordWordOf { get; set; }
+
+        /// <summary>
+        /// Checks the password word a client sent for a user on a pack. A pack with security off takes
+        /// any word. A pack with security on takes only the word stored for that user; a user with no
+        /// stored word is refused, whatever was sent.
+        /// </summary>
+        /// <param name="pack">
+        /// The pack the user is logging in to.
+        /// </param>
+        /// <param name="user">
+        /// The user name as the client sent it.
+        /// </param>
+        /// <param name="sentWord">
+        /// The password word from the request.
+        /// </param>
+        /// <returns>
+        /// True when the login is accepted.
+        /// </returns>
+        public bool PasswordAccepted(FaPack pack, string user, ushort sentWord)
+        {
+            ArgumentNullException.ThrowIfNull(pack);
+            if (!pack.Security)
+            {
+                return true;
+            }
+
+            Func<string, ushort?>? lookup = PasswordWordOf;
+            if (lookup == null || string.IsNullOrWhiteSpace(user))
+            {
+                return false;
+            }
+
+            ushort? stored = lookup(user.Trim());
+            return stored.HasValue && stored.Value == sentWord;
+        }
+
+        /// <summary>
         /// Gets the name of the pack used when a client names none, or empty when there are no packs.
         /// </summary>
         public string DefaultName
@@ -375,7 +418,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             // Security on: only users the shared user store knows. The same question for every pack,
-            // because a user is the same user everywhere. Passwords are not checked yet.
+            // because a user is the same user everywhere. The password word is checked at the
+            // reserve (PasswordAccepted), not here.
             if (pack.Security && (_userExists == null || !_userExists(user.Trim())))
             {
                 return null;

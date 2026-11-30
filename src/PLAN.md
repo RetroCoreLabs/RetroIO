@@ -33,10 +33,9 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      (2026-11-29, 0b9cec1 and 576adcc, tested against RetroIO's own server). Left: changing a
      file's attributes (Set object info, function 19) and the folder-or-file defect in BUGS.md,
      which needs a real Acorn file server's Examine reply before it is fixed.
-   - **2c. COSMOS source, what is left**: the Ethernet link types are described and built but
-     have not been run against a machine. RetroIO's own COSMOS file server reads the password but
-     does not check it, so a wrong password can only be tested on a real machine (the live D100
-     test). See BUGS.md for reading an older file version.
+   - **2c. COSMOS source, what is left**: the Ethernet link types and HDLC on a serial port
+     (2026-11-30, tested over a crossed in-memory cable against RetroIO's own file server) are
+     described and built but have not been run against a machine. See BUGS.md for reading an older file version.
    - **2g. Coded numbers still shown as bare numbers** (RetroCommander's rule, 2026-11-29: a
      value people read in another form is not a bare number). Done: the Unix mode (rwxr-xr-x)
      and the OS-9 attributes (os9.access letters beside the number). Left, blocked on a source:
@@ -59,8 +58,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - Rights check (step 3): the word, the friend lists (read once per user-store change), the check
      in front of the storage, Econet (access byte is the rights; owner through the home folder,
      public from `$`) and the SINTRAN access word read from a pack are built (`RightsCheckingFileSystemBackend`,
-     on with `FileSystem:Folders:CheckRights`). Left: writing rights to a pack and the COSMOS listing
-     word (both in BUGS.md); the XMSG file server's single store from a mounts.json volume has no
+     on with `FileSystem:Folders:CheckRights`). Left: the XMSG file server's single store from a mounts.json volume has no
      rights check in front of it (a plain local folder is served straight from disk, not through the
      storage layer). Not confirmed: what a system user may override, on
      either machine.
@@ -69,16 +67,8 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      opens when BOB's rights allow it.
    - COSMOS packs (step 4), what is left. Built: `(PACK:USER)` parsing, the pack list
      (`FaPackSet`), `Packs[]` settings (folder, image, archive MD5, read-only, name override,
-     security), the NDFS driver in the servers, `.img.gz` cache, the archive client. Still to do:
-     (a) PASSWORDS on a secure pack (Ronny 2026-11-30: build it): fold rule acc = ROL16(acc,3) +
-     toupper(c) (a-z only, no 7-bit cut, not proven), vectors "secret" 0x6D2A, "ORANGE" 0x382A;
-     store the 16-bit word beside the hash whenever a password is set (`RetroUser`, `JsonRetroIDP`,
-     both being changed by the rights work, so wait for it to commit); the reserve's password word
-     must equal it, else error 48 WRONG PASSWORD; a user with no stored word cannot log in to a
-     secure pack. The fold is written, not yet in the tree. (b) Management: `CosmosPackModels`,
-     `CosmosPacksController` (list, add, remove, rename, read-only, security), `ArchiveController`
-     (search, mount by MD5), client methods, packages to the local feed, tell RetroServer. The live
-     pack list is the `FaPackSet` singleton; adding uses `XmsgFileServerStore.OpenPack`. (c) A
+     security), the NDFS driver in the servers, `.img.gz` cache, the archive client, passwords on a
+     secure pack. Still to do: (c) A
      secure pack shows ALL of an image's users; rights decide (Ronny 2026-11-30); check this once
      the rights decorator lands. (d) Friend access on packs comes from the rights work.
      Waiting on a machine: the write-protect refusal code (BUGS.md, general refusal until measured).

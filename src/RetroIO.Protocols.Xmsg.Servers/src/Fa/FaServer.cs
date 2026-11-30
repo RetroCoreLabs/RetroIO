@@ -1134,7 +1134,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                     continue;
                 }
 
-                byte[] record = FaFolderEntry.BuildRecord(all[i], _userIndex, i);
+                byte[] record = FaFolderEntry.BuildRecord(all[i], _userIndex, i, all[i].AccessWord);
 
                 Log?.Invoke(
                     $"[fa] FileInformation seq {sequence} for system {session.ClientSystem}: "
@@ -1174,7 +1174,13 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// to a reserve for an unknown user has not been captured; what HAS been measured is D100
         /// refusing the next request that needed the user, the open, with error 39 (see
         /// <see cref="FaServerStatus.NoSuchUser"/>). So the refusal is given there, by
-        /// <see cref="StoreFor"/>. The password word is read and logged but not checked yet.
+        /// <see cref="StoreFor"/>.
+        /// </para>
+        /// <para>
+        /// On a pack with security on the password word must equal the one stored for the user
+        /// (<see cref="FaPackSet.PasswordAccepted"/>), else the reply is error 48, WRONG PASSWORD. That
+        /// code is MEASURED (NDInsight, XMSG-FA-ACCESS-PASSWORD-ON-THE-WIRE-2026-07-29.md, section 5:
+        /// D100 answered <c>F2 0001 A2 0030</c> to a wrong word and to no word).
         /// </para>
         /// </remarks>
         private byte[] ReserveFileEntry(FaServerSession session, ushort sequence, ReadOnlySpan<byte> body)
@@ -1190,10 +1196,16 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             }
 
             SetUser(session, user);
+            if (!PasswordAccepted(session, passwordWord))
+            {
+                Log?.Invoke($"[fa] ReserveFileEntry seq {sequence} from system {session.ClientSystem}: user {session.User} on secure pack {session.Pack}, wrong password word; error 48");
+                return ErrorFields(FaServerStatus.WrongPassword);
+            }
+
             Log?.Invoke(
                 $"[fa] ReserveFileEntry seq {sequence} from system {session.ClientSystem}: user {session.User}"
                 + (session.Store == null ? " - NO FOLDER for this user; its file requests get error 39" : " - " + session.Store.Location)
-                + (passwordWord == 0 ? ", no password" : ", password word given (not checked yet)"));
+                + (passwordWord == 0 ? ", no password" : ", password word given"));
             return OkFields;
         }
 
@@ -1239,11 +1251,44 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             }
 
             SetUser(session, user);
+            if (!PasswordAccepted(session, passwordWord))
+            {
+                Log?.Invoke($"[fa] ChangeFileEntryId seq {sequence} from system {session.ClientSystem}: user {session.User} on secure pack {session.Pack}, wrong password word; error 48");
+                return ErrorFields(FaServerStatus.WrongPassword);
+            }
+
             Log?.Invoke(
                 $"[fa] ChangeFileEntryId seq {sequence} from system {session.ClientSystem}: conversation moves to user {session.User}"
                 + (session.Store == null ? " - NO FOLDER for this user; its file requests get error 39" : " - " + session.Store.Location)
-                + (passwordWord == 0 ? ", no password" : ", password word given (not checked yet)"));
+                + (passwordWord == 0 ? ", no password" : ", password word given"));
             return OkFields;
+        }
+
+        /// <summary>
+        /// Checks the password word of a reserve or a change of user against the pack the conversation
+        /// is now on. When it is refused the conversation keeps no user and no files, so every later
+        /// file request is refused too.
+        /// </summary>
+        /// <param name="session">
+        /// The conversation, its user and pack just set.
+        /// </param>
+        /// <param name="passwordWord">
+        /// The password word the client sent.
+        /// </param>
+        /// <returns>
+        /// True when the login is accepted.
+        /// </returns>
+        private bool PasswordAccepted(FaServerSession session, ushort passwordWord)
+        {
+            FaPack? pack = _packs.Find(session.Pack.Length > 0 ? session.Pack : null);
+            if (pack == null || _packs.PasswordAccepted(pack, session.User, passwordWord))
+            {
+                return true;
+            }
+
+            session.User = string.Empty;
+            session.Store = null;
+            return false;
         }
 
         /// <summary>
@@ -2254,7 +2299,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             session.WalkPosition = index + 1;
 
             FaFileInfo file = entries[index];
-            byte[] record = FaFolderEntry.BuildRecord(file, _userIndex, index);
+            byte[] record = FaFolderEntry.BuildRecord(file, _userIndex, index, file.AccessWord);
 
             // FaListFilesCodec builds the WHOLE reply body including the leading operation and
             // sequence pair; FaServerConversation writes those two itself. So the first six bytes are
