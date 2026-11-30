@@ -40,7 +40,7 @@ public sealed class SetDiscMaskCommandTests
     {
         _harness.LoginAsUser();
 
-        Assert.That(Status(_harness.HandleOsCli("DISCMASK USER NONE\r")), Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(Status(_harness.HandleOsCli("DISCMASK USER NONE\r")), Is.EqualTo(FileServerErrors.InsufficientPrivilege));
     }
 
     [Test]

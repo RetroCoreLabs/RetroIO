@@ -56,6 +56,11 @@ public sealed class EconetUserProfile
     /// </summary>
     public bool IsLocked { get; init; }
     /// <summary>
+    /// Gets a value indicating whether the user has Level 3's low privilege (<c>*PRIV name L</c>):
+    /// the password and the boot option may not be changed.
+    /// </summary>
+    public bool IsLowPrivilege { get; init; }
+    /// <summary>
     /// Gets the 16-bit user index, built from the first two bytes of the user identifier.
     /// </summary>
     public ushort UserIndex { get; init; }
@@ -94,6 +99,7 @@ public sealed class EconetUserProfile
             AllowEmptyPassword = ReadBool(user, EconetMetadataKeys.AllowEmptyPassword, false),
             IsAdmin = user.IsAdmin,
             IsLocked = ReadBool(user, EconetMetadataKeys.Locked, false),
+            IsLowPrivilege = ReadBool(user, EconetMetadataKeys.LowPrivilege, false),
             UserIndex = userIndex,
         };
     }

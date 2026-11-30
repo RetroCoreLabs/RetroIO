@@ -30,7 +30,7 @@ internal sealed class SetUserFreeSpaceFsopTests : FsopProtocolTestBase
     {
         LoginNormalUser();
 
-        AssertInsufficientAccess(Harness.Send(FileServerOpcodes.SetUserFreeSpace, [0, 0, 0, 0]));
+        AssertInsufficientPrivilege(Harness.Send(FileServerOpcodes.SetUserFreeSpace, [0, 0, 0, 0]));
     }
 
     [Test]

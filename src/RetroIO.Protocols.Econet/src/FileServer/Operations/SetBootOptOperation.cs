@@ -61,6 +61,11 @@ public sealed class SetBootOptOperation : IFileServerOperation
     {
         FileServerSession session = call.Session!;
 
+        // A low privilege user may not set the boot option: Level 3 CPSOPT (Uade17) checks LOPRIV and
+        // answers ATERRD 0xBA "Insufficient privilege".
+        if (session.IsLowPrivilege)
+            return FileServerReply.Error(FileServerErrors.InsufficientPrivilege, "Insufficient privilege");
+
         if (call.FsRequest.Parameters.Length > 0)
         {
             byte newBootOpt = call.FsRequest.Parameters[0];

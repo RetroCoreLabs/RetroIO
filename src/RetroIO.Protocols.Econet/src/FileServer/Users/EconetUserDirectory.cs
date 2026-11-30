@@ -7,6 +7,7 @@
 
 using RetroIO.Identity;
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.Protocol.FileServer;
 
 namespace RetroIO.Protocols.Econet.FileServer.Users;
 
@@ -275,22 +276,139 @@ public sealed class EconetUserDirectory
     }
 
     /// <summary>
-    /// Sets a user's privilege STATE for <c>*PRIV</c>. System / Normal / Locked are mutually
-    /// exclusive, so both flags are written together: System maps to <see cref="RetroIO.Identity.RetroUser.IsAdmin"/>,
-    /// Locked to the <c>econet.locked</c> metadata (refused at login by
-    /// <c>FileServerSessionManager</c>). Persisted immediately; a live session keeps its
-    /// privilege until the user's next login.
+    /// Sets a user's privilege for <c>*PRIV</c>: system, low or normal, as Level 3 ATSPRV
+    /// (Uade0F) sets one of SYSTPV and LOPRIV and clears the other.
     /// </summary>
-    public bool TrySetPrivilege(Guid userId, bool isAdmin, bool isLocked)
+    /// <remarks>
+    /// System is <see cref="RetroIO.Identity.RetroUser.IsAdmin"/>, low privilege the
+    /// <c>econet.lowPrivilege</c> metadata. The <c>econet.locked</c> mark that the old <c>*PRIV L</c>
+    /// set is cleared, so such an account can log in again. Saved at once; a live session keeps its
+    /// privilege until the user's next login.
+    /// </remarks>
+    /// <param name="userId">
+    /// The user.
+    /// </param>
+    /// <param name="isAdmin">
+    /// True for a system user.
+    /// </param>
+    /// <param name="isLowPrivilege">
+    /// True for a low privilege user.
+    /// </param>
+    /// <returns>
+    /// True when the user was found and changed.
+    /// </returns>
+    public bool TrySetPrivilege(Guid userId, bool isAdmin, bool isLowPrivilege)
     {
         RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
         if (user == null)
             return false;
 
         user.IsAdmin = isAdmin;
-        user.Metadata[EconetMetadataKeys.Locked] = isLocked ? "true" : "false";
+        user.Metadata[EconetMetadataKeys.LowPrivilege] = isLowPrivilege ? "true" : "false";
+        user.Metadata.Remove(EconetMetadataKeys.Locked);
         PersistUser(user);
         return true;
+    }
+
+    /// <summary>
+    /// Adds a user for <c>*NEWUSER</c>, with an empty password, in the shared user store.
+    /// </summary>
+    /// <remarks>
+    /// As Level 3 ATNWUS (Uade0F): the name must not exist (0xB1 "Already a user") and must be a
+    /// letter followed by letters or digits, at most 10, optionally a second such part after one
+    /// "." (0xAC "Bad user name"). The password is empty. No home folder is made: Level 3's
+    /// *NEWUSER only adds a password file entry.
+    /// </remarks>
+    /// <param name="name">
+    /// The new user name.
+    /// </param>
+    /// <param name="errorCode">
+    /// Receives 0, 0xB1 or 0xAC.
+    /// </param>
+    /// <returns>
+    /// True when the user was added.
+    /// </returns>
+    public bool TryCreateUser(string name, out byte errorCode)
+    {
+        if (!IsLevel3UserName(name))
+        {
+            errorCode = FileServerErrors.BadUserName;
+            return false;
+        }
+
+        if (FindUserByUsername(AcornPath.PadUsername(name)) != null)
+        {
+            errorCode = FileServerErrors.AlreadyAUser;
+            return false;
+        }
+
+        RetroUser user = new RetroUser
+        {
+            UserId = Guid.NewGuid(),
+            Username = name,
+            DisplayName = name,
+            IsActive = true,
+            IsAdmin = false,
+            AllowEconet = true,
+        };
+        user.Metadata[EconetMetadataKeys.AllowEmptyPassword] = "true";
+        _idp.CreateUserAsync(user).AsTask().GetAwaiter().GetResult();
+        _idp.SaveAsync().AsTask().GetAwaiter().GetResult();
+        errorCode = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Removes a user for <c>*REMUSER</c> from the shared user store.
+    /// </summary>
+    /// <param name="name">
+    /// The user name. Trailing spaces and case are ignored.
+    /// </param>
+    /// <returns>
+    /// True when the user was found and removed.
+    /// </returns>
+    public bool TryRemoveUser(string name)
+    {
+        RetroUser? user = FindUserByUsername(AcornPath.PadUsername(name.Trim()));
+        if (user == null)
+            return false;
+
+        bool removed = _idp.DeleteUserAsync(user.UserId).AsTask().GetAwaiter().GetResult();
+        _idp.SaveAsync().AsTask().GetAwaiter().GetResult();
+        return removed;
+    }
+
+    // Level 3 ATNWUS (Uade0F): each part starts with a letter, then letters or digits, at most
+    // MAXID (10) characters; one "." may join two parts.
+    private static bool IsLevel3UserName(string name)
+    {
+        const int MaxId = 10;
+        int partLength = 0;
+        bool sawDot = false;
+        for (int i = 0; i < name.Length; i++)
+        {
+            char c = name[i];
+            if (c == '.')
+            {
+                if (sawDot || partLength == 0)
+                    return false;
+
+                sawDot = true;
+                partLength = 0;
+                continue;
+            }
+
+            bool letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+            bool digit = c >= '0' && c <= '9';
+            if (partLength == 0 ? !letter : !(letter || digit))
+                return false;
+
+            partLength++;
+            if (partLength > MaxId)
+                return false;
+        }
+
+        return partLength > 0;
     }
 
     /// <summary>

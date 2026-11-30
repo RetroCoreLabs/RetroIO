@@ -110,7 +110,7 @@ public sealed class LoginProfileDirectoryTests
         Login("NA");
 
         // SETHOME is System-only; the dispatcher answers a non-admin with 0xBD before Execute.
-        Assert.That(StatusOf(SendOsCli("SETHOME $.HOMEDIR")), Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(StatusOf(SendOsCli("SETHOME $.HOMEDIR")), Is.EqualTo(FileServerErrors.InsufficientPrivilege));
     }
 
     [Test]

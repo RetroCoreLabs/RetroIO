@@ -84,6 +84,11 @@ public sealed class FileServerSession
     /// </summary>
     public bool IsAdmin { get; init; }
     /// <summary>
+    /// Gets a value indicating whether the user has Level 3's low privilege, read at login as Level 3
+    /// copies it into its user table (UTPRIV): the password and the boot option may not be changed.
+    /// </summary>
+    public bool IsLowPrivilege { get; init; }
+    /// <summary>
     /// Gets or sets the handle of the user root directory. The default is 1.
     /// </summary>
     public byte UrdHandle { get; set; } = 1;

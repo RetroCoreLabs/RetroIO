@@ -79,7 +79,14 @@ internal abstract class FsopProtocolTestBase
     /// Asserts "Insufficient access" (0xBD) — the wrong-privilege rejection.
     /// </summary>
     protected static void AssertInsufficientAccess(EconetMessage reply) =>
-        AssertErrorCode(reply, FileServerErrors.InsufficientAccess, "expected 'Insufficient access' (non-admin)");
+        AssertErrorCode(reply, FileServerErrors.InsufficientAccess, "expected 'Insufficient access'");
+
+    /// <summary>
+    /// Asserts "Insufficient privilege" (0xBA), Level 3's answer to a normal user calling a function
+    /// for system users only (CHKPRV in Uade0FA).
+    /// </summary>
+    protected static void AssertInsufficientPrivilege(EconetMessage reply) =>
+        AssertErrorCode(reply, FileServerErrors.InsufficientPrivilege, "expected 'Insufficient privilege' (non-admin)");
 
     /// <summary>
     /// Asserts the reply is NOT the not-logged-in rejection (used for login-exempt opcodes).

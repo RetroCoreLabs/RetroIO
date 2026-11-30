@@ -239,6 +239,7 @@ public sealed class FileServerSessionManager
                 UserIndex = profile.UserIndex,
                 Username = profile.Username.TrimEnd(),
                 IsAdmin = profile.IsAdmin,
+                IsLowPrivilege = profile.IsLowPrivilege,
                 BootOpt = profile.BootOpt,
                 CurrentDisc = disc?.Index ?? 0,
                 HomeDirectoryUnix = homeUnix,

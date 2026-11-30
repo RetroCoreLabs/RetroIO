@@ -68,8 +68,9 @@ public sealed class FsOpCommandHandler
         if (operation.RequiresLogin && session == null)
             return Wrap(request, fsRequest, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
+        // A function for system users only: Level 3 CHKPRV (Uade0FA) answers ATERRD 0xBA.
         if (operation.RequiresSystem && (session == null || !session.IsAdmin))
-            return Wrap(request, fsRequest, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));
+            return Wrap(request, fsRequest, FileServerReply.Error(FileServerErrors.InsufficientPrivilege, "Insufficient privilege"));
 
         FsOpCall call = new FsOpCall(request, fsRequest, session, _context);
         return Wrap(request, fsRequest, operation.Execute(in call));

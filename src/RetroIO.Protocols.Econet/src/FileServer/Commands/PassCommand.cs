@@ -65,6 +65,11 @@ public sealed class PassCommand : IOsCliCommand
         if (parts.Length < 2)
             return FileServerReply.Error(FileServerErrors.BadCommand, "Bad parameters");
 
+        // A low privilege user may not change the password: Level 3 SETPW (Uade17A) checks LOPRIV
+        // and answers ATERRD 0xBA "Insufficient privilege".
+        if (call.Session!.IsLowPrivilege)
+            return FileServerReply.Error(FileServerErrors.InsufficientPrivilege, "Insufficient privilege");
+
         string oldPassword = UnquoteEmpty(parts[0]);
         string newPassword = UnquoteEmpty(parts[1]);
 

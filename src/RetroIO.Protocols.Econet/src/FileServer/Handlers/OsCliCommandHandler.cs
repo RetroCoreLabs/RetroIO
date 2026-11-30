@@ -64,8 +64,9 @@ public sealed class OsCliCommandHandler
             if (resolved!.RequiresLogin && session == null)
                 return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
 
+            // A command for system users only: Level 3 CHKPRV (Uade0FA) answers ATERRD 0xBA.
             if (resolved.RequiresSystem && (session == null || !session.IsAdmin))
-                return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));
+                return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientPrivilege, "Insufficient privilege"));
 
             OsCliCall call = new OsCliCall(request, fsRequest, session, _context, command, argument);
             return Reply(request, fsRequest.ReplyPort, resolved.Execute(in call));

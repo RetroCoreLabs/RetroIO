@@ -124,8 +124,12 @@ public static class OsCliCommandTable
         registry.Register(new SetDiscMaskCommand("DISCMASK"));
         registry.Register(new SetDiscMaskCommand("DISKMASK"));
 
-        // SYST set a user's privilege (System/Normal). Min 4. Locked/no-pw-change/chroot/delete deferred.
+        // SYST set a user's privilege: S system, L low privilege, nothing normal (Level 3 STPRIV). Min 4.
         registry.Register(new PrivCommand());
+
+        // SYST add and remove users, as Level 3 NEWUSE and REMUSE (Uade17A).
+        registry.Register(new NewUserCommand());
+        registry.Register(new RemUserCommand());
 
         // Login ("I AM") stays ahead of the registry in OsCliCommandHandler for now because it is
         // the only command that runs without a session; it moves once RequiresLogin is wired through.

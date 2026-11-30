@@ -51,7 +51,7 @@ public sealed class ProtocolAnalysisConformanceTests
     {
         LoginAs("USER");
         EconetMessage response = _harness.HandleLoggedIn(FileServerOpcodes.SetUserFreeSpace, []);
-        Assert.That(response.Payload[1], Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(response.Payload[1], Is.EqualTo(FileServerErrors.InsufficientPrivilege));
     }
 
     [Test]
@@ -68,7 +68,7 @@ public sealed class ProtocolAnalysisConformanceTests
         LoginAs("USER");
         byte[] time = [0, 0, 1, 1, 50 << 1];
         EconetMessage response = _harness.HandleLoggedIn(FileServerOpcodes.SetRtc, time);
-        Assert.That(response.Payload[1], Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(response.Payload[1], Is.EqualTo(FileServerErrors.InsufficientPrivilege));
     }
 
     [Test]

@@ -41,4 +41,10 @@ public static class EconetMetadataKeys
     /// Metadata key of the flag that marks an account as locked.
     /// </summary>
     public const string Locked = "econet.locked";
+
+    /// <summary>
+    /// Metadata key of the flag that marks a low privilege user (<c>*PRIV name L</c>): the user may
+    /// not change the password or the boot option (LOPRIV in Uade01 of the Level 3 1.33 source).
+    /// </summary>
+    public const string LowPrivilege = "econet.lowPrivilege";
 }

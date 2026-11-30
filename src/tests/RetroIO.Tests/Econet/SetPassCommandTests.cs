@@ -40,7 +40,7 @@ public sealed class SetPassCommandTests
     {
         _harness.LoginAsUser();
 
-        Assert.That(Status(_harness.HandleOsCli("SETPASS USER SECRET\r")), Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(Status(_harness.HandleOsCli("SETPASS USER SECRET\r")), Is.EqualTo(FileServerErrors.InsufficientPrivilege));
     }
 
     [Test]

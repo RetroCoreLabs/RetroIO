@@ -117,7 +117,7 @@ internal sealed class FsopAuthGatingTests : FsopProtocolTestBase
 
         EconetMessage reply = Harness.Send(opcode);
 
-        AssertInsufficientAccess(reply);
+        AssertInsufficientPrivilege(reply);
     }
 
     // -- Sanity: the same system-only opcodes are ALLOWED for the admin (not 0xBF/0xBD) -------------

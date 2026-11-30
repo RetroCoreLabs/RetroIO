@@ -34,7 +34,7 @@ internal sealed class SetRtcFsopTests : FsopProtocolTestBase
     {
         LoginNormalUser();
 
-        AssertInsufficientAccess(Harness.Send(FileServerOpcodes.SetRtc, ValidTime));
+        AssertInsufficientPrivilege(Harness.Send(FileServerOpcodes.SetRtc, ValidTime));
     }
 
     [Test]
