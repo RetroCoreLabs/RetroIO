@@ -47,4 +47,11 @@ public static class EconetMetadataKeys
     /// not change the password or the boot option (LOPRIV in Uade01 of the Level 3 1.33 source).
     /// </summary>
     public const string LowPrivilege = "econet.lowPrivilege";
+
+    /// <summary>
+    /// Metadata key of the user's free space in bytes, as a decimal number: Level 3 keeps 4 bytes of
+    /// free space per user in its password file (PWFREE) and refuses a save that does not fit with
+    /// 0x5C "Insufficient space" (MPCRSP, Uade10).
+    /// </summary>
+    public const string FreeSpace = "econet.freeSpace";
 }

@@ -8,6 +8,7 @@
 using Microsoft.AspNetCore.Mvc;
 using RetroIO.Identity;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Econet.FileServer.Users;
 
 namespace RetroIO.Management.Api.Controllers;
 
@@ -107,6 +108,7 @@ public class UsersController : ControllerBase
                 DialUpAddress = string.IsNullOrEmpty(request.DialUpAddress) ? null : request.DialUpAddress,
                 CreatedAt = DateTime.UtcNow
             };
+            SetEconetFields(newUser, request.EconetFreeSpace ?? EconetUserDirectory.DefaultFreeSpace, request.EconetLowPrivilege ?? false);
 
             await _idp.CreateUserAsync(newUser);
             await _idp.SetPasswordAsync(userId, request.Password);
@@ -187,6 +189,8 @@ public class UsersController : ControllerBase
                 user.AllowEconet = request.AllowEconet.Value;
             if (request.AllowDialUp.HasValue)
                 user.AllowDialUp = request.AllowDialUp.Value;
+            if (request.EconetFreeSpace.HasValue || request.EconetLowPrivilege.HasValue)
+                SetEconetFields(user, request.EconetFreeSpace ?? ReadEconetFreeSpace(user), request.EconetLowPrivilege ?? ReadEconetLowPrivilege(user));
             if (request.DialUpAddress != null)
             {
                 if (request.DialUpAddress.Length > 0 && !IsDottedIpv4(request.DialUpAddress))
@@ -554,9 +558,34 @@ public class UsersController : ControllerBase
             LastLoginEconetAt = user.LastLoginEconetAt,
             LastLoginDialUpAt = user.LastLoginDialUpAt,
             LastFailedLoginAt = user.LastFailedLoginAt,
-            CanUseSecuredCosmosPacks = user.SintranPasswordWord.HasValue
+            CanUseSecuredCosmosPacks = user.SintranPasswordWord.HasValue,
+            EconetFreeSpace = ReadEconetFreeSpace(user),
+            EconetLowPrivilege = ReadEconetLowPrivilege(user)
         };
     }
+
+    // The Econet file server keeps a user's free space and low privilege in the user's metadata,
+    // under the same keys it reads (EconetMetadataKeys), so a change here is seen at the next login.
+    private static void SetEconetFields(RetroUser user, uint freeSpace, bool lowPrivilege)
+    {
+        user.Metadata[EconetMetadataKeys.FreeSpace] = freeSpace.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        user.Metadata[EconetMetadataKeys.LowPrivilege] = lowPrivilege ? "true" : "false";
+    }
+
+    private static uint ReadEconetFreeSpace(RetroUser user)
+    {
+        if (user.Metadata.TryGetValue(EconetMetadataKeys.FreeSpace, out string? text)
+            && uint.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint value))
+        {
+            return value;
+        }
+
+        return EconetUserDirectory.DefaultFreeSpace;
+    }
+
+    private static bool ReadEconetLowPrivilege(RetroUser user) =>
+        user.Metadata.TryGetValue(EconetMetadataKeys.LowPrivilege, out string? text)
+        && string.Equals(text, "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Tells whether a text is an IPv4 address in dotted form: four parts of 0 to 255, digits only.

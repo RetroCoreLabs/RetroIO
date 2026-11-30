@@ -107,8 +107,21 @@ public class UserDto
     /// </summary>
     [System.ComponentModel.Description("Whether this user can log in to a COSMOS pack with security on. A COSMOS client never sends the password, only a 16-bit SINTRAN word made from it, and that word is stored only when the password is set or changed. False means the user must set the password again before using a secured COSMOS pack.")]
     public bool CanUseSecuredCosmosPacks { get; set; }
+    /// <summary>
+    /// Gets or sets the user's free space on the Econet file server, in bytes.
+    /// </summary>
+    /// <remarks>
+    /// Acorn's Level 3 file server keeps this per user and refuses a save that does not fit. A save
+    /// takes the file's length from it, a delete gives it back. 263,172 bytes when never set.
+    /// </remarks>
+    [System.ComponentModel.Description("How many bytes this user may still save on the Econet file server. A save takes the file's size from it and is refused with \"Insufficient space\" when it does not fit; deleting a file gives the size back. A user that never had it set has 263,172 bytes, as on an Acorn Level 3 file server.")]
+    public uint EconetFreeSpace { get; set; }
+    /// <summary>
+    /// Gets or sets whether the user has Econet low privilege (<c>*PRIV name L</c>).
+    /// </summary>
+    [System.ComponentModel.Description("Econet low privilege. The user can log in to the Econet file server but may not change the password or the boot option. Set from an Econet station with *PRIV name L; *PRIV name with no letter clears it.")]
+    public bool EconetLowPrivilege { get; set; }
 }
-
 /// <summary>
 /// A request to create a user account.
 /// </summary>
@@ -154,8 +167,18 @@ public class CreateUserRequest
     /// Gets or sets the fixed dial-up address in dotted form, or null for one from the pool.
     /// </summary>
     public string? DialUpAddress { get; set; }
+    /// <summary>
+    /// Gets or sets the user's free space on the Econet file server in bytes. Null means 263,172,
+    /// what Acorn's Level 3 file server gives a new user.
+    /// </summary>
+    [System.ComponentModel.Description("How many bytes this user may save on the Econet file server. Empty gives 263,172 bytes, as an Acorn Level 3 file server gives a new user.")]
+    public uint? EconetFreeSpace { get; set; }
+    /// <summary>
+    /// Gets or sets whether the user has Econet low privilege. Null means no.
+    /// </summary>
+    [System.ComponentModel.Description("Econet low privilege: the user can log in to the Econet file server but may not change the password or the boot option.")]
+    public bool? EconetLowPrivilege { get; set; }
 }
-
 /// <summary>
 /// A request to change a user account. A property left null is not changed.
 /// </summary>
@@ -195,8 +218,17 @@ public class UpdateUserRequest
     /// taken out of any group not listed. An unknown id refuses the whole request.
     /// </summary>
     public List<string>? GroupIds { get; set; }
+    /// <summary>
+    /// Gets or sets the user's free space on the Econet file server in bytes, or null to keep it.
+    /// </summary>
+    [System.ComponentModel.Description("How many bytes this user may still save on the Econet file server. Empty keeps the current value.")]
+    public uint? EconetFreeSpace { get; set; }
+    /// <summary>
+    /// Gets or sets whether the user has Econet low privilege, or null to keep it.
+    /// </summary>
+    [System.ComponentModel.Description("Econet low privilege: the user can log in to the Econet file server but may not change the password or the boot option. Empty keeps the current value.")]
+    public bool? EconetLowPrivilege { get; set; }
 }
-
 /// <summary>
 /// A request to change a password.
 /// </summary>

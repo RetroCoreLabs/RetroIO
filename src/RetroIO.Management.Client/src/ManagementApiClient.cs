@@ -458,6 +458,11 @@ public sealed class ManagementApiClient : IDisposable
     /// <summary>
     /// Creates a user.
     /// </summary>
+    /// <remarks>
+    /// Besides the name, password and protocol switches, the request may set the Econet free space
+    /// (bytes the user may save; empty gives 263,172) and Econet low privilege (may not change the
+    /// password or boot option). The reply's user carries both.
+    /// </remarks>
     /// <param name="request">
     /// User to create.
     /// </param>
@@ -498,6 +503,10 @@ public sealed class ManagementApiClient : IDisposable
     /// <summary>
     /// Updates a user.
     /// </summary>
+    /// <remarks>
+    /// Fields left null keep their value. This includes the Econet free space (bytes the user may still
+    /// save) and Econet low privilege; the Econet file server reads both at the user's next login.
+    /// </remarks>
     /// <param name="userId">
     /// Identifier of the user.
     /// </param>

@@ -38,7 +38,7 @@ internal sealed class SetUserFreeSpaceFsopTests : FsopProtocolTestBase
     {
         LoginAdmin();
 
-        EconetMessage reply = Harness.Send(FileServerOpcodes.SetUserFreeSpace, [0, 0, 0, 0]);
+        EconetMessage reply = Harness.Send(FileServerOpcodes.SetUserFreeSpace, [0, 0, 0, 0, (byte)'U', (byte)'S', (byte)'E', (byte)'R', 0x0D]);
 
         Assert.That(StatusOf(reply), Is.EqualTo(0x00));
     }

@@ -39,11 +39,13 @@ public sealed class ProtocolAnalysisConformanceTests
     }
 
     [Test]
-    public void UserFreeSpace_0x1E_Returns16MbDummy()
+    public void UserFreeSpace_0x1E_ReturnsTheNamedUsersSpace()
     {
         Login();
-        EconetMessage response = _harness.HandleLoggedIn(FileServerOpcodes.UserFreeSpace, []);
-        Assert.That(response.Payload, Is.EqualTo(FileServerReply.UserFreeSpaceDummy()));
+        // Level 3 RDFREE (Uade18): the name ends with CR, the reply is 4 bytes; no space stored yet
+        // gives Level 3's default for a new user, 04 04 04 00.
+        EconetMessage response = _harness.HandleLoggedIn(FileServerOpcodes.UserFreeSpace, Encoding.ASCII.GetBytes("SYST\r"));
+        Assert.That(response.Payload, Is.EqualTo(FileServerReply.UserFreeSpace(0x00040404)));
     }
 
     [Test]
@@ -58,7 +60,7 @@ public sealed class ProtocolAnalysisConformanceTests
     public void SetUserFreeSpace_0x1F_Syst_ReturnsSuccess()
     {
         Login();
-        EconetMessage response = _harness.HandleLoggedIn(FileServerOpcodes.SetUserFreeSpace, []);
+        EconetMessage response = _harness.HandleLoggedIn(FileServerOpcodes.SetUserFreeSpace, [0x00, 0x10, 0x00, 0x00, (byte)'S', (byte)'Y', (byte)'S', (byte)'T', 0x0D]);
         Assert.That(response.Payload, Is.EqualTo(new byte[] { 0, 0 }));
     }
 

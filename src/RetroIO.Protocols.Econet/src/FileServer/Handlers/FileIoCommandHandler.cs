@@ -219,6 +219,18 @@ public sealed class FileIoCommandHandler
         if (_context.FileSystem.FileExists(caller, unixPath) && AcornAttributeStore.IsLocked(_context.FileSystem, caller, unixPath))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.EntryLocked, "Entry locked"));
 
+        // The user's space: Level 3 MPCRSP (Uade10) takes the new length from the saver's free space
+        // and answers MPERRN 0x5C "Insufficient space" when it does not fit. That check comes before
+        // RETAIN gives back the space of a file saved over, so the old file does not help the new one fit.
+        long oldLength = 0;
+        if (_context.FileSystem.FileExists(caller, unixPath))
+            oldLength = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
+
+        if (!_context.Users.TryTakeSpace(session.RetroUserId, length < 0 ? 0 : length))
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
+
+        _context.Users.GiveBackSpace(session.RetroUserId, oldLength);
+
         if (length <= 0)
         {
             using (FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write))
@@ -386,7 +398,13 @@ public sealed class FileIoCommandHandler
 
         // Through the backend: the path belongs to it and need not be a path on the host disk.
         if (_context.FileSystem.FileExists(caller, unixPath))
+        {
+            // Level 3 MPFRAD (Uade11A) adds the size of the deleted object to UTFREE of the user
+            // table entry it works on, taken here as the user who deletes.
+            long length = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
             _context.FileSystem.DeleteFile(caller, unixPath);
+            _context.Users.GiveBackSpace(session.RetroUserId, length);
+        }
         else if (_context.FileSystem.DirectoryExists(caller, unixPath))
         {
             // Level 3 DELCHK (Uade0DA): a folder with entries in it is DRERRJ 0xB4 "Dir. not empty".

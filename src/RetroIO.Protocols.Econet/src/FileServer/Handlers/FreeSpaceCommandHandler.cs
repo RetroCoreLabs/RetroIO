@@ -51,11 +51,32 @@ public sealed class FreeSpaceCommandHandler
         return fsRequest.Opcode switch
         {
             FileServerOpcodes.FreeSpace => HandleDiscFreeSpace(request, fsRequest),
-            FileServerOpcodes.UserFreeSpace => Reply(request, fsRequest.ReplyPort, FileServerReply.UserFreeSpaceDummy()),
+            FileServerOpcodes.UserFreeSpace => HandleUserFreeSpace(request, fsRequest),
             _ => null,
         };
     }
 
+    // Function 30, read a user's free space: Level 3 RDFREE (Uade18). Any logged-in user may ask; the
+    // argument is the user name ended by CR, and the reply is the 4 bytes of free space, low byte first.
+    private EconetMessage HandleUserFreeSpace(EconetMessage request, FileServerRequest fsRequest)
+    {
+        FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
+        if (session == null)
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
+
+        string name = fsRequest.Parameters.Length > 0
+            ? AcornPath.ReadCrTerminatedString(fsRequest.Parameters).Trim()
+            : string.Empty;
+
+        if (!_context.Users.TryGetProfileByUsername(name, out Users.EconetUserProfile? profile)
+            || profile == null
+            || !_context.Users.TryGetFreeSpace(profile.UserId, out uint free))
+        {
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.UserNotKnown, "User not known"));
+        }
+
+        return Reply(request, fsRequest.ReplyPort, FileServerReply.UserFreeSpace(free));
+    }
     private EconetMessage HandleDiscFreeSpace(EconetMessage request, FileServerRequest fsRequest)
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);

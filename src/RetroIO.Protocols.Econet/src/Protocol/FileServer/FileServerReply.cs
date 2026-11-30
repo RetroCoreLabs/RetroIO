@@ -96,16 +96,17 @@ public static class FileServerReply
     }
 
     /// <summary>
-    /// User free space reply for opcode <c>0x1E</c>.
+    /// The reply to function 30, read user free space: the 4 bytes of free space, low byte first
+    /// (Level 3 RDFREE, Uade18).
     /// </summary>
-    /// <remarks>
-    /// A fixed 16 MB is reported rather than a real per-user figure, matching the reference, which
-    /// also returns a constant here. RetroFS has no per-user quota to report.
-    /// </remarks>
+    /// <param name="freeSpace">
+    /// The user's free space in bytes.
+    /// </param>
     /// <returns>
     /// The reply payload.
     /// </returns>
-    public static byte[] UserFreeSpaceDummy() => [0, 0, 0, 0, 0, 0x10];
+    public static byte[] UserFreeSpace(uint freeSpace) =>
+        [0, 0, (byte)freeSpace, (byte)(freeSpace >> 8), (byte)(freeSpace >> 16), (byte)(freeSpace >> 24)];
 
     /// <summary>
     /// Builds an error reply.

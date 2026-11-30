@@ -352,6 +352,7 @@ public sealed class EconetUserDirectory
             AllowEconet = true,
         };
         user.Metadata[EconetMetadataKeys.AllowEmptyPassword] = "true";
+        user.Metadata[EconetMetadataKeys.FreeSpace] = DefaultFreeSpace.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _idp.CreateUserAsync(user).AsTask().GetAwaiter().GetResult();
         _idp.SaveAsync().AsTask().GetAwaiter().GetResult();
         errorCode = 0;
@@ -376,6 +377,121 @@ public sealed class EconetUserDirectory
         bool removed = _idp.DeleteUserAsync(user.UserId).AsTask().GetAwaiter().GetResult();
         _idp.SaveAsync().AsTask().GetAwaiter().GetResult();
         return removed;
+    }
+
+    /// <summary>
+    /// The free space a user has when none is stored: 04 04 04 00 little-endian = 263,172 bytes,
+    /// what Level 3 gives a new user (ATNWUS, Uade0F) and SYST on a new disc (Form00).
+    /// </summary>
+    public const uint DefaultFreeSpace = 0x00040404;
+
+    /// <summary>
+    /// Reads a user's free space in bytes (Level 3 PWFREE / UTFREE).
+    /// </summary>
+    /// <param name="userId">
+    /// The user.
+    /// </param>
+    /// <param name="freeSpace">
+    /// Receives the free space; <see cref="DefaultFreeSpace"/> when none is stored.
+    /// </param>
+    /// <returns>
+    /// True when the user exists.
+    /// </returns>
+    public bool TryGetFreeSpace(Guid userId, out uint freeSpace)
+    {
+        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
+        freeSpace = user == null ? 0 : ReadFreeSpace(user);
+        return user != null;
+    }
+
+    /// <summary>
+    /// Sets a user's free space in bytes, for function 31 (Level 3 WRFREE, ATWRIT in Uade0FA).
+    /// </summary>
+    /// <param name="userId">
+    /// The user.
+    /// </param>
+    /// <param name="freeSpace">
+    /// The new free space.
+    /// </param>
+    /// <returns>
+    /// True when the user exists.
+    /// </returns>
+    public bool TrySetFreeSpace(Guid userId, uint freeSpace)
+    {
+        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
+        if (user == null)
+            return false;
+
+        user.Metadata[EconetMetadataKeys.FreeSpace] = freeSpace.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PersistUser(user);
+        return true;
+    }
+
+    /// <summary>
+    /// Takes bytes from a user's free space, or refuses when they do not fit (Level 3 MPCRSP, Uade10,
+    /// which answers MPERRN 0x5C "Insufficient space" on a borrow).
+    /// </summary>
+    /// <remarks>
+    /// Level 3 counts the disc blocks a file takes; this counts the exact byte length. That difference
+    /// is written in BUGS.md.
+    /// </remarks>
+    /// <param name="userId">
+    /// The user.
+    /// </param>
+    /// <param name="bytes">
+    /// The bytes to take.
+    /// </param>
+    /// <returns>
+    /// True when the bytes fitted and were taken; false when they did not fit or the user is gone.
+    /// </returns>
+    public bool TryTakeSpace(Guid userId, long bytes)
+    {
+        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
+        if (user == null)
+            return false;
+
+        uint free = ReadFreeSpace(user);
+        if (bytes > free)
+            return false;
+
+        user.Metadata[EconetMetadataKeys.FreeSpace] = (free - (uint)bytes).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PersistUser(user);
+        return true;
+    }
+
+    /// <summary>
+    /// Gives bytes back to a user's free space when a file is deleted or saved over (Level 3 MPFRAD,
+    /// Uade11A). The total stops at the 4-byte maximum.
+    /// </summary>
+    /// <param name="userId">
+    /// The user.
+    /// </param>
+    /// <param name="bytes">
+    /// The bytes to give back.
+    /// </param>
+    public void GiveBackSpace(Guid userId, long bytes)
+    {
+        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
+        if (user == null || bytes <= 0)
+            return;
+
+        long total = ReadFreeSpace(user) + bytes;
+        if (total > uint.MaxValue)
+            total = uint.MaxValue;
+
+        user.Metadata[EconetMetadataKeys.FreeSpace] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PersistUser(user);
+    }
+
+    private static uint ReadFreeSpace(RetroUser user)
+    {
+        if (user.Metadata.TryGetValue(EconetMetadataKeys.FreeSpace, out string? text)
+            && uint.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint value))
+        {
+            return value;
+        }
+
+        return DefaultFreeSpace;
     }
 
     // Level 3 ATNWUS (Uade0F): each part starts with a letter, then letters or digits, at most
