@@ -18,6 +18,8 @@ using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Protocols.Tnfs.Server.Handlers;
 using RetroIO.Protocols.Tnfs.Server.Transport;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Providers;
@@ -61,7 +63,7 @@ public sealed class EconetVfsTnfsDiscTests
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices((context, services) =>
             {
-                services.AddSingleton<IFileSystemBackend, LocalFileSystemBackend>();
+                services.AddSingleton<IFileSource>(sp => new LocalFolderFileSource(_tnfsRoot, false));
 
                 services.AddSingleton<SessionManager>(sp =>
                     new SessionManager(
@@ -72,21 +74,20 @@ public sealed class EconetVfsTnfsDiscTests
                 services.AddSingleton<SessionCommandHandler>(sp =>
                     new SessionCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
-                        sp.GetRequiredService<ILogger<SessionCommandHandler>>(),
-                        _tnfsRoot,
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<ILogger<SessionCommandHandler>>(), "/",
+                        sp.GetRequiredService<IFileSource>()));
 
                 services.AddSingleton<DirectoryCommandHandler>(sp =>
                     new DirectoryCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         sp.GetRequiredService<ILogger<DirectoryCommandHandler>>(),
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSource>()));
 
                 services.AddSingleton<FileCommandHandler>(sp =>
                     new FileCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         sp.GetRequiredService<ILogger<FileCommandHandler>>(),
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSource>()));
 
                 services.AddSingleton<ITransport>(sp =>
                     new TcpTransport(TcpPort, sp.GetRequiredService<ILogger<TcpTransport>>()));

@@ -19,6 +19,7 @@ using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Protocols.Tnfs.Server.Handlers;
 using RetroIO.Protocols.Tnfs.Server.Transport;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Tests.TNFS;
 
@@ -32,13 +33,13 @@ public class TnfsInMemoryTransportTests
 {
     private InMemoryTransport _transport = null!;
     private IHost _host = null!;
-    private MockFileSystemBackend _mockFS = null!;
+    private MockFileSource _mockFS = null!;
 
     [SetUp]
     public async Task Setup()
     {
         // Create mock file system
-        _mockFS = new MockFileSystemBackend();
+        _mockFS = new MockFileSource();
         _mockFS.AddDirectory("/tmp/tnfs");
         _mockFS.AddDirectory("/tmp/tnfs/testdir");
         _mockFS.AddFile("/tmp/tnfs/file1.txt", Encoding.ASCII.GetBytes("File 1"));
@@ -52,7 +53,7 @@ public class TnfsInMemoryTransportTests
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices((context, services) =>
             {
-                services.AddSingleton<IFileSystemBackend>(_mockFS);
+                services.AddSingleton<IFileSource>(_mockFS);
 
                 services.AddSingleton<SessionManager>(sp =>
                     new SessionManager(
@@ -65,19 +66,19 @@ public class TnfsInMemoryTransportTests
                         sp.GetRequiredService<SessionManager>(),
                         NullLogger<SessionCommandHandler>.Instance,
                         "/tmp/tnfs",
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSource>()));
 
                 services.AddSingleton<DirectoryCommandHandler>(sp =>
                     new DirectoryCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         NullLogger<DirectoryCommandHandler>.Instance,
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSource>()));
 
                 services.AddSingleton<FileCommandHandler>(sp =>
                     new FileCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         NullLogger<FileCommandHandler>.Instance,
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSource>()));
 
                 // Single in-memory transport
                 services.AddSingleton<ITransport>(_transport);
@@ -92,6 +93,7 @@ public class TnfsInMemoryTransportTests
     [TearDown]
     public async Task TearDown()
     {
+        _mockFS?.Dispose();
         if (_host != null)
         {
             await _host.StopAsync();

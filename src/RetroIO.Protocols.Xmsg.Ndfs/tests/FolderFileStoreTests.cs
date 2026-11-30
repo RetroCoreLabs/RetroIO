@@ -11,8 +11,7 @@ using System.IO;
 using System.Text;
 
 using RetroIO.Protocols.Xmsg.Ndfs;
-using RetroIO.Server.Core.FileSystem;
-using RetroIO.Storage.Providers;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Providers.FileSources;
 
 using Xunit;
@@ -230,8 +229,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
     }
 
     /// <summary>
-    /// The same tests, with the files reached through <see cref="IFileSystemBackend"/> - the path a
-    /// TNFS endpoint or a <c>mounts.json</c> volume takes (plan Phase 6).
+    /// The same tests, with the files reached through a file source - the path a TNFS endpoint or a
+    /// <c>mounts.json</c> volume takes (plan Phase 6). The source is the folder above the test folder,
+    /// so the store makes its own folder in it, as it does on any source.
     /// </summary>
     public sealed class FolderFileStoreOverBackendTests : FolderFileStoreTests
     {
@@ -239,7 +239,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
         /// Creates a store over a fresh temporary folder, through the local backend.
         /// </summary>
         public FolderFileStoreOverBackendTests()
-            : base(folder => new FolderFileStore(new LocalFileSystemBackend(), folder, "local backend"))
+            : base(folder => InParent(folder, "local backend"))
         {
         }
 
@@ -252,7 +252,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
             string folder = Path.Combine(Path.GetTempPath(), "xmsg-store-" + Guid.NewGuid().ToString("N"));
             try
             {
-                FolderFileStore store = new FolderFileStore(new LocalFileSystemBackend(), folder, "tnfs://host:16384/cosmos");
+                FolderFileStore store = InParent(folder, "tnfs://host:16384/cosmos");
                 Assert.Equal("tnfs://host:16384/cosmos", store.Location);
                 Assert.True(Directory.Exists(folder));
             }
@@ -261,21 +261,39 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
                 Directory.Delete(folder, recursive: true);
             }
         }
+
+        /// <summary>
+        /// Builds the store on a source over the folder above <paramref name="folder"/>, with the store
+        /// rooted at the folder's own name in it.
+        /// </summary>
+        /// <param name="folder">
+        /// The real folder; the store makes it.
+        /// </param>
+        /// <param name="location">
+        /// The text given for the storage.
+        /// </param>
+        /// <returns>
+        /// The store.
+        /// </returns>
+        private static FolderFileStore InParent(string folder, string location)
+        {
+            string full = Path.GetFullPath(folder);
+            LocalFolderFileSource source = new LocalFolderFileSource(Path.GetDirectoryName(full)!, false);
+
+            // The temporary copies live in a subfolder of the test folder, so the test's own clean-up
+            // removes them. The store lists files only, never folders, so it is not seen.
+            return new FolderFileStore(source, "/" + Path.GetFileName(full), location, Path.Combine(full, "cache"));
+        }
     }
 
     /// <summary>
     /// The same tests through the real storage stack a server uses for a file source:
-    /// <see cref="FileSourceFileSystemBackend"/>, which copies each file to a local temporary file on
+    /// <see cref="ServedFile.Open"/>, which copies each file to a local temporary file on
     /// open and sends it back on close. The source here is a host folder, so no TNFS server is
     /// needed; the copy-and-send-back path is the same.
     /// </summary>
     public sealed class FolderFileStoreOverVfsTests : FolderFileStoreTests
     {
-        /// <summary>
-        /// The logical path the mount is reached by.
-        /// </summary>
-        private const string MountPath = "/cosmos";
-
         /// <summary>
         /// Creates a store over a fresh temporary folder, mounted through the storage layer.
         /// </summary>
@@ -300,8 +318,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
 
             // The temporary copies live in a subfolder of the test folder, so the test's own clean-up
             // removes them. The store lists files only, never folders, so it is not seen.
-            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, Path.Combine(folder, "cache"));
-            return new FolderFileStore(backend, MountPath, "native:" + folder);
+            return new FolderFileStore(source, "/", "native:" + folder, Path.Combine(folder, "cache"));
         }
     }
 }

@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29): the servers on file sources; a real Amstrad data disk (1b).
+Next: item 2 (RetroCommander's job from Ronny, 2026-11-29): the Econet server and the management API on file sources (TNFS and COSMOS are done), then delete `IFileSystemBackend`; a real Amstrad data disk (1b).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
 

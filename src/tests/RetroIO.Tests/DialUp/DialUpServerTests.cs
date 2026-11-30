@@ -533,13 +533,13 @@ public sealed class DialUpServerTests
         }
 
         // The TNFS root the server shares, as the other TNFS tests set it up.
-        RetroIO.Tests.TNFS.MockFileSystemBackend files = new RetroIO.Tests.TNFS.MockFileSystemBackend();
+        RetroIO.Tests.TNFS.MockFileSource files = new RetroIO.Tests.TNFS.MockFileSource();
         files.AddDirectory("/tmp/tnfs");
 
         Microsoft.Extensions.Hosting.HostApplicationBuilder builder =
             Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(new Microsoft.Extensions.Hosting.HostApplicationBuilderSettings());
         Microsoft.Extensions.DependencyInjection.LoggingServiceCollectionExtensions.AddLogging(builder.Services);
-        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<RetroIO.Server.Core.FileSystem.IFileSystemBackend>(
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<RetroIO.Storage.Core.FileSources.IFileSource>(
             builder.Services, files);
         RetroIO.Protocols.Tnfs.Server.TnfsServerExtensions.AddTnfsServer(builder.Services, o =>
         {

@@ -25,8 +25,8 @@ namespace RetroIO.Server.Hosting;
 /// <para>
 /// A plain local folder is served straight from disk (<see cref="FaUserFolders(string)"/>), so it keeps
 /// the file sharing rules of an open <c>FileStream</c>; the storage layer has no share mode. Everything
-/// else - TNFS, a read-only folder, a referenced mount - is opened as a file source and served through
-/// <see cref="FileSourceFileSystemBackend"/>.
+/// else - TNFS, a read-only folder, a referenced mount - is opened as a file source and served from its
+/// top folder (<see cref="FaUserFolders(IFileSource, string, string, string, long)"/>).
 /// </para>
 /// <para>
 /// A TNFS mount connects at once, so an unreachable server fails here, at start-up, with its reason.
@@ -34,11 +34,6 @@ namespace RetroIO.Server.Hosting;
 /// </remarks>
 public static class XmsgFileServerStore
 {
-    /// <summary>
-    /// The path the mount is seen at by the store; any fixed path works, the store is rooted there.
-    /// </summary>
-    private const string MountPath = "/fa-server";
-
     /// <summary>
     /// Builds the store, or returns null when the file server is switched off.
     /// </summary>
@@ -101,8 +96,7 @@ public static class XmsgFileServerStore
         try
         {
             IFileSource source = sources.Open(provider, uri, readOnly);
-            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, tempCacheDir);
-            FaUserFolders store = new FaUserFolders(backend, MountPath, provider + ":" + uri);
+            FaUserFolders store = new FaUserFolders(source, "/", provider + ":" + uri, tempCacheDir);
             keepOpen = sources;
             return store;
         }

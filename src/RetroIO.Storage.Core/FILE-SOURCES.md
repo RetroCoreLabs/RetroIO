@@ -322,14 +322,31 @@ Step 6, third part, 2026-11-29:
   holds only the keys the source names. NDFS takes its readable form back on a write, and shows a
   date word with no exact date form as its number. Tests in `FileCopyTests` (each fails on the
   old code).
-- Not done yet: `IFileSystemBackend` is still the shape the TNFS, Econet and COSMOS servers are
-  written on, with `FileSourceFileSystemBackend` between them and a source.
+
+Step 6, fourth part, 2026-11-30:
+- The TNFS server and the COSMOS file server (`FolderFileStore`, `FaUserFolders`) call
+  `IFileSource` directly. `ServedFile` (Storage.Core) holds what they need for it: the wait for an
+  answer (the same wait the bridge used), the path rules (`Inside` takes out `.` and `..` and keeps
+  a client inside its root) and the stream a server seeks in (a temporary copy that goes back to
+  the source when it closes).
+- The TNFS server serves a folder in its source; RetroServer gives it its root folder as a folder
+  source on this computer, or the Azure container with the root as a folder in it
+  (`ServedStorage`, Server.Hosting), so the blobs it wrote before are found again.
+- Tests moved onto sources: `MockFileSource` (in memory) for the TNFS tests that used the
+  in-memory backend, `LocalFolderFileSource` for those on a host folder, the disk source itself for
+  the CP/M disk over TNFS.
+- Not done yet: the Econet server (11 files, the two-disc composite and the Acorn property bags)
+  and the management API's volume browser are still written on `IFileSystemBackend`, so it and
+  `FileSourceFileSystemBackend` stay. See the order of work.
 
 ## Order of work
 
 Each step ships with its tests, and RetroCommander moves with it:
 
-6. Retire `IFileSystemBackend`: the TNFS, Econet and COSMOS servers call `IFileSource` directly.
+6. Retire `IFileSystemBackend`: TNFS and COSMOS are done. Left: the Econet server (its paths,
+   its property bags and the disc composite) and the management API's volume browser; then
+   `IFileSystemBackend`, `LocalFileSystemBackend`, `AzureBlobFileSystemBackend`,
+   `CompositeVfsFileSystemBackend` and `FileSourceFileSystemBackend` are deleted.
 7. Free and total space from every disk driver, counted from its own allocation table (the BAM,
    the FAT, the bit map), given by `DriverFileSource.Describe()`. RetroCommander asked for it.
    Done (2026-11-29, `ISpaceReport`, `DiskSpaceTests`): Commodore D64/D71/D81, FAT12/16/32, NDFS,

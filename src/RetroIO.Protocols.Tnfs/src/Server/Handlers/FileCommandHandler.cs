@@ -11,8 +11,9 @@ using Microsoft.Extensions.Logging;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Security.Implementation.Auditing;
-using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Core.Utils;
+using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Protocols.Tnfs.Server.Handlers;
 
@@ -23,7 +24,8 @@ public class FileCommandHandler
 {
     private readonly SessionManager _sessionManager;
     private readonly ILogger<FileCommandHandler> _logger;
-    private readonly IFileSystemBackend _fileSystem;
+    private readonly IFileSource _source;
+    private readonly string _tempFolder;
     private readonly SecurityEventEmitter? _securityEvents;
 
     // Unix file mode constants (POSIX stat st_mode bits)
@@ -45,22 +47,28 @@ public class FileCommandHandler
     /// <param name="logger">
     /// The logger to write to.
     /// </param>
-    /// <param name="fileSystem">
-    /// The file system backend that file operations run against.
+    /// <param name="source">
+    /// The file source that file operations run against. The session roots are folders in it.
     /// </param>
     /// <param name="securityEvents">
     /// The emitter for security events, or null for none.
     /// </param>
+    /// <param name="tempFolder">
+    /// Where the copies of open files are kept while a client has them open (a source has no file
+    /// to seek in). Null for a folder of its own under the system temporary folder.
+    /// </param>
     public FileCommandHandler(
         SessionManager sessionManager,
         ILogger<FileCommandHandler> logger,
-        IFileSystemBackend fileSystem,
-        SecurityEventEmitter? securityEvents = null)
+        IFileSource source,
+        SecurityEventEmitter? securityEvents = null,
+        string? tempFolder = null)
     {
         _sessionManager = sessionManager;
         _logger = logger;
-        _fileSystem = fileSystem;
+        _source = source;
         _securityEvents = securityEvents;
+        _tempFolder = tempFolder ?? Path.Combine(Path.GetTempPath(), "retroio-tnfs-open-files");
     }
 
     /// <summary>
@@ -93,19 +101,20 @@ public class FileCommandHandler
         _logger.LogInformation("STAT: Session=0x{SessionId:X4}, Path='{Path}'",
             session.SessionId, path);
 
-        // Resolve to absolute path using session's root directory
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
+        // Resolve to a path in the source under the session's root; it must stay inside it
+        string? fullPath = ServedFile.Inside(session.RootPath, path);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        if (fullPath == null)
         {
             _logger.LogWarning("STAT: Path '{Path}' rejected (security)", path);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
         // Check if path exists
-        bool isDirectory = _fileSystem.DirectoryExists(fullPath);
-        bool isFile = !isDirectory && _fileSystem.FileExists(fullPath);
+        FileMetadata? entry = ServedFile.Entry(_source, fullPath);
+        bool isDirectory = entry != null && entry.IsDirectory;
+        bool isFile = entry != null && !entry.IsDirectory;
 
         if (!isDirectory && !isFile)
         {
@@ -134,7 +143,7 @@ public class FileCommandHandler
             writeOffset += 2;
 
             // Get file info for size and timestamps
-            BackendFileInfo? fileInfo = isDirectory ? null : _fileSystem.GetFileInfo(fullPath);
+            FileMetadata? fileInfo = isDirectory ? null : entry;
             DateTime creationTime = DateTime.UtcNow;
             DateTime lastWriteTime = DateTime.UtcNow;
             DateTime lastAccessTime = DateTime.UtcNow;
@@ -142,23 +151,24 @@ public class FileCommandHandler
 
             if (isDirectory)
             {
-                // For directories, try to get DirectoryInfo
-                if (Directory.Exists(fullPath))
+                // For directories, the times the source keeps for the folder. A host folder keeps
+                // them, and is told as before; a source that keeps no folder times (a disk image)
+                // gives the time of asking and a size of 0, as before.
+                if (entry!.ModifiedTime.HasValue)
                 {
-                    DirectoryInfo dirInfo = new DirectoryInfo(fullPath);
-                    creationTime = dirInfo.CreationTimeUtc;
-                    lastWriteTime = dirInfo.LastWriteTimeUtc;
-                    lastAccessTime = dirInfo.LastAccessTimeUtc;
+                    creationTime = (entry.CreatedTime ?? entry.ModifiedTime.Value).ToUniversalTime();
+                    lastWriteTime = entry.ModifiedTime.Value.ToUniversalTime();
+                    lastAccessTime = (entry.AccessedTime ?? entry.ModifiedTime.Value).ToUniversalTime();
                     // Directory size is typically reported as block size (e.g., 4096 or 8192)
                     fileSize = 4096;
                 }
             }
             else if (fileInfo != null)
             {
-                creationTime = fileInfo.CreationTimeUtc ?? creationTime;
-                lastWriteTime = fileInfo.LastWriteTimeUtc ?? lastWriteTime;
-                lastAccessTime = fileInfo.LastAccessTimeUtc ?? lastAccessTime;
-                fileSize = fileInfo.Length;
+                creationTime = fileInfo.CreatedTime?.ToUniversalTime() ?? creationTime;
+                lastWriteTime = fileInfo.ModifiedTime?.ToUniversalTime() ?? lastWriteTime;
+                lastAccessTime = fileInfo.AccessedTime?.ToUniversalTime() ?? lastAccessTime;
+                fileSize = fileInfo.Size;
             }
 
             // size (4 bytes) - file size
@@ -257,14 +267,14 @@ public class FileCommandHandler
         _logger.LogInformation("OPEN: Session=0x{SessionId:X4}, Path='{Path}', Flags=0x{Flags:X4}, Mode=0x{Mode:X4}",
             session.SessionId, path, flags, mode);
 
-        // Resolve to absolute path
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
+        // Resolve to a path in the source under the session's root; it must stay inside it
+        string? fullPath = ServedFile.Inside(session.RootPath, path);
 
         _logger.LogDebug("OPEN: Resolved path - RootPath='{RootPath}', RequestPath='{RequestPath}', FullPath='{FullPath}'",
             session.RootPath, path, fullPath);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        if (fullPath == null)
         {
             _logger.LogWarning("OPEN: Path '{Path}' rejected (security)", path);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
@@ -286,7 +296,9 @@ public class FileCommandHandler
             FileMode fileMode = ConvertToFileMode(flags);
 
             // Open the file
-            FileStream fs = _fileSystem.OpenFile(fullPath, fileMode, access);
+            // A copy the client can seek and write in; a written one goes back to the source when it closes.
+            // The largest file is the most the 4-byte TNFS size field can hold.
+            FileStream fs = ServedFile.Open(_source, fullPath, fileMode, access, _tempFolder, uint.MaxValue);
             session.FileDescriptors[fd] = fs;
 
             stopwatch.Stop();
@@ -726,11 +738,11 @@ public class FileCommandHandler
         _logger.LogInformation("UNLINK: Session=0x{SessionId:X4}, Path='{Path}'",
             session.SessionId, path);
 
-        // Resolve to absolute path
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
+        // Resolve to a path in the source under the session's root; it must stay inside it
+        string? fullPath = ServedFile.Inside(session.RootPath, path);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        if (fullPath == null)
         {
             _logger.LogWarning("UNLINK: Path '{Path}' rejected (security)", path);
             _ = EmitFileEventAsync(session, SecurityEventType.FileDelete, path, false, "Path security violation");
@@ -740,8 +752,8 @@ public class FileCommandHandler
         var stopwatch = Stopwatch.StartNew();
         try
         {
-            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
-            _fileSystem.DeleteFile(fullPath);
+            // Through the source, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
+            ServedFile.Run(_source.DeleteAsync(fullPath));
             stopwatch.Stop();
 
             _logger.LogDebug("UNLINK: Success - {Path}", fullPath);
@@ -817,13 +829,12 @@ public class FileCommandHandler
         _logger.LogInformation("RENAME: Session=0x{SessionId:X4}, Source='{Source}', Dest='{Dest}'",
             session.SessionId, sourcePath, destPath);
 
-        // Resolve to absolute paths
-        string fullSourcePath = _fileSystem.CombinePath(session.RootPath, sourcePath.TrimStart('/'));
-        string fullDestPath = _fileSystem.CombinePath(session.RootPath, destPath.TrimStart('/'));
+        // Resolve to paths in the source under the session's root; both must stay inside it
+        string? fullSourcePath = ServedFile.Inside(session.RootPath, sourcePath);
+        string? fullDestPath = ServedFile.Inside(session.RootPath, destPath);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(sourcePath, session.RootPath, _fileSystem) ||
-            !PathValidator.IsPathSafe(destPath, session.RootPath, _fileSystem))
+        if (fullSourcePath == null || fullDestPath == null)
         {
             _logger.LogWarning("RENAME: Path rejected (security)");
             _ = EmitFileEventAsync(session, SecurityEventType.FileRename, $"{sourcePath} -> {destPath}", false, "Path security violation");
@@ -834,8 +845,9 @@ public class FileCommandHandler
         try
         {
             // Check if source exists
-            bool isDirectory = _fileSystem.DirectoryExists(fullSourcePath);
-            bool isFile = !isDirectory && _fileSystem.FileExists(fullSourcePath);
+            FileMetadata? existing = ServedFile.Entry(_source, fullSourcePath);
+            bool isDirectory = existing != null && existing.IsDirectory;
+            bool isFile = existing != null && !existing.IsDirectory;
 
             if (!isDirectory && !isFile)
             {
@@ -845,11 +857,9 @@ public class FileCommandHandler
             }
 
             // Perform rename
-            // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
-            if (isDirectory)
-                _fileSystem.MoveDirectory(fullSourcePath, fullDestPath);
-            else
-                _fileSystem.MoveFile(fullSourcePath, fullDestPath);
+            // Through the source, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
+            // One rename moves a file or a folder with everything in it.
+            ServedFile.Run(_source.RenameAsync(fullSourcePath, fullDestPath));
 
             stopwatch.Stop();
 

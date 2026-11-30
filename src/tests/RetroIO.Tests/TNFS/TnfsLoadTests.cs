@@ -18,6 +18,7 @@ using NUnit.Framework;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Tests.TNFS;
 
@@ -58,12 +59,12 @@ public sealed class TnfsLoadTests
             port = ((IPEndPoint)probe.LocalEndPoint!).Port;
         }
 
-        MockFileSystemBackend files = new MockFileSystemBackend();
+        MockFileSource files = new MockFileSource();
         files.AddDirectory("/tmp/tnfs");
 
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddLogging();
-        builder.Services.AddSingleton<IFileSystemBackend>(files);
+        builder.Services.AddSingleton<IFileSource>(files);
         builder.Services.AddTnfsServer(o =>
         {
             o.EnableUdp = true;
@@ -131,11 +132,11 @@ public sealed class TnfsLoadTests
             port = ((IPEndPoint)probe.LocalEndPoint!).Port;
         }
 
-        MockFileSystemBackend files = new MockFileSystemBackend();
+        MockFileSource files = new MockFileSource();
         files.AddDirectory("/tmp/tnfs");
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         builder.Services.AddLogging();
-        builder.Services.AddSingleton<IFileSystemBackend>(files);
+        builder.Services.AddSingleton<IFileSource>(files);
         builder.Services.AddTnfsServer(o =>
         {
             o.EnableUdp = true;

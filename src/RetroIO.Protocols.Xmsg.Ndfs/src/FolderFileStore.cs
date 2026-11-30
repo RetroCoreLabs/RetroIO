@@ -10,6 +10,8 @@ using System.Collections.Generic;
 using System.IO;
 
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Protocols.Xmsg.Ndfs
 {
@@ -133,10 +135,12 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         private readonly string _root;
 
         // Null for a local folder, which keeps the exact FileStream sharing it always had (a file being
-        // written can still be read). Set for any other storage (TNFS, a mounts.json volume), reached
-        // through the same backend Econet discs use. IFileSystemBackend.OpenFile takes no share mode, so
-        // routing the local case through it as well would change that behaviour.
-        private readonly IFileSystemBackend? _backend;
+        // written can still be read). Set for any other storage (TNFS, a read-only folder, a disk image),
+        // reached as a file source. A source gives no shared host file, only a copy that goes back when it
+        // closes, so routing the local case through it as well would change that behaviour.
+        private readonly IFileSource? _source;
+        private readonly string _tempFolder = string.Empty;
+        private readonly long _maxBytes;
         private readonly string _location;
         private readonly Dictionary<string, ushort> _fileNumbers =
             new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
@@ -168,44 +172,52 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         }
 
         /// <summary>
-        /// Opens a store over a folder on any storage backend - a TNFS endpoint, a <c>mounts.json</c>
-        /// volume - creating the folder when it does not exist.
+        /// Opens a store over a folder in any file source - a TNFS server, a read-only folder, a disk
+        /// image - creating the folder when it does not exist.
         /// </summary>
-        /// <param name="backend">
-        /// The storage, as Econet discs reach it.
+        /// <param name="source">
+        /// The storage. It stays owned by the caller.
         /// </param>
         /// <param name="rootFolder">
-        /// The folder on that storage whose files are served, in the backend's own path form.
+        /// The folder in that source whose files are served, a <c>/</c>-separated path in the source.
         /// </param>
         /// <param name="location">
         /// How the storage is shown in log lines and status pages, for example the mount's URI.
         /// </param>
+        /// <param name="tempFolder">
+        /// Where the copies of open files are kept.
+        /// </param>
+        /// <param name="maxBytes">
+        /// The largest file a client can open.
+        /// </param>
         /// <remarks>
         /// <para>
-        /// Verified by reading the code, 2026-11-22: a non-local backend (<c>VfsFileSystemBackend</c>)
-        /// copies the file into a local temporary file on open, so reads and writes by byte offset work
-        /// on TNFS as on a local folder. A file larger than the backend's copy limit cannot be opened.
+        /// A file is copied into a local temporary file on open (<see cref="ServedFile.Open"/>), so reads
+        /// and writes by byte offset work on TNFS as on a local folder; a written file goes back to the
+        /// source when it is closed. A file larger than <paramref name="maxBytes"/> cannot be opened.
         /// </para>
         /// </remarks>
         /// <exception cref="ArgumentNullException">
-        /// Thrown when <paramref name="backend"/> is null.
+        /// Thrown when <paramref name="source"/> or <paramref name="tempFolder"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// Thrown when <paramref name="rootFolder"/> is null or blank.
+        /// Thrown when <paramref name="rootFolder"/> is null or blank, or climbs above the top folder.
         /// </exception>
-        public FolderFileStore(IFileSystemBackend backend, string rootFolder, string location)
+        public FolderFileStore(IFileSource source, string rootFolder, string location, string tempFolder, long maxBytes = 16L * 1024 * 1024)
         {
             if (string.IsNullOrWhiteSpace(rootFolder))
             {
                 throw new ArgumentException("A root folder is required.", nameof(rootFolder));
             }
 
-            _backend = backend ?? throw new ArgumentNullException(nameof(backend));
-            _root = backend.GetFullPath(rootFolder);
+            _source = source ?? throw new ArgumentNullException(nameof(source));
+            _tempFolder = tempFolder ?? throw new ArgumentNullException(nameof(tempFolder));
+            _maxBytes = maxBytes;
+            _root = ServedFile.Resolve(rootFolder) ?? throw new ArgumentException("The root folder climbs above the top folder: " + rootFolder, nameof(rootFolder));
             _location = string.IsNullOrEmpty(location) ? _root : location;
-            if (!backend.DirectoryExists(_root))
+            if (!ServedFile.IsFolder(_source, _root))
             {
-                backend.CreateDirectory(_root);
+                ServedFile.Run(_source.CreateFolderAsync(_root));
             }
         }
 
@@ -641,37 +653,23 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             {
                 return false;
             }
-            string candidate = _backend == null
+            string? candidate = _source == null
                 ? Path.GetFullPath(Path.Combine(_root, hostName))
-                : _backend.GetFullPath(_backend.CombinePath(_root, hostName));
+                : ServedFile.Inside(_root, hostName);
 
             // Belt and braces: whatever the name looked like, the result must sit inside the root.
-            char separator = _backend == null ? Path.DirectorySeparatorChar : SeparatorOf(_root);
+            char separator = _source == null ? Path.DirectorySeparatorChar : '/';
             string rootWithSeparator = _root.EndsWith(separator)
                 ? _root
                 : _root + separator;
 
-            if (!candidate.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase))
+            if (candidate == null || !candidate.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
             path = candidate;
             return true;
-        }
-
-        /// <summary>
-        /// The separator a backend path uses: '/' when the path has one, else the local one.
-        /// </summary>
-        /// <param name="path">
-        /// A path in the backend's form.
-        /// </param>
-        /// <returns>
-        /// The separator.
-        /// </returns>
-        private static char SeparatorOf(string path)
-        {
-            return path.IndexOf('/') >= 0 ? '/' : Path.DirectorySeparatorChar;
         }
 
         /// <summary>
@@ -682,20 +680,18 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </returns>
         private string[] ListHostFiles()
         {
-            if (_backend == null)
+            if (_source == null)
             {
                 return Directory.GetFiles(_root);
             }
 
+            IReadOnlyList<FileMetadata> entries = ServedFile.Run(_source.ListAsync(_root));
             List<string> files = new List<string>();
-            using (IEnumerator<string> entries = _backend.EnumerateFileSystemEntries(_root).GetEnumerator())
+            for (int i = 0; i < entries.Count; i++)
             {
-                while (entries.MoveNext())
+                if (!entries[i].IsDirectory)
                 {
-                    if (!_backend.IsDirectory(entries.Current))
-                    {
-                        files.Add(entries.Current);
-                    }
+                    files.Add(ServedFile.Combine(_root, entries[i].Name));
                 }
             }
 
@@ -716,7 +712,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </param>
         private void GetHostInfo(string path, out long length, out DateTime modifiedUtc)
         {
-            if (_backend == null)
+            if (_source == null)
             {
                 FileInfo info = new FileInfo(path);
                 length = info.Length;
@@ -724,11 +720,12 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return;
             }
 
-            BackendFileInfo? backendInfo = _backend.GetFileInfo(path);
-            length = backendInfo == null ? 0 : backendInfo.Length;
-            modifiedUtc = backendInfo == null || backendInfo.LastWriteTimeUtc == null
+            FileMetadata? entry = ServedFile.Entry(_source, path);
+            bool file = entry != null && !entry.IsDirectory;
+            length = file ? entry!.Size : 0;
+            modifiedUtc = !file || entry!.ModifiedTime == null
                 ? DateTime.MinValue
-                : backendInfo.LastWriteTimeUtc.Value;
+                : entry.ModifiedTime.Value.ToUniversalTime();
         }
 
         /// <summary>
@@ -742,7 +739,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </returns>
         private bool HostFileExists(string path)
         {
-            return _backend == null ? File.Exists(path) : _backend.FileExists(path);
+            return _source == null ? File.Exists(path) : ServedFile.IsFile(_source, path);
         }
 
         /// <summary>
@@ -753,7 +750,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </param>
         private void CreateEmptyHostFile(string path)
         {
-            if (_backend == null)
+            if (_source == null)
             {
                 using (File.Create(path))
                 {
@@ -762,7 +759,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return;
             }
 
-            using (_backend.OpenFile(path, FileMode.CreateNew, FileAccess.Write))
+            using (ServedFile.Open(_source, path, FileMode.CreateNew, FileAccess.Write, _tempFolder, _maxBytes))
             {
             }
         }
@@ -775,13 +772,13 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </param>
         private void DeleteHostFile(string path)
         {
-            if (_backend == null)
+            if (_source == null)
             {
                 File.Delete(path);
             }
             else
             {
-                _backend.DeleteFile(path);
+                ServedFile.Run(_source.DeleteAsync(path));
             }
         }
 
@@ -799,7 +796,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </returns>
         private FileStream OpenHostFile(string path, bool forWrite)
         {
-            if (_backend == null)
+            if (_source == null)
             {
                 // A local file being written can still be read, and the other way round.
                 return forWrite
@@ -808,8 +805,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             return forWrite
-                ? _backend.OpenFile(path, FileMode.OpenOrCreate, FileAccess.ReadWrite)
-                : _backend.OpenFile(path, FileMode.Open, FileAccess.Read);
+                ? ServedFile.Open(_source, path, FileMode.OpenOrCreate, FileAccess.ReadWrite, _tempFolder, _maxBytes)
+                : ServedFile.Open(_source, path, FileMode.Open, FileAccess.Read, _tempFolder, _maxBytes);
         }
 
         /// <summary>

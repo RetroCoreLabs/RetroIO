@@ -16,6 +16,8 @@ using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Protocols.Tnfs.Server.Handlers;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Tests.TNFS;
 
@@ -30,7 +32,7 @@ public class TnfsAuthenticationTests
 {
     private SessionManager? _sessionManager;
     private SessionCommandHandler? _handler;
-    private IFileSystemBackend? _fileSystem;
+    private IFileSource? _fileSystem;
     private string _testRoot = string.Empty;
 
     [SetUp]
@@ -46,16 +48,17 @@ public class TnfsAuthenticationTests
         _sessionManager = new SessionManager(sessionLogger, TimeSpan.FromMinutes(10), maxSessionsPerIP: 8);
 
         // Create filesystem backend
-        _fileSystem = new LocalFileSystemBackend();
+        _fileSystem = new LocalFolderFileSource(_testRoot, false);
 
         // Create handler
         var handlerLogger = loggerFactory.CreateLogger<SessionCommandHandler>();
-        _handler = new SessionCommandHandler(_sessionManager, handlerLogger, _testRoot, _fileSystem);
+        _handler = new SessionCommandHandler(_sessionManager, handlerLogger, "/", _fileSystem);
     }
 
     [TearDown]
     public void TearDown()
     {
+        _fileSystem?.Dispose();
         // Dispose session manager
         _sessionManager?.Dispose();
 

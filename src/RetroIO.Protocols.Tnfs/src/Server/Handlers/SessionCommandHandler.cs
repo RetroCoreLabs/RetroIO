@@ -8,7 +8,7 @@
 using Microsoft.Extensions.Logging;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
-using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Server.Core.Utils;
 
 namespace RetroIO.Protocols.Tnfs.Server.Handlers;
@@ -21,7 +21,7 @@ public sealed class SessionCommandHandler
     private readonly SessionManager _sessionManager;
     private readonly ILogger<SessionCommandHandler> _logger;
     private readonly string _rootDirectory;
-    private readonly IFileSystemBackend _fileSystem;
+    private readonly IFileSource _source;
 
     /// <summary>
     /// Authentication event - raised when MOUNT includes credentials
@@ -39,21 +39,21 @@ public sealed class SessionCommandHandler
     /// The logger to write to.
     /// </param>
     /// <param name="rootDirectory">
-    /// The root directory given to new sessions.
+    /// The root directory given to new sessions: a folder in <paramref name="source"/>, <c>/</c> for its top folder.
     /// </param>
-    /// <param name="fileSystem">
-    /// The file system backend used by the handler.
+    /// <param name="source">
+    /// The file source the sessions are served from.
     /// </param>
     public SessionCommandHandler(
         SessionManager sessionManager,
         ILogger<SessionCommandHandler> logger,
         string rootDirectory,
-        IFileSystemBackend fileSystem)
+        IFileSource source)
     {
         _sessionManager = sessionManager;
         _logger = logger;
         _rootDirectory = rootDirectory;
-        _fileSystem = fileSystem;
+        _source = source;
     }
 
     /// <summary>
@@ -156,13 +156,13 @@ public sealed class SessionCommandHandler
                 request.ClientIP, mountPoint);
         }
 
-        // Construct full root path for session
-        string sessionRoot = Path.Combine(_rootDirectory, mountPoint.TrimStart('/'));
+        // Construct full root path for session: a folder in the source, under the server's root
+        string? sessionRoot = ServedFile.Inside(_rootDirectory, mountPoint);
 
-        // Validate directory exists using filesystem backend
-        if (!_fileSystem.DirectoryExists(sessionRoot))
+        // Validate directory exists in the file source (a mount point that climbs out of the root is not one)
+        if (sessionRoot == null || !ServedFile.IsFolder(_source, sessionRoot))
         {
-            _logger.LogWarning("MOUNT: Invalid directory '{Path}'", sessionRoot);
+            _logger.LogWarning("MOUNT: Invalid directory '{Path}'", sessionRoot ?? mountPoint);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
         }
 

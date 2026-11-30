@@ -28,7 +28,7 @@ using RetroIO.Storage.Providers.FileSources;
 namespace RetroIO.Tests.FileSources
 {
     /// <summary>
-    /// RetroIO's TNFS server serving a CP/M disk image through <see cref="FileSourceFileSystemBackend"/>,
+    /// RetroIO's TNFS server serving a CP/M disk image as its file source,
     /// read and written by the TNFS source over TCP: the server knows nothing of CP/M.
     /// </summary>
     [TestFixture]
@@ -53,15 +53,14 @@ namespace RetroIO.Tests.FileSources
             image.Write(provider.CreateBlank("kaypro2", new Dictionary<string, string>()));
             _disk = new DriverFileSource(provider.Mount(image, false, "kaypro2"), "blank", string.Empty, false);
             await _disk.WriteAsync("/HELLO.TXT", new MemoryStream(Encoding.ASCII.GetBytes("Hello CP/M")));
-            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(_disk, _root, _temp);
             _host = Host.CreateDefaultBuilder()
                 .ConfigureServices((context, services) =>
                 {
-                    services.AddSingleton<IFileSystemBackend>(backend);
+                    services.AddSingleton<IFileSource>(_disk);
                     services.AddSingleton<SessionManager>(sp => new SessionManager(sp.GetRequiredService<ILogger<SessionManager>>(), TimeSpan.FromMinutes(10), maxSessionsPerIP: 50));
-                    services.AddSingleton<SessionCommandHandler>(sp => new SessionCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<SessionCommandHandler>>(), _root, sp.GetRequiredService<IFileSystemBackend>()));
-                    services.AddSingleton<DirectoryCommandHandler>(sp => new DirectoryCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<DirectoryCommandHandler>>(), sp.GetRequiredService<IFileSystemBackend>()));
-                    services.AddSingleton<FileCommandHandler>(sp => new FileCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<FileCommandHandler>>(), sp.GetRequiredService<IFileSystemBackend>()));
+                    services.AddSingleton<SessionCommandHandler>(sp => new SessionCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<SessionCommandHandler>>(), "/", sp.GetRequiredService<IFileSource>()));
+                    services.AddSingleton<DirectoryCommandHandler>(sp => new DirectoryCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<DirectoryCommandHandler>>(), sp.GetRequiredService<IFileSource>()));
+                    services.AddSingleton<FileCommandHandler>(sp => new FileCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<FileCommandHandler>>(), sp.GetRequiredService<IFileSource>(), null, _temp));
                     services.AddSingleton<ITransport>(sp => new TcpTransport(Port, sp.GetRequiredService<ILogger<TcpTransport>>()));
                     services.AddHostedService<TnfsServerService>();
                     services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));

@@ -80,7 +80,11 @@ public static class RetroServerComposition
         {
             services.AddTnfsServer(o =>
             {
-                o.RootDirectory = tnfsConfig.RootDirectory;
+                // The server serves its root folder from the storage FileSystem:Backend chose: on this
+                // computer the folder itself (served from its top folder), in Azure a folder of the container.
+                ServedStorage storage = ServedStorage.From(services);
+                o.RootDirectory = storage.ServerRoot(tnfsConfig.RootDirectory);
+                o.Source = sp => storage.Open(tnfsConfig.RootDirectory);
                 o.UdpPort = tnfsConfig.UdpPort;
                 o.TcpPort = tnfsConfig.TcpPort;
                 o.EnableUdp = tnfsConfig.EnableUdp;

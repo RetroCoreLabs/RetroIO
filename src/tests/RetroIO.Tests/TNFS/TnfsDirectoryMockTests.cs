@@ -24,7 +24,7 @@ namespace RetroIO.Tests.TNFS;
 [TestFixture]
 public class TnfsDirectoryMockTests
 {
-    private MockFileSystemBackend _mockFS = null!;
+    private MockFileSource _mockFS = null!;
     private SessionManager _sessionManager = null!;
     private DirectoryCommandHandler _directoryHandler = null!;
     private TnfsSession _session = null!;
@@ -33,7 +33,7 @@ public class TnfsDirectoryMockTests
     public void Setup()
     {
         // Create mock file system with test structure
-        _mockFS = new MockFileSystemBackend();
+        _mockFS = new MockFileSource();
 
         // Root directory
         _mockFS.AddDirectory("/tmp/tnfs");
@@ -67,6 +67,7 @@ public class TnfsDirectoryMockTests
     [TearDown]
     public void TearDown()
     {
+        _mockFS?.Dispose();
         _sessionManager?.Dispose();
     }
 

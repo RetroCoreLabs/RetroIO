@@ -22,6 +22,8 @@ using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Protocols.Tnfs.Server.Handlers;
 using RetroIO.Protocols.Tnfs.Server.Transport;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Tests.TNFS;
 
@@ -66,7 +68,7 @@ public class TnfsIntegrationTests
             .ConfigureServices((context, services) =>
             {
                 // File system backend
-                services.AddSingleton<IFileSystemBackend, LocalFileSystemBackend>();
+                services.AddSingleton<IFileSource>(sp => new LocalFolderFileSource(TEST_ROOT, false));
 
                 // Core services
                 services.AddSingleton<SessionManager>(sp =>
@@ -79,21 +81,20 @@ public class TnfsIntegrationTests
                 services.AddSingleton<SessionCommandHandler>(sp =>
                     new SessionCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
-                        sp.GetRequiredService<ILogger<SessionCommandHandler>>(),
-                        TEST_ROOT,
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<ILogger<SessionCommandHandler>>(), "/",
+                        sp.GetRequiredService<IFileSource>()));
 
                 services.AddSingleton<DirectoryCommandHandler>(sp =>
                     new DirectoryCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         sp.GetRequiredService<ILogger<DirectoryCommandHandler>>(),
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSource>()));
 
                 services.AddSingleton<FileCommandHandler>(sp =>
                     new FileCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         sp.GetRequiredService<ILogger<FileCommandHandler>>(),
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSource>()));
 
                 // Transport - UDP only for this test
                 services.AddSingleton<ITransport>(sp =>
