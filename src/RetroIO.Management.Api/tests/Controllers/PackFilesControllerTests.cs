@@ -127,7 +127,19 @@ public class PackFilesControllerTests
             Assert.Ignore("Test image not found: " + Floppy);
         }
 
-        byte[] content = File.ReadAllBytes(Floppy!);
+        // The shared test image is read once, letting anyone else keep it open (File.ReadAllBytes
+        // refuses while another process has it open for writing), and the test then works only on
+        // its own copy. Opening the shared image itself as a pack makes the test fail whenever any
+        // other program or test run holds it open for writing.
+        byte[] content;
+        using (FileStream shared = new FileStream(Floppy!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            content = new byte[shared.Length];
+            shared.ReadExactly(content);
+        }
+
+        string ownCopy = Path.Combine(_top, "FLOPPY-360KB.img");
+        File.WriteAllBytes(ownCopy, content);
         string md5 = Md5(content);
         _fake.AddEntry(md5, content, "{\"id\":\"img-1\",\"type\":\"floppy\",\"md5\":\"" + md5 + "\",\"volumeName\":\"FLOPPY\",\"imageSizeBytes\":"
             + content.Length + ",\"storage\":{\"git\":{\"imagePath\":\"images/" + md5 + "/floppy.img.gz\"}}}");
@@ -136,7 +148,7 @@ public class PackFilesControllerTests
         List<CosmosPackFile> files;
         using (XmsgFileServerStore.DisposeAll owned = new XmsgFileServerStore.DisposeAll())
         {
-            files = CosmosPackFiles.List(CosmosPackFiles.OpenImage(Floppy!, Path.Combine(_top, "fa-cache"), "test", owned));
+            files = CosmosPackFiles.List(CosmosPackFiles.OpenImage(ownCopy,Path.Combine(_top, "fa-cache"), "test", owned));
         }
 
         Assert.That(files.Count, Is.GreaterThan(0), "the test image has files");
