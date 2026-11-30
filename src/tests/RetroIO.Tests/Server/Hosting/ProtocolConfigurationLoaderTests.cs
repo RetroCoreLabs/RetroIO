@@ -365,6 +365,10 @@ public sealed class ProtocolConfigurationLoaderTests
                     ["XmsgNode:HdlcMode"] = "serial",
                     ["XmsgNode:SerialPort"] = "COM7",
                     ["XmsgNode:SerialSpeed"] = "921600",
+                    ["XmsgNode:FrameLogEnabled"] = "true",
+                    ["XmsgNode:FrameLogPath"] = "frames.log",
+                    ["XmsgNode:FrameLogMaxBytes"] = "8192",
+                    ["XmsgNode:FrameLogFiles"] = "4",
                 })
                 .Build();
 
@@ -380,6 +384,12 @@ public sealed class ProtocolConfigurationLoaderTests
             Assert.That(result.HdlcPort, Is.EqualTo(10364));
             Assert.That(result.SerialPort, Is.EqualTo("COM7"));
             Assert.That(result.SerialSpeed, Is.EqualTo(921600));
+
+            // The frame log overrides.
+            Assert.That(result.FrameLogEnabled, Is.True);
+            Assert.That(result.FrameLogPath, Is.EqualTo("frames.log"));
+            Assert.That(result.FrameLogMaxBytes, Is.EqualTo(8192));
+            Assert.That(result.FrameLogFiles, Is.EqualTo(4));
         }
         finally
         {

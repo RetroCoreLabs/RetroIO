@@ -318,6 +318,12 @@ public static class RetroServerComposition
                     o.HdlcPort = nodeConfig.HdlcPort;
                     o.SerialPort = nodeConfig.SerialPort;
                     o.SerialSpeed = nodeConfig.SerialSpeed;
+
+                    // The frame log: off unless asked for; a relative or empty path is in the state folder.
+                    o.FrameLogEnabled = nodeConfig.FrameLogEnabled;
+                    o.FrameLogPath = nodeConfig.FrameLogPath;
+                    o.FrameLogMaxBytes = nodeConfig.FrameLogMaxBytes;
+                    o.FrameLogFiles = nodeConfig.FrameLogFiles;
                     o.PluginBindAddress = nodeConfig.ProgramBindAddress;
                     o.PluginPort = nodeConfig.ProgramPort;
                     o.ProgramToken = nodeConfig.ProgramToken;

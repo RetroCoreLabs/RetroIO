@@ -147,6 +147,30 @@ public class XmsgNodeSettingsDto
     public int SerialSpeed { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the node records every raw frame it sends and receives, on every link.
+    /// </summary>
+    [System.ComponentModel.Description("Switches the frame log on or off. When on, the node writes every raw XMSG frame it sends and receives, on every link (Ethernet, HDLC over TCP, HDLC on a serial port), to the file in FrameLogPath: one line per frame with the time in UTC, the link (ethernet, hdlc-tcp or hdlc-serial), the direction (sent or received), the length and the bytes in hex. Use it to see exactly what passed between the node and the peer machine. Off by default; when off nothing is recorded. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public bool? FrameLogEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the frame log file.
+    /// </summary>
+    [System.ComponentModel.Description("The file the frame log is written to. Empty means xmsg-frames.log in the node's state folder (the xmsg folder in the server's data folder); a relative path is taken inside that folder too. Left out (null) when saving keeps the stored value; empty sets the default.")]
+    public string? FrameLogPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the most bytes in one frame log file before it is rolled over.
+    /// </summary>
+    [System.ComponentModel.Description("The most bytes in one frame log file. Before a line would take the file over this size, it is renamed to the same name with .1 on the end (older ones move to .2, .3 and so on) and a new file is started, so the log cannot fill the disc. Default 10485760 (10 MiB); at least 4096. Left out (0) when saving keeps the stored value.")]
+    public long FrameLogMaxBytes { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many old frame log files are kept.
+    /// </summary>
+    [System.ComponentModel.Description("How many old frame log files (.1, .2 and so on) are kept beside the one being written; the oldest beyond that is deleted. The disc holds at most this number plus one, times FrameLogMaxBytes. Default 3; 1 to 100. Left out (0) when saving keeps the stored value.")]
+    public int FrameLogFiles { get; set; }
+
+    /// <summary>
     /// Gets or sets where XMSG programs connect: the address.
     /// </summary>
     public string ProgramBindAddress { get; set; } = string.Empty;

@@ -833,6 +833,11 @@ public sealed class ManagementApiClient : IDisposable
     /// on any path are taken; when the sending path goes down, frames still waiting for it move to the next path that is
     /// up. That order and failover are RetroIO's own rule, not measured on a real ND machine. With no link on, the node
     /// does not start. A settings file from before the switches (with Link and HdlcMode) is read as its one link.
+    /// The frame log settings say whether the node records every raw frame it sends and receives on every link
+    /// (FrameLogEnabled, off by default), the file (FrameLogPath; null means xmsg-frames.log in the node's state
+    /// folder), the most bytes in one file (FrameLogMaxBytes, default 10485760) and how many old files are kept
+    /// (FrameLogFiles, default 3). Each line of the file is the time in UTC, the link (ethernet, hdlc-tcp or
+    /// hdlc-serial), the direction (sent or received), the length and the bytes in hex.
     /// </remarks>
     /// <returns>
     /// Settings envelope, or null on failure.
@@ -853,8 +858,13 @@ public sealed class ManagementApiClient : IDisposable
     /// takes frames from every path, and moves waiting frames to the next path that is up when the sending one goes
     /// down (RetroIO's own rule, not measured on a real ND machine). A node switched on with no link on is refused,
     /// because it would not start. The node's own SystemNumber and the PeerSystemNumber are needed either way. The old
-    /// fields Link and HdlcMode are gone; a client that still sends them changes no link. A refused setting comes back
-    /// with the reason in plain words and nothing is saved.
+    /// fields Link and HdlcMode are gone; a client that still sends them changes no link. FrameLogEnabled switches the
+    /// frame log on: every raw frame sent and received on every link is written to FrameLogPath (empty for
+    /// xmsg-frames.log in the node's state folder), one line each with the time, link, direction and bytes in hex.
+    /// Before a line would take the file over FrameLogMaxBytes (at least 4096) it is renamed to .1, older ones move up,
+    /// and only FrameLogFiles old files (1 to 100) are kept, so the log cannot fill the disc. A frame log field left
+    /// null or 0 keeps the stored value. A refused setting comes back with the reason in plain words and nothing is
+    /// saved.
     /// </remarks>
     /// <param name="settings">
     /// Every setting; <see cref="XmsgNodeSettingsDto.NewProgramToken"/> null keeps the token, empty removes it. A link

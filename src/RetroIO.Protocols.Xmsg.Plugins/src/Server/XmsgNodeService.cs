@@ -194,7 +194,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // ONE NODE ON TOP OF EVERY LINK. XMSG keeps the datagram sequence per remote system,
             // not per link (MultiPathLink remarks), so the links share one node, one TAD server,
             // one file server and one program port.
-            using MultiPathLink paths = new MultiPathLink("peer:" + peer, 3) { Log = Log };
+            // THE FRAME LOG, when switched on: every raw frame on every link, recorded where all links
+            // meet (MultiPathLink). Declared before the paths so it is closed after them.
+            using XmsgFrameLog? frameLog = OpenFrameLog();
+            if (_options.FrameLogEnabled && frameLog == null)
+            {
+                return;
+            }
+
+            using MultiPathLink paths = new MultiPathLink("peer:" + peer, 3) { Log = Log, FrameLog = frameLog };
 
             // The bridge: every connected program's ports and names live in its kernel and name table.
             XmsgKernelServer bridge = XmsgKernelServer.Create(self, (ushort)Environment.TickCount, BridgeName, 4);
@@ -213,7 +221,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 EthernetLink carried = ethernet;
 
                 // The hub connection is part of being up: a hub that went away cannot carry frames.
-                ethernetPath = paths.AddPath("Ethernet " + _options.Ethernet, false, () => carried.IsBackendConnected);
+                ethernetPath = paths.AddPath("Ethernet " + _options.Ethernet, XmsgLinkKind.Ethernet, false, () => carried.IsBackendConnected);
             }
 
             HdlcLine? tcpLine = null;
@@ -221,14 +229,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             {
                 string mode = _options.HdlcTcpMode.ToLowerInvariant();
                 tcpLine = new HdlcLine(mode, DescribeLine(mode));
-                tcpLine.Path = paths.AddPath("HDLC " + tcpLine.Where, true, null);
+                tcpLine.Path = paths.AddPath("HDLC " + tcpLine.Where, XmsgLinkKind.HdlcTcp, true, null);
             }
 
             HdlcLine? serialLine = null;
             if (_options.HdlcSerialEnabled)
             {
                 serialLine = new HdlcLine(HdlcSerialWay, DescribeLine(HdlcSerialWay));
-                serialLine.Path = paths.AddPath("HDLC " + serialLine.Where, true, null);
+                serialLine.Path = paths.AddPath("HDLC " + serialLine.Where, XmsgLinkKind.HdlcSerial, true, null);
             }
 
             XmsgHostedNode node = XmsgNodeBuilder.Build(paths, self, routes, new XmsgNodeOptions
@@ -818,6 +826,60 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             web.MapGrpcService<PluginConnectionService>();
             await web.StartAsync(token);
             return web;
+        }
+
+        /// <summary>
+        /// Gives the file the frame log goes to: <see cref="XmsgNodeServiceOptions.FrameLogPath"/>, taken
+        /// inside the state folder when it is relative, or <c>xmsg-frames.log</c> there when it is empty.
+        /// </summary>
+        /// <param name="options">
+        /// The node's settings.
+        /// </param>
+        /// <returns>
+        /// The file path.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="options"/> is null.
+        /// </exception>
+        public static string FrameLogFile(XmsgNodeServiceOptions options)
+        {
+            if (options == null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
+            string file = string.IsNullOrWhiteSpace(options.FrameLogPath) ? "xmsg-frames.log" : options.FrameLogPath.Trim();
+            return System.IO.Path.IsPathRooted(file) ? file : System.IO.Path.Combine(options.StateDirectory ?? string.Empty, file);
+        }
+
+        /// <summary>
+        /// Opens the frame log when it is switched on.
+        /// </summary>
+        /// <returns>
+        /// The log; null when it is off, or when it could not be opened (logged as an error, and the
+        /// node then does not start, so a recording that was asked for is never silently missing).
+        /// </returns>
+        private XmsgFrameLog? OpenFrameLog()
+        {
+            if (!_options.FrameLogEnabled)
+            {
+                return null;
+            }
+
+            string file = FrameLogFile(_options);
+            try
+            {
+                XmsgFrameLog frameLog = new XmsgFrameLog(file, _options.FrameLogMaxBytes, _options.FrameLogFiles, Log);
+                Telemetry.Log(LogLevel.Information, "XMSG node: recording every frame on every link to " + frameLog.FilePath + ".",
+                    new KeyValuePair<string, string>("frameLog", frameLog.FilePath));
+                return frameLog;
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
+            {
+                Telemetry.Log(LogLevel.Error, ex, "XMSG node: the frame log could not be opened; the node is not started.",
+                    new KeyValuePair<string, string>("frameLog", file));
+                return null;
+            }
         }
 
         /// <inheritdoc/>

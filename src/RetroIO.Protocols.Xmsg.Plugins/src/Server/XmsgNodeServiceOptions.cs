@@ -114,6 +114,31 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public RetroIO.Protocols.Xmsg.Hosting.FileSources.SerialPortOpener? SerialPortOpener { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether every raw frame the node sends and receives, on
+        /// every link, is written to <see cref="FrameLogPath"/> (see <see cref="XmsgFrameLog"/>).
+        /// Default false: nothing is recorded and nothing is opened.
+        /// </summary>
+        public bool FrameLogEnabled { get; set; }
+
+        /// <summary>
+        /// Gets or sets the file the frame log is written to. A relative path, or null or empty, is
+        /// taken inside <see cref="StateDirectory"/>; null or empty means <c>xmsg-frames.log</c> there.
+        /// </summary>
+        public string? FrameLogPath { get; set; }
+
+        /// <summary>
+        /// Gets or sets the most bytes in one frame log file before it is rolled over. Default
+        /// 10 MiB; at least <see cref="XmsgFrameLog.MinMaxBytes"/>.
+        /// </summary>
+        public long FrameLogMaxBytes { get; set; } = 10L * 1024 * 1024;
+
+        /// <summary>
+        /// Gets or sets how many rolled-over frame log files are kept beside the one being written.
+        /// Default 3, at least 1. The disc holds at most this plus one times <see cref="FrameLogMaxBytes"/>.
+        /// </summary>
+        public int FrameLogFiles { get; set; } = 3;
+
+        /// <summary>
         /// Gets or sets the address the client-program port listens on. Default <c>127.0.0.1</c>:
         /// this machine only, because the connection has no login yet.
         /// </summary>

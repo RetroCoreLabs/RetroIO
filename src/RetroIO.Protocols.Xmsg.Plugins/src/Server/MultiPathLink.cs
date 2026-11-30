@@ -62,7 +62,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private int _sending = -1;
 
         /// <summary>
-        /// Initialises an empty set; add the links with <see cref="AddPath"/>.
+        /// Initialises an empty set; add the links with <see cref="AddPath(string, XmsgLinkKind, bool, Func{bool})"/>.
         /// </summary>
         /// <param name="name">
         /// The name the node sees, for the log.
@@ -86,6 +86,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Gets or sets where the set writes a line when the sending link changes or a frame cannot go.
         /// </summary>
         public XmsgLogHandler? Log { get; set; }
+
+        /// <summary>
+        /// Gets or sets where every frame sent and received on any path is recorded, or null (the
+        /// default) to record nothing. Off costs one null test per frame.
+        /// </summary>
+        public XmsgFrameLog? FrameLog { get; set; }
 
         /// <inheritdoc/>
         public string Name
@@ -150,6 +156,32 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </returns>
         public int AddPath(string name, bool sendOnItsOwnThread, Func<bool>? isReachable)
         {
+            return AddPath(name, XmsgLinkKind.Other, sendOnItsOwnThread, isReachable);
+        }
+
+        /// <summary>
+        /// Adds one path of a known kind, named in the frame log. Paths are tried for sending in the
+        /// order they are added.
+        /// </summary>
+        /// <param name="name">
+        /// The path in words, for the log.
+        /// </param>
+        /// <param name="kind">
+        /// The kind of link, written in the frame log (<see cref="FrameLog"/>).
+        /// </param>
+        /// <param name="sendOnItsOwnThread">
+        /// True when frames for this path must be queued and sent by its own loop through
+        /// <see cref="SendQueued"/>; false when <see cref="ILink.SendData"/> may be called from any thread.
+        /// </param>
+        /// <param name="isReachable">
+        /// An extra test that the path can carry frames now, beside its link being
+        /// <see cref="LinkStatus.Active"/>, or null for none.
+        /// </param>
+        /// <returns>
+        /// The path's number, for <see cref="Attach"/>, <see cref="Detach"/> and <see cref="SendQueued"/>.
+        /// </returns>
+        public int AddPath(string name, XmsgLinkKind kind, bool sendOnItsOwnThread, Func<bool>? isReachable)
+        {
             lock (_gate)
             {
                 if (_count == _paths.Length)
@@ -157,7 +189,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     throw new InvalidOperationException("No room for another path.");
                 }
 
-                _paths[_count] = new Path(name, sendOnItsOwnThread, isReachable);
+                _paths[_count] = new Path(name, kind, sendOnItsOwnThread, isReachable);
                 _count++;
                 return _count - 1;
             }
@@ -168,7 +200,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// for sending once it is up.
         /// </summary>
         /// <param name="path">
-        /// The path's number from <see cref="AddPath"/>.
+        /// The path's number from <see cref="AddPath(string, XmsgLinkKind, bool, Func{bool})"/>.
         /// </param>
         /// <param name="link">
         /// The link.
@@ -193,7 +225,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// next path that is up, or are dropped with a log line when none is.
         /// </summary>
         /// <param name="path">
-        /// The path's number from <see cref="AddPath"/>.
+        /// The path's number from <see cref="AddPath(string, XmsgLinkKind, bool, Func{bool})"/>.
         /// </param>
         public void Detach(int path)
         {
@@ -242,7 +274,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Sends the frames queued for a path. Called by that path's own loop only.
         /// </summary>
         /// <param name="path">
-        /// The path's number from <see cref="AddPath"/>.
+        /// The path's number from <see cref="AddPath(string, XmsgLinkKind, bool, Func{bool})"/>.
         /// </param>
         /// <returns>
         /// The number of frames handed to the link.
@@ -263,8 +295,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             ConcurrentQueue<Pending> queue = _paths[path].Queue;
             int sent = 0;
+            XmsgFrameLog? frameLog = FrameLog;
             while (queue.TryDequeue(out Pending pending))
             {
+                // Recorded where the frame is handed to the line, so a frame moved to another path
+                // is recorded once, on the path that took it.
+                frameLog?.Record(_paths[path].Kind, true, new ReadOnlySpan<byte>(pending.Buffer, 0, pending.Length));
                 link.SendData(new ReadOnlySpan<byte>(pending.Buffer, 0, pending.Length));
                 ArrayPool<byte>.Shared.Return(pending.Buffer);
                 sent++;
@@ -277,7 +313,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Gets the number of frames queued for a path and not yet sent.
         /// </summary>
         /// <param name="path">
-        /// The path's number from <see cref="AddPath"/>.
+        /// The path's number from <see cref="AddPath(string, XmsgLinkKind, bool, Func{bool})"/>.
         /// </param>
         /// <returns>
         /// The number of frames.
@@ -322,6 +358,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 Path path = _paths[chosen];
                 if (!path.SendOnItsOwnThread)
                 {
+                    FrameLog?.Record(path.Kind, true, payload);
                     return path.Link!.SendData(payload);
                 }
 
@@ -409,7 +446,38 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </param>
         private void OnPayloadReceived(ILink link, byte[] payload, int length)
         {
+            XmsgFrameLog? frameLog = FrameLog;
+            if (frameLog != null)
+            {
+                frameLog.Record(KindOf(link), false, new ReadOnlySpan<byte>(payload, 0, length));
+            }
+
             PayloadReceived?.Invoke(this, payload, length);
+        }
+
+        /// <summary>
+        /// Finds the kind of the path a link is on.
+        /// </summary>
+        /// <param name="link">
+        /// The link.
+        /// </param>
+        /// <returns>
+        /// The path's kind, or <see cref="XmsgLinkKind.Other"/> when the link is on no path.
+        /// </returns>
+        private XmsgLinkKind KindOf(ILink link)
+        {
+            // Three paths at most; read without the lock, because a path's kind never changes.
+            int count = _count;
+            for (int i = 0; i < count; i++)
+            {
+                Path? path = _paths[i];
+                if (path != null && ReferenceEquals(path.Link, link))
+                {
+                    return path.Kind;
+                }
+            }
+
+            return XmsgLinkKind.Other;
         }
 
         /// <summary>
@@ -474,14 +542,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             /// <param name="name">
             /// The path in words.
             /// </param>
+            /// <param name="kind">
+            /// The kind of link, for the frame log.
+            /// </param>
             /// <param name="sendOnItsOwnThread">
             /// Whether frames are queued for the path's own loop.
             /// </param>
             /// <param name="isReachable">
             /// The extra test that the path can carry frames, or null.
             /// </param>
-            public Path(string name, bool sendOnItsOwnThread, Func<bool>? isReachable)
+            public Path(string name, XmsgLinkKind kind, bool sendOnItsOwnThread, Func<bool>? isReachable)
             {
+                Kind = kind;
                 Name = name;
                 SendOnItsOwnThread = sendOnItsOwnThread;
                 IsReachable = isReachable;
@@ -491,6 +563,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             /// Gets the path in words.
             /// </summary>
             public string Name { get; }
+
+            /// <summary>
+            /// Gets the kind of link, for the frame log.
+            /// </summary>
+            public XmsgLinkKind Kind { get; }
 
             /// <summary>
             /// Gets a value indicating whether frames are queued for the path's own loop.

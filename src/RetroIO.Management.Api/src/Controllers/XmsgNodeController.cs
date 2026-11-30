@@ -156,6 +156,31 @@ public class XmsgNodeController : ControllerBase
             }
         }
 
+        // The frame log: a field not sent (null, or 0 for a number) keeps the stored value.
+        bool frameLogOn = request.FrameLogEnabled ?? stored.FrameLogEnabled;
+        string? frameLogPath = request.FrameLogPath == null ? stored.FrameLogPath : request.FrameLogPath.Trim();
+        if (string.IsNullOrEmpty(frameLogPath))
+        {
+            frameLogPath = null;
+        }
+
+        long frameLogMaxBytes = request.FrameLogMaxBytes == 0 ? stored.FrameLogMaxBytes : request.FrameLogMaxBytes;
+        int frameLogFiles = request.FrameLogFiles == 0 ? stored.FrameLogFiles : request.FrameLogFiles;
+        if (frameLogMaxBytes < 4096)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The frame log size limit must be at least 4096 bytes."));
+        }
+
+        if (frameLogFiles < 1 || frameLogFiles > 100)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The number of old frame log files kept must be 1 to 100."));
+        }
+
+        if (frameLogPath != null && frameLogPath.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("'" + frameLogPath + "' is not a file path."));
+        }
+
         string? level = null;
         for (int i = 0; i < LogLevels.Length; i++)
         {
@@ -185,6 +210,10 @@ public class XmsgNodeController : ControllerBase
             HdlcPort = hdlcPort,
             SerialPort = serialPort,
             SerialSpeed = serialSpeed,
+            FrameLogEnabled = frameLogOn,
+            FrameLogPath = frameLogPath,
+            FrameLogMaxBytes = frameLogMaxBytes,
+            FrameLogFiles = frameLogFiles,
             ProgramBindAddress = request.ProgramBindAddress.Trim(),
             ProgramPort = request.ProgramPort,
             ProgramToken = request.NewProgramToken == null
@@ -298,6 +327,10 @@ public class XmsgNodeController : ControllerBase
             HdlcPort = config.HdlcPort,
             SerialPort = config.SerialPort,
             SerialSpeed = config.SerialSpeed,
+            FrameLogEnabled = config.FrameLogEnabled,
+            FrameLogPath = config.FrameLogPath,
+            FrameLogMaxBytes = config.FrameLogMaxBytes,
+            FrameLogFiles = config.FrameLogFiles,
             ProgramBindAddress = config.ProgramBindAddress,
             ProgramPort = config.ProgramPort,
             ProgramTokenSet = !string.IsNullOrEmpty(config.ProgramToken),

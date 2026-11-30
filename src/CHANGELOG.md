@@ -5,6 +5,12 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- RetroServer's XMSG node can **record every raw frame it sends and receives, on every link**
+  (`XmsgFrameLog`, recorded in `MultiPathLink`): one line per frame with the time, the link
+  (`ethernet`, `hdlc-tcp`, `hdlc-serial`), the direction and the bytes in hex. Settings
+  `FrameLogEnabled` (off by default), `FrameLogPath`, `FrameLogMaxBytes` and `FrameLogFiles` (size
+  limit with roll-over) in `xmsgnode-config.json`, `--XmsgNode:*` and the management API. Written
+  by a background thread from pooled copies, so the links do not wait for the disc.
 - RetroServer's XMSG node (`XmsgNodeService`) runs **Ethernet, an HDLC line over TCP and an HDLC
   line on a serial port, each switched on on its own, any number at once**, all as paths to the
   same peer under one node, file server and program port (`MultiPathLink`): it sends on the first

@@ -143,6 +143,31 @@ public sealed class XmsgNodeServerConfiguration
     public int SerialSpeed { get; set; } = 115200;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the node writes every raw frame it sends and receives, on every link
+    /// (Ethernet, HDLC over TCP, HDLC on a serial port), to <see cref="FrameLogPath"/>: one line per frame with the
+    /// time, the link, the direction and the bytes in hex. Default false.
+    /// </summary>
+    public bool FrameLogEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the frame log file. Null (the default) means <c>xmsg-frames.log</c> in the node's state folder
+    /// (<c>xmsg</c> in the server's data folder); a relative path is taken inside that folder too.
+    /// </summary>
+    public string? FrameLogPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the most bytes in one frame log file before it is renamed to <c>.1</c> and a new one started.
+    /// Default 10485760 (10 MiB); at least 4096.
+    /// </summary>
+    public long FrameLogMaxBytes { get; set; } = 10L * 1024 * 1024;
+
+    /// <summary>
+    /// Gets or sets how many old frame log files (<c>.1</c>, <c>.2</c>, ...) are kept; the oldest beyond that is
+    /// deleted. Default 3, at least 1. The disc holds at most this plus one times <see cref="FrameLogMaxBytes"/>.
+    /// </summary>
+    public int FrameLogFiles { get; set; } = 3;
+
+    /// <summary>
     /// Gets or sets the address programs connect to. Default <c>127.0.0.1</c>, this machine only: the
     /// connection has no login yet.
     /// </summary>

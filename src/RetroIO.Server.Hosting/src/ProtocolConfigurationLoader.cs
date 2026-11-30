@@ -449,7 +449,8 @@ public static class ProtocolConfigurationLoader
     /// an existing file is never overwritten here. The keys XmsgNode:Enabled, XmsgNode:SystemNumber,
     /// XmsgNode:PeerSystemNumber, XmsgNode:EthernetEnabled, XmsgNode:Ethernet, XmsgNode:HdlcTcpEnabled, XmsgNode:HdlcTcpMode,
     /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort,
-    /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
+    /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:FrameLogEnabled, XmsgNode:FrameLogPath, XmsgNode:FrameLogMaxBytes,
+    /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
     /// override the loaded values. The old keys XmsgNode:Link and XmsgNode:HdlcMode are still taken, and switch on
     /// exactly the one link they name, before the switch keys apply.
     /// </remarks>
@@ -558,6 +559,22 @@ public static class ProtocolConfigurationLoader
         string? serialSpeed = configuration["XmsgNode:SerialSpeed"];
         if (!string.IsNullOrEmpty(serialSpeed) && int.TryParse(serialSpeed, out int serialSpeedNumber))
             config.SerialSpeed = serialSpeedNumber;
+
+        string? frameLog = configuration["XmsgNode:FrameLogEnabled"];
+        if (!string.IsNullOrEmpty(frameLog) && bool.TryParse(frameLog, out bool frameLogOn))
+            config.FrameLogEnabled = frameLogOn;
+
+        string? frameLogPath = configuration["XmsgNode:FrameLogPath"];
+        if (!string.IsNullOrEmpty(frameLogPath))
+            config.FrameLogPath = frameLogPath;
+
+        string? frameLogMax = configuration["XmsgNode:FrameLogMaxBytes"];
+        if (!string.IsNullOrEmpty(frameLogMax) && long.TryParse(frameLogMax, out long frameLogMaxNumber))
+            config.FrameLogMaxBytes = frameLogMaxNumber;
+
+        string? frameLogFiles = configuration["XmsgNode:FrameLogFiles"];
+        if (!string.IsNullOrEmpty(frameLogFiles) && int.TryParse(frameLogFiles, out int frameLogFilesNumber))
+            config.FrameLogFiles = frameLogFilesNumber;
 
         string? bind = configuration["XmsgNode:ProgramBindAddress"];
         if (!string.IsNullOrEmpty(bind))

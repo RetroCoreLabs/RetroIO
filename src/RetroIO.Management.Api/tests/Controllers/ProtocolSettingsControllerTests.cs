@@ -119,6 +119,45 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
+    /// The frame log settings: off by default, saved through the API, loaded by the server and read back; a save without
+    /// them keeps them; a size limit under 4096 bytes is refused.
+    /// </summary>
+    [Test]
+    public void XmsgNode_FrameLog_RoundTrip_AndASaveWithoutTheFieldsKeepsThem()
+    {
+        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        Assert.That(settings.FrameLogEnabled, Is.False, "off by default");
+        Assert.That(settings.FrameLogMaxBytes, Is.EqualTo(10L * 1024 * 1024));
+        Assert.That(settings.FrameLogFiles, Is.EqualTo(3));
+        settings.FrameLogEnabled = true;
+        settings.FrameLogPath = "d100-frames.log";
+        settings.FrameLogMaxBytes = 65536;
+        settings.FrameLogFiles = 5;
+        Data(controller.PutSettings(settings));
+
+        XmsgNodeServerConfiguration loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
+        Assert.That(loaded.FrameLogEnabled, Is.True);
+        Assert.That(loaded.FrameLogPath, Is.EqualTo("d100-frames.log"));
+        Assert.That(loaded.FrameLogMaxBytes, Is.EqualTo(65536));
+        Assert.That(loaded.FrameLogFiles, Is.EqualTo(5));
+
+        XmsgNodeSettingsDto older = Data(controller.GetSettings());
+        older.FrameLogEnabled = null;
+        older.FrameLogPath = null;
+        older.FrameLogMaxBytes = 0;
+        older.FrameLogFiles = 0;
+        XmsgNodeSettingsDto kept = Data(controller.PutSettings(older));
+        Assert.That(kept.FrameLogEnabled, Is.True);
+        Assert.That(kept.FrameLogPath, Is.EqualTo("d100-frames.log"));
+        Assert.That(kept.FrameLogMaxBytes, Is.EqualTo(65536));
+        Assert.That(kept.FrameLogFiles, Is.EqualTo(5));
+
+        kept.FrameLogMaxBytes = 100;
+        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>());
+    }
+
+    /// <summary>
     /// The three link switches saved through the API are what the server loads and what the API reads back, with two
     /// on at once; a save that leaves the link fields out (a client from before them) keeps them; the Ethernet setting
     /// is kept while Ethernet is off.

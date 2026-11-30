@@ -34,6 +34,9 @@ is **off** until you switch it on.
 | `HdlcSerialEnabled` | An HDLC line on `SerialPort` at `SerialSpeed`, 8N1, no flow control | `false` |
 | `HdlcHost`, `HdlcPort` | The TCP end of the HDLC line | `127.0.0.1`, `10362` |
 | `SerialPort`, `SerialSpeed` | The serial HDLC line: a port such as `COM3`, and 9600 to 921600 bits per second | none, `115200` |
+| `FrameLogEnabled` | Writes every raw frame the node sends and receives, on every link, to `FrameLogPath`: one line per frame with the time (UTC), the link (`ethernet`, `hdlc-tcp`, `hdlc-serial`), `sent` or `received`, the length and the bytes in hex | `false` |
+| `FrameLogPath` | The frame log file; empty or a relative path is inside the node's state folder (`xmsg` in the data folder) | `xmsg-frames.log` |
+| `FrameLogMaxBytes`, `FrameLogFiles` | Before a line would take the file over the limit it is renamed to `.1` (older ones move up) and a new one started; only this many old files are kept, so the log cannot fill the disc | `10485760`, `3` |
 | `ProgramBindAddress`, `ProgramPort` | Where programs connect | `127.0.0.1`, `5011` |
 | `ProgramToken` | The secret every program must send. Empty means no check (insecure mode). When set it is always checked, also on this computer | empty |
 | `ProgramLogMinimum` | The lowest level of log line kept from programs: `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`, `None` | `Information` |
