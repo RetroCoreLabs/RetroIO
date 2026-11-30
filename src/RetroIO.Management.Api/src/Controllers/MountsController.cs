@@ -98,6 +98,10 @@ public class MountsController : ControllerBase
                 FileSystemType = string.IsNullOrWhiteSpace(m.FileSystemType) ? null : m.FileSystemType.Trim(),
                 Username = string.IsNullOrWhiteSpace(m.Username) ? null : m.Username.Trim(),
                 Password = password,
+
+                // The volume's folder settings are not on this page; they are kept from the file
+                // (they are edited through api/v1/storage-folders).
+                Folders = StoredFolders(stored, id),
             });
         }
 
@@ -117,6 +121,19 @@ public class MountsController : ControllerBase
             if (string.Equals(stored.Mounts[i].VolumeId, id, StringComparison.OrdinalIgnoreCase))
             {
                 return stored.Mounts[i].Password;
+            }
+        }
+
+        return null;
+    }
+
+    private static StorageFolderSettings? StoredFolders(UnifiedMountConfig stored, string id)
+    {
+        for (int i = 0; i < stored.Mounts.Count; i++)
+        {
+            if (string.Equals(stored.Mounts[i].VolumeId, id, StringComparison.OrdinalIgnoreCase))
+            {
+                return stored.Mounts[i].Folders;
             }
         }
 

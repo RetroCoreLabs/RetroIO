@@ -31,7 +31,7 @@ public class EverySettingHasAnApiFieldTests
             "RootDirectory=RootPath", "EnableUdp=UdpEnabled", "EnableTcp=TcpEnabled", "MaxTcpConnections=MaxConnections");
         yield return Case(typeof(EconetServerConfiguration), typeof(EconetSettingsDto),
             "RootDirectory=RootPath", "EnableUdp=UdpEnabled");
-        yield return Case(typeof(EconetDiscConfiguration), typeof(EconetDiscDto));
+        yield return Case(typeof(EconetDiscConfiguration), typeof(EconetDiscDto), "Folders=@StorageFolderSettingsDto");
         yield return Case(typeof(EconetMachineWireProfile), typeof(EconetWireProfileOverrideDto));
         yield return Case(typeof(DriveWireServerConfiguration), typeof(DriveWireSettingsDto));
         yield return Case(typeof(DriveWireDriveConfiguration), typeof(DriveWireDriveSettingDto));
@@ -40,7 +40,7 @@ public class EverySettingHasAnApiFieldTests
             "ProgramToken=ProgramTokenSet+NewProgramToken");
         yield return Case(typeof(SecurityServerConfiguration), typeof(SecuritySettingsDto));
         yield return Case(typeof(FirewallConfiguration), typeof(FirewallConfigDto));
-        yield return Case(typeof(UnifiedMountEntry), typeof(MountDto), "Password=PasswordSet+NewPassword");
+        yield return Case(typeof(UnifiedMountEntry), typeof(MountDto), "Password=PasswordSet+NewPassword", "Folders=@StorageFolderSettingsDto");
     }
 
     private static TestCaseData Case(Type file, Type api, params string[] renames)
@@ -78,6 +78,18 @@ public class EverySettingHasAnApiFieldTests
 
             for (int w = 0; w < wanted.Length; w++)
             {
+                // "@Type": the key is carried whole by that API type, on an endpoint of its own (for
+                // example the folder settings of a volume or a disc, at api/v1/storage-folders).
+                if (wanted[w].StartsWith('@'))
+                {
+                    if (api.Assembly.GetType(api.Namespace + "." + wanted[w].Substring(1)) == null)
+                    {
+                        missing.Add(file.Name + "." + keys[i].Name + " (looked for the API type " + wanted[w].Substring(1) + ")");
+                    }
+
+                    continue;
+                }
+
                 if (api.GetProperty(wanted[w], BindingFlags.Public | BindingFlags.Instance) == null)
                 {
                     missing.Add(file.Name + "." + keys[i].Name + " (looked for " + api.Name + "." + wanted[w] + ")");

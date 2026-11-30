@@ -66,7 +66,82 @@ public static class EconetVfsDiscs
         // disposes only what it creates, never an instance handed to it ready-made.
         services.AddSingleton(_ => sources);
         services.AddSingleton(new EconetFileSystem(composite));
+
+        // Each disc's folder settings, in objects the management API saves into, so a change reaches the
+        // next login with no restart.
+        StorageFolderRegistry folderRegistry = RegisteredFolderRegistry(services);
+        services.AddSingleton(BuildDiscFolders(config, registryMounts, folderRegistry));
         return services;
+    }
+
+    /// <summary>
+    /// Builds the folder settings of each configured disc: its own from econet-config.json, and those of
+    /// the mounts.json volume it is made from. The objects are kept in the registry under the disc's id
+    /// and the volume's id, so a save through the management API changes the objects the server reads.
+    /// </summary>
+    /// <param name="config">
+    /// The loaded Econet configuration.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of mounts.json; may be null when no disc uses a <c>MountRef</c>.
+    /// </param>
+    /// <param name="folderRegistry">
+    /// The registry of the objects the running servers hold.
+    /// </param>
+    /// <returns>
+    /// The settings of each disc, by its folder name under the Econet root.
+    /// </returns>
+    public static EconetDiscFolders BuildDiscFolders(
+        EconetServerConfiguration config,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        StorageFolderRegistry folderRegistry)
+    {
+        EconetDiscFolders folders = new EconetDiscFolders();
+        List<EconetDiscConfiguration>? discs = config.Discs;
+        if (discs == null)
+        {
+            return folders;
+        }
+
+        for (int i = 0; i < discs.Count; i++)
+        {
+            EconetDiscConfiguration disc = discs[i];
+            StorageFolderSettings own = folderRegistry.GetOrAdd(StorageFolderRegistry.EconetDiscId(disc.Index), disc.Folders);
+
+            StorageFolderSettings? volume = null;
+            if (!string.IsNullOrEmpty(disc.MountRef) && registryMounts != null)
+            {
+                for (int j = 0; j < registryMounts.Count; j++)
+                {
+                    if (string.Equals(registryMounts[j].VolumeId, disc.MountRef, StringComparison.OrdinalIgnoreCase))
+                    {
+                        volume = folderRegistry.GetOrAdd(StorageFolderRegistry.MountId(registryMounts[j].VolumeId), registryMounts[j].Folders);
+                        break;
+                    }
+                }
+            }
+
+            folders.Add(disc.ResolveDirName(), own, volume);
+        }
+
+        return folders;
+    }
+
+    // The registry already added to the services, or a new one added now. One object for the whole
+    // host, so the management API finds the objects the servers read.
+    private static StorageFolderRegistry RegisteredFolderRegistry(IServiceCollection services)
+    {
+        for (int i = 0; i < services.Count; i++)
+        {
+            if (services[i].ServiceType == typeof(StorageFolderRegistry) && services[i].ImplementationInstance is StorageFolderRegistry found)
+            {
+                return found;
+            }
+        }
+
+        StorageFolderRegistry made = new StorageFolderRegistry();
+        services.AddSingleton(made);
+        return made;
     }
 
     /// <summary>

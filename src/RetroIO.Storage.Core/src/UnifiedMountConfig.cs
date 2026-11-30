@@ -66,5 +66,12 @@ namespace RetroIO.Storage.Core
         /// Optional password for network protocol mounts (TNFS, Econet/AUN).
         /// </summary>
         public string? Password { get; set; }
+
+        /// <summary>
+        /// The folders this volume shows its users and the user a client without a user name gets, kept with
+        /// the volume. Null, or every value empty, means none: the servers behave as before. An Econet disc
+        /// made from this volume uses them when the disc has no folder settings of its own.
+        /// </summary>
+        public StorageFolderSettings? Folders { get; set; }
     }
 }

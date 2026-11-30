@@ -18,16 +18,16 @@ using RetroIO.Storage.Utilities;
 namespace RetroIO.Management.Api.Controllers;
 
 /// <summary>
-/// The folder settings of a storage (the FileSystem:Folders keys): the home folder pattern, the public
-/// folder, the mapped folders and the default user. Admin only, like every controller here (the fallback
-/// policy in ManagementApiExtensions).
+/// The folder settings of every storage: the home folder pattern, the public folder, the mapped folders and
+/// the default user. Admin only, like every controller here (the fallback policy in ManagementApiExtensions).
 /// </summary>
 /// <remarks>
-/// Today only the shared storage (the one FileSystem:Backend sets up) has these settings, so the list has
-/// one entry, with the id "shared". A save is written to appsettings.json in the program's folder, the
-/// file the host reads them from at start, keeping every other key; and it is copied into the settings
-/// object the running servers hold, so every new TNFS mount and every new Econet login uses it straight
-/// away. A client already connected keeps the folders it got.
+/// The storages: the shared storage (id "shared", the one FileSystem:Backend sets up, kept in
+/// FileSystem:Folders in appsettings.json in the program's folder); each mounts.json volume (id "mount:"
+/// and the volume id, kept with the volume in mounts.json); and each Econet disc of econet-config.json
+/// Discs (id "econet-disc:" and the disc number, kept with the disc there). A save keeps every other key
+/// of its file, and is copied into the settings object the running servers hold, so every new TNFS mount
+/// and every new Econet login uses it straight away. A client already connected keeps the folders it got.
 /// </remarks>
 [ApiController]
 [Route("api/v1/storage-folders")]
@@ -45,6 +45,7 @@ public class StorageFoldersController : ControllerBase
     private readonly string _dataPath;
     private readonly StorageFolderSettings? _live;
     private readonly IFileSystemBackend? _backend;
+    private readonly StorageFolderRegistry? _registry;
 
     /// <summary>
     /// Creates the controller.
@@ -53,7 +54,7 @@ public class StorageFoldersController : ControllerBase
     /// The host, whose content folder holds appsettings.json (the same folder the host reads it from).
     /// </param>
     /// <param name="live">
-    /// The settings object the running servers hold, or null when the host registered none.
+    /// The settings object the running servers hold for the shared storage, or null when the host registered none.
     /// </param>
     /// <param name="backend">
     /// The shared storage, used to check that a path stays inside a served folder; null checks on the host disk.
@@ -62,43 +63,53 @@ public class StorageFoldersController : ControllerBase
     /// Tests pass a temp folder for appsettings.json here; it wins over <paramref name="environment"/>.
     /// </param>
     /// <param name="dataPath">
-    /// RetroServer's data folder, where tnfs-config.json and econet-config.json name the served folders.
+    /// RetroServer's data folder, where tnfs-config.json, econet-config.json and mounts.json are.
     /// Null means the real one; tests pass a temp folder.
+    /// </param>
+    /// <param name="registry">
+    /// The settings objects the running servers hold for the volumes and the Econet discs, or null when
+    /// no running server uses one.
     /// </param>
     public StorageFoldersController(
         IHostEnvironment? environment = null,
         StorageFolderSettings? live = null,
         IFileSystemBackend? backend = null,
         string? folder = null,
-        string? dataPath = null)
+        string? dataPath = null,
+        StorageFolderRegistry? registry = null)
     {
         string root = folder ?? environment?.ContentRootPath ?? AppContext.BaseDirectory;
         _filePath = Path.Combine(root, "appsettings.json");
         _dataPath = dataPath ?? PathHelper.GetRetroFSPath();
         _live = live;
         _backend = backend;
+        _registry = registry;
     }
 
     /// <summary>
-    /// Lists the storages that have folder settings.
+    /// Lists every storage that can have folder settings.
     /// </summary>
     /// <returns>
-    /// One entry per storage; today only the shared storage.
+    /// The shared storage first, then each mounts.json volume, then each Econet disc.
     /// </returns>
     [HttpGet]
     public ActionResult<ApiResponse<List<StorageFolderStorageDto>>> GetStorages()
     {
-        JsonObject root = Load();
-        StorageFolderStorageDto shared = new StorageFolderStorageDto
+        List<Target> targets = AllTargets();
+        List<StorageFolderStorageDto> list = new List<StorageFolderStorageDto>(targets.Count);
+        for (int i = 0; i < targets.Count; i++)
         {
-            Id = SharedStorageId,
-            Name = "Shared storage",
-            Backend = Text(root["FileSystem"] as JsonObject, "Backend", "Local"),
-            UsedBy = "TNFS, and Econet when it serves the shared storage rather than a disc of its own",
-            HasFolders = ToSettings(Current(root)).HasFolders(),
-        };
+            Target target = targets[i];
+            list.Add(new StorageFolderStorageDto
+            {
+                Id = target.Id,
+                Name = target.Name,
+                Backend = target.Backend,
+                UsedBy = target.UsedBy,
+                HasFolders = ToSettings(Current(target)).HasFolders(),
+            });
+        }
 
-        List<StorageFolderStorageDto> list = new List<StorageFolderStorageDto> { shared };
         return Ok(ApiResponse<List<StorageFolderStorageDto>>.Ok(list));
     }
 
@@ -114,16 +125,17 @@ public class StorageFoldersController : ControllerBase
     [HttpGet("{id}")]
     public ActionResult<ApiResponse<StorageFolderSettingsDto>> GetSettings(string id)
     {
-        if (!IsKnown(id))
+        Target? target = FindTarget(id);
+        if (target == null)
         {
             return NotFound(ApiResponse<StorageFolderSettingsDto>.Fail("There is no storage '" + id + "'."));
         }
 
-        return Ok(ApiResponse<StorageFolderSettingsDto>.Ok(Current(Load())));
+        return Ok(ApiResponse<StorageFolderSettingsDto>.Ok(Current(target)));
     }
 
     /// <summary>
-    /// Saves the folder settings of a storage, into appsettings.json and into the running servers.
+    /// Saves the folder settings of a storage, into its file and into the running servers.
     /// </summary>
     /// <param name="id">
     /// The storage id from the list.
@@ -137,7 +149,8 @@ public class StorageFoldersController : ControllerBase
     [HttpPut("{id}")]
     public ActionResult<ApiResponse<StorageFolderSettingsDto>> PutSettings(string id, [FromBody] StorageFolderSettingsDto request)
     {
-        if (!IsKnown(id))
+        Target? target = FindTarget(id);
+        if (target == null)
         {
             return NotFound(ApiResponse<StorageFolderSettingsDto>.Fail("There is no storage '" + id + "'."));
         }
@@ -148,7 +161,7 @@ public class StorageFoldersController : ControllerBase
         }
 
         StorageFolderSettingsDto clean = Clean(request);
-        string? problem = Check(clean);
+        string? problem = Check(clean, target);
         if (problem != null)
         {
             return BadRequest(ApiResponse<StorageFolderSettingsDto>.Fail(problem));
@@ -156,30 +169,215 @@ public class StorageFoldersController : ControllerBase
 
         lock (SaveLock)
         {
-            JsonObject root = Load();
-            Child(root, "FileSystem")["Folders"] = ToJson(clean);
-            System.IO.File.WriteAllText(_filePath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-
-            if (_live != null)
+            StorageFolderSettings fresh = ToSettings(clean);
+            if (target.Kind == TargetKind.Shared)
             {
-                StorageFolderSettings fresh = ToSettings(clean);
+                JsonObject root = Load();
+                Child(root, "FileSystem")["Folders"] = ToJson(clean);
+                System.IO.File.WriteAllText(_filePath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                if (_live != null)
+                {
+                    StorageFolderRegistry.CopyInto(_live, fresh);
+                }
+            }
+            else
+            {
+                // Kept with the record; nothing set is written as no settings, as a record from before has.
+                StorageFolderSettings? kept = StorageFolderRegistry.HasAnySetting(fresh) ? fresh : null;
+                if (!SaveWithRecord(target, kept))
+                {
+                    return NotFound(ApiResponse<StorageFolderSettingsDto>.Fail("There is no storage '" + id + "'."));
+                }
 
-                // Each value is replaced whole (the lists are new lists), so a server reading at the same
-                // time sees the old value or the new one, never half of one.
-                _live.HomeFolderPattern = fresh.HomeFolderPattern;
-                _live.PublicFolder = fresh.PublicFolder;
-                _live.MappedFolders = fresh.MappedFolders;
-                _live.DefaultUserGroups = fresh.DefaultUserGroups;
-                _live.DefaultUser = fresh.DefaultUser;
+                StorageFolderSettings? running = _registry?.Find(target.Id);
+                if (running != null)
+                {
+                    StorageFolderRegistry.CopyInto(running, fresh);
+                }
             }
         }
 
         return Ok(ApiResponse<StorageFolderSettingsDto>.Ok(clean, "Saved. New TNFS mounts and Econet logins use it now; connected clients keep their folders until they connect again."));
     }
 
-    private static bool IsKnown(string id)
+    // Writes the settings into the volume's entry in mounts.json or the disc's entry in econet-config.json,
+    // keeping every other field. False when the record is gone.
+    private bool SaveWithRecord(Target target, StorageFolderSettings? kept)
     {
-        return string.Equals(id, SharedStorageId, StringComparison.OrdinalIgnoreCase);
+        if (target.Kind == TargetKind.Mount)
+        {
+            UnifiedMountConfig mounts = UnifiedMountConfigStore.Load(MountsPath());
+            for (int i = 0; i < mounts.Mounts.Count; i++)
+            {
+                if (string.Equals(StorageFolderRegistry.MountId(mounts.Mounts[i].VolumeId), target.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    mounts.Mounts[i].Folders = kept;
+                    UnifiedMountConfigStore.Save(mounts, MountsPath());
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        EconetServerConfiguration econet = ReadEconet();
+        List<EconetDiscConfiguration>? discs = econet.Discs;
+        if (discs != null)
+        {
+            for (int i = 0; i < discs.Count; i++)
+            {
+                if (string.Equals(StorageFolderRegistry.EconetDiscId(discs[i].Index), target.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    discs[i].Folders = kept;
+                    ProtocolConfigurationLoader.SaveSettingsFile(_dataPath, ProtocolConfigurationLoader.EconetConfigurationFileName, econet);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private string MountsPath()
+    {
+        return Path.Combine(_dataPath, "mounts.json");
+    }
+
+    private EconetServerConfiguration ReadEconet()
+    {
+        return ProtocolConfigurationLoader.ReadSettingsFile(
+            _dataPath, ProtocolConfigurationLoader.EconetConfigurationFileName, EconetServerConfiguration.GetDefault);
+    }
+
+    private Target? FindTarget(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        List<Target> targets = AllTargets();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (string.Equals(targets[i].Id, id.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return targets[i];
+            }
+        }
+
+        return null;
+    }
+
+    // Every storage, read from the files: the shared storage, the mounts.json volumes, the Econet discs.
+    private List<Target> AllTargets()
+    {
+        List<Target> targets = new List<Target>();
+        JsonObject root = Load();
+        IConfiguration read = new ConfigurationBuilder()
+            .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(root.ToJsonString())))
+            .Build();
+        targets.Add(new Target
+        {
+            Kind = TargetKind.Shared,
+            Id = SharedStorageId,
+            Name = "Shared storage",
+            Backend = Text(root["FileSystem"] as JsonObject, "Backend", "Local"),
+            UsedBy = "TNFS, and Econet when it serves the shared storage rather than discs of its own",
+            Stored = RetroServerHostingExtensions.ReadFolderSettings(read),
+            Served = SharedServedFolders(),
+            PathBackend = _backend,
+        });
+
+        List<UnifiedMountEntry> mounts = UnifiedMountConfigStore.Load(MountsPath()).Mounts;
+        List<EconetDiscConfiguration> discs = ReadEconet().Discs ?? new List<EconetDiscConfiguration>();
+
+        for (int i = 0; i < mounts.Count; i++)
+        {
+            UnifiedMountEntry mount = mounts[i];
+            if (string.IsNullOrWhiteSpace(mount.VolumeId))
+            {
+                continue;
+            }
+
+            // The discs made from this volume, which use its settings when they have none of their own.
+            System.Text.StringBuilder users = new System.Text.StringBuilder();
+            for (int j = 0; j < discs.Count; j++)
+            {
+                if (string.Equals(discs[j].MountRef, mount.VolumeId, StringComparison.OrdinalIgnoreCase))
+                {
+                    users.Append(users.Length == 0 ? string.Empty : ", ");
+                    users.Append(DiscName(discs[j]));
+                }
+            }
+
+            targets.Add(new Target
+            {
+                Kind = TargetKind.Mount,
+                Id = StorageFolderRegistry.MountId(mount.VolumeId),
+                Name = "Volume " + mount.VolumeId + " (" + mount.SourceUri + ")",
+                Backend = mount.ProviderType,
+                UsedBy = users.Length == 0
+                    ? "No server uses this volume yet; an Econet disc made from it would"
+                    : users.ToString() + ", when the disc has no folder settings of its own",
+                Stored = mount.Folders,
+                Served = HostFolderOf(mount.ProviderType, mount.SourceUri),
+            });
+        }
+
+        for (int i = 0; i < discs.Count; i++)
+        {
+            EconetDiscConfiguration disc = discs[i];
+            // The disc's storage: its own provider and address, or those of the volume it is made from. A
+            // disc whose volume is not in mounts.json still has settings to edit; its paths are then checked
+            // by their text only.
+            string provider = disc.Provider ?? string.Empty;
+            string uri = disc.Uri ?? string.Empty;
+            if (!string.IsNullOrEmpty(disc.MountRef))
+            {
+                provider = string.Empty;
+                uri = string.Empty;
+                for (int j = 0; j < mounts.Count; j++)
+                {
+                    if (string.Equals(mounts[j].VolumeId, disc.MountRef, StringComparison.OrdinalIgnoreCase))
+                    {
+                        provider = mounts[j].ProviderType;
+                        uri = mounts[j].SourceUri;
+                        break;
+                    }
+                }
+            }
+
+            targets.Add(new Target
+            {
+                Kind = TargetKind.EconetDisc,
+                Id = StorageFolderRegistry.EconetDiscId(disc.Index),
+                Name = DiscName(disc),
+                Backend = string.IsNullOrEmpty(disc.MountRef) ? provider : "volume " + disc.MountRef + " (" + provider + ")",
+                UsedBy = "Econet logins on this disc",
+                Stored = disc.Folders,
+                Served = HostFolderOf(provider, uri),
+            });
+        }
+
+        return targets;
+    }
+
+    private static string DiscName(EconetDiscConfiguration disc)
+    {
+        return "Econet disc " + disc.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) + " (" + disc.AcornName + ")";
+    }
+
+    // A folder on this computer that the storage serves, when it is one: the paths are then also checked
+    // against it, following links. Other kinds of storage get the text checks only.
+    private static List<string> HostFolderOf(string provider, string uri)
+    {
+        List<string> served = new List<string>();
+        if (string.Equals(provider, "native", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(uri))
+        {
+            served.Add(uri);
+        }
+
+        return served;
     }
 
     // Trims every value, turns backslashes into slashes and drops slashes at either end of a path, and
@@ -236,7 +434,7 @@ public class StorageFoldersController : ControllerBase
     }
 
     // Null when the settings are good, else what is wrong, in words the admin page can show.
-    private string? Check(StorageFolderSettingsDto settings)
+    private static string? Check(StorageFolderSettingsDto settings, Target target)
     {
         if (settings.HomeFolderPattern.Length > 0
             && settings.HomeFolderPattern.IndexOf(StorageFolderSettings.UserToken, StringComparison.OrdinalIgnoreCase) < 0)
@@ -245,13 +443,13 @@ public class StorageFoldersController : ControllerBase
         }
 
         // The pattern is checked with a user name put in, the way the servers use it.
-        string? problem = CheckPath("The home folder pattern", settings.HomeFolderPattern.Replace(StorageFolderSettings.UserToken, "user", StringComparison.OrdinalIgnoreCase));
+        string? problem = CheckPath("The home folder pattern", settings.HomeFolderPattern.Replace(StorageFolderSettings.UserToken, "user", StringComparison.OrdinalIgnoreCase), target);
         if (problem != null)
         {
             return problem;
         }
 
-        problem = CheckPath("The public folder", settings.PublicFolder);
+        problem = CheckPath("The public folder", settings.PublicFolder, target);
         if (problem != null)
         {
             return problem;
@@ -296,7 +494,7 @@ public class StorageFoldersController : ControllerBase
             }
 
             shown.Add(mapped.Name);
-            problem = CheckPath("The mapped folder '" + mapped.Name + "'", mapped.Path);
+            problem = CheckPath("The mapped folder '" + mapped.Name + "'", mapped.Path, target);
             if (problem != null)
             {
                 return problem;
@@ -317,10 +515,11 @@ public class StorageFoldersController : ControllerBase
         return null;
     }
 
-    // A path must be relative and stay inside every folder a server serves from this storage: the TNFS
-    // served folder and the Econet root, as their settings files name them. The check is the one the
-    // servers use themselves (PathValidator: by text, then following links on the host disk).
-    private string? CheckPath(string what, string path)
+    // A path must be relative and stay inside every folder a server serves from this storage: for the shared
+    // storage the TNFS served folder and the Econet root, as their settings files name them; for a volume or
+    // a disc on a folder of this computer, that folder. The check is the one the servers use themselves
+    // (PathValidator: by text, then following links on the host disk).
+    private static string? CheckPath(string what, string path, Target target)
     {
         if (path.Length == 0)
         {
@@ -341,10 +540,10 @@ public class StorageFoldersController : ControllerBase
             }
         }
 
-        List<string> served = ServedFolders();
+        List<string> served = target.Served;
         for (int i = 0; i < served.Count; i++)
         {
-            if (!PathValidator.IsPathSafe(path, served[i], _backend))
+            if (!PathValidator.IsPathSafe(path, served[i], target.PathBackend))
             {
                 return what + " leads outside the served folder " + served[i] + ".";
             }
@@ -353,7 +552,7 @@ public class StorageFoldersController : ControllerBase
         return null;
     }
 
-    private List<string> ServedFolders()
+    private List<string> SharedServedFolders()
     {
         List<string> served = new List<string>();
         TnfsServerConfiguration tnfs = ProtocolConfigurationLoader.ReadSettingsFile(
@@ -374,17 +573,15 @@ public class StorageFoldersController : ControllerBase
     }
 
     // The settings in use: the running servers' object when there is one, otherwise the file.
-    private StorageFolderSettingsDto Current(JsonObject root)
+    private StorageFolderSettingsDto Current(Target target)
     {
-        if (_live != null)
+        StorageFolderSettings? running = target.Kind == TargetKind.Shared ? _live : _registry?.Find(target.Id);
+        if (running != null)
         {
-            return ToDto(_live);
+            return ToDto(running);
         }
 
-        IConfiguration read = new ConfigurationBuilder()
-            .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(root.ToJsonString())))
-            .Build();
-        return ToDto(RetroServerHostingExtensions.ReadFolderSettings(read));
+        return ToDto(target.Stored ?? new StorageFolderSettings());
     }
 
     private static StorageFolderSettingsDto ToDto(StorageFolderSettings settings)
@@ -518,5 +715,33 @@ public class StorageFoldersController : ControllerBase
     {
         JsonNode? node = parent?[name];
         return node is JsonValue value && value.TryGetValue(out string? text) && text != null ? text : fallback;
+    }
+
+    private enum TargetKind
+    {
+        Shared,
+        Mount,
+        EconetDisc,
+    }
+
+    // One storage as the list shows it, with what a save needs: where its settings are kept, what they
+    // are in the file, and the folders of this computer its paths must stay inside.
+    private sealed class Target
+    {
+        public TargetKind Kind { get; set; }
+
+        public string Id { get; set; } = string.Empty;
+
+        public string Name { get; set; } = string.Empty;
+
+        public string Backend { get; set; } = string.Empty;
+
+        public string UsedBy { get; set; } = string.Empty;
+
+        public StorageFolderSettings? Stored { get; set; }
+
+        public List<string> Served { get; set; } = new List<string>();
+
+        public IFileSystemBackend? PathBackend { get; set; }
     }
 }

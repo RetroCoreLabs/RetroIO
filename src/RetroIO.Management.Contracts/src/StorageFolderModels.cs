@@ -20,7 +20,7 @@ public class StorageFolderStorageDto
     /// <summary>
     /// Gets or sets the id used in the address of the storage's folder settings.
     /// </summary>
-    [Description("The id of the storage, used to read and save its folder settings.")]
+    [Description("The id of the storage, used to read and save its folder settings: shared for the shared storage, mount: and the volume id for a mounted volume, econet-disc: and the disc number for an Econet disc.")]
     public string Id { get; set; } = string.Empty;
 
     /// <summary>
@@ -30,9 +30,11 @@ public class StorageFolderStorageDto
     public string Name { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets where the storage keeps its files: Local or Azure.
+    /// Gets or sets where the storage keeps its files: for the shared storage Local or Azure; for a volume
+    /// or an Econet disc the kind of storage (native, tnfs, ndfs), and for a disc made from a volume the
+    /// volume's id too.
     /// </summary>
-    [Description("Where the storage keeps its files: Local (a folder on this computer) or Azure (a blob container).")]
+    [Description("Where the storage keeps its files. The shared storage: Local (a folder on this computer) or Azure (a blob container). A volume or an Econet disc: native (a folder on this computer), tnfs (a TNFS server) or ndfs (a SINTRAN disk image); a disc made from a volume names the volume too.")]
     public string Backend { get; set; } = string.Empty;
 
     /// <summary>

@@ -30,6 +30,9 @@ public sealed class FileServerSessionManager
 
     // The folders of the storage; only the home folder pattern is used here.
     private readonly StorageFolderSettings? _folders;
+
+    // The folders of each disc, when the server serves discs of its own; null when it serves one storage.
+    private readonly RetroIO.Protocols.Econet.Server.EconetDiscFolders? _discFolders;
     private readonly string _rootDirectory;
 
     /// <summary>
@@ -52,14 +55,21 @@ public sealed class FileServerSessionManager
     /// user's home (the URD) when that folder exists. Null, or no pattern, keeps the rule from before:
     /// the USER folder of the disc, or the disc root.
     /// </param>
+    /// <param name="discFolders">
+    /// The folders of each disc, when the server serves discs of its own (econet-config.json Discs). A disc
+    /// found here uses its own settings in place of <paramref name="folders"/>. Null: every disc uses
+    /// <paramref name="folders"/>.
+    /// </param>
     public FileServerSessionManager(
         IFileSystemBackend fileSystem,
         EconetUserDirectory users,
         DiscCatalog discs,
         string rootDirectory,
-        StorageFolderSettings? folders = null)
+        StorageFolderSettings? folders = null,
+        RetroIO.Protocols.Econet.Server.EconetDiscFolders? discFolders = null)
     {
         _folders = folders;
+        _discFolders = discFolders;
         _fileSystem = fileSystem;
         _users = users;
         _discs = discs;
@@ -208,7 +218,7 @@ public sealed class FileServerSessionManager
                 homeUnix = discPath;
 
             // The storage's home folder pattern wins when the user's folder is there.
-            homeUnix = PatternHome(caller, discPath, profile.Username.TrimEnd()) ?? homeUnix;
+            homeUnix = PatternHome(caller, disc, discPath, profile.Username.TrimEnd()) ?? homeUnix;
 
             string discAcorn = disc?.AcornName ?? "RetroFS";
             string discRootAcorn = $":{discAcorn}.$";
@@ -259,6 +269,9 @@ public sealed class FileServerSessionManager
     /// <param name="caller">
     /// Who is asking.
     /// </param>
+    /// <param name="disc">
+    /// The disc, whose own settings are used when it has them; null uses the storage's.
+    /// </param>
     /// <param name="discPath">
     /// The root of the disc; the pattern is relative to it.
     /// </param>
@@ -269,9 +282,13 @@ public sealed class FileServerSessionManager
     /// The home folder, or null when no pattern is set, the folder would leave the disc, or the folder
     /// is not there (the user then keeps the home from before).
     /// </returns>
-    private string? PatternHome(ISecurityContext caller, string discPath, string userName)
+    private string? PatternHome(ISecurityContext caller, DiscEntry? disc, string discPath, string userName)
     {
-        string? relative = _folders?.HomeFolderOf(userName);
+        // Read at every login, so a saved change is used by the next login.
+        StorageFolderSettings? folders = disc != null && _discFolders != null
+            ? _discFolders.For(disc.DirectoryName)
+            : _folders;
+        string? relative = folders?.HomeFolderOf(userName);
         if (relative == null || !PathValidator.IsPathSafe(relative, discPath, _fileSystem))
         {
             return null;
@@ -348,7 +365,7 @@ public sealed class FileServerSessionManager
             homeUnix = discPath;
 
         // The storage's home folder pattern wins when the user's folder is on this disc.
-        homeUnix = PatternHome(session.Caller, discPath, session.Username) ?? homeUnix;
+        homeUnix = PatternHome(session.Caller, disc, discPath, session.Username) ?? homeUnix;
 
         // The Acorn paths are what *DIR and *LIB resolve against, so they move with the Unix paths.
         // Built the same way TryLogin builds them for a user whose home is on this disc.

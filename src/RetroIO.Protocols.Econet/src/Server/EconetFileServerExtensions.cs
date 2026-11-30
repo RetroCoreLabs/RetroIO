@@ -78,7 +78,10 @@ public static class EconetFileServerExtensions
                 sp.GetRequiredService<EconetUserDirectory>(),
                 sp.GetRequiredService<DiscCatalog>(),
                 options.RootDirectory,
-                FoldersOfTheStorage(sp)));
+                FoldersOfTheStorage(sp),
+                // The discs of econet-config Discs[] each have their own folder settings; none registered
+                // when the server serves the one shared storage.
+                sp.GetService<EconetDiscFolders>()));
 
         services.AddSingleton<FileServerHandleManager>();
         services.AddSingleton<BulkTransferManager>();
@@ -164,7 +167,7 @@ public static class EconetFileServerExtensions
 
     /// <summary>
     /// Gives the folder settings of the storage the file server uses, when it uses the shared storage.
-    /// The discs of econet-config Discs[] are other storages, and get none.
+    /// The discs of econet-config Discs[] are other storages, with settings of their own (<see cref="EconetDiscFolders"/>).
     /// </summary>
     /// <param name="sp">
     /// The services.

@@ -164,6 +164,13 @@ public sealed class EconetDiscConfiguration
     public string? MountRef { get; set; }
 
     /// <summary>
+    /// The folders this disc shows its users (only the home folder pattern is used by Econet today), kept
+    /// with the disc. Null, or every value empty, means the disc has none of its own: a disc made from a
+    /// mounts.json volume then uses that volume's, and otherwise the login keeps the home from before.
+    /// </summary>
+    public RetroIO.Storage.Core.StorageFolderSettings? Folders { get; set; }
+
+    /// <summary>
     /// The effective on-root directory name.
     /// </summary>
     public string ResolveDirName() => string.IsNullOrEmpty(DirName) ? $"{Index}{AcornName}" : DirName!;

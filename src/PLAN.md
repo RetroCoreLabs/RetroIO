@@ -49,9 +49,10 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
 
 3. **Server security: the front-end user secures the back end** (Ronny, 2026-11-30). Measured
    today: every server passes its user (ID, name, groups) with each storage call through
-   `IFileSystemBackend`; nothing checks it yet. The path escapes are closed (68d6180). The shared
-   storage has folder settings (`FileSystem:Folders`: home pattern, public, mapped folders, default
-   user): TNFS shows them at `/`, Econet takes the home from the pattern. The design, approved by
+   `IFileSystemBackend`; nothing checks it yet. The path escapes are closed (68d6180). Every
+   storage has folder settings (home pattern, public, mapped folders, default user): the shared one
+   in `FileSystem:Folders`, each mounts.json volume and each Econet disc with its own record. TNFS
+   shows them at `/`, Econet takes the home from the pattern. The design, approved by
    Ronny 2026-11-30:
    - RetroIO never acts as a Windows, Linux or Azure user; the service account does the storage
      access and the check is made above it.
@@ -67,8 +68,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      description), then pack Contracts and Client and tell RetroServer. Not confirmed: what a
      system user may override, on either machine.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
-   - The folder settings for the other storages too: the mounts.json volumes and the Econet discs
-     made from them (today only the shared storage has them).
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide. COSMOS: `(BOB)FILE`
      opens when BOB's rights allow it.
    - COSMOS packs (step 4): any number, each a name, so `(PACK-ONE:BOB)FILE` and

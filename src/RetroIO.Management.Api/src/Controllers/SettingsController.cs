@@ -353,10 +353,26 @@ public class SettingsController : ControllerBase
         // Null, not an empty list, when there are none: that is what the loader treats as "not set".
         config.WireProfileOverrides = overrides.Count == 0 ? null : overrides;
 
+        // Each disc's folder settings are not on this page; they are kept from the file by the disc number
+        // (they are edited through api/v1/storage-folders).
+        List<EconetDiscConfiguration>? before = config.Discs;
         List<EconetDiscConfiguration> discs = new List<EconetDiscConfiguration>();
         for (int i = 0; i < settings.Discs.Count; i++)
         {
             EconetDiscDto d = settings.Discs[i];
+            RetroIO.Storage.Core.StorageFolderSettings? folders = null;
+            if (before != null)
+            {
+                for (int j = 0; j < before.Count; j++)
+                {
+                    if (before[j].Index == d.Index)
+                    {
+                        folders = before[j].Folders;
+                        break;
+                    }
+                }
+            }
+
             discs.Add(new EconetDiscConfiguration
             {
                 Index = d.Index,
@@ -366,6 +382,7 @@ public class SettingsController : ControllerBase
                 Uri = string.IsNullOrWhiteSpace(d.Uri) ? null : d.Uri,
                 ReadOnly = d.ReadOnly,
                 MountRef = string.IsNullOrWhiteSpace(d.MountRef) ? null : d.MountRef,
+                Folders = folders,
             });
         }
 
