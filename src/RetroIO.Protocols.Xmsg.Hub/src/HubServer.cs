@@ -106,6 +106,13 @@ namespace RetroIO.Protocols.Xmsg.Hub
         private readonly List<Member> _members = new List<Member>();
         private readonly object _membersLock = new object();
 
+        // Held while one frame's copies are queued and its record is written to the frame buffer,
+        // so the buffer lists frames in the order they passed through the hub. Without it, two
+        // receive threads could queue their copies in one order and write their records in the
+        // other (seen in CI, 2026-11-30: HubFrameLogTests found records 100 and 102 swapped).
+        // Queueing never waits (Member.Enqueue uses TryAdd), so the lock is held only briefly.
+        private readonly object _passageLock = new object();
+
         private TcpListener? _listener;
         private Thread? _acceptThread;
         private Thread? _uplinkThread;
@@ -614,6 +621,25 @@ namespace RetroIO.Protocols.Xmsg.Hub
                 targets = _members.ToArray();
             }
 
+            lock (_passageLock)
+            {
+                ForwardAndRecord(from, frame, length, outgoingTtl, originId, targets, frameLog, arrivedUtc);
+            }
+        }
+
+        // Queues one frame to every member but the one it came from, then writes its record.
+        // Called under _passageLock: the record's place in the buffer is the frame's place in the
+        // order of passage.
+        private void ForwardAndRecord(
+            Member from,
+            byte[] frame,
+            int length,
+            byte outgoingTtl,
+            uint originId,
+            Member[] targets,
+            HubFrameRing? frameLog,
+            DateTime arrivedUtc)
+        {
             int sent = 0;
             int dropped = 0;
             for (int i = 0; i < targets.Length; i++)
