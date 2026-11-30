@@ -8,6 +8,8 @@
 using System;
 using System.Collections.Generic;
 using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Local;
+using RetroIO.Storage.Ndfs.Drivers;
 using RetroIO.Storage.Providers;
 using RetroIO.Storage.Providers.FileSources;
 
@@ -33,10 +35,10 @@ public sealed class ServedSources : IDisposable
     /// Opens a source from a storage setting and keeps it, to be closed with the others.
     /// </summary>
     /// <param name="provider">
-    /// The kind of storage: <c>native</c> (a host folder) or <c>tnfs</c>.
+    /// The kind of storage: <c>native</c> (a host folder), <c>tnfs</c>, or <c>ndfs</c> (a SINTRAN disk image).
     /// </param>
     /// <param name="address">
-    /// The folder, or the TNFS address.
+    /// The folder, the TNFS address, or the image file.
     /// </param>
     /// <param name="readOnly">
     /// True to refuse every change.
@@ -66,9 +68,18 @@ public sealed class ServedSources : IDisposable
                 settings[ConnectionSettings.ReadOnlyId] = readOnly ? "true" : "false";
                 source = new TnfsFileSourceKind().OpenAsync(settings).GetAwaiter().GetResult();
             }
+            else if (provider == "ndfs")
+            {
+                // A SINTRAN disk image (a pack): only the NDFS driver is offered, so nothing else can
+                // claim the image. The image's users are the folders at its top.
+                DriverFactory factory = new DriverFactory();
+                NdfsDriverProvider ndfs = new NdfsDriverProvider();
+                factory.Register(ndfs);
+                source = DiskImageFileSource.Open(factory, address, readOnly, ndfs.FileSystemType);
+            }
             else
             {
-                throw new NotSupportedException("The storage '" + provider + "' is not wired into the servers yet (native and tnfs are).");
+                throw new NotSupportedException("The storage '" + provider + "' is not wired into the servers yet (native, tnfs and ndfs are).");
             }
         }
         catch (FileSourceException e)
