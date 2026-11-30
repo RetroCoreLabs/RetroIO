@@ -458,6 +458,18 @@ namespace RetroIO.Protocols.X25.Runtime
             private PadClient? _pad;
             private volatile bool _closed;
 
+            /// <summary>
+            /// Set once the goodbye has been written after EXIT: nothing more is sent, and what the
+            /// client still sends is read and thrown away until it closes its end.
+            /// </summary>
+            private volatile bool _exiting;
+
+            /// <summary>
+            /// How long a client gets to close its end after the goodbye before the session closes
+            /// the connection itself.
+            /// </summary>
+            private const int ExitCloseWaitMs = 5000;
+
             public Session(TelnetPadServer owner, TcpClient client, int number)
             {
                 _owner = owner;
@@ -523,6 +535,11 @@ namespace RetroIO.Protocols.X25.Runtime
                         if (read < 0)
                         {
                             break; // the client closed the connection
+                        }
+
+                        if (_exiting)
+                        {
+                            continue; // after EXIT: read what the client still sends, so the close stays a normal one
                         }
 
                         TelnetFilterResult r = _filter.Feed((byte)read);
@@ -597,10 +614,38 @@ namespace RetroIO.Protocols.X25.Runtime
                 WriteText(e.Data);
             }
 
+            /// <summary>
+            /// EXIT: says goodbye and ends the connection so that the goodbye arrives.
+            /// </summary>
+            /// <remarks>
+            /// THE GOODBYE WAS LOST SOMETIMES (GitHub run 46436256749, the screen ended at "PAD> EXIT").
+            /// This runs on the session's own thread, in the middle of the line the client typed: a
+            /// telnet client ends a line with CR NUL, the PAD acts on the CR, and the NUL is still
+            /// unread. Until 2026-11-30 the socket was closed here at once. Closing a socket that has
+            /// unread data makes the operating system reset the connection instead of closing it
+            /// normally, and a reset lets the client throw away what it has not read yet - the
+            /// goodbye. Now only the sending side is shut: the goodbye is followed by a normal end of
+            /// stream, the read loop keeps reading (and dropping) the client's last bytes, and the
+            /// connection is closed once the client has closed its end, or after
+            /// <see cref="ExitCloseWaitMs"/> if it never does.
+            /// </remarks>
             private void OnPadExit(object? sender, EventArgs e)
             {
                 WriteText("\r\nDisconnected.\r\n");
-                Close();
+                lock (_writeLock)
+                {
+                    _exiting = true;
+                    try
+                    {
+                        _client.ReceiveTimeout = ExitCloseWaitMs;
+                        _client.Client.Shutdown(SocketShutdown.Send);
+                    }
+                    catch (Exception)
+                    {
+                        // The client is already gone: close as before.
+                        Close();
+                    }
+                }
             }
 
             private void OnPadEcho(object? sender, PadCharacterEventArgs e)
@@ -664,7 +709,7 @@ namespace RetroIO.Protocols.X25.Runtime
             private void WriteRaw(byte[] data, int length)
             {
                 NetworkStream? stream = _stream;
-                if (stream == null || _closed)
+                if (stream == null || _closed || _exiting)
                 {
                     return;
                 }
@@ -673,6 +718,11 @@ namespace RetroIO.Protocols.X25.Runtime
                 // output) at the same time: one writer at a time keeps the bytes in order.
                 lock (_writeLock)
                 {
+                    if (_exiting)
+                    {
+                        return; // the goodbye was the last thing sent
+                    }
+
                     try
                     {
                         stream.Write(data, 0, length);

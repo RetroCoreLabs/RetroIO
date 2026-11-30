@@ -70,6 +70,17 @@ namespace RetroIO.Protocols.X25.Tests
             {
                 Closed = true;
             }
+
+            // A real telnet client closes its end when the server's stream ends; the server waits for
+            // that after EXIT before it frees the session.
+            try
+            {
+                _client.Close();
+            }
+            catch (Exception)
+            {
+                // best effort
+            }
         }
 
         /// <summary>
