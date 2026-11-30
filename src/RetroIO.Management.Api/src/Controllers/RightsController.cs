@@ -1,4 +1,4 @@
-//
+﻿//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -12,6 +12,7 @@ using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Ndfs.PropertyBags;
 using RetroIO.Storage.Providers;
 using RetroIO.Storage.Utilities;
 
@@ -207,7 +208,7 @@ public class RightsController : ControllerBase
     /// </param>
     /// <returns>
     /// The rights as stored; 403 when the caller is not an administrator; 400 for bad letters or an unknown
-    /// owner; 404 for an unknown storage or entry; 409 when the storage cannot store rights.
+    /// owner; 404 for an unknown storage or entry; 409 when the storage cannot store rights, or for another owner on a SINTRAN disk image.
     /// </returns>
     [HttpPut("{storageId}/entry")]
     public async Task<ActionResult<ApiResponse<FileRightsDto>>> PutEntry(string storageId, [FromQuery] string? path, [FromBody] FileRightsDto request)
@@ -254,10 +255,17 @@ public class RightsController : ControllerBase
         IDictionary<string, object>? stored = opened.Rights.GetObjectProperties(SystemSecurityContext.Instance, full);
         if (stored != null && stored.ContainsKey(FileRights.SintranAccessPropertyKey))
         {
-            // BUGS.md: writing rights to a SINTRAN pack is not built; the NDFS driver refuses the keys.
-            return Conflict(ApiResponse<FileRightsDto>.Fail(
-                "This file is on a SINTRAN disk image. Its rights are the access word written in the image, and changing that word from here is not built yet. Nothing was changed.",
-                "RIGHTS_NOT_STORABLE"));
+            // A file on a SINTRAN disk image: the rights layer writes the rights into the file's access
+            // word in the image (the lock has no place there and is dropped). The image has no owner
+            // field: the owner is the user whose folder holds the file, so another owner is refused here,
+            // in plain words, before anything is written.
+            string folderOwner = stored.TryGetValue(NdfsPropertyBagKeys.UserName, out object? folderUser) ? folderUser as string ?? string.Empty : string.Empty;
+            if (ownerName.Length > 0 && !string.Equals(ownerName, folderOwner, StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(ApiResponse<FileRightsDto>.Fail(
+                    "This file is on a SINTRAN disk image. Its owner is the user whose folder holds it (" + folderOwner + "), because the image keeps no owner for a file, so it cannot be changed to '" + ownerName + "'. Leave the owner empty or give " + folderOwner + ". Nothing was changed.",
+                    "OWNER_NOT_STORABLE"));
+            }
         }
 
         FileRights rights = FileRights.Pack(owner, friend, other, request.Locked);
@@ -398,7 +406,10 @@ public class RightsController : ControllerBase
             return null;
         }
 
-        if (relative.IndexOf(':') >= 0 || Path.IsPathRooted(relative))
+        // A colon is allowed further in: a SINTRAN file name carries its type after one (DATA:SYMB).
+        // A drive letter (C: at the start) is refused, as is any other rooted path. The entry must also
+        // exist on the storage before anything is read or changed.
+        if ((relative.Length > 1 && relative[1] == ':') || Path.IsPathRooted(relative))
         {
             return "The path must be relative to the top of the storage, not a full path.";
         }

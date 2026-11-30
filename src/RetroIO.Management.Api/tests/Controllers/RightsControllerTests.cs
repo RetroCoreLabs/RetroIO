@@ -1,4 +1,4 @@
-//
+﻿//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -17,13 +17,19 @@ using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Ndfs.Creation;
+using RetroIO.Storage.Ndfs.Drivers;
+using RetroIO.Storage.Ndfs.FileSystems;
+using RetroIO.Storage.Ndfs.Security;
+using RetroIO.Storage.Providers;
 
 namespace RetroIO.Management.Api.Tests.Controllers;
 
 /// <summary>
 /// The rights endpoints: reading an entry gives the three levels and the lock, a change needs an
-/// administrator and goes through the rights layer, an unknown storage is 404, a SINTRAN access word is
-/// never pretended to be changed, and a ninth friend is refused.
+/// administrator and goes through the rights layer, an unknown storage is 404, rights on a SINTRAN disk image
+/// are written into the file's access word there, and a ninth friend is refused.
 /// </summary>
 [TestFixture]
 public class RightsControllerTests
@@ -184,23 +190,83 @@ public class RightsControllerTests
         Assert.That(Status(await Make(true).PutEntry("shared", "home/bob/notes.txt", change)), Is.EqualTo(400));
     }
 
+    // A SINTRAN disk image with BOB's file DATA:SYMB, its access word PUBLIC none, FRIEND R, OWN RWACD.
+    private string MakeSintranImage()
+    {
+        string image = Path.Combine(_top, "pack.img");
+        NdfsImageCreator.CreateImageFromTemplate(image, NdfsImageTemplate.Floppy360KB, directoryName: "RIGHTS", bootLoaderType: NdfsBootLoaderType.Floppy);
+        using (NdfsDriver driver = new NdfsDriver())
+        {
+            driver.Mount(new FileStream(image, FileMode.Open, FileAccess.ReadWrite), readOnly: false);
+            driver.CreateDirectory("/BOB");
+            INdfsFileSystem fs = driver.GetFileSystem()!;
+            fs.WriteFile("BOB/DATA:SYMB", System.Text.Encoding.ASCII.GetBytes("HELLO\r\n"));
+            fs.SetFileAccess("BOB/DATA:SYMB", SintranAccessForm.ApplyAccessTriple(fs.GetFileAccess("BOB/DATA:SYMB"), "N,R,RWACD"));
+        }
+
+        return image;
+    }
+
+    // Changes the rights of BOB's file on a SINTRAN image through the API, served as "mount:pack", then
+    // reads the access word back from the image with a fresh opening of it.
+    private async Task<(ActionResult<ApiResponse<FileRightsDto>> Result, ushort WordBefore, ushort WordAfter)> PutOnSintranImage(FileRightsDto change)
+    {
+        string image = MakeSintranImage();
+        NdfsDriver driver = new NdfsDriver();
+        driver.Mount(new FileStream(image, FileMode.Open, FileAccess.ReadWrite), readOnly: false);
+        ushort before = driver.GetFileSystem()!.GetFileAccess("BOB/DATA:SYMB");
+        ActionResult<ApiResponse<FileRightsDto>> result;
+        using (DriverFileSource source = new DriverFileSource(driver, "pack", image, false, driver))
+        {
+            FileSourceFileSystemBackend pack = new FileSourceFileSystemBackend(source, string.Empty, Path.Combine(_top, "temp"));
+            StorageFolderSettings settings = new StorageFolderSettings { HomeFolderPattern = "{user}", CheckRights = true };
+            ServedStorages served = new ServedStorages();
+            served.Add("mount:pack", new RightsCheckingFileSystemBackend(pack, settings, null), "/");
+            RightsController controller = new RightsController(null, null, null, _data, null, served);
+            controller.ControllerContext = Make(true).ControllerContext;
+            result = await controller.PutEntry("mount:pack", "BOB/DATA:SYMB", change);
+        }
+
+        using NdfsDriver check = new NdfsDriver();
+        check.Mount(new FileStream(image, FileMode.Open, FileAccess.Read), readOnly: true);
+        ushort after = check.GetFileSystem()!.GetFileAccess("BOB/DATA:SYMB");
+        return (result, before, after);
+    }
+
     /// <summary>
-    /// A file whose rights are a SINTRAN access word cannot be changed yet: a plain refusal, nothing changed.
+    /// Rights on a SINTRAN disk image are saved: they are written into the file's access word in the image.
     /// </summary>
     [Test]
-    public async Task Put_OnASintranAccessWord_IsRefusedPlainly()
+    public async Task Put_OnASintranImage_SavesTheRightsInTheAccessWord()
     {
-        Store("home/bob/notes.txt", FileRights.SintranAccessPropertyKey, "1023");
-        FileRightsDto change = new FileRightsDto { OwnerRights = "R" };
+        // PUBLIC R, FRIEND RW, OWN RWACD.
+        FileRightsDto change = new FileRightsDto { OwnerRights = "RWACD", FriendRights = "RW", OtherRights = "R" };
 
-        ActionResult<ApiResponse<FileRightsDto>> result = await Make(true).PutEntry("shared", "home/bob/notes.txt", change);
+        (ActionResult<ApiResponse<FileRightsDto>> result, ushort before, ushort after) = await PutOnSintranImage(change);
+
+        FileRightsDto saved = Data(result);
+        Assert.That(saved.Owner, Is.EqualTo("BOB"));
+        Assert.That(saved.FriendRights, Is.EqualTo("RW"));
+        Assert.That(saved.OtherRights, Is.EqualTo("R"));
+        Assert.That(after, Is.EqualTo(SintranAccessForm.ApplyAccessTriple(before, "R,RW,RWACD")), "the access word in the image");
+    }
+
+    /// <summary>
+    /// A different owner on a SINTRAN disk image is refused in plain words and the image is not changed:
+    /// the image keeps no owner for a file, the owner is the user folder.
+    /// </summary>
+    [Test]
+    public async Task Put_OnASintranImage_ADifferentOwnerIsRefused()
+    {
+        FileRightsDto change = new FileRightsDto { Owner = "EVE", OwnerRights = "RWACD", FriendRights = "RW", OtherRights = "R" };
+
+        (ActionResult<ApiResponse<FileRightsDto>> result, ushort before, ushort after) = await PutOnSintranImage(change);
 
         Assert.That(Status(result), Is.EqualTo(409));
         string? message = ((ApiResponse<FileRightsDto>)((ObjectResult)result.Result!).Value!).Error?.Message;
-        Assert.That(message, Does.Contain("SINTRAN disk image"));
-        Assert.That(Data(Make(true).GetEntry("shared", "home/bob/notes.txt")).Source, Is.EqualTo("sintran"));
+        Assert.That(message, Does.Contain("owner is the user whose folder holds it"));
+        Assert.That(after, Is.EqualTo(before), "the image is unchanged");
     }
-
     /// <summary>
     /// An unknown storage id is 404 for the listing, the read and the change.
     /// </summary>
