@@ -79,10 +79,13 @@ public sealed class AunFileServerClient : IDisposable
   /// Network number used as the client address.
   /// </param>
   /// <param name="clientStation">
-  /// Station number used as the client address.
+  /// Station number used as the client address. The AUN header has no field for the sending net or
+  /// station: the far end finds them from the IP address and UDP port the datagram came from (BeebEm
+  /// looks the pair up in its AUNMap and drops a datagram from a pair it does not know), so over UDP
+  /// it is <paramref name="clientPort"/> that must match.
   /// </param>
   /// <param name="clientPort">
-  /// Local UDP port the client socket binds to.
+  /// Local UDP port the client socket binds to; every datagram is sent from it.
   /// </param>
   /// <exception cref="System.ArgumentException">
   /// Thrown when <paramref name="host"/> is empty or cannot be resolved to an IPv4 address.

@@ -67,13 +67,52 @@ namespace RetroIO.Storage.Providers.FileSources
         /// </exception>
         public static Task<EconetFileSource> OpenAsync(string host, int port, string user, string password, CancellationToken cancellationToken = default)
         {
+            return OpenAsync(host, port, user, password, 1, 1, EconetClientConstants.DefaultClientPort, cancellationToken);
+        }
+
+        /// <summary>
+        /// Connects to an Econet file server over AUN from a given station and local UDP port, and
+        /// logs in.
+        /// </summary>
+        /// <param name="host">
+        /// The server.
+        /// </param>
+        /// <param name="port">
+        /// The AUN UDP port.
+        /// </param>
+        /// <param name="user">
+        /// The user name.
+        /// </param>
+        /// <param name="password">
+        /// The password, or empty.
+        /// </param>
+        /// <param name="localNet">
+        /// Our own net number. AUN does not send it; the server knows us by IP address and UDP port.
+        /// </param>
+        /// <param name="localStation">
+        /// Our own station number. AUN does not send it; the server knows us by IP address and UDP port.
+        /// </param>
+        /// <param name="localPort">
+        /// The local UDP port to send from and listen on.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the operation.
+        /// </param>
+        /// <returns>
+        /// The logged-in source.
+        /// </returns>
+        /// <exception cref="FileSourceException">
+        /// Thrown when the server cannot be reached, the local port cannot be taken, or the login is refused.
+        /// </exception>
+        public static Task<EconetFileSource> OpenAsync(string host, int port, string user, string password, byte localNet, byte localStation, int localPort, CancellationToken cancellationToken = default)
+        {
             return Task.Run(
                 () =>
                 {
                     AunFileServerClient client;
                     try
                     {
-                        client = new AunFileServerClient(host, port);
+                        client = new AunFileServerClient(host, port, localNet, localStation, localPort);
                     }
                     catch (Exception e) when (e is SocketException || e is ArgumentException)
                     {
