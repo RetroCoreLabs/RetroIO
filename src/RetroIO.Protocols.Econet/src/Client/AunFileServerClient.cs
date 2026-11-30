@@ -534,6 +534,73 @@ public sealed class AunFileServerClient : IDisposable
   }
 
   /// <summary>
+  /// Sets the access of a file or folder with the <c>*ACCESS</c> command line (function 0).
+  /// </summary>
+  /// <remarks>
+  /// <para>
+  /// The access byte uses the layout Examine gives back: b0 public read, b1 public write, b2 owner
+  /// read, b3 owner write, b4 locked (measured on Acorn's Level 3 file server 1.25 under BeebEm,
+  /// 2026-11-30; the same layout is in the Level 3 1.33 source, DRSACC). b5 (directory) and the
+  /// bits above are not sent: the server keeps them itself. The command line is built by
+  /// <see cref="FormatAccess"/>.
+  /// </para>
+  /// <para>
+  /// What Level 3 does with it (1.33 source, SETACC and DRSACC): owner write without owner read is
+  /// refused with CFh, "Bad attribute"; on a folder only the locked bit is kept, read and write are
+  /// dropped. Only the owner of the object may change it.
+  /// </para>
+  /// </remarks>
+  /// <param name="path">
+  /// The object, as a path from the user's root directory.
+  /// </param>
+  /// <param name="access">
+  /// The new access byte; bits 5 to 7 are ignored.
+  /// </param>
+  /// <exception cref="AunFileServerException">
+  /// Thrown with the server's error number and text when it refuses (for example Bad attribute, CFh).
+  /// </exception>
+  public void SetAccess(string path, byte access)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    EnsureLoggedIn();
+    byte[] command = Encoding.ASCII.GetBytes("ACCESS " + ToAcornFilePath(path) + " " + FormatAccess(access) + "\r");
+    CheckReply(SendFileServerCommand(FileServerOpcodes.OsCli, command, loggedIn: true), "Access " + path);
+  }
+
+  /// <summary>
+  /// Writes an access byte as the letters <c>*ACCESS</c> takes: the owner's letters, a slash,
+  /// then the public letters, for example <c>LWR/R</c>.
+  /// </summary>
+  /// <remarks>
+  /// The Level 3 1.33 source (SETACC) reads L, W and R before the slash and only W and R after it;
+  /// any other letter, L after the slash included, is refused with CFh, "Bad attribute". There is
+  /// no letter for "directory" (D): that bit is the server's own. The slash is always written, so
+  /// "no public access" is written as nothing after it.
+  /// </remarks>
+  /// <param name="access">
+  /// The access byte: b0 public read, b1 public write, b2 owner read, b3 owner write, b4 locked.
+  /// </param>
+  /// <returns>
+  /// The access letters.
+  /// </returns>
+  public static string FormatAccess(byte access)
+  {
+    StringBuilder text = new StringBuilder(6);
+    if ((access & 0x10) != 0)
+      text.Append('L');
+    if ((access & 0x08) != 0)
+      text.Append('W');
+    if ((access & 0x04) != 0)
+      text.Append('R');
+    text.Append('/');
+    if ((access & 0x02) != 0)
+      text.Append('W');
+    if ((access & 0x01) != 0)
+      text.Append('R');
+    return text.ToString();
+  }
+
+  /// <summary>
   /// Sends one file server function with the logged-in handles and returns the server's reply
   /// exactly as it came (command code, return code, then the function's own bytes).
   /// </summary>

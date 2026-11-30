@@ -310,6 +310,12 @@ public sealed class EconetFileSourceTests
 
         await source.DeleteAsync("/BOX/GREET");
         Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, home + "/BOX/GREET"), Is.False, "gone through Delete object");
+        // A new folder is locked, as on Level 3 (access 30h, measured). A delete stays a plain
+        // delete and is refused; the user unlocks the folder through its properties first.
+        RetroIO.Storage.Core.FileSources.FileSourceException? locked = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.DeleteFolderAsync("/BOX"));
+        Assert.That(locked!.Error, Is.EqualTo(RetroIO.Storage.Core.FileSources.FileSourceError.AccessDenied), "Entry locked");
+        Assert.That(_fileSystem.DirectoryExists(SystemSecurityContext.Instance, home + "/BOX"), Is.True);
+        await source.SetPropertiesAsync("/BOX", new System.Collections.Generic.Dictionary<string, string> { { RetroIO.Storage.Providers.FileSources.EconetFileSource.LockedKey, "false" } });
         await source.DeleteFolderAsync("/BOX");
         Assert.That(_fileSystem.DirectoryExists(SystemSecurityContext.Instance, home + "/BOX"), Is.False);
 
@@ -345,6 +351,33 @@ public sealed class EconetFileSourceTests
         Assert.That(two, Is.Not.Null);
         Assert.That(two!.IsDirectory, Is.False, "a file");
         Assert.That(two.Size, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task FileSource_SetsAFilesAccess_WithAccess_AndReadsItBack()
+    {
+        // The server's own *ACCESS and Examine: the flags set through the properties come back
+        // in the next Examine.
+        using RetroIO.Storage.Core.FileSources.IFileSource source = RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "SYST", string.Empty, "test");
+        System.Collections.Generic.Dictionary<string, string> changes = new System.Collections.Generic.Dictionary<string, string>
+        {
+            { RetroIO.Storage.Providers.FileSources.EconetFileSource.OwnerReadKey, "true" },
+            { RetroIO.Storage.Providers.FileSources.EconetFileSource.OwnerWriteKey, "true" },
+            { RetroIO.Storage.Providers.FileSources.EconetFileSource.LockedKey, "true" },
+            { RetroIO.Storage.Providers.FileSources.EconetFileSource.PublicReadKey, "true" },
+            { RetroIO.Storage.Providers.FileSources.EconetFileSource.PublicWriteKey, "false" },
+        };
+
+        await source.SetPropertiesAsync("/HELLO", changes);
+
+        System.Collections.Generic.IReadOnlyDictionary<string, string> back = await source.GetPropertiesAsync("/HELLO");
+        Assert.That(back[RetroIO.Storage.Providers.FileSources.EconetFileSource.LockedKey], Is.EqualTo("true"));
+        Assert.That(back[RetroIO.Storage.Providers.FileSources.EconetFileSource.PublicReadKey], Is.EqualTo("true"));
+        Assert.That(back[RetroIO.Storage.Providers.FileSources.EconetFileSource.PublicWriteKey], Is.EqualTo("false"));
+        Assert.That(back[RetroIO.Storage.Providers.FileSources.EconetFileSource.OwnerWriteKey], Is.EqualTo("true"));
+
+        await source.SetPropertiesAsync("/HELLO", new System.Collections.Generic.Dictionary<string, string> { { RetroIO.Storage.Providers.FileSources.EconetFileSource.LockedKey, "false" } });
+        Assert.That((await source.GetPropertiesAsync("/HELLO"))[RetroIO.Storage.Providers.FileSources.EconetFileSource.LockedKey], Is.EqualTo("false"));
     }
 
     [Test]

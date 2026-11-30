@@ -24,12 +24,107 @@ namespace RetroIO.Storage.Providers.FileSources
     /// <see cref="IFileSource"/>.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The AUN client logs in, examines a folder, loads and saves a file, deletes, renames and makes
-    /// folders. A file is saved with load and execute address 0. Changing attributes is not in the
-    /// client yet (PLAN.md), so it is refused with <see cref="FileSourceError.NotSupported"/>.
+    /// folders. A file is saved with load and execute address 0.
+    /// </para>
+    /// <para>
+    /// The Acorn access of a file or folder is offered as five flag properties (owner read, owner
+    /// write, locked, public read, public write), read from the Examine access byte and changed
+    /// with the server's <c>*ACCESS</c> command. A locked object cannot be deleted (Level 3 answers
+    /// C3h, "Entry locked"), and a delete never unlocks it first: the user clears
+    /// <see cref="LockedKey"/> through the properties, then deletes.
+    /// </para>
     /// </remarks>
     public sealed class EconetFileSource : FileSourceBase, IFileSource
     {
+        /// <summary>
+        /// The property key of the owner's read access (access byte b2): true or false.
+        /// </summary>
+        public const string OwnerReadKey = "econet.owner_read";
+
+        /// <summary>
+        /// The property key of the owner's write access (access byte b3): true or false.
+        /// </summary>
+        public const string OwnerWriteKey = "econet.owner_write";
+
+        /// <summary>
+        /// The property key of the lock (access byte b4): true or false. A locked file or folder
+        /// cannot be deleted.
+        /// </summary>
+        public const string LockedKey = "econet.locked";
+
+        /// <summary>
+        /// The property key of read access for other users (access byte b0): true or false.
+        /// </summary>
+        public const string PublicReadKey = "econet.public_read";
+
+        /// <summary>
+        /// The property key of write access for other users (access byte b1): true or false.
+        /// </summary>
+        public const string PublicWriteKey = "econet.public_write";
+
+        // The access byte as Examine gives it, measured on Acorn's Level 3 file server 1.25 under
+        // BeebEm (2026-11-30, fixtures level3-1.25-examine.bin and level3-1.25-examine-root.bin):
+        // b0 public read, b1 public write, b2 owner read, b3 owner write, b4 locked, b5 directory.
+        private const byte PublicReadBit = 0x01;
+        private const byte PublicWriteBit = 0x02;
+        private const byte OwnerReadBit = 0x04;
+        private const byte OwnerWriteBit = 0x08;
+        private const byte LockedBit = 0x10;
+        private const byte AccessBits = 0x1F;
+
+        private static readonly string[] AccessKeys = { OwnerReadKey, OwnerWriteKey, LockedKey, PublicReadKey, PublicWriteKey };
+
+        private static readonly byte[] AccessKeyBits = { OwnerReadBit, OwnerWriteBit, LockedBit, PublicReadBit, PublicWriteBit };
+
+        // The five access flags. What each does on Level 3 is from its 1.33 source: SETACC reads the
+        // letters, DRSACC refuses owner write without owner read (CFh, "Bad attribute") and keeps
+        // only the lock on a folder.
+        private static readonly OptionDescription[] AccessDescriptions =
+        {
+            new OptionDescription
+            {
+                Id = OwnerReadKey,
+                Label = "Owner read",
+                Description = "The owner may read the file (R before the slash in *ACCESS). A folder on a Level 3 server has no read or write flags: it keeps only the lock.",
+                Kind = OptionKind.Flag,
+                Default = "true",
+            },
+            new OptionDescription
+            {
+                Id = OwnerWriteKey,
+                Label = "Owner write",
+                Description = "The owner may change the file (W before the slash in *ACCESS). A Level 3 server refuses write without read (Bad attribute).",
+                Kind = OptionKind.Flag,
+                Default = "true",
+            },
+            new OptionDescription
+            {
+                Id = LockedKey,
+                Label = "Locked",
+                Description = "The file or folder cannot be deleted (L in *ACCESS). A Level 3 server makes every new folder locked; clear this to delete one.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = PublicReadKey,
+                Label = "Public read",
+                Description = "Other users may read the file (R after the slash in *ACCESS).",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+            new OptionDescription
+            {
+                Id = PublicWriteKey,
+                Label = "Public write",
+                Description = "Other users may change the file (W after the slash in *ACCESS).",
+                Kind = OptionKind.Flag,
+                Default = "false",
+            },
+        };
+
         private readonly AunFileServerClient _client;
         private readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
         private readonly string _name;
@@ -172,6 +267,7 @@ namespace RetroIO.Storage.Providers.FileSources
                 Abilities = DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.Subdirectories
                     | DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.RenameDirectory
                     | DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory,
+                Properties = AccessCapabilities(),
             };
         }
 
@@ -239,7 +335,26 @@ namespace RetroIO.Storage.Providers.FileSources
         /// <inheritdoc/>
         public Task<IReadOnlyDictionary<string, string>> GetPropertiesAsync(string path, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+            string p = NormalizePath(path);            if (p == "/")
+            {
+                // The user's root folder is not an entry of a folder this client can examine.
+                return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+            }
+
+            return RunAsync(
+                p,
+                () =>
+                {
+                    AunDirectoryEntry entry = FindEntry(p);
+                    Dictionary<string, string> values = new Dictionary<string, string>(AccessKeys.Length, StringComparer.Ordinal);
+                    for (int i = 0; i < AccessKeys.Length; i++)
+                    {
+                        values[AccessKeys[i]] = (entry.Access & AccessKeyBits[i]) != 0 ? "true" : "false";
+                    }
+
+                    return (IReadOnlyDictionary<string, string>)values;
+                },
+                cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -291,7 +406,66 @@ namespace RetroIO.Storage.Providers.FileSources
         }
 
         /// <inheritdoc/>
-        public Task SetPropertiesAsync(string path, IReadOnlyDictionary<string, string> changes, CancellationToken cancellationToken = default) => Refuse(path);
+        public Task SetPropertiesAsync(string path, IReadOnlyDictionary<string, string> changes, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(changes);
+            string p = NormalizePath(path);            if (p == "/")
+            {
+                return Task.FromException(new FileSourceException(FileSourceError.NotSupported, p, "The access of the user's root folder cannot be changed here."));
+            }
+
+            // Every key and value is checked before anything is sent, so nothing changes when one is refused.
+            Dictionary<string, object> asked = new Dictionary<string, object>(changes.Count, StringComparer.Ordinal);
+            using (IEnumerator<KeyValuePair<string, string>> e = changes.GetEnumerator())
+            {
+                while (e.MoveNext())
+                {
+                    asked[e.Current.Key] = e.Current.Value;
+                }
+            }
+
+            try
+            {
+                ExtendedAttributeValues.CheckChanges(AccessCapabilities(), asked);
+            }
+            catch (Exception e) when (e is NotSupportedException || e is ArgumentException)
+            {
+                return Task.FromException(new FileSourceException(FileSourceError.InvalidValue, p, e.Message, null, e));
+            }
+
+            return RunAsync(
+                p,
+                () =>
+                {
+                    // A key not given keeps the value it has now, so the access is read first.
+                    AunDirectoryEntry before = FindEntry(p);
+                    byte access = (byte)(before.Access & AccessBits);
+                    for (int i = 0; i < AccessKeys.Length; i++)
+                    {
+                        if (ExtendedAttributeValues.TryGetBool(asked, AccessKeys[i], out bool on))
+                        {
+                            access = on ? (byte)(access | AccessKeyBits[i]) : (byte)(access & ~AccessKeyBits[i]);
+                        }
+                    }
+
+                    _client.SetAccess(p, access);
+
+                    // Read it back: a server can keep less than it was sent. Level 3 keeps only the
+                    // lock on a folder (1.33 source, DRSACC), so for a folder only the lock is compared.
+                    AunDirectoryEntry after = FindEntry(p);
+                    byte compared = after.IsDirectory ? LockedBit : AccessBits;
+                    if ((after.Access & compared) != (access & compared))
+                    {
+                        throw new FileSourceException(
+                            FileSourceError.Other,
+                            p,
+                            "The server took *ACCESS " + AunFileServerClient.FormatAccess(access) + " but reads back " + AunFileServerClient.FormatAccess(after.Access) + ".");
+                    }
+
+                    return true;
+                },
+                cancellationToken);
+        }
 
         /// <summary>
         /// Logs out (BYE) and closes the connection.
@@ -317,9 +491,35 @@ namespace RetroIO.Storage.Providers.FileSources
             }
         }
 
-        private static Task Refuse(string path)
+        // The five access flags, all changeable in place.
+        private static FileSystemCapabilities AccessCapabilities()
         {
-            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, path ?? string.Empty, "The AUN client cannot change attributes yet."));
+            return new FileSystemCapabilities
+            {
+                SupportsExtendedAttributes = true,
+                SupportedPropertyKeys = (string[])AccessKeys.Clone(),
+                WritablePropertyKeys = (string[])AccessKeys.Clone(),
+                PropertyDescriptions = AccessDescriptions,
+            };
+        }
+
+        // The client has no single-entry examine, so the entry is found in its folder's list. Acorn
+        // file names are matched without regard to case. Called inside RunAsync.
+        private AunDirectoryEntry FindEntry(string path)
+        {
+            int cut = path.LastIndexOf('/');
+            string folder = cut == 0 ? "/" : path.Substring(0, cut);
+            string name = path.Substring(cut + 1);
+            AunDirectoryEntry[] entries = _client.ListDirectory(folder);
+            for (int i = 0; i < entries.Length; i++)
+            {
+                if (string.Equals(entries[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entries[i];
+                }
+            }
+
+            throw new FileSourceException(FileSourceError.NotFound, path, "No " + path + " on the Econet server.");
         }
 
         // The server's return codes (FileServerErrors) as file source errors.
@@ -330,9 +530,11 @@ namespace RetroIO.Storage.Providers.FileSources
                 case FileServerErrors.NotFound:
                     return FileSourceError.NotFound;
                 case FileServerErrors.InsufficientAccess:
-                case FileServerErrors.Locked:
                 case FileServerErrors.WrongPassword:
                 case FileServerErrors.WhoAreYou:
+                // C3h, "Entry locked": Level 3's answer to deleting a locked object (measured under
+                // BeebEm, 2026-11-30, deleting a folder the file source had made).
+                case FileServerErrors.EntryLocked:
                     return FileSourceError.AccessDenied;
                 case FileServerErrors.BadPath:
                 case FileServerErrors.BadAttribute:
