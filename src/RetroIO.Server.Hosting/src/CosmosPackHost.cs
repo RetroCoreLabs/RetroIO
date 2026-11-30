@@ -258,12 +258,7 @@ public sealed class CosmosPackHost : IDisposable
     {
         rights = null;
         root = null;
-        string id = (storageId ?? string.Empty).Trim();
-        if (id.StartsWith(StorageIdPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            id = id.Substring(StorageIdPrefix.Length).Trim();
-        }
-
+        string id = PackNameOf(storageId);
         if (id.Length == 0)
         {
             return false;
@@ -281,6 +276,51 @@ public sealed class CosmosPackHost : IDisposable
             root = pack.Folders.Root;
             return true;
         }
+    }
+
+    /// <summary>
+    /// Finds the folder settings a pack's rights check uses: the home folder pattern (one folder per
+    /// user) and whether rights are checked, which is the pack's security setting.
+    /// </summary>
+    /// <param name="storageId">
+    /// <c>cosmos-pack:</c> and the pack name, or the bare pack name.
+    /// </param>
+    /// <returns>
+    /// The live settings object, or null when no pack of that name is served or it has no rights check.
+    /// </returns>
+    public StorageFolderSettings? FolderSettings(string storageId)
+    {
+        string id = PackNameOf(storageId);
+        if (id.Length == 0)
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            FaPack? pack = _packs.Find(id);
+            return pack?.Folders.PackRights;
+        }
+    }
+
+    /// <summary>
+    /// Takes the pack name out of a storage id: <c>cosmos-pack:</c> and the name, or the bare name.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id.
+    /// </param>
+    /// <returns>
+    /// The pack name, trimmed; empty when there is none.
+    /// </returns>
+    public static string PackNameOf(string? storageId)
+    {
+        string id = (storageId ?? string.Empty).Trim();
+        if (id.StartsWith(StorageIdPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            id = id.Substring(StorageIdPrefix.Length).Trim();
+        }
+
+        return id;
     }
 
     /// <summary>

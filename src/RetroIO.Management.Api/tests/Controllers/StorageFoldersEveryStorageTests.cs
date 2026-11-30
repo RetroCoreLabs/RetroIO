@@ -10,9 +10,12 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using RetroIO.Management.Api.Controllers;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
+using RetroIO.Storage.Providers;
 
 namespace RetroIO.Management.Api.Tests.Controllers;
 
@@ -232,5 +235,54 @@ public class StorageFoldersEveryStorageTests
             _data, ProtocolConfigurationLoader.EconetConfigurationFileName, EconetServerConfiguration.GetDefault);
         Assert.That(saved.Discs![1].Folders, Is.Not.Null, "the Econet settings save dropped the folder settings");
         Assert.That(saved.Discs[1].Folders!.HomeFolderPattern, Is.EqualTo("home/{user}"));
+    }
+
+    /// <summary>
+    /// A COSMOS pack is listed with the id the rights endpoints take (cosmos-pack: and its name), shows
+    /// its one folder per user and its rights check, is found by its bare name too, and a save turns the
+    /// rights check (the pack's security) off in the running file server and in xmsgnode-config.json;
+    /// other folder settings are refused, because the file server fixes them.
+    /// </summary>
+    [Test]
+    public void ACosmosPack_IsListed_AndItsRightsCheckIsItsSecurity()
+    {
+        string folder = Path.Combine(_top, "cosmos");
+        Directory.CreateDirectory(Path.Combine(folder, "BOB"));
+        XmsgPackSetting setting = new XmsgPackSetting { Folder = folder, NameOverride = "PACK-ONE", Security = true };
+        ImageCache cache = new ImageCache(Path.Combine(_top, "image-cache"));
+        XmsgFileServerStore.DisposeAll owned = new XmsgFileServerStore.DisposeAll();
+        FaPack pack = XmsgFileServerStore.OpenPack(setting, 0, Path.Combine(_top, "fa-cache"), cache, null, null, owned, null);
+        FaPackSet packs = new FaPackSet(name => true);
+        packs.Add(pack);
+        List<CosmosPackOrigin> origins = new List<CosmosPackOrigin> { new CosmosPackOrigin(pack.Name, setting, owned) };
+        using CosmosPackHost host = new CosmosPackHost(packs, origins, Path.Combine(_top, "fa-cache"), cache, null);
+        StorageFoldersController controller = new StorageFoldersController(null, null, null, _app, _data, null, host);
+
+        List<StorageFolderStorageDto> list = Data(controller.GetStorages());
+        StorageFolderStorageDto? listed = null;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Id == "cosmos-pack:PACK-ONE")
+            {
+                listed = list[i];
+            }
+        }
+
+        Assert.That(listed, Is.Not.Null, "the pack is not in the storage list");
+        StorageFolderSettingsDto settings = Data(controller.GetSettings("PACK-ONE"));
+        Assert.That(settings.CheckRights, Is.True);
+        Assert.That(settings.HomeFolderPattern, Does.EndWith("{user}"));
+
+        StorageFolderSettingsDto wrong = Data(controller.GetSettings("cosmos-pack:PACK-ONE"));
+        wrong.PublicFolder = "pub";
+        Assert.That(controller.PutSettings("cosmos-pack:PACK-ONE", wrong).Result, Is.InstanceOf<BadRequestObjectResult>());
+
+        settings.CheckRights = false;
+        StorageFolderSettingsDto saved = Data(controller.PutSettings("cosmos-pack:PACK-ONE", settings));
+        Assert.That(saved.CheckRights, Is.False);
+        Assert.That(packs.Find("PACK-ONE")!.Security, Is.False, "the running file server still checks rights");
+        XmsgNodeServerConfiguration file = ProtocolConfigurationLoader.ReadSettingsFile(
+            _data, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName, XmsgNodeServerConfiguration.GetDefault);
+        Assert.That(file.Packs![0].Security, Is.False, "the change was not saved");
     }
 }

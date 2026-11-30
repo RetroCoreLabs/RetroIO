@@ -25,7 +25,8 @@ namespace RetroIO.Management.Api.Controllers;
 /// The storages: the shared storage (id "shared", the one FileSystem:Backend sets up, kept in
 /// FileSystem:Folders in appsettings.json in the program's folder); each mounts.json volume (id "mount:"
 /// and the volume id, kept with the volume in mounts.json); and each Econet disc of econet-config.json
-/// Discs (id "econet-disc:" and the disc number, kept with the disc there). A save keeps every other key
+/// Discs (id "econet-disc:" and the disc number, kept with the disc there); and each COSMOS file server
+/// pack (id "cosmos-pack:" and the pack name, the same id the rights endpoints take). A save keeps every other key
 /// of its file, and is copied into the settings object the running servers hold, so every new TNFS mount
 /// and every new Econet login uses it straight away. A client already connected keeps the folders it got.
 /// </remarks>
@@ -46,6 +47,7 @@ public class StorageFoldersController : ControllerBase
     private readonly StorageFolderSettings? _live;
     private readonly IFileSystemBackend? _backend;
     private readonly StorageFolderRegistry? _registry;
+    private readonly CosmosPackHost? _packs;
 
     /// <summary>
     /// Creates the controller.
@@ -70,13 +72,17 @@ public class StorageFoldersController : ControllerBase
     /// The settings objects the running servers hold for the volumes and the Econet discs, or null when
     /// no running server uses one.
     /// </param>
+    /// <param name="packs">
+    /// The packs the COSMOS file server serves, or null when it serves none.
+    /// </param>
     public StorageFoldersController(
         IHostEnvironment? environment = null,
         StorageFolderSettings? live = null,
         IFileSystemBackend? backend = null,
         string? folder = null,
         string? dataPath = null,
-        StorageFolderRegistry? registry = null)
+        StorageFolderRegistry? registry = null,
+        CosmosPackHost? packs = null)
     {
         string root = folder ?? environment?.ContentRootPath ?? AppContext.BaseDirectory;
         _filePath = Path.Combine(root, "appsettings.json");
@@ -84,13 +90,14 @@ public class StorageFoldersController : ControllerBase
         _live = live;
         _backend = backend;
         _registry = registry;
+        _packs = packs;
     }
 
     /// <summary>
     /// Lists every storage that can have folder settings.
     /// </summary>
     /// <returns>
-    /// The shared storage first, then each mounts.json volume, then each Econet disc.
+    /// The shared storage first, then each mounts.json volume, then each Econet disc, then each COSMOS pack.
     /// </returns>
     [HttpGet]
     public ActionResult<ApiResponse<List<StorageFolderStorageDto>>> GetStorages()
@@ -161,6 +168,14 @@ public class StorageFoldersController : ControllerBase
         }
 
         StorageFolderSettingsDto clean = Clean(request);
+
+        // A pack's folders are fixed by the file server (its home pattern names the pack's own folder,
+        // a full path), so only the rights check is looked at, not the folder checks below.
+        if (target.Kind == TargetKind.CosmosPack)
+        {
+            return PutPack(target, clean);
+        }
+
         string? problem = Check(clean, target);
         if (problem != null)
         {
@@ -198,6 +213,37 @@ public class StorageFoldersController : ControllerBase
         }
 
         return Ok(ApiResponse<StorageFolderSettingsDto>.Ok(clean, "Saved. New TNFS mounts and Econet logins use it now; connected clients keep their folders until they connect again."));
+    }
+
+    // A COSMOS pack: the file server gives every user the folder of the user's name, so the folders are
+    // fixed and only the rights check can change. It is the pack's security setting (on: rights are
+    // checked and only known users get in), changed and saved the way the COSMOS packs page does it.
+    private ActionResult<ApiResponse<StorageFolderSettingsDto>> PutPack(Target target, StorageFolderSettingsDto clean)
+    {
+        StorageFolderSettingsDto now = Current(target);
+        bool sameFolders = string.Equals(clean.HomeFolderPattern, CleanPath(now.HomeFolderPattern), StringComparison.OrdinalIgnoreCase)
+            && clean.PublicFolder.Length == 0
+            && clean.MappedFolders.Count == 0
+            && clean.DefaultUser.Length == 0
+            && clean.DefaultUserGroups.Count == 0;
+        if (!sameFolders)
+        {
+            return BadRequest(ApiResponse<StorageFolderSettingsDto>.Fail(
+                "A COSMOS pack has one folder per user, named after the user, and nothing else; only the rights check can be changed here."));
+        }
+
+        CosmosPackResult result = _packs!.Change(target.PackName, null, null, clean.CheckRights, out string message);
+        if (result != CosmosPackResult.Done)
+        {
+            return result == CosmosPackResult.NotFound
+                ? NotFound(ApiResponse<StorageFolderSettingsDto>.Fail(message))
+                : BadRequest(ApiResponse<StorageFolderSettingsDto>.Fail(message));
+        }
+
+        CosmosPacksController.Save(_packs, _dataPath);
+        return Ok(ApiResponse<StorageFolderSettingsDto>.Ok(Current(target), clean.CheckRights
+            ? "Saved. The file server checks rights on this pack now, and only users it knows get in."
+            : "Saved. The file server no longer checks rights on this pack; everyone sees everything."));
     }
 
     // Writes the settings into the volume's entry in mounts.json or the disc's entry in econet-config.json,
@@ -260,6 +306,17 @@ public class StorageFoldersController : ControllerBase
         for (int i = 0; i < targets.Count; i++)
         {
             if (string.Equals(targets[i].Id, id.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return targets[i];
+            }
+        }
+
+        // A pack by its bare name too, as the rights endpoints take it.
+        string packId = CosmosPackHost.StorageIdPrefix + CosmosPackHost.PackNameOf(id);
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (targets[i].Kind == TargetKind.CosmosPack
+                && string.Equals(targets[i].Id, packId, StringComparison.OrdinalIgnoreCase))
             {
                 return targets[i];
             }
@@ -357,6 +414,26 @@ public class StorageFoldersController : ControllerBase
                 Stored = disc.Folders,
                 Served = HostFolderOf(provider, uri),
             });
+        }
+
+        if (_packs != null)
+        {
+            List<CosmosPackInfo> packs = _packs.List();
+            for (int i = 0; i < packs.Count; i++)
+            {
+                CosmosPackInfo pack = packs[i];
+                string packId = CosmosPackHost.StorageIdPrefix + pack.Name;
+                targets.Add(new Target
+                {
+                    Kind = TargetKind.CosmosPack,
+                    Id = packId,
+                    Name = "COSMOS pack " + pack.Name + " (" + pack.Kind + " " + pack.Source + ")",
+                    Backend = pack.Kind,
+                    UsedBy = "The COSMOS file server: one folder per user, (USER)FILE; rights are checked when the pack's security is on",
+                    Stored = _packs.FolderSettings(packId),
+                    PackName = pack.Name,
+                });
+            }
         }
 
         return targets;
@@ -576,7 +653,9 @@ public class StorageFoldersController : ControllerBase
     // The settings in use: the running servers' object when there is one, otherwise the file.
     private StorageFolderSettingsDto Current(Target target)
     {
-        StorageFolderSettings? running = target.Kind == TargetKind.Shared ? _live : _registry?.Find(target.Id);
+        StorageFolderSettings? running = target.Kind == TargetKind.Shared
+            ? _live
+            : target.Kind == TargetKind.CosmosPack ? _packs?.FolderSettings(target.Id) : _registry?.Find(target.Id);
         if (running != null)
         {
             return ToDto(running);
@@ -730,6 +809,7 @@ public class StorageFoldersController : ControllerBase
         Shared,
         Mount,
         EconetDisc,
+        CosmosPack,
     }
 
     // One storage as the list shows it, with what a save needs: where its settings are kept, what they
@@ -751,5 +831,7 @@ public class StorageFoldersController : ControllerBase
         public List<string> Served { get; set; } = new List<string>();
 
         public IFileSystemBackend? PathBackend { get; set; }
+
+        public string PackName { get; set; } = string.Empty;
     }
 }

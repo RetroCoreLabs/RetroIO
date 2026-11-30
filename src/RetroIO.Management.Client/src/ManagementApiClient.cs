@@ -953,6 +953,11 @@ public sealed class ManagementApiClient : IDisposable
     /// <summary>
     /// Lists the storages that have folder settings (home folders, public folder, mapped folders, default user).
     /// </summary>
+    /// <remarks>
+    /// The shared storage, each volume, each Econet disc, and each pack of the COSMOS file server. A pack's id
+    /// is cosmos-pack: and its name, the same id the rights calls take, so the same id also browses its files
+    /// and their rights.
+    /// </remarks>
     /// <returns>
     /// List envelope, or null on failure.
     /// </returns>
@@ -975,6 +980,11 @@ public sealed class ManagementApiClient : IDisposable
     /// Saves the folder settings of one storage. New TNFS mounts and Econet logins use them at once, with no
     /// restart; connected clients keep their folders until they connect again.
     /// </summary>
+    /// <remarks>
+    /// A COSMOS pack has one folder per user, set by the file server, so only its rights check can be changed:
+    /// that is the pack's security setting (on: rights are checked and only known users get in). Any other
+    /// change to a pack's folders is refused.
+    /// </remarks>
     /// <param name="storageId">
     /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
     /// </param>
