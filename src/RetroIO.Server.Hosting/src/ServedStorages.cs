@@ -19,14 +19,23 @@ namespace RetroIO.Server.Hosting;
 /// The management API reads and changes rights through these, not through a second opening of the same
 /// folder or disk image. A second opening has its own rights check with its own cache, so a change made
 /// through it is not seen by the server, which keeps checking with the rights it read before.
+/// <para>
+/// One storage can be served by several servers at once (the XMSG file server and an Econet disc made from
+/// the same <c>mounts.json</c> volume). Each server has its own opening, because each sees the storage at
+/// its own path and may check it with its own folder settings, so one id can hold several openings. The
+/// rights are stored once, on the storage itself; only the caches are per opening. After a change,
+/// <see cref="Forget"/> clears the changed path from every opening's cache, so every server reads the new
+/// rights at its next call.
+/// </para>
 /// </remarks>
 public sealed class ServedStorages
 {
     private readonly object _sync = new object();
-    private readonly Dictionary<string, Entry> _byId = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<Entry>> _byId = new Dictionary<string, List<Entry>>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Adds a storage a server serves.
+    /// Adds a storage a server serves. A second server serving the same storage adds its own opening
+    /// beside the first; adding the same opening twice keeps one.
     /// </summary>
     /// <param name="storageId">
     /// The storage id, as the management API names it.
@@ -46,12 +55,27 @@ public sealed class ServedStorages
 
         lock (_sync)
         {
-            _byId[storageId] = new Entry(rights, root);
+            if (!_byId.TryGetValue(storageId, out List<Entry>? list))
+            {
+                list = new List<Entry>();
+                _byId[storageId] = list;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (ReferenceEquals(list[i].Rights, rights))
+                {
+                    list[i] = new Entry(rights, root);
+                    return;
+                }
+            }
+
+            list.Add(new Entry(rights, root));
         }
     }
 
     /// <summary>
-    /// Finds a storage a server serves.
+    /// Finds a storage a server serves: the first opening added for it.
     /// </summary>
     /// <param name="storageId">
     /// The storage id.
@@ -69,10 +93,10 @@ public sealed class ServedStorages
     {
         lock (_sync)
         {
-            if (_byId.TryGetValue(storageId, out Entry? entry))
+            if (_byId.TryGetValue(storageId, out List<Entry>? list) && list.Count > 0)
             {
-                rights = entry.Rights;
-                root = entry.Root;
+                rights = list[0].Rights;
+                root = list[0].Root;
                 return true;
             }
         }
@@ -80,6 +104,43 @@ public sealed class ServedStorages
         rights = null;
         root = null;
         return false;
+    }
+
+    /// <summary>
+    /// Makes every server that serves a storage forget the rights it keeps for one entry, after the rights
+    /// of that entry were changed through one of the openings. Each opening then reads the stored rights
+    /// again at its next call.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id.
+    /// </param>
+    /// <param name="relativePath">
+    /// The entry, from the top of the storage, with / between names; empty for the top itself.
+    /// </param>
+    /// <returns>
+    /// How many openings were told.
+    /// </returns>
+    public int Forget(string storageId, string relativePath)
+    {
+        Entry[] entries;
+        lock (_sync)
+        {
+            if (!_byId.TryGetValue(storageId, out List<Entry>? list))
+            {
+                return 0;
+            }
+
+            entries = list.ToArray();
+        }
+
+        for (int i = 0; i < entries.Length; i++)
+        {
+            RightsCheckingFileSystemBackend rights = entries[i].Rights;
+            string full = relativePath.Length == 0 ? entries[i].Root : rights.CombinePath(entries[i].Root, relativePath);
+            rights.Forget(full);
+        }
+
+        return entries.Length;
     }
 
     private sealed record Entry(RightsCheckingFileSystemBackend Rights, string Root);

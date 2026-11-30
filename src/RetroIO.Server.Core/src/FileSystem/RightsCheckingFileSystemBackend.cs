@@ -162,6 +162,19 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     public int CachedPathCount => _cache.Count;
 
     /// <summary>
+    /// Forgets the rights kept in the cache for one path, so the next check reads them from the storage
+    /// again. Used when the rights were changed through another opening of the same storage: the rights
+    /// are stored once, on the storage, but every opening keeps its own copy of them in its cache.
+    /// </summary>
+    /// <param name="path">
+    /// The path, as this opening names it.
+    /// </param>
+    public void Forget(string path)
+    {
+        _cache.TryRemove(path, out _);
+    }
+
+    /// <summary>
     /// Refuses the work unless the caller may do it on the path. This is the check every call below
     /// makes; servers may also call it directly.
     /// </summary>

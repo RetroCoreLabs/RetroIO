@@ -585,6 +585,76 @@ public class RightsControllerTests
     }
 
     /// <summary>
+    /// The XMSG file server and an Econet disc both made from one mounts.json volume: a rights change made
+    /// through the management API (mount: and the volume id) is seen by BOTH running servers at their next
+    /// open. The rights live once, on the volume; each server's rights check keeps its own copy of them,
+    /// and every copy must forget the old rights, not only the one the change went through.
+    /// </summary>
+    [Test]
+    public async Task Put_OnAVolumeTwoServersServe_IsSeenByBothAtTheNextOpen()
+    {
+        string volumeFolder = Path.Combine(_top, "two-server-volume");
+        Directory.CreateDirectory(Path.Combine(volumeFolder, "BOB"));
+        File.WriteAllBytes(Path.Combine(volumeFolder, "BOB", "F"), new byte[] { 1 });
+        UnifiedMountConfig mounts = new UnifiedMountConfig();
+        mounts.Mounts.Add(new UnifiedMountEntry
+        {
+            VolumeId = "both",
+            ProviderType = "native",
+            SourceUri = volumeFolder,
+            Folders = new StorageFolderSettings { CheckRights = true },
+        });
+        UnifiedMountConfigStore.Save(mounts, Path.Combine(_data, "mounts.json"));
+        XmsgNodeServerConfiguration node = new XmsgNodeServerConfiguration { FileServerEnabled = true, FileServerMountRef = "both" };
+        EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
+        econet.RootDirectory = "/econet-root";
+        econet.Discs = new List<EconetDiscConfiguration>
+        {
+            new EconetDiscConfiguration { Index = 0, AcornName = "AAA", MountRef = "both" },
+        };
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.EconetConfigurationFileName, econet);
+
+        // One registry and one list of served storages for the host, as RetroServer makes them.
+        StorageFolderRegistry registry = new StorageFolderRegistry();
+        ServedStorages served = new ServedStorages();
+        FaPackSet? packs = XmsgFileServerStore.BuildPacks(
+            node, Path.Combine(_top, "fa-cache2"), mounts.Mounts, null, null, null, registry, null, served, out IDisposable? keepOpen);
+        (RetroIO.Storage.Providers.CompositeVfsFileSystemBackend econetServer, ServedSources sources) =
+            EconetVfsDiscs.BuildComposite(econet, Path.Combine(_top, "cache2"), mounts.Mounts, registry, null, served);
+        using (keepOpen)
+        using (sources)
+        {
+            FaUserFolders folders = packs!.Find(FaPackSet.DefaultPackName)!.Folders;
+            IFileSystemBackend xmsgServer = folders.Backend!;
+            string xmsgFile = xmsgServer.CombinePath(xmsgServer.CombinePath(folders.Root, "BOB"), "F");
+            const string EconetFile = "/econet-root/0AAA/BOB/F";
+
+            // ALICE reads BOB's file through both servers: the defaults let others read, and each server
+            // now holds those rights in its own cache.
+            UserSecurityContext alice = new UserSecurityContext("ALICE", "ALICE");
+            using (xmsgServer.OpenFile(alice, xmsgFile, FileMode.Open, FileAccess.Read))
+            {
+            }
+
+            using (econetServer.OpenFile(alice, EconetFile, FileMode.Open, FileAccess.Read))
+            {
+            }
+
+            RightsController controller = new RightsController(null, null, null, _data, registry, served);
+            controller.ControllerContext = Make(true).ControllerContext;
+            FileRightsDto change = new FileRightsDto { Owner = "BOB", OwnerRights = "RWACD", FriendRights = string.Empty, OtherRights = string.Empty };
+            Data(await controller.PutEntry("mount:both", "BOB/F", change));
+
+            Assert.Throws<UnauthorizedAccessException>(
+                () => xmsgServer.OpenFile(alice, xmsgFile, FileMode.Open, FileAccess.Read).Dispose(),
+                "the XMSG file server still reads with the rights from before the change");
+            Assert.Throws<UnauthorizedAccessException>(
+                () => econetServer.OpenFile(alice, EconetFile, FileMode.Open, FileAccess.Read).Dispose(),
+                "the Econet server still reads with the rights from before the change");
+        }
+    }
+
+    /// <summary>
     /// A COSMOS pack is a storage of the rights endpoints, by cosmos-pack: and its name or by its bare
     /// name, and a change made there is the one the running file server judges with: once BOB's file has
     /// no public rights, ALICE is refused it with not read access.

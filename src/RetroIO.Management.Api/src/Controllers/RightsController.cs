@@ -325,6 +325,14 @@ public class RightsController : ControllerBase
                 "RIGHTS_NOT_STORABLE"));
         }
 
+        // The rights are stored once, on the storage, but every server serving it (the XMSG file server and
+        // an Econet disc made from the same volume) keeps its own copy in its rights cache. The write above
+        // cleared only the cache of the opening it went through; every other server forgets the entry too.
+        if (_served != null)
+        {
+            _served.Forget(storageId.Trim(), relative);
+        }
+
         return Ok(ApiResponse<FileRightsDto>.Ok(Read(opened, full), "Saved. The servers use the new rights from the next call."));
     }
 
