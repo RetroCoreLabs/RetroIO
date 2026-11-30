@@ -48,11 +48,11 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      codes. Needs the original scan of that figure, or a SINTRAN listing that sets the bits.
 
 3. **Server security: the front-end user secures the back end** (Ronny, 2026-11-30). Measured
-   today: no server passes its user to the storage behind it; the path escapes are closed
-   (68d6180). The design, waiting for Ronny's go:
-   - Who is asking (a user and their groups) travels with every call through `IFileSystemBackend`;
-     the layer stays. RetroIO never acts as a Windows, Linux or Azure user; the service account
-     does the storage access and the check is made above it.
+   today: every server passes its user (ID, name, groups) with each storage call through
+   `IFileSystemBackend`; nothing checks it yet. The path escapes are closed (68d6180). The design,
+   approved by Ronny 2026-11-30:
+   - RetroIO never acts as a Windows, Linux or Azure user; the service account does the storage
+     access and the check is made above it.
    - One rights check in the layer: owner, group and other rights kept with each file. Acorn's
      owner and public bits and SINTRAN's own, friend and public are translated onto them; SINTRAN
      friend lists give the friend level.

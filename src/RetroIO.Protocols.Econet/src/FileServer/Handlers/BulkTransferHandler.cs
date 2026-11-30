@@ -11,6 +11,7 @@ using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Handlers;
 
@@ -61,7 +62,7 @@ public sealed class BulkTransferHandler
             if (completed != null)
             {
                 AcornAttributeStore.WriteAttributes(
-                    _context.FileSystem,
+                    _context.FileSystem, completed.Caller,
                     completed.UnixPath,
                     completed.LoadAddress,
                     completed.ExecAddress,

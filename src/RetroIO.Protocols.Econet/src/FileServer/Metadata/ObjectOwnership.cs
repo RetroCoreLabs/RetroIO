@@ -6,6 +6,7 @@
 //
 
 using RetroIO.Protocols.Econet.FileServer.Sessions;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Metadata;
 
@@ -37,13 +38,17 @@ public static class ObjectOwnership
     /// <remarks>
     /// The first directory with a home owner, met from the disc root down and counting the object itself, gives its home owner to the object. Without the AcornHome flag, the stored owner stands.
     /// </remarks>
-    public static ushort GetOwner(FileServerContext context, string unixPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static ushort GetOwner(FileServerContext context, ISecurityContext caller, string unixPath)
     {
-        AcornAttributeStore.ReadOwnership(context.FileSystem, unixPath, out ushort owner, out _);
+        AcornAttributeStore.ReadOwnership(context.FileSystem, caller, unixPath, out ushort owner, out _);
         if (!context.Configuration.AcornHome)
             return owner;
 
-        ushort homeFound = FindHomeOwner(context, unixPath);
+        ushort homeFound = FindHomeOwner(context, caller, unixPath);
         return homeFound != 0 ? homeFound : owner;
     }
 
@@ -105,8 +110,8 @@ public static class ObjectOwnership
     /// </param>
     public static void SetOwner(FileServerContext context, FileServerSession session, string unixPath)
     {
-        AcornAttributeStore.ReadOwnership(context.FileSystem, unixPath, out _, out ushort homeOf);
-        AcornAttributeStore.WriteOwnership(context.FileSystem, unixPath, session.UserIndex, homeOf);
+        AcornAttributeStore.ReadOwnership(context.FileSystem, session.Caller, unixPath, out _, out ushort homeOf);
+        AcornAttributeStore.WriteOwnership(context.FileSystem, session.Caller, unixPath, session.UserIndex, homeOf);
     }
 
     /// <summary>
@@ -127,12 +132,12 @@ public static class ObjectOwnership
             return;
 
         string home = session.HomeDirectoryUnix;
-        if (string.IsNullOrEmpty(home) || !context.FileSystem.DirectoryExists(home))
+        if (string.IsNullOrEmpty(home) || !context.FileSystem.DirectoryExists(session.Caller, home))
             return;
 
-        AcornAttributeStore.ReadOwnership(context.FileSystem, home, out ushort owner, out ushort homeOf);
+        AcornAttributeStore.ReadOwnership(context.FileSystem, session.Caller, home, out ushort owner, out ushort homeOf);
         if (homeOf == 0)
-            AcornAttributeStore.WriteOwnership(context.FileSystem, home, owner, session.UserIndex);
+            AcornAttributeStore.WriteOwnership(context.FileSystem, session.Caller, home, owner, session.UserIndex);
     }
 
     /// <summary>
@@ -150,10 +155,14 @@ public static class ObjectOwnership
     /// <remarks>
     /// *SETHOME writes the new homeof with the owner it read.
     /// </remarks>
-    public static void SetHomeOwner(FileServerContext context, string unixPath, ushort homeOf)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void SetHomeOwner(FileServerContext context, ISecurityContext caller, string unixPath, ushort homeOf)
     {
-        AcornAttributeStore.ReadOwnership(context.FileSystem, unixPath, out ushort owner, out _);
-        AcornAttributeStore.WriteOwnership(context.FileSystem, unixPath, owner, homeOf);
+        AcornAttributeStore.ReadOwnership(context.FileSystem, caller, unixPath, out ushort owner, out _);
+        AcornAttributeStore.WriteOwnership(context.FileSystem, caller, unixPath, owner, homeOf);
     }
 
     /// <summary>
@@ -176,7 +185,7 @@ public static class ObjectOwnership
     }
 
     // Walks from the disc root down to the object (the disc root is the child of the server root) and returns the home owner of the first directory that has one.
-    private static ushort FindHomeOwner(FileServerContext context, string unixPath)
+    private static ushort FindHomeOwner(FileServerContext context, ISecurityContext caller, string unixPath)
     {
         string root = context.RootDirectory.TrimEnd('/', '\\');
         List<string> chain = new List<string>();
@@ -191,7 +200,7 @@ public static class ObjectOwnership
 
         for (int i = chain.Count - 1; i >= 0; i--)
         {
-            AcornAttributeStore.ReadOwnership(context.FileSystem, chain[i], out _, out ushort homeOf);
+            AcornAttributeStore.ReadOwnership(context.FileSystem, caller, chain[i], out _, out ushort homeOf);
             if (homeOf != 0)
                 return homeOf;
         }

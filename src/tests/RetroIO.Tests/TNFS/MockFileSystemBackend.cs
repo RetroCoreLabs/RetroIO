@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.TNFS;
 
@@ -76,7 +77,7 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         _entries[normalized] = new MockEntry { IsDirectory = true };
     }
 
-    public void CreateDirectory(string path)
+    public void CreateDirectory(ISecurityContext caller, string path)
     {
         // Mirror Directory.CreateDirectory: create the target and any missing parents.
         var normalized = NormalizePath(path);
@@ -95,7 +96,7 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         _entries[normalized] = new MockEntry { IsDirectory = true };
     }
 
-    public void DeleteFile(string path)
+    public void DeleteFile(ISecurityContext caller, string path)
     {
         var normalized = NormalizePath(path);
         if (!_entries.TryGetValue(normalized, out var entry) || entry.IsDirectory)
@@ -104,7 +105,7 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         _entries.Remove(normalized);
     }
 
-    public void DeleteDirectory(string path)
+    public void DeleteDirectory(ISecurityContext caller, string path)
     {
         var normalized = NormalizePath(path);
         if (!_entries.TryGetValue(normalized, out var entry) || !entry.IsDirectory)
@@ -119,7 +120,7 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         _entries.Remove(normalized);
     }
 
-    public void MoveFile(string sourcePath, string destinationPath)
+    public void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath)
     {
         var source = NormalizePath(sourcePath);
         var destination = NormalizePath(destinationPath);
@@ -132,7 +133,7 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         _entries[destination] = entry;
     }
 
-    public void MoveDirectory(string sourcePath, string destinationPath)
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath)
     {
         var source = NormalizePath(sourcePath);
         var destination = NormalizePath(destinationPath);
@@ -174,19 +175,19 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         return path;
     }
 
-    public bool DirectoryExists(string path)
+    public bool DirectoryExists(ISecurityContext caller, string path)
     {
         var normalized = NormalizePath(path);
         return _entries.TryGetValue(normalized, out var entry) && entry.IsDirectory;
     }
 
-    public bool FileExists(string path)
+    public bool FileExists(ISecurityContext caller, string path)
     {
         var normalized = NormalizePath(path);
         return _entries.TryGetValue(normalized, out var entry) && !entry.IsDirectory;
     }
 
-    public IEnumerable<string> EnumerateFileSystemEntries(string path)
+    public IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path)
     {
         var normalized = NormalizePath(path);
 
@@ -217,13 +218,13 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         return lastSlash < 0 ? normalized : normalized.Substring(lastSlash + 1);
     }
 
-    public bool IsDirectory(string path)
+    public bool IsDirectory(ISecurityContext caller, string path)
     {
         var normalized = NormalizePath(path);
         return _entries.TryGetValue(normalized, out var entry) && entry.IsDirectory;
     }
 
-    public BackendFileInfo? GetFileInfo(string path)
+    public BackendFileInfo? GetFileInfo(ISecurityContext caller, string path)
     {
         string normalized = NormalizePath(path);
         if (!_entries.TryGetValue(normalized, out MockEntry? entry) || entry.IsDirectory)
@@ -240,7 +241,7 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         return new BackendFileInfo(entry.Content.Length, now, now, now);
     }
 
-    public FileStream OpenFile(string path, FileMode mode, FileAccess access)
+    public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
     {
         string normalized = NormalizePath(path);
 
@@ -360,8 +361,12 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// The property bag, or null when the object has none.
     /// </returns>
-    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, caller, path);
 
     /// <summary>
     /// Writes the property bag of a file or directory to its .xat file.
@@ -372,8 +377,12 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
     /// <param name="propertyBag">
     /// The properties to store. An empty bag removes the .xat file.
     /// </param>
-    public void SetObjectProperties(string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, path, propertyBag);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void SetObjectProperties(ISecurityContext caller, string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, caller, path, propertyBag);
 
     /// <summary>
     /// Moves the .xat file of an object to the new name of the object.
@@ -384,8 +393,12 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
     /// <param name="toPath">
     /// The path the object has now.
     /// </param>
-    public void MoveObjectProperties(string fromPath, string toPath)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, fromPath, toPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, caller, fromPath, toPath);
 
     /// <summary>
     /// Removes the .xat file of an object.
@@ -393,6 +406,10 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
     /// <param name="path">
     /// The path the object had.
     /// </param>
-    public void DeleteObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, caller, path);
 }

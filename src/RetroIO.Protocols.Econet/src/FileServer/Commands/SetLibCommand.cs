@@ -98,7 +98,7 @@ public sealed class SetLibCommand : IOsCliCommand
         // Validate the directory resolves for the acting session, exactly as *LIB does.
         string acorn = AcornDirectoryNavigation.Resolve(call.Session!.AcornLibPath, dir);
         if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _) ||
-            !call.Context.FileSystem.DirectoryExists(unixPath))
+            !call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
             return FileServerReply.Error(FileServerErrors.BadLibrary, "Bad library");
         }

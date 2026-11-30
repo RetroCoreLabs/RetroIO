@@ -16,6 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Storage.Azure;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.BackendInfo;
 
@@ -62,7 +63,7 @@ public sealed class GetFileInfoBackendTests
         File.SetLastWriteTimeUtc(path, written);
         LocalFileSystemBackend backend = new LocalFileSystemBackend();
 
-        BackendFileInfo? info = backend.GetFileInfo(path);
+        BackendFileInfo? info = backend.GetFileInfo(SystemSecurityContext.Instance, path);
 
         Assert.That(info, Is.Not.Null);
         Assert.That(info!.Length, Is.EqualTo(37));
@@ -79,7 +80,7 @@ public sealed class GetFileInfoBackendTests
     {
         LocalFileSystemBackend backend = new LocalFileSystemBackend();
 
-        Assert.That(backend.GetFileInfo(Path.Combine(_dir, "nope.bin")), Is.Null);
+        Assert.That(backend.GetFileInfo(SystemSecurityContext.Instance, Path.Combine(_dir, "nope.bin")), Is.Null);
     }
 
     /// <summary>
@@ -90,7 +91,7 @@ public sealed class GetFileInfoBackendTests
     {
         LocalFileSystemBackend backend = new LocalFileSystemBackend();
 
-        Assert.That(backend.GetFileInfo(_dir), Is.Null);
+        Assert.That(backend.GetFileInfo(SystemSecurityContext.Instance, _dir), Is.Null);
     }
 
     /// <summary>
@@ -106,7 +107,7 @@ public sealed class GetFileInfoBackendTests
     {
         LocalFileSystemBackend backend = new LocalFileSystemBackend();
 
-        Assert.That(backend.GetFileInfo(path!), Is.Null);
+        Assert.That(backend.GetFileInfo(SystemSecurityContext.Instance, path!), Is.Null);
     }
 
     /// <summary>
@@ -120,7 +121,7 @@ public sealed class GetFileInfoBackendTests
         using FakeBlobServer server = new FakeBlobServer("PROG", 4321, created, modified);
         AzureBlobFileSystemBackend backend = server.CreateBackend(_dir);
 
-        BackendFileInfo? info = await Task.Run(() => backend.GetFileInfo("/PROG"));
+        BackendFileInfo? info = await Task.Run(() => backend.GetFileInfo(SystemSecurityContext.Instance, "/PROG"));
 
         Assert.That(info, Is.Not.Null);
         Assert.That(info!.Length, Is.EqualTo(4321));
@@ -138,7 +139,7 @@ public sealed class GetFileInfoBackendTests
         using FakeBlobServer server = new FakeBlobServer("PROG", 1, DateTime.UtcNow, DateTime.UtcNow);
         AzureBlobFileSystemBackend backend = server.CreateBackend(_dir);
 
-        BackendFileInfo? info = await Task.Run(() => backend.GetFileInfo("/OTHER"));
+        BackendFileInfo? info = await Task.Run(() => backend.GetFileInfo(SystemSecurityContext.Instance, "/OTHER"));
 
         Assert.That(info, Is.Null);
     }
@@ -152,7 +153,7 @@ public sealed class GetFileInfoBackendTests
         using FakeBlobServer server = new FakeBlobServer("PROG", 1, DateTime.UtcNow, DateTime.UtcNow);
         AzureBlobFileSystemBackend backend = server.CreateBackend(_dir);
 
-        BackendFileInfo? info = await Task.Run(() => backend.GetFileInfo("/"));
+        BackendFileInfo? info = await Task.Run(() => backend.GetFileInfo(SystemSecurityContext.Instance, "/"));
 
         Assert.That(info, Is.Null);
         Assert.That(server.RequestCount, Is.EqualTo(0));

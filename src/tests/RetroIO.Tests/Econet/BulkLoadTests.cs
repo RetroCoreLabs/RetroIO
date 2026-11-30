@@ -11,6 +11,7 @@ using RetroIO.Protocols.Econet.Common;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -36,7 +37,7 @@ public sealed class BulkLoadTests
         _harness = new EconetFsTestHarness();
         byte[] content = Encoding.ASCII.GetBytes("machine code image");
         _harness.FileSystem.AddFile(ProgUnix, content);
-        AcornAttributeStore.WriteAttributes(_harness.FileSystem, ProgUnix, LoadAddress, ExecAddress, Access);
+        AcornAttributeStore.WriteAttributes(_harness.FileSystem, SystemSecurityContext.Instance, ProgUnix, LoadAddress, ExecAddress, Access);
     }
 
     [Test]

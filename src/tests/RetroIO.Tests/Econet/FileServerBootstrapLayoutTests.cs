@@ -10,6 +10,7 @@ using System.IO;
 using NUnit.Framework;
 using RetroIO.Protocols.Econet.FileServer;
 using RetroIO.Tests.TNFS;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -32,9 +33,9 @@ public sealed class FileServerBootstrapLayoutTests
 
         FileServerBootstrap.EnsureLayout(backend, root, "RetroFS");
 
-        Assert.That(backend.DirectoryExists(root), Is.True);
-        Assert.That(backend.DirectoryExists(backend.CombinePath(root, "0RetroFS")), Is.True);
-        Assert.That(backend.DirectoryExists(backend.CombinePath(root, "0RetroFS", "USER")), Is.True);
+        Assert.That(backend.DirectoryExists(SystemSecurityContext.Instance, root), Is.True);
+        Assert.That(backend.DirectoryExists(SystemSecurityContext.Instance, backend.CombinePath(root, "0RetroFS")), Is.True);
+        Assert.That(backend.DirectoryExists(SystemSecurityContext.Instance, backend.CombinePath(root, "0RetroFS", "USER")), Is.True);
     }
 
     [Test]

@@ -21,6 +21,7 @@ using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Providers;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.VFS;
 
@@ -139,10 +140,10 @@ public sealed class EconetVfsTnfsDiscTests
         _vfs = vfs;
 
         // The disc dir is "0NET" (Index + AcornName). Its contents come from the TNFS server root.
-        Assert.That(composite.DirectoryExists(Root + "/0NET/SUB"), Is.True, "TNFS subdirectory is visible");
-        Assert.That(composite.FileExists(Root + "/0NET/HELLO.TXT"), Is.True, "TNFS file is visible over the composite");
+        Assert.That(composite.DirectoryExists(SystemSecurityContext.Instance, Root + "/0NET/SUB"), Is.True, "TNFS subdirectory is visible");
+        Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/0NET/HELLO.TXT"), Is.True, "TNFS file is visible over the composite");
 
-        using FileStream s = composite.OpenFile(Root + "/0NET/HELLO.TXT", FileMode.Open, FileAccess.Read);
+        using FileStream s = composite.OpenFile(SystemSecurityContext.Instance, Root + "/0NET/HELLO.TXT", FileMode.Open, FileAccess.Read);
         using MemoryStream ms = new MemoryStream();
         s.CopyTo(ms);
         Assert.That(Encoding.ASCII.GetString(ms.ToArray()), Is.EqualTo("over tnfs"), "file content read back through TNFS");
@@ -173,7 +174,7 @@ public sealed class EconetVfsTnfsDiscTests
 
         // Content larger than one 512-byte TNFS block, to exercise the chunked write loop.
         string payload = new string('A', 1300);
-        using (FileStream s = composite.OpenFile(Root + "/0NET/SAVED.TXT", FileMode.Create, FileAccess.Write))
+        using (FileStream s = composite.OpenFile(SystemSecurityContext.Instance, Root + "/0NET/SAVED.TXT", FileMode.Create, FileAccess.Write))
         {
             byte[] b = Encoding.ASCII.GetBytes(payload);
             s.Write(b, 0, b.Length);
@@ -185,7 +186,7 @@ public sealed class EconetVfsTnfsDiscTests
         Assert.That(File.ReadAllText(serverPath), Is.EqualTo(payload), "full content (multi-block) written back");
 
         // ...and reads back through the composite (round-trip over TNFS).
-        using FileStream r = composite.OpenFile(Root + "/0NET/SAVED.TXT", FileMode.Open, FileAccess.Read);
+        using FileStream r = composite.OpenFile(SystemSecurityContext.Instance, Root + "/0NET/SAVED.TXT", FileMode.Open, FileAccess.Read);
         using MemoryStream ms = new MemoryStream();
         r.CopyTo(ms);
         Assert.That(Encoding.ASCII.GetString(ms.ToArray()), Is.EqualTo(payload));
@@ -214,6 +215,6 @@ public sealed class EconetVfsTnfsDiscTests
         _vfs = vfs;
 
         Assert.Throws<UnauthorizedAccessException>(
-            () => composite.OpenFile(Root + "/0NET/NEW.TXT", FileMode.Create, FileAccess.Write));
+            () => composite.OpenFile(SystemSecurityContext.Instance, Root + "/0NET/NEW.TXT", FileMode.Create, FileAccess.Write));
     }
 }

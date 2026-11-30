@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.TNFS;
 
@@ -40,11 +41,11 @@ public class TnfsFileReadDebugTest
             var backend = new LocalFileSystemBackend();
 
             // Test file exists
-            bool exists = backend.FileExists(testFile);
+            bool exists = backend.FileExists(SystemSecurityContext.Instance, testFile);
             TestContext.Out.WriteLine($"Backend.FileExists: {exists}");
 
             // Test open file
-            FileStream fs = backend.OpenFile(testFile, FileMode.Open, FileAccess.Read);
+            FileStream fs = backend.OpenFile(SystemSecurityContext.Instance, testFile, FileMode.Open, FileAccess.Read);
             TestContext.Out.WriteLine($"File opened successfully");
             TestContext.Out.WriteLine($"FileStream.CanRead: {fs.CanRead}");
             TestContext.Out.WriteLine($"FileStream.Length: {fs.Length}");

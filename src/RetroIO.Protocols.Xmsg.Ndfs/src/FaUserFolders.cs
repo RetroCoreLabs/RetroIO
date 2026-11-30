@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Xmsg.Ndfs
 {
@@ -93,9 +94,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             _backend = backend ?? throw new ArgumentNullException(nameof(backend));
             _root = backend.GetFullPath(rootFolder);
             _location = string.IsNullOrEmpty(location) ? _root : location;
-            if (!backend.DirectoryExists(_root))
+            // The server does this for itself (start-up layout, the list of discs, finding users), not for a user, so it asks as the system.
+            if (!backend.DirectoryExists(SystemSecurityContext.Instance, _root))
             {
-                backend.CreateDirectory(_root);
+                backend.CreateDirectory(SystemSecurityContext.Instance, _root);
             }
         }
 
@@ -139,10 +141,25 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
 
                 FolderFileStore store = _backend == null
                     ? new FolderFileStore(folder)
-                    : new FolderFileStore(_backend, folder, _location + "/" + user);
+                    : new FolderFileStore(_backend, folder, _location + "/" + user, MakeCaller(user));
                 _stores[user] = store;
                 return store;
             }
+        }
+
+        /// <summary>
+        /// Makes the context that says who is asking for a COSMOS user. COSMOS gives only the user name
+        /// today, so the name is both the ID and the display name, and there are no groups.
+        /// </summary>
+        /// <param name="user">
+        /// The SINTRAN user name.
+        /// </param>
+        /// <returns>
+        /// A user context for the name.
+        /// </returns>
+        private static ISecurityContext MakeCaller(string user)
+        {
+            return new UserSecurityContext(user, user);
         }
 
         /// <summary>
@@ -239,11 +256,12 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             List<string> folders = new List<string>();
-            using (IEnumerator<string> entries = _backend.EnumerateFileSystemEntries(_root).GetEnumerator())
+            // The server does this for itself (start-up layout, the list of discs, finding users), not for a user, so it asks as the system.
+            using (IEnumerator<string> entries = _backend.EnumerateFileSystemEntries(SystemSecurityContext.Instance, _root).GetEnumerator())
             {
                 while (entries.MoveNext())
                 {
-                    if (_backend.IsDirectory(entries.Current))
+                    if (_backend.IsDirectory(SystemSecurityContext.Instance, entries.Current))
                     {
                         folders.Add(entries.Current);
                     }

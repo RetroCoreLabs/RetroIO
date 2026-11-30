@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Storage.Providers;
 
@@ -81,10 +82,14 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// The answer of the disc backend when <paramref name="path"/> lies on a disc; otherwise
     /// <c>true</c> only for the virtual root (the Econet root, <c>/</c> or an empty path).
     /// </returns>
-    public bool DirectoryExists(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool DirectoryExists(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
-        return backend != null ? backend.DirectoryExists(path) : IsRoot(path);
+        return backend != null ? backend.DirectoryExists(caller, path) : IsRoot(path);
     }
 
     /// <summary>
@@ -97,10 +102,14 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// The answer of the disc backend when <paramref name="path"/> lies on a disc; otherwise
     /// <c>true</c> only for the virtual root (the Econet root, <c>/</c> or an empty path).
     /// </returns>
-    public bool IsDirectory(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool IsDirectory(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
-        return backend != null ? backend.IsDirectory(path) : IsRoot(path);
+        return backend != null ? backend.IsDirectory(caller, path) : IsRoot(path);
     }
 
     /// <summary>
@@ -113,10 +122,14 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// The answer of the disc backend when <paramref name="path"/> lies on a disc; otherwise
     /// <c>false</c>.
     /// </returns>
-    public bool FileExists(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool FileExists(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
-        return backend != null && backend.FileExists(path);
+        return backend != null && backend.FileExists(caller, path);
     }
 
     /// <summary>
@@ -130,11 +143,15 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// virtual root, one path per configured disc (the Econet root, a slash and the disc directory
     /// name); otherwise an empty sequence.
     /// </returns>
-    public IEnumerable<string> EnumerateFileSystemEntries(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
         if (backend != null)
-            return backend.EnumerateFileSystemEntries(path);
+            return backend.EnumerateFileSystemEntries(caller, path);
 
         if (IsRoot(path))
         {
@@ -158,10 +175,14 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// The answer of the disc backend when <paramref name="path"/> lies on a disc; otherwise
     /// <c>null</c>.
     /// </returns>
-    public BackendFileInfo? GetFileInfo(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public BackendFileInfo? GetFileInfo(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
-        return backend?.GetFileInfo(path);
+        return backend?.GetFileInfo(caller, path);
     }
 
     /// <summary>
@@ -185,12 +206,16 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <exception cref="UnauthorizedAccessException">
     /// Thrown when <paramref name="path"/> does not lie on any configured disc.
     /// </exception>
-    public FileStream OpenFile(string path, FileMode mode, FileAccess access)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
     {
         IFileSystemBackend? backend = Route(path);
         if (backend == null)
             throw new UnauthorizedAccessException("Cannot open the disc-root level as a file.");
-        return backend.OpenFile(path, mode, access);
+        return backend.OpenFile(caller, path, mode, access);
     }
 
     /// <summary>
@@ -205,12 +230,16 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <exception cref="UnauthorizedAccessException">
     /// Thrown when <paramref name="path"/> does not lie on any configured disc.
     /// </exception>
-    public void CreateDirectory(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void CreateDirectory(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
         if (backend == null)
             throw new UnauthorizedAccessException("Cannot create a directory at the disc-root level.");
-        backend.CreateDirectory(path);
+        backend.CreateDirectory(caller, path);
     }
 
     /// <summary>
@@ -222,12 +251,16 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <exception cref="System.UnauthorizedAccessException">
     /// Thrown when <paramref name="path"/> is at the disc-root level and so belongs to no disc.
     /// </exception>
-    public void DeleteFile(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteFile(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
         if (backend == null)
             throw new UnauthorizedAccessException("Cannot delete a file at the disc-root level.");
-        backend.DeleteFile(path);
+        backend.DeleteFile(caller, path);
     }
 
     /// <summary>
@@ -239,12 +272,16 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <exception cref="System.UnauthorizedAccessException">
     /// Thrown when <paramref name="path"/> is a disc itself, or belongs to no disc. A disc cannot be deleted.
     /// </exception>
-    public void DeleteDirectory(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteDirectory(ISecurityContext caller, string path)
     {
         IFileSystemBackend? backend = Route(path);
         if (backend == null || IsDiscRoot(path))
             throw new UnauthorizedAccessException("Cannot delete a disc.");
-        backend.DeleteDirectory(path);
+        backend.DeleteDirectory(caller, path);
     }
 
     /// <summary>
@@ -259,9 +296,13 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <exception cref="NotSupportedException">
     /// Thrown when the source and the destination are on different discs.
     /// </exception>
-    public void MoveFile(string sourcePath, string destinationPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath)
     {
-        RouteBoth(sourcePath, destinationPath).MoveFile(sourcePath, destinationPath);
+        RouteBoth(sourcePath, destinationPath).MoveFile(caller, sourcePath, destinationPath);
     }
 
     /// <summary>
@@ -276,9 +317,13 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <exception cref="NotSupportedException">
     /// Thrown when the source and the destination are on different discs.
     /// </exception>
-    public void MoveDirectory(string sourcePath, string destinationPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath)
     {
-        RouteBoth(sourcePath, destinationPath).MoveDirectory(sourcePath, destinationPath);
+        RouteBoth(sourcePath, destinationPath).MoveDirectory(caller, sourcePath, destinationPath);
     }
 
     // A move stays inside one disc: both paths must route to the same backend.
@@ -389,7 +434,11 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// True when the path is on a disc whose storage knows both.
     /// </returns>
-    public bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool TryGetSpace(ISecurityContext caller, string path, out long freeBytes, out long totalBytes)
     {
         IFileSystemBackend? backend = Route(path);
         if (backend == null)
@@ -399,7 +448,7 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
             return false;
         }
 
-        return backend.TryGetSpace(path, out freeBytes, out totalBytes);
+        return backend.TryGetSpace(caller, path, out freeBytes, out totalBytes);
     }
 
     private IFileSystemBackend? Route(string path)
@@ -443,8 +492,12 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// The property bag, or null when the object has none.
     /// </returns>
-    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, caller, path);
 
     /// <summary>
     /// Writes the property bag of a file or directory to its .xat file.
@@ -455,8 +508,12 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <param name="propertyBag">
     /// The properties to store. An empty bag removes the .xat file.
     /// </param>
-    public void SetObjectProperties(string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, path, propertyBag);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void SetObjectProperties(ISecurityContext caller, string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, caller, path, propertyBag);
 
     /// <summary>
     /// Moves the .xat file of an object to the new name of the object.
@@ -467,8 +524,12 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <param name="toPath">
     /// The path the object has now.
     /// </param>
-    public void MoveObjectProperties(string fromPath, string toPath)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, fromPath, toPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, caller, fromPath, toPath);
 
     /// <summary>
     /// Removes the .xat file of an object.
@@ -476,6 +537,10 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     /// <param name="path">
     /// The path the object had.
     /// </param>
-    public void DeleteObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, caller, path);
 }

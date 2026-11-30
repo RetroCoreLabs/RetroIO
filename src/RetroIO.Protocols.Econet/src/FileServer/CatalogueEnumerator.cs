@@ -10,21 +10,22 @@ using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer;
 
 internal static class CatalogueEnumerator
 {
     // The .xat files that hold the property bags (owner and attributes) are not directory entries of the Acorn tree, so they are not counted or listed.
-    public static int CountEntries(IFileSystemBackend fileSystem, string unixDirectory)
+    public static int CountEntries(IFileSystemBackend fileSystem, ISecurityContext caller, string unixDirectory)
     {
-        return ListSortedNames(fileSystem, unixDirectory).Count;
+        return ListSortedNames(fileSystem, caller, unixDirectory).Count;
     }
 
-    public static List<string> ListSortedNames(IFileSystemBackend fileSystem, string unixDirectory)
+    public static List<string> ListSortedNames(IFileSystemBackend fileSystem, ISecurityContext caller, string unixDirectory)
     {
         List<string> names = new List<string>();
-        using (IEnumerator<string> entries = fileSystem.EnumerateFileSystemEntries(unixDirectory).GetEnumerator())
+        using (IEnumerator<string> entries = fileSystem.EnumerateFileSystemEntries(caller, unixDirectory).GetEnumerator())
         {
             while (entries.MoveNext())
             {
@@ -115,22 +116,23 @@ internal static class CatalogueEnumerator
         if (trimmed.Length == 0 || trimmed == ".")
         {
             unixPath = session.CurrentDirectoryUnix;
-            return context.FileSystem.DirectoryExists(unixPath);
+            return context.FileSystem.DirectoryExists(session.Caller, unixPath);
         }
 
         return context.Paths.TryResolve(session, acornPath, relativeTo, out unixPath, out _, out _)
-            && context.FileSystem.DirectoryExists(unixPath);
+            && context.FileSystem.DirectoryExists(session.Caller, unixPath);
     }
 
     public static void WriteEntry(
         IFileSystemBackend fileSystem,
+        ISecurityContext caller,
         Span<byte> destination,
         string unixDirectory,
         string name,
         byte defaultPerm)
     {
         string fullPath = fileSystem.CombinePath(unixDirectory, name);
-        bool isDirectory = fileSystem.IsDirectory(fullPath);
+        bool isDirectory = fileSystem.IsDirectory(caller, fullPath);
         long length = 0;
         uint load = 0;
         uint exec = 0;
@@ -138,10 +140,10 @@ internal static class CatalogueEnumerator
 
         if (!isDirectory)
         {
-            RetroIO.Server.Core.FileSystem.BackendFileInfo? info = fileSystem.GetFileInfo(fullPath);
+            RetroIO.Server.Core.FileSystem.BackendFileInfo? info = fileSystem.GetFileInfo(caller, fullPath);
             length = info?.Length ?? 0;
             // The length is the size of the file (no length is stored), so only the attributes are taken here.
-            if (!AcornAttributeStore.TryReadAttributes(fileSystem, fullPath, out load, out exec, out _, out perm))
+            if (!AcornAttributeStore.TryReadAttributes(fileSystem, caller, fullPath, out load, out exec, out _, out perm))
                 perm = defaultPerm;
         }
 

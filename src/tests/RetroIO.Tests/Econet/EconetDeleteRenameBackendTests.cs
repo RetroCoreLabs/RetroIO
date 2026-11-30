@@ -10,6 +10,7 @@ using NUnit.Framework;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Protocols.Econet.Protocol;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -46,7 +47,7 @@ public sealed class EconetDeleteRenameBackendTests
         EconetMessage reply = Delete("TESTDEL");
 
         Assert.That(reply.Payload[1], Is.EqualTo(0), "success");
-        Assert.That(_harness.FileSystem.FileExists(InUser("TESTDEL")), Is.False, "the backend must no longer have the file");
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, InUser("TESTDEL")), Is.False, "the backend must no longer have the file");
     }
 
     [Test]
@@ -57,7 +58,7 @@ public sealed class EconetDeleteRenameBackendTests
         EconetMessage reply = Delete("TESTDIR");
 
         Assert.That(reply.Payload[1], Is.EqualTo(0), "success");
-        Assert.That(_harness.FileSystem.DirectoryExists(InUser("TESTDIR")), Is.False);
+        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, InUser("TESTDIR")), Is.False);
     }
 
     [Test]
@@ -75,8 +76,8 @@ public sealed class EconetDeleteRenameBackendTests
 
         _harness.HandleOsCli("RENAME OLDNAME NEWNAME\r");
 
-        Assert.That(_harness.FileSystem.FileExists(InUser("NEWNAME")), Is.True, "the new name must exist in the backend");
-        Assert.That(_harness.FileSystem.FileExists(InUser("OLDNAME")), Is.False, "the old name must be gone");
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, InUser("NEWNAME")), Is.True, "the new name must exist in the backend");
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, InUser("OLDNAME")), Is.False, "the old name must be gone");
     }
 
     [Test]
@@ -86,7 +87,7 @@ public sealed class EconetDeleteRenameBackendTests
 
         _harness.HandleOsCli("RENAME OLDDIR NEWDIR\r");
 
-        Assert.That(_harness.FileSystem.DirectoryExists(InUser("NEWDIR")), Is.True);
-        Assert.That(_harness.FileSystem.DirectoryExists(InUser("OLDDIR")), Is.False);
+        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, InUser("NEWDIR")), Is.True);
+        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, InUser("OLDDIR")), Is.False);
     }
 }

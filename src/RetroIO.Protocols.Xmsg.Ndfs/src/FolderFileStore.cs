@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Xmsg.Ndfs
 {
@@ -137,6 +138,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         // through the same backend Econet discs use. IFileSystemBackend.OpenFile takes no share mode, so
         // routing the local case through it as well would change that behaviour.
         private readonly IFileSystemBackend? _backend;
+
+        // Who is asking, passed with every storage call: the user whose files these are. A store made
+        // without a user carries the anonymous context.
+        private readonly ISecurityContext _caller = AnonymousSecurityContext.Instance;
         private readonly string _location;
         private readonly Dictionary<string, ushort> _fileNumbers =
             new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
@@ -194,7 +199,34 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// Thrown when <paramref name="rootFolder"/> is null or blank.
         /// </exception>
         public FolderFileStore(IFileSystemBackend backend, string rootFolder, string location)
+            : this(backend, rootFolder, location, AnonymousSecurityContext.Instance)
         {
+        }
+
+        /// <summary>
+        /// Serves the files of one folder on a storage backend, for one user.
+        /// </summary>
+        /// <param name="backend">
+        /// The storage, as Econet discs reach it.
+        /// </param>
+        /// <param name="rootFolder">
+        /// The folder on that storage whose files are served, in the backend's own path form.
+        /// </param>
+        /// <param name="location">
+        /// How the storage is shown in log lines and status pages, for example the mount's URI.
+        /// </param>
+        /// <param name="caller">
+        /// Who is asking: the user whose files these are. Made once and passed with every storage call.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="backend"/> or <paramref name="caller"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <paramref name="rootFolder"/> is null or blank.
+        /// </exception>
+        public FolderFileStore(IFileSystemBackend backend, string rootFolder, string location, ISecurityContext caller)
+        {
+            _caller = caller ?? throw new ArgumentNullException(nameof(caller));
             if (string.IsNullOrWhiteSpace(rootFolder))
             {
                 throw new ArgumentException("A root folder is required.", nameof(rootFolder));
@@ -203,9 +235,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             _backend = backend ?? throw new ArgumentNullException(nameof(backend));
             _root = backend.GetFullPath(rootFolder);
             _location = string.IsNullOrEmpty(location) ? _root : location;
-            if (!backend.DirectoryExists(_root))
+            if (!backend.DirectoryExists(_caller, _root))
             {
-                backend.CreateDirectory(_root);
+                backend.CreateDirectory(_caller, _root);
             }
         }
 
@@ -695,11 +727,11 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             List<string> files = new List<string>();
-            using (IEnumerator<string> entries = _backend.EnumerateFileSystemEntries(_root).GetEnumerator())
+            using (IEnumerator<string> entries = _backend.EnumerateFileSystemEntries(_caller, _root).GetEnumerator())
             {
                 while (entries.MoveNext())
                 {
-                    if (!_backend.IsDirectory(entries.Current))
+                    if (!_backend.IsDirectory(_caller, entries.Current))
                     {
                         files.Add(entries.Current);
                     }
@@ -731,7 +763,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return;
             }
 
-            BackendFileInfo? backendInfo = _backend.GetFileInfo(path);
+            BackendFileInfo? backendInfo = _backend.GetFileInfo(_caller, path);
             length = backendInfo == null ? 0 : backendInfo.Length;
             modifiedUtc = backendInfo == null || backendInfo.LastWriteTimeUtc == null
                 ? DateTime.MinValue
@@ -749,7 +781,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </returns>
         private bool HostFileExists(string path)
         {
-            return _backend == null ? File.Exists(path) : _backend.FileExists(path);
+            return _backend == null ? File.Exists(path) : _backend.FileExists(_caller, path);
         }
 
         /// <summary>
@@ -769,7 +801,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return;
             }
 
-            using (_backend.OpenFile(path, FileMode.CreateNew, FileAccess.Write))
+            using (_backend.OpenFile(_caller, path, FileMode.CreateNew, FileAccess.Write))
             {
             }
         }
@@ -788,7 +820,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
             else
             {
-                _backend.DeleteFile(path);
+                _backend.DeleteFile(_caller, path);
             }
         }
 
@@ -815,8 +847,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             return forWrite
-                ? _backend.OpenFile(path, FileMode.OpenOrCreate, FileAccess.ReadWrite)
-                : _backend.OpenFile(path, FileMode.Open, FileAccess.Read);
+                ? _backend.OpenFile(_caller, path, FileMode.OpenOrCreate, FileAccess.ReadWrite)
+                : _backend.OpenFile(_caller, path, FileMode.Open, FileAccess.Read);
         }
 
         /// <summary>

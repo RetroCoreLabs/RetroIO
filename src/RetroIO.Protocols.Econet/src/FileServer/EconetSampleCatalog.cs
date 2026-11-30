@@ -7,6 +7,7 @@
 
 using System.Text;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer;
 
@@ -51,11 +52,12 @@ public static class EconetSampleCatalog
         {
             (string name, string content) = Files[i];
             string path = fileSystem.CombinePath(userDirectory, name);
-            if (fileSystem.FileExists(path))
+            // The server does this for itself (start-up layout, the list of discs, finding users), not for a user, so it asks as the system.
+            if (fileSystem.FileExists(SystemSecurityContext.Instance, path))
                 continue;
 
             byte[] bytes = Encoding.ASCII.GetBytes(content);
-            using FileStream stream = fileSystem.OpenFile(path, FileMode.CreateNew, FileAccess.Write);
+            using FileStream stream = fileSystem.OpenFile(SystemSecurityContext.Instance, path, FileMode.CreateNew, FileAccess.Write);
             stream.Write(bytes, 0, bytes.Length);
         }
     }

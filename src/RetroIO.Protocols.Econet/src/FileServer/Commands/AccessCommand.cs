@@ -9,6 +9,7 @@ using System;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Commands;
 
@@ -93,8 +94,8 @@ public sealed class AccessCommand : IOsCliCommand
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
         // Read-modify-write the property bag: keep load/exec, replace only the access byte.
-        AcornAttributeStore.TryReadAttributes(call.Context.FileSystem, unixPath, out uint load, out uint exec, out _, out _);
-        AcornAttributeStore.WriteAttributes(call.Context.FileSystem, unixPath, load, exec, newAccess);
+        AcornAttributeStore.TryReadAttributes(call.Context.FileSystem, call.Session!.Caller, unixPath, out uint load, out uint exec, out _, out _);
+        AcornAttributeStore.WriteAttributes(call.Context.FileSystem, call.Session!.Caller, unixPath, load, exec, newAccess);
 
         // Success is a plain completion (return code 0) — the same payload the stub always returned.
         return FileServerReply.Success();

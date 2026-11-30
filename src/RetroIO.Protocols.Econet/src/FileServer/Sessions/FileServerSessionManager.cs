@@ -13,6 +13,7 @@ using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Sessions;
 
@@ -189,8 +190,11 @@ public sealed class FileServerSessionManager
                 ? _fileSystem.CombinePath(_rootDirectory, disc.DirectoryName)
                 : _rootDirectory;
 
+            // Who is asking: the *I AM user, made once here and kept by the session for every storage call.
+            ISecurityContext caller = MakeCaller(retroUser, profile);
+
             string homeUnix = _fileSystem.CombinePath(discPath, "USER");
-            if (!_fileSystem.DirectoryExists(homeUnix))
+            if (!_fileSystem.DirectoryExists(caller, homeUnix))
                 homeUnix = discPath;
 
             string discAcorn = disc?.AcornName ?? "RetroFS";
@@ -204,6 +208,7 @@ public sealed class FileServerSessionManager
                 ClientNet = net,
                 ClientStation = station,
                 RetroUserId = retroUser.UserId,
+                Caller = caller,
                 UserIndex = profile.UserIndex,
                 Username = profile.Username.TrimEnd(),
                 IsAdmin = profile.IsAdmin,
@@ -233,6 +238,30 @@ public sealed class FileServerSessionManager
         errorCode = FileServerErrors.TooManyUsers;
         errorMessage = "Too many users";
         return false;
+    }
+
+    /// <summary>
+    /// Makes the context that says who is asking for a user who logged in with *I AM.
+    /// </summary>
+    /// <param name="retroUser">
+    /// The user from the shared user store.
+    /// </param>
+    /// <param name="profile">
+    /// The Econet profile of the user.
+    /// </param>
+    /// <returns>
+    /// A user context with the user ID in the "D" text form of the GUID, the Econet user name and the IDs of the groups.
+    /// </returns>
+    private static ISecurityContext MakeCaller(RetroUser retroUser, EconetUserProfile profile)
+    {
+        List<Guid> groupIds = retroUser.Groups;
+        string[] groups = new string[groupIds.Count];
+        for (int i = 0; i < groups.Length; i++)
+        {
+            groups[i] = groupIds[i].ToString("D");
+        }
+
+        return new UserSecurityContext(retroUser.UserId.ToString("D"), profile.Username.TrimEnd(), groups, profile.IsAdmin);
     }
 
     /// <summary>
@@ -274,7 +303,7 @@ public sealed class FileServerSessionManager
 
         string discPath = _fileSystem.CombinePath(_rootDirectory, disc.DirectoryName);
         string homeUnix = _fileSystem.CombinePath(discPath, "USER");
-        if (!_fileSystem.DirectoryExists(homeUnix))
+        if (!_fileSystem.DirectoryExists(session.Caller, homeUnix))
             homeUnix = discPath;
 
         // The Acorn paths are what *DIR and *LIB resolve against, so they move with the Unix paths.

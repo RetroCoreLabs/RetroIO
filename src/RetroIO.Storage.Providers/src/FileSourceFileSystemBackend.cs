@@ -81,39 +81,108 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     }
 
     /// <inheritdoc/>
-    public bool DirectoryExists(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public bool DirectoryExists(ISecurityContext caller, string path)
     {
         FileMetadata? entry = Entry(path);
         return entry != null && entry.IsDirectory;
     }
 
     /// <inheritdoc/>
-    public bool FileExists(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public bool FileExists(ISecurityContext caller, string path)
     {
         FileMetadata? entry = Entry(path);
         return entry != null && !entry.IsDirectory;
     }
 
     /// <inheritdoc/>
-    public bool IsDirectory(string path) => DirectoryExists(path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public bool IsDirectory(ISecurityContext caller, string path) => DirectoryExists(caller, path);
 
     /// <inheritdoc/>
-    public void CreateDirectory(string path) => Run(_source.CreateFolderAsync(ToSource(path)));
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public void CreateDirectory(ISecurityContext caller, string path) => Run(_source.CreateFolderAsync(ToSource(path)));
 
     /// <inheritdoc/>
-    public void DeleteFile(string path) => Run(_source.DeleteAsync(ToSource(path)));
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public void DeleteFile(ISecurityContext caller, string path) => Run(_source.DeleteAsync(ToSource(path)));
 
     /// <inheritdoc/>
-    public void DeleteDirectory(string path) => Run(_source.DeleteFolderAsync(ToSource(path)));
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public void DeleteDirectory(ISecurityContext caller, string path) => Run(_source.DeleteFolderAsync(ToSource(path)));
 
     /// <inheritdoc/>
-    public void MoveFile(string sourcePath, string destinationPath) => Run(_source.RenameAsync(ToSource(sourcePath), ToSource(destinationPath)));
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="sourcePath">
+    /// The path to move from.
+    /// </param>
+    /// <param name="destinationPath">
+    /// The path to move to.
+    /// </param>
+    public void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath) => Run(_source.RenameAsync(ToSource(sourcePath), ToSource(destinationPath)));
 
     /// <inheritdoc/>
-    public void MoveDirectory(string sourcePath, string destinationPath) => Run(_source.RenameAsync(ToSource(sourcePath), ToSource(destinationPath)));
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="sourcePath">
+    /// The path to move from.
+    /// </param>
+    /// <param name="destinationPath">
+    /// The path to move to.
+    /// </param>
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath) => Run(_source.RenameAsync(ToSource(sourcePath), ToSource(destinationPath)));
 
     /// <inheritdoc/>
-    public IEnumerable<string> EnumerateFileSystemEntries(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path)
     {
         IReadOnlyList<FileMetadata> entries = Run(_source.ListAsync(ToSource(path)));
         string[] result = new string[entries.Count];
@@ -134,7 +203,14 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     }
 
     /// <inheritdoc/>
-    public BackendFileInfo? GetFileInfo(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public BackendFileInfo? GetFileInfo(ISecurityContext caller, string path)
     {
         FileMetadata? entry = Entry(path);
         if (entry == null || entry.IsDirectory)
@@ -150,7 +226,20 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     }
 
     /// <inheritdoc/>
-    public FileStream OpenFile(string path, FileMode mode, FileAccess access)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    /// <param name="mode">
+    /// How to open the file.
+    /// </param>
+    /// <param name="access">
+    /// The access wanted.
+    /// </param>
+    public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
     {
         string sourcePath = ToSource(path);
         bool write = access != FileAccess.Read || mode != FileMode.Open;
@@ -237,7 +326,11 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// True when the source gives both.
     /// </returns>
-    public bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool TryGetSpace(ISecurityContext caller, string path, out long freeBytes, out long totalBytes)
     {
         FileSourceDescription d = _source.Describe();
         freeBytes = d.FreeBytes ?? 0;
@@ -246,11 +339,18 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     }
 
     /// <inheritdoc/>
-    public IDictionary<string, object>? GetObjectProperties(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path)
     {
         if (!_holdsProperties)
         {
-            return XatSidecar.Read(this, path);
+            return XatSidecar.Read(this, caller, path);
         }
 
         IReadOnlyDictionary<string, string> text = Run(_source.GetPropertiesAsync(ToSource(path)));
@@ -265,11 +365,21 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     }
 
     /// <inheritdoc/>
-    public void SetObjectProperties(string path, IDictionary<string, object> propertyBag)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    /// <param name="propertyBag">
+    /// The properties to store.
+    /// </param>
+    public void SetObjectProperties(ISecurityContext caller, string path, IDictionary<string, object> propertyBag)
     {
         if (!_holdsProperties)
         {
-            XatSidecar.Write(this, path, propertyBag);
+            XatSidecar.Write(this, caller, path, propertyBag);
             return;
         }
 
@@ -286,22 +396,39 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     }
 
     /// <inheritdoc/>
-    public void MoveObjectProperties(string fromPath, string toPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="fromPath">
+    /// The path the object had.
+    /// </param>
+    /// <param name="toPath">
+    /// The path the object has now.
+    /// </param>
+    public void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath)
     {
         // A source that holds properties moves them with the file itself.
         if (!_holdsProperties)
         {
-            XatSidecar.Move(this, fromPath, toPath);
+            XatSidecar.Move(this, caller, fromPath, toPath);
         }
     }
 
     /// <inheritdoc/>
-    public void DeleteObjectProperties(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public void DeleteObjectProperties(ISecurityContext caller, string path)
     {
         // A source that holds properties drops them with the file itself.
         if (!_holdsProperties)
         {
-            XatSidecar.Delete(this, path);
+            XatSidecar.Delete(this, caller, path);
         }
     }
 

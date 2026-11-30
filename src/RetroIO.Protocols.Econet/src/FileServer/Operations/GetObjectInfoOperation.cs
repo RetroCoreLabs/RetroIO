@@ -119,8 +119,8 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
             return FileServerReply.ObjectInfoNotFound();
         }
 
-        bool isDir = context.FileSystem.DirectoryExists(unixPath);
-        bool isFile = !isDir && context.FileSystem.FileExists(unixPath);
+        bool isDir = context.FileSystem.DirectoryExists(session.Caller, unixPath);
+        bool isFile = !isDir && context.FileSystem.FileExists(session.Caller, unixPath);
         if (!isDir && !isFile)
         {
             if (command == 6)
@@ -141,17 +141,17 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
         byte monthYear = 0;
         if (isFile)
         {
-            AcornAttributeStore.TryReadAttributes(context.FileSystem, unixPath, out load, out exec, out length, out access);
+            AcornAttributeStore.TryReadAttributes(context.FileSystem, session.Caller, unixPath, out load, out exec, out length, out access);
             if (length == 0)
             {
-                RetroIO.Server.Core.FileSystem.BackendFileInfo? info = context.FileSystem.GetFileInfo(unixPath);
+                RetroIO.Server.Core.FileSystem.BackendFileInfo? info = context.FileSystem.GetFileInfo(session.Caller, unixPath);
                 length = (int)(info?.Length ?? 0);
                 if (info?.LastWriteTimeUtc != null)
                     AcornPath.EncodeFileDate(info.LastWriteTimeUtc.Value, out day, out monthYear);
             }
             else
             {
-                RetroIO.Server.Core.FileSystem.BackendFileInfo? info = context.FileSystem.GetFileInfo(unixPath);
+                RetroIO.Server.Core.FileSystem.BackendFileInfo? info = context.FileSystem.GetFileInfo(session.Caller, unixPath);
                 if (info?.LastWriteTimeUtc != null)
                     AcornPath.EncodeFileDate(info.LastWriteTimeUtc.Value, out day, out monthYear);
             }
@@ -159,7 +159,7 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
 
         // The owner byte of commands 4, 5 and 96 is 0 for the owner or a system user, 0xFF for anyone else.
         // The owner byte of command 6 is 0 for the owner only, a system user is not counted.
-        ushort owner = ObjectOwnership.GetOwner(context, unixPath);
+        ushort owner = ObjectOwnership.GetOwner(context, session.Caller, unixPath);
         bool isOwner = ObjectOwnership.IsEffectiveOwner(session, owner);
         bool isDirectoryOwner = ObjectOwnership.IsOwner(session, owner);
 
@@ -180,7 +180,7 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
         {
             CatalogueEnumerator.WriteCatalogueDirName10(
                 dirName10, context.FileSystem, session, unixPath, context.Discs.GetDiscDirectoryPath(session.CurrentDisc));
-            int count = CatalogueEnumerator.CountEntries(context.FileSystem, unixPath);
+            int count = CatalogueEnumerator.CountEntries(context.FileSystem, session.Caller, unixPath);
             entryCount = (byte)Math.Min(count, 255);
         }
 

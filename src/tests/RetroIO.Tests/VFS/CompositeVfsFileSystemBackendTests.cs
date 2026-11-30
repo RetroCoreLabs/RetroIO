@@ -13,6 +13,7 @@ using NUnit.Framework;
 using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Providers.FileSources;
 using RetroIO.Storage.Providers;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.VFS;
 
@@ -69,10 +70,10 @@ public sealed class CompositeVfsFileSystemBackendTests
     [Test]
     public void Root_EnumeratesDiscDirectories()
     {
-        Assert.That(_composite.DirectoryExists(Root), Is.True);
-        Assert.That(_composite.IsDirectory(Root), Is.True);
+        Assert.That(_composite.DirectoryExists(SystemSecurityContext.Instance, Root), Is.True);
+        Assert.That(_composite.IsDirectory(SystemSecurityContext.Instance, Root), Is.True);
 
-        string[] leaves = _composite.EnumerateFileSystemEntries(Root)
+        string[] leaves = _composite.EnumerateFileSystemEntries(SystemSecurityContext.Instance, Root)
             .Select(e => _composite.GetFileName(e))
             .ToArray();
 
@@ -82,25 +83,25 @@ public sealed class CompositeVfsFileSystemBackendTests
     [Test]
     public void Routes_ToCorrectDisc_WithIsolation()
     {
-        Assert.That(_composite.FileExists(Root + "/0AAA/HELLO"), Is.True);
-        Assert.That(_composite.FileExists(Root + "/1BBB/WORLD"), Is.True);
+        Assert.That(_composite.FileExists(SystemSecurityContext.Instance, Root + "/0AAA/HELLO"), Is.True);
+        Assert.That(_composite.FileExists(SystemSecurityContext.Instance, Root + "/1BBB/WORLD"), Is.True);
 
         // A file on disc 0 is NOT visible on disc 1 and vice versa.
-        Assert.That(_composite.FileExists(Root + "/0AAA/WORLD"), Is.False);
-        Assert.That(_composite.FileExists(Root + "/1BBB/HELLO"), Is.False);
+        Assert.That(_composite.FileExists(SystemSecurityContext.Instance, Root + "/0AAA/WORLD"), Is.False);
+        Assert.That(_composite.FileExists(SystemSecurityContext.Instance, Root + "/1BBB/HELLO"), Is.False);
     }
 
     [Test]
     public void DiscRoot_IsADirectory()
     {
-        Assert.That(_composite.DirectoryExists(Root + "/0AAA"), Is.True);
-        Assert.That(_composite.IsDirectory(Root + "/1BBB"), Is.True);
+        Assert.That(_composite.DirectoryExists(SystemSecurityContext.Instance, Root + "/0AAA"), Is.True);
+        Assert.That(_composite.IsDirectory(SystemSecurityContext.Instance, Root + "/1BBB"), Is.True);
     }
 
     [Test]
     public void OpenFile_Read_RoutesToDisc()
     {
-        using FileStream s = _composite.OpenFile(Root + "/1BBB/WORLD", FileMode.Open, FileAccess.Read);
+        using FileStream s = _composite.OpenFile(SystemSecurityContext.Instance, Root + "/1BBB/WORLD", FileMode.Open, FileAccess.Read);
         using MemoryStream ms = new MemoryStream();
         s.CopyTo(ms);
 
@@ -110,7 +111,7 @@ public sealed class CompositeVfsFileSystemBackendTests
     [Test]
     public void OpenFile_Write_RoutesToCorrectMount()
     {
-        using (FileStream s = _composite.OpenFile(Root + "/0AAA/NEW", FileMode.Create, FileAccess.Write))
+        using (FileStream s = _composite.OpenFile(SystemSecurityContext.Instance, Root + "/0AAA/NEW", FileMode.Create, FileAccess.Write))
         {
             byte[] b = Encoding.ASCII.GetBytes("added");
             s.Write(b, 0, b.Length);
@@ -123,7 +124,7 @@ public sealed class CompositeVfsFileSystemBackendTests
     [Test]
     public void CreateDirectory_RoutesToDisc()
     {
-        _composite.CreateDirectory(Root + "/1BBB/SUB");
+        _composite.CreateDirectory(SystemSecurityContext.Instance, Root + "/1BBB/SUB");
 
         Assert.That(Directory.Exists(Path.Combine(_disc1Dir, "SUB")), Is.True);
     }
@@ -131,7 +132,7 @@ public sealed class CompositeVfsFileSystemBackendTests
     [Test]
     public void OpenFile_AtRoot_Throws()
     {
-        Assert.Throws<UnauthorizedAccessException>(() => _composite.OpenFile(Root, FileMode.Open, FileAccess.Read));
+        Assert.Throws<UnauthorizedAccessException>(() => _composite.OpenFile(SystemSecurityContext.Instance, Root, FileMode.Open, FileAccess.Read));
     }
 }
 

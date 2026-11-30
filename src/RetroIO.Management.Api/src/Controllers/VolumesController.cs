@@ -8,6 +8,7 @@
 using Microsoft.AspNetCore.Mvc;
 using RetroIO.Management.Contracts;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Management.Api.Controllers;
 
@@ -41,29 +42,54 @@ public class VolumesController : ControllerBase
     }
 
     /// <summary>
+    /// Makes the context that says who is asking, from the signed-in user of this request: the user
+    /// ID, the user name and whether the user is an administrator. The management API lets only
+    /// administrators in, and its token carries no groups. A request with no signed-in user (only a
+    /// test that calls the controller directly) gets the anonymous context.
+    /// </summary>
+    /// <returns>
+    /// The context for this request.
+    /// </returns>
+    private ISecurityContext RequestCaller()
+    {
+        System.Security.Claims.ClaimsPrincipal? user = HttpContext?.User;
+        string? userId = user?.FindFirst(ManagementAuth.UserIdClaim)?.Value;
+        if (string.IsNullOrEmpty(userId))
+        {
+            return AnonymousSecurityContext.Instance;
+        }
+
+        string? name = user!.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+        bool isAdmin = string.Equals(user.FindFirst(ManagementAuth.AdminClaim)?.Value, "true", StringComparison.Ordinal);
+        return new UserSecurityContext(userId, name, null, isAdmin);
+    }
+
+    /// <summary>
     /// List all volumes (disk images) in the volumes directory
     /// </summary>
     [HttpGet]
     public ActionResult<ApiResponse<VolumeListResponse>> GetVolumes()
     {
+        // Who is asking: the signed-in administrator, made once for this request.
+        ISecurityContext caller = RequestCaller();
         try
         {
-            if (!_fileSystem.DirectoryExists(_volumesPath))
+            if (!_fileSystem.DirectoryExists(caller, _volumesPath))
             {
                 Directory.CreateDirectory(_volumesPath);
             }
 
             var volumes = new List<VolumeDto>();
-            var entries = _fileSystem.EnumerateFileSystemEntries(_volumesPath);
+            var entries = _fileSystem.EnumerateFileSystemEntries(caller, _volumesPath);
 
             foreach (var entry in entries)
             {
-                if (_fileSystem.IsDirectory(entry))
+                if (_fileSystem.IsDirectory(caller, entry))
                 {
                     continue; // Skip directories
                 }
 
-                var fileInfo = _fileSystem.GetFileInfo(entry);
+                var fileInfo = _fileSystem.GetFileInfo(caller, entry);
                 if (fileInfo == null)
                 {
                     continue;
@@ -105,6 +131,8 @@ public class VolumesController : ControllerBase
     [HttpPost("browse")]
     public ActionResult<ApiResponse<VolumeContentsResponse>> BrowseVolume([FromBody] VolumeContentsRequest request)
     {
+        // Who is asking: the signed-in administrator, made once for this request.
+        ISecurityContext caller = RequestCaller();
         try
         {
             var path = request.Path;
@@ -118,19 +146,19 @@ public class VolumesController : ControllerBase
                 return BadRequest(ApiResponse<VolumeContentsResponse>.Fail("Invalid path", "INVALID_PATH"));
             }
 
-            if (!_fileSystem.DirectoryExists(fullPath))
+            if (!_fileSystem.DirectoryExists(caller, fullPath))
             {
                 return NotFound(ApiResponse<VolumeContentsResponse>.Fail("Directory not found", "DIRECTORY_NOT_FOUND"));
             }
 
             var entries = new List<VolumeEntryDto>();
-            var fileSystemEntries = _fileSystem.EnumerateFileSystemEntries(fullPath);
+            var fileSystemEntries = _fileSystem.EnumerateFileSystemEntries(caller, fullPath);
 
             foreach (var entry in fileSystemEntries)
             {
                 var fileName = _fileSystem.GetFileName(entry);
-                var isDirectory = _fileSystem.IsDirectory(entry);
-                var fileInfo = _fileSystem.GetFileInfo(entry);
+                var isDirectory = _fileSystem.IsDirectory(caller, entry);
+                var fileInfo = _fileSystem.GetFileInfo(caller, entry);
 
                 entries.Add(new VolumeEntryDto
                 {
@@ -165,6 +193,8 @@ public class VolumesController : ControllerBase
     [HttpGet("info")]
     public ActionResult<ApiResponse<VolumeDto>> GetVolumeInfo([FromQuery] string path)
     {
+        // Who is asking: the signed-in administrator, made once for this request.
+        ISecurityContext caller = RequestCaller();
         try
         {
             var fullPath = _fileSystem.GetFullPath(path);
@@ -177,12 +207,12 @@ public class VolumesController : ControllerBase
                 return BadRequest(ApiResponse<VolumeDto>.Fail("Invalid path", "INVALID_PATH"));
             }
 
-            if (!_fileSystem.FileExists(fullPath))
+            if (!_fileSystem.FileExists(caller, fullPath))
             {
                 return NotFound(ApiResponse<VolumeDto>.Fail("Volume not found", "VOLUME_NOT_FOUND"));
             }
 
-            var fileInfo = _fileSystem.GetFileInfo(fullPath);
+            var fileInfo = _fileSystem.GetFileInfo(caller, fullPath);
             if (fileInfo == null)
             {
                 return NotFound(ApiResponse<VolumeDto>.Fail("Volume not found", "VOLUME_NOT_FOUND"));

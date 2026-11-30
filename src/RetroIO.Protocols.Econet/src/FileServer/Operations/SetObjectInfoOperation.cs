@@ -73,7 +73,7 @@ public sealed class SetObjectInfoOperation : IFileServerOperation
         byte command = parameters[0];
         string path = AcornPath.ReadCrTerminatedString(parameters.Slice(1));
         if (!context.Paths.TryResolve(session, path, call.FsRequest.ResolvedCwd(session, context.Configuration.ManyHandles), out string unixPath, out _, out _) ||
-            !context.FileSystem.FileExists(unixPath))
+            !context.FileSystem.FileExists(session.Caller, unixPath))
         {
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }
@@ -86,7 +86,7 @@ public sealed class SetObjectInfoOperation : IFileServerOperation
                 uint exec = (uint)(parameters[5] | (parameters[6] << 8) | (parameters[7] << 16) | (parameters[8] << 24));
                 // Bytes 9 to 11 are the length. They are skipped: the length of a file is the size of the file (no length is stored).
                 byte access = parameters.Length > 12 ? parameters[12] : context.Configuration.DefaultFilePerm;
-                AcornAttributeStore.WriteAttributes(context.FileSystem, unixPath, load, exec, access);
+                AcornAttributeStore.WriteAttributes(context.FileSystem, session.Caller, unixPath, load, exec, access);
             }
         }
 

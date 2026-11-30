@@ -247,16 +247,16 @@ public sealed class EconetFileSourceTests
         using RetroIO.Storage.Core.FileSources.IFileSource source = RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "SYST", string.Empty, "test");
 
         await source.CreateFolderAsync("/BOX");
-        Assert.That(_fileSystem.DirectoryExists(home + "/BOX"), Is.True, "made through Create directory");
+        Assert.That(_fileSystem.DirectoryExists(SystemSecurityContext.Instance, home + "/BOX"), Is.True, "made through Create directory");
 
         await source.RenameAsync("/HELLO", "/BOX/GREET");
-        Assert.That(_fileSystem.FileExists(home + "/HELLO"), Is.False);
-        Assert.That(_fileSystem.FileExists(home + "/BOX/GREET"), Is.True, "moved by *RENAME");
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, home + "/HELLO"), Is.False);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, home + "/BOX/GREET"), Is.True, "moved by *RENAME");
 
         await source.DeleteAsync("/BOX/GREET");
-        Assert.That(_fileSystem.FileExists(home + "/BOX/GREET"), Is.False, "gone through Delete object");
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, home + "/BOX/GREET"), Is.False, "gone through Delete object");
         await source.DeleteFolderAsync("/BOX");
-        Assert.That(_fileSystem.DirectoryExists(home + "/BOX"), Is.False);
+        Assert.That(_fileSystem.DirectoryExists(SystemSecurityContext.Instance, home + "/BOX"), Is.False);
 
         // The server's own refusal comes back with its meaning.
         RetroIO.Storage.Core.FileSources.FileSourceException? error = Assert.ThrowsAsync<RetroIO.Storage.Core.FileSources.FileSourceException>(() => source.DeleteAsync("/NOSUCH"));

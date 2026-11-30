@@ -90,7 +90,7 @@ public sealed class DirCommand : IOsCliCommand
             : AcornDirectoryNavigation.Resolve(call.Session!.AcornCwdPath, argument);
 
         if (!call.Context.Paths.TryResolve(call.Session!, newAcorn, out string unixPath, out _, out _) ||
-            !call.Context.FileSystem.DirectoryExists(unixPath))
+            !call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
             // Wire-format divergence (task 0.4): the later FS reports a failed *DIR as &D6 "Not found";
             // the original 1983 NFS ROM used &FE. Default (LaterFS) keeps the verified &D6 byte; a

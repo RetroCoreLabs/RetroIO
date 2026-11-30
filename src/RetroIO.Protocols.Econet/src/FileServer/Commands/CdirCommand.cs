@@ -76,10 +76,10 @@ public sealed class CdirCommand : IOsCliCommand
         if (string.IsNullOrEmpty(unixPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Bad command");
 
-        if (call.Context.FileSystem.DirectoryExists(unixPath) || call.Context.FileSystem.FileExists(unixPath))
+        if (call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath) || call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Already exists");
 
-        call.Context.FileSystem.CreateDirectory(unixPath);
+        call.Context.FileSystem.CreateDirectory(call.Session!.Caller, unixPath);
 
         // A new directory is owned by the user who made it.
         ObjectOwnership.SetOwner(call.Context, call.Session!, unixPath);

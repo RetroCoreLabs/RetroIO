@@ -13,6 +13,7 @@ using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Tests.TNFS;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -54,7 +55,7 @@ public sealed class FileServerSessionManagerTests
         for (int i = 0; i < 29; i++)
         {
             byte handle = _handles.AllocateHandle(1, 1, true);
-            FileStream stream = _fileSystem.OpenFile("/econet-root/F", FileMode.Open, FileAccess.Read);
+            FileStream stream = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/econet-root/F", FileMode.Open, FileAccess.Read);
             Assert.That(_handles.TryOpen(handle, "/econet-root/F", stream, true, 1, 1, out _), Is.True);
         }
 
@@ -75,7 +76,7 @@ public sealed class FileServerSessionManagerTests
         for (int i = 0; i < 29; i++)
         {
             byte handle = _handles.AllocateHandle(1, 1, true);
-            FileStream stream = _fileSystem.OpenFile("/econet-root/F", FileMode.Open, FileAccess.Read);
+            FileStream stream = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/econet-root/F", FileMode.Open, FileAccess.Read);
             Assert.That(_handles.TryOpen(handle, "/econet-root/F", stream, true, 1, 1, out _), Is.True);
         }
 
@@ -89,8 +90,8 @@ public sealed class FileServerSessionManagerTests
     public void TryOpen_SameHandleNumberForTwoStations_BothSucceedAndStayApart()
     {
         _fileSystem.AddFile("/econet-root/F", [1]);
-        FileStream a = _fileSystem.OpenFile("/econet-root/F", FileMode.Open, FileAccess.Read);
-        FileStream b = _fileSystem.OpenFile("/econet-root/F", FileMode.Open, FileAccess.Read);
+        FileStream a = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/econet-root/F", FileMode.Open, FileAccess.Read);
+        FileStream b = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/econet-root/F", FileMode.Open, FileAccess.Read);
 
         Assert.That(_handles.TryOpen(4, "/econet-root/F", a, true, 1, 1, out _), Is.True);
         Assert.That(_handles.TryOpen(4, "/econet-root/F", b, true, 1, 2, out _), Is.True);
@@ -107,7 +108,7 @@ public sealed class FileServerSessionManagerTests
     public void Close_OfAnotherStationsHandle_IsRefusedAndLeavesItOpen()
     {
         _fileSystem.AddFile("/econet-root/F", [1]);
-        FileStream stream = _fileSystem.OpenFile("/econet-root/F", FileMode.Open, FileAccess.Read);
+        FileStream stream = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/econet-root/F", FileMode.Open, FileAccess.Read);
         Assert.That(_handles.TryOpen(4, "/econet-root/F", stream, true, 1, 1, out _), Is.True);
 
         Assert.That(_handles.Close(1, 2, 4), Is.False, "station 2 does not own station 1's handle 4");
@@ -119,7 +120,7 @@ public sealed class FileServerSessionManagerTests
     public void AllocateHandle_SkipsHandlesThatAreOpen()
     {
         _fileSystem.AddFile("/econet-root/F", [1]);
-        FileStream stream = _fileSystem.OpenFile("/econet-root/F", FileMode.Open, FileAccess.Read);
+        FileStream stream = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/econet-root/F", FileMode.Open, FileAccess.Read);
         Assert.That(_handles.TryOpen(5, "/econet-root/F", stream, true, 1, 1, out _), Is.True);
 
         Assert.That(_handles.AllocateHandle(1, 1, true), Is.EqualTo(4));

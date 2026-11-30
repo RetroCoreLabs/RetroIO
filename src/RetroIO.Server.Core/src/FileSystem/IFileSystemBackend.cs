@@ -5,6 +5,8 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Storage.Core;
+
 namespace RetroIO.Server.Core.FileSystem;
 
 /// <summary>
@@ -16,7 +18,14 @@ public interface IFileSystemBackend
     /// <summary>
     /// Check if a directory exists.
     /// </summary>
-    bool DirectoryExists(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    bool DirectoryExists(ISecurityContext caller, string path);
 
     /// <summary>
     /// Create a directory, including any missing parent directories. Does nothing if it already
@@ -25,7 +34,11 @@ public interface IFileSystemBackend
     /// <param name="path">
     /// The directory path to create.
     /// </param>
-    void CreateDirectory(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void CreateDirectory(ISecurityContext caller, string path);
 
     /// <summary>
     /// Delete a file.
@@ -36,7 +49,11 @@ public interface IFileSystemBackend
     /// <exception cref="System.IO.FileNotFoundException">
     /// Thrown when there is no file at <paramref name="path"/>.
     /// </exception>
-    void DeleteFile(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void DeleteFile(ISecurityContext caller, string path);
 
     /// <summary>
     /// Delete an empty directory.
@@ -50,7 +67,11 @@ public interface IFileSystemBackend
     /// <exception cref="System.IO.IOException">
     /// Thrown when the directory is not empty.
     /// </exception>
-    void DeleteDirectory(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void DeleteDirectory(ISecurityContext caller, string path);
 
     /// <summary>
     /// Move or rename a file.
@@ -67,7 +88,11 @@ public interface IFileSystemBackend
     /// <exception cref="System.IO.IOException">
     /// Thrown when something already exists at <paramref name="destinationPath"/>.
     /// </exception>
-    void MoveFile(string sourcePath, string destinationPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath);
 
     /// <summary>
     /// Move or rename a directory together with everything in it.
@@ -84,17 +109,35 @@ public interface IFileSystemBackend
     /// <exception cref="System.IO.IOException">
     /// Thrown when something already exists at <paramref name="destinationPath"/>.
     /// </exception>
-    void MoveDirectory(string sourcePath, string destinationPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath);
 
     /// <summary>
     /// Check if a file exists.
     /// </summary>
-    bool FileExists(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    bool FileExists(ISecurityContext caller, string path);
 
     /// <summary>
     /// Enumerate all file system entries in a directory.
     /// </summary>
-    IEnumerable<string> EnumerateFileSystemEntries(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path);
 
     /// <summary>
     /// Get the file name from a path.
@@ -104,7 +147,14 @@ public interface IFileSystemBackend
     /// <summary>
     /// Determine if a path represents a directory.
     /// </summary>
-    bool IsDirectory(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    bool IsDirectory(ISecurityContext caller, string path);
 
     /// <summary>
     /// Get information about a file: its length and its times.
@@ -116,12 +166,29 @@ public interface IFileSystemBackend
     /// The length and times of the file, or <c>null</c> when there is no file at <paramref name="path"/>.
     /// A directory is not a file, so it also gives <c>null</c>.
     /// </returns>
-    BackendFileInfo? GetFileInfo(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    BackendFileInfo? GetFileInfo(ISecurityContext caller, string path);
 
     /// <summary>
     /// Open a file stream.
     /// </summary>
-    FileStream OpenFile(string path, FileMode mode, FileAccess access);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    /// <param name="mode">
+    /// How to open the file.
+    /// </param>
+    /// <param name="access">
+    /// The access wanted.
+    /// </param>
+    FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access);
 
     /// <summary>
     /// Get the full path (normalized and resolved).
@@ -155,7 +222,11 @@ public interface IFileSystemBackend
     /// <remarks>
     /// A backend that cannot store attributes on the object reads the .xat file with <see cref="XatSidecar.Read"/>. A backend with native attributes implements all four attribute members together.
     /// </remarks>
-    IDictionary<string, object>? GetObjectProperties(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path);
 
     /// <summary>
     /// Sets the property bag of a file or directory. The bag replaces the bag that was there, and an empty bag removes it.
@@ -166,7 +237,11 @@ public interface IFileSystemBackend
     /// <param name="propertyBag">
     /// The properties to store.
     /// </param>
-    void SetObjectProperties(string path, IDictionary<string, object> propertyBag);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void SetObjectProperties(ISecurityContext caller, string path, IDictionary<string, object> propertyBag);
 
     /// <summary>
     /// Moves the property bag of an object to the new path of the object, when it has one. Call it after the object itself was moved.
@@ -177,7 +252,11 @@ public interface IFileSystemBackend
     /// <param name="toPath">
     /// The path the object has now.
     /// </param>
-    void MoveObjectProperties(string fromPath, string toPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath);
 
     /// <summary>
     /// Removes the property bag of an object, when it has one. Call it after the object itself was deleted.
@@ -185,7 +264,11 @@ public interface IFileSystemBackend
     /// <param name="path">
     /// The path the object had.
     /// </param>
-    void DeleteObjectProperties(string path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    void DeleteObjectProperties(ISecurityContext caller, string path);
 
     /// <summary>
     /// Gives the free and the total space of the storage that holds a path, when the storage knows it.
@@ -207,7 +290,11 @@ public interface IFileSystemBackend
     /// <returns>
     /// True when both are known.
     /// </returns>
-    bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    bool TryGetSpace(ISecurityContext caller, string path, out long freeBytes, out long totalBytes)
     {
         freeBytes = 0;
         totalBytes = 0;

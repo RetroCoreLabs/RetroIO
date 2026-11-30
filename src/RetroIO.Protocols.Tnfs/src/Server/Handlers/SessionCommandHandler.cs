@@ -10,6 +10,7 @@ using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Core.Utils;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Tnfs.Server.Handlers;
 
@@ -104,6 +105,7 @@ public sealed class SessionCommandHandler
         Guid userId = Guid.Empty;  // UNKNOWN by default
         string authenticatedUsername = "UNKNOWN";
         bool isAdmin = false;
+        string[]? groups = null;
 
         // If credentials provided, attempt authentication via event
         if (!string.IsNullOrEmpty(username) && !string.IsNullOrEmpty(password))
@@ -126,6 +128,7 @@ public sealed class SessionCommandHandler
                     userId = authResponse.UserId;
                     authenticatedUsername = authResponse.Username;
                     isAdmin = authResponse.IsAdmin;
+                    groups = authResponse.Groups;
                     _logger.LogInformation("MOUNT request from {IP}: mountPoint='{MountPoint}', user='{User}' authenticated as {UserId}",
                         request.ClientIP, mountPoint, username, userId);
                 }
@@ -168,8 +171,11 @@ public sealed class SessionCommandHandler
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
+        // Who is asking: made once here, used for the check below and kept by the session.
+        ISecurityContext caller = TnfsSession.MakeCaller(userId, authenticatedUsername, isAdmin, groups);
+
         // Validate directory exists using filesystem backend
-        if (!_fileSystem.DirectoryExists(sessionRoot))
+        if (!_fileSystem.DirectoryExists(caller, sessionRoot))
         {
             _logger.LogWarning("MOUNT: Invalid directory '{Path}'", sessionRoot);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
@@ -179,7 +185,7 @@ public sealed class SessionCommandHandler
         TnfsSession session;
         try
         {
-            session = _sessionManager.CreateSession(request.ClientIP, sessionRoot, userId, authenticatedUsername, isAdmin);
+            session = _sessionManager.CreateSession(request.ClientIP, sessionRoot, userId, authenticatedUsername, isAdmin, caller);
         }
         catch (TnfsSessionLimitException ex)
         {

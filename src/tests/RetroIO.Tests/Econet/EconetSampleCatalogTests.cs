@@ -12,6 +12,7 @@ using NUnit.Framework;
 using RetroIO.Protocols.Econet.FileServer;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Tests.TNFS;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -74,9 +75,9 @@ public sealed class EconetSampleCatalogTests
         {
             (string name, string expectedContent) = EconetSampleCatalog.GetSampleTexts()[i];
             string path = fileSystem.CombinePath(userDirectory, name);
-            Assert.That(fileSystem.FileExists(path), Is.True, name);
+            Assert.That(fileSystem.FileExists(SystemSecurityContext.Instance, path), Is.True, name);
 
-            using FileStream stream = fileSystem.OpenFile(path, FileMode.Open, FileAccess.Read);
+            using FileStream stream = fileSystem.OpenFile(SystemSecurityContext.Instance, path, FileMode.Open, FileAccess.Read);
             using MemoryStream buffer = new MemoryStream();
             stream.CopyTo(buffer);
             byte[] bytes = buffer.ToArray();

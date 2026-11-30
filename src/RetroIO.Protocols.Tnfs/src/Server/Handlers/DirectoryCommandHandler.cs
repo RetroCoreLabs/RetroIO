@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 using RetroIO.Server.Core.Utils;
 
 namespace RetroIO.Protocols.Tnfs.Server.Handlers;
@@ -82,7 +83,7 @@ public sealed class DirectoryCommandHandler
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
-        if (!_fileSystem.DirectoryExists(fullPath))
+        if (!_fileSystem.DirectoryExists(session.Caller, fullPath))
         {
             _logger.LogWarning("OPENDIR: Directory '{Path}' not found", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
@@ -100,7 +101,7 @@ public sealed class DirectoryCommandHandler
         try
         {
             // Enumerate directory entries
-            var entries = _fileSystem.EnumerateFileSystemEntries(fullPath);
+            var entries = _fileSystem.EnumerateFileSystemEntries(session.Caller, fullPath);
             session.DirectoryHandles[handle] = new DirectoryHandle
             {
                 IsOpen = true,
@@ -252,8 +253,8 @@ public sealed class DirectoryCommandHandler
         try
         {
             // Get file/directory attributes
-            bool isDirectory = _fileSystem.IsDirectory(entryPath);
-            BackendFileInfo? fileInfo = isDirectory ? null : _fileSystem.GetFileInfo(entryPath);
+            bool isDirectory = _fileSystem.IsDirectory(session.Caller, entryPath);
+            BackendFileInfo? fileInfo = isDirectory ? null : _fileSystem.GetFileInfo(session.Caller, entryPath);
 
             // Build response: flags(1) + size(4) + mtime(4) + ctime(4) + name + 0x00
             // 13 fixed bytes, the name (one byte per ASCII character) and the terminator. A fixed 256 bytes
@@ -394,7 +395,7 @@ public sealed class DirectoryCommandHandler
         {
             // Create directory with default permissions (0755)
             // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
-            _fileSystem.CreateDirectory(fullPath);
+            _fileSystem.CreateDirectory(session.Caller, fullPath);
             _logger.LogDebug("MKDIR: Success - {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS);
         }
@@ -464,7 +465,7 @@ public sealed class DirectoryCommandHandler
         {
             // Remove directory (must be empty)
             // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
-            _fileSystem.DeleteDirectory(fullPath); // an empty folder only
+            _fileSystem.DeleteDirectory(session.Caller, fullPath); // an empty folder only
             _logger.LogDebug("RMDIR: Success - {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS);
         }

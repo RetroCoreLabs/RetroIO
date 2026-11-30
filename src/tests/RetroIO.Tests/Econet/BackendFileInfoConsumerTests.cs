@@ -14,6 +14,7 @@ using RetroIO.Protocols.Econet.Protocol;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -161,7 +162,7 @@ public sealed class BackendFileInfoConsumerTests
     {
         byte[] content = Encoding.ASCII.GetBytes("machine code image");
         _harness.FileSystem.AddFile(ProgUnix, content);
-        AcornAttributeStore.WriteAttributes(_harness.FileSystem, ProgUnix, 0x1900, 0x1900, 0x33);
+        AcornAttributeStore.WriteAttributes(_harness.FileSystem, SystemSecurityContext.Instance, ProgUnix, 0x1900, 0x1900, 0x33);
         BackendSays(777, KnownWriteTime);
 
         byte[] reply = _harness.HandleOsCli("SAVE PROG 1900 1900\r").Payload;

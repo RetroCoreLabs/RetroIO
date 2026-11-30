@@ -6,6 +6,7 @@
 //
 
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer;
 
@@ -34,14 +35,15 @@ public static class FileServerBootstrap
 
         // Through the backend, never System.IO: the backend may be the VFS, Azure or a test double, and
         // its paths are not paths on the host disk.
-        if (!fileSystem.DirectoryExists(rootDirectory))
-            fileSystem.CreateDirectory(rootDirectory);
+        // The server does this for itself (start-up layout, the list of discs, finding users), not for a user, so it asks as the system.
+        if (!fileSystem.DirectoryExists(SystemSecurityContext.Instance, rootDirectory))
+            fileSystem.CreateDirectory(SystemSecurityContext.Instance, rootDirectory);
 
-        if (!fileSystem.DirectoryExists(discPath))
-            fileSystem.CreateDirectory(discPath);
+        if (!fileSystem.DirectoryExists(SystemSecurityContext.Instance, discPath))
+            fileSystem.CreateDirectory(SystemSecurityContext.Instance, discPath);
 
-        if (!fileSystem.DirectoryExists(userPath))
-            fileSystem.CreateDirectory(userPath);
+        if (!fileSystem.DirectoryExists(SystemSecurityContext.Instance, userPath))
+            fileSystem.CreateDirectory(SystemSecurityContext.Instance, userPath);
 
         EconetSampleCatalog.EnsureUserSamples(fileSystem, userPath);
     }

@@ -10,6 +10,7 @@ using RetroIO.Protocols.Econet.FileServer.Discs;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Paths;
 
@@ -140,7 +141,7 @@ public sealed class PathResolver
                 ? namedDiscPath
                 : _fileSystem.GetFullPath(_fileSystem.CombinePath(namedDiscPath, namedRelative));
 
-            return IsServedAndThere(unixPath);
+            return IsServedAndThere(session.Caller, unixPath);
         }
 
         if (trimmed.StartsWith('$'))
@@ -153,7 +154,7 @@ public sealed class PathResolver
         if (TryResolveExplicitDisc(session, acornPath, out string? discBasePath, out string discRelative))
         {
             unixPath = _fileSystem.GetFullPath(_fileSystem.CombinePath(discBasePath!, discRelative));
-            return IsServedAndThere(unixPath);
+            return IsServedAndThere(session.Caller, unixPath);
         }
 
         string fullAcornPath = AcornPath.CombineAcorn(acornBase, trimmed);
@@ -177,7 +178,7 @@ public sealed class PathResolver
             ? discPath
             : _fileSystem.GetFullPath(_fileSystem.CombinePath(discPath, relativeUnix));
 
-        return IsServedAndThere(unixPath);
+        return IsServedAndThere(session.Caller, unixPath);
     }
 
     /// <summary>
@@ -190,14 +191,18 @@ public sealed class PathResolver
     /// <returns>
     /// True when the path is inside the root and is a file or a directory.
     /// </returns>
-    private bool IsServedAndThere(string unixPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    private bool IsServedAndThere(ISecurityContext caller, string unixPath)
     {
         if (!BackendPathContainment.IsInside(_fileSystem, _rootDirectory, unixPath))
         {
             return false;
         }
 
-        return _fileSystem.DirectoryExists(unixPath) || _fileSystem.FileExists(unixPath);
+        return _fileSystem.DirectoryExists(caller, unixPath) || _fileSystem.FileExists(caller, unixPath);
     }
 
     private string GetDiscRootAcorn(FileServerSession session)

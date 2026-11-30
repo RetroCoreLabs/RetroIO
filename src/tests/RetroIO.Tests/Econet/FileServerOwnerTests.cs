@@ -22,6 +22,7 @@ using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Tests.TNFS;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -47,7 +48,7 @@ public sealed class AcornAttributeStoreOwnerTests
     [Test]
     public void ReadOwnership_NoPropertyBag_ReadsOwnerZero()
     {
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out ushort homeOf);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out ushort homeOf);
 
         Assert.That(owner, Is.EqualTo(0));
         Assert.That(homeOf, Is.EqualTo(0));
@@ -56,40 +57,40 @@ public sealed class AcornAttributeStoreOwnerTests
     [Test]
     public void WriteOwnership_KeepsLoadExecAndAccessOfThePropertyBag()
     {
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 0x1900, 0x8023, 0x13);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x1900, 0x8023, 0x13);
 
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 0x42, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x42, 0);
 
-        AcornAttributeStore.TryReadAttributes(_fileSystem, FilePath, out uint load, out uint exec, out int length, out byte access);
+        AcornAttributeStore.TryReadAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, out uint load, out uint exec, out int length, out byte access);
         Assert.That(load, Is.EqualTo(0x1900u));
         Assert.That(exec, Is.EqualTo(0x8023u));
         Assert.That(length, Is.EqualTo(10));
         Assert.That(access, Is.EqualTo(0x13));
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out _);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out _);
         Assert.That(owner, Is.EqualTo(0x42));
     }
 
     [Test]
     public void WriteOwnership_WithNoPropertyBag_MakesOneAndTheAttributesStayAtTheirDefaults()
     {
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 7, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 7, 0);
 
-        AcornAttributeStore.TryReadAttributes(_fileSystem, FilePath, out uint load, out uint exec, out int length, out byte access);
+        AcornAttributeStore.TryReadAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, out uint load, out uint exec, out int length, out byte access);
         Assert.That(load, Is.EqualTo(0u));
         Assert.That(exec, Is.EqualTo(0u));
         Assert.That(length, Is.EqualTo(10), "the real file length");
         Assert.That(access, Is.EqualTo(0x33));
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out _);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out _);
         Assert.That(owner, Is.EqualTo(7));
     }
 
     [Test]
     public void WriteOwnership_CalledTwice_KeepsTheLastOwner()
     {
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 1, 0);
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 2, 9);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 1, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 2, 9);
 
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out ushort homeOf);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out ushort homeOf);
         Assert.That(owner, Is.EqualTo(2));
         Assert.That(homeOf, Is.EqualTo(9));
     }
@@ -97,11 +98,11 @@ public sealed class AcornAttributeStoreOwnerTests
     [Test]
     public void WriteAttributes_WithoutOwner_KeepsTheOwnerAndHomeOwnerThatWereStored()
     {
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 0x42, 0x55);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x42, 0x55);
 
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 1, 2, 0x03);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 1, 2, 0x03);
 
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out ushort homeOf);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out ushort homeOf);
         Assert.That(owner, Is.EqualTo(0x42));
         Assert.That(homeOf, Is.EqualTo(0x55));
     }
@@ -109,11 +110,11 @@ public sealed class AcornAttributeStoreOwnerTests
     [Test]
     public void WriteAttributes_WithOwner_ReplacesTheOwnerAndKeepsTheHomeOwner()
     {
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 0x42, 0x55);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x42, 0x55);
 
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 1, 2, 0x03, 0x77);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 1, 2, 0x03, 0x77);
 
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out ushort homeOf);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out ushort homeOf);
         Assert.That(owner, Is.EqualTo(0x77));
         Assert.That(homeOf, Is.EqualTo(0x55));
     }
@@ -122,9 +123,9 @@ public sealed class AcornAttributeStoreOwnerTests
     public void WriteAttributes_BagWithoutOwner_StaysWithoutAnOwnerProperty()
     {
         // A file that never had an owner keeps reading as the default owner, not as an owner somebody wrote.
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 1, 2, 0x03);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 1, 2, 0x03);
 
-        IDictionary<string, object>? bag = _fileSystem.GetObjectProperties(FilePath);
+        IDictionary<string, object>? bag = _fileSystem.GetObjectProperties(SystemSecurityContext.Instance, FilePath);
         Assert.That(bag, Is.Not.Null);
         Assert.That(bag!.ContainsKey(AcornProperties.Owner), Is.False);
     }
@@ -133,26 +134,26 @@ public sealed class AcornAttributeStoreOwnerTests
     public void MoveAttributes_CarriesTheOwnerToTheNewName()
     {
         _fileSystem.AddFile("/disc/NEW", Encoding.ASCII.GetBytes("x"));
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 0x42, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x42, 0);
 
-        AcornAttributeStore.MoveAttributes(_fileSystem, FilePath, "/disc/NEW");
+        AcornAttributeStore.MoveAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, "/disc/NEW");
 
-        AcornAttributeStore.ReadOwnership(_fileSystem, "/disc/NEW", out ushort owner, out _);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, "/disc/NEW", out ushort owner, out _);
         Assert.That(owner, Is.EqualTo(0x42));
-        Assert.That(_fileSystem.FileExists(XatSidecar.GetXatPath(FilePath)), Is.False);
-        Assert.That(_fileSystem.FileExists(XatSidecar.GetXatPath("/disc/NEW")), Is.True);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, XatSidecar.GetXatPath(FilePath)), Is.False);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, XatSidecar.GetXatPath("/disc/NEW")), Is.True);
     }
 
     [Test]
     public void DeleteAttributes_RemovesTheOwner()
     {
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 0x42, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x42, 0);
 
-        AcornAttributeStore.DeleteAttributes(_fileSystem, FilePath);
+        AcornAttributeStore.DeleteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath);
 
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out _);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out _);
         Assert.That(owner, Is.EqualTo(0));
-        Assert.That(_fileSystem.FileExists(XatSidecar.GetXatPath(FilePath)), Is.False);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, XatSidecar.GetXatPath(FilePath)), Is.False);
     }
 
     [Test]
@@ -182,10 +183,10 @@ public sealed class AcornAttributeStoreOwnerTests
     [Test]
     public void WriteOwnership_KeepsThePropertyBagInTheXatFileBesideTheObject()
     {
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 0x42, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x42, 0);
 
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat"), Is.True);
-        Assert.That(_fileSystem.FileExists(FilePath + ",inf"), Is.False, "no ,inf file is written");
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat"), Is.True);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, FilePath + ",inf"), Is.False, "no ,inf file is written");
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -195,9 +196,9 @@ public sealed class AcornAttributeStoreOwnerTests
     [Test]
     public void XatFile_HoldsTheJsonOfTheNdfsSerializer()
     {
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 0x1900, 0x8023, 0x13, 5);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x1900, 0x8023, 0x13, 5);
 
-        using FileStream stream = _fileSystem.OpenFile("/disc/FILE.xat", FileMode.Open, FileAccess.Read);
+        using FileStream stream = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/disc/FILE.xat", FileMode.Open, FileAccess.Read);
         byte[] buffer = new byte[stream.Length];
         int read = stream.Read(buffer, 0, buffer.Length);
         IDictionary<string, object> bag = RetroIO.Storage.Ndfs.PropertyBags.NdfsXatSerializer.DeserializeFromJson(Encoding.UTF8.GetString(buffer, 0, read));
@@ -227,13 +228,13 @@ public sealed class AcornAttributeStoreOwnerTests
     {
         _fileSystem.AddFile("/disc/FILE.xat", Encoding.UTF8.GetBytes("this is not json"));
 
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out ushort homeOf);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out ushort homeOf);
 
         Assert.That(owner, Is.EqualTo(0));
         Assert.That(homeOf, Is.EqualTo(0));
-        Assert.That(XatSidecar.Read(_fileSystem, FilePath), Is.Null);
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat"), Is.False, "the damaged file is moved away");
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat.bad"), Is.True, "and kept under the .bad name");
+        Assert.That(XatSidecar.Read(_fileSystem, SystemSecurityContext.Instance, FilePath), Is.Null);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat"), Is.False, "the damaged file is moved away");
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat.bad"), Is.True, "and kept under the .bad name");
     }
 
     [Test]
@@ -241,11 +242,11 @@ public sealed class AcornAttributeStoreOwnerTests
     {
         _fileSystem.AddFile("/disc/FILE.xat", new byte[0]);
 
-        IDictionary<string, object>? bag = XatSidecar.Read(_fileSystem, FilePath);
+        IDictionary<string, object>? bag = XatSidecar.Read(_fileSystem, SystemSecurityContext.Instance, FilePath);
 
         Assert.That(bag, Is.Null);
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat"), Is.False);
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat.bad"), Is.True);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat"), Is.False);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat.bad"), Is.True);
     }
 
     [Test]
@@ -253,9 +254,9 @@ public sealed class AcornAttributeStoreOwnerTests
     {
         _fileSystem.AddFile("/disc/FILE.xat", Encoding.UTF8.GetBytes("this is not json"));
 
-        XatSidecar.Read(_fileSystem, FilePath);
+        XatSidecar.Read(_fileSystem, SystemSecurityContext.Instance, FilePath);
 
-        using FileStream stream = _fileSystem.OpenFile("/disc/FILE.xat.bad", FileMode.Open, FileAccess.Read);
+        using FileStream stream = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/disc/FILE.xat.bad", FileMode.Open, FileAccess.Read);
         byte[] buffer = new byte[stream.Length];
         int read = stream.Read(buffer, 0, buffer.Length);
         Assert.That(Encoding.UTF8.GetString(buffer, 0, read), Is.EqualTo("this is not json"));
@@ -267,10 +268,10 @@ public sealed class AcornAttributeStoreOwnerTests
         _fileSystem.AddFile("/disc/FILE.xat.bad", Encoding.UTF8.GetBytes("old damage"));
         _fileSystem.AddFile("/disc/FILE.xat", Encoding.UTF8.GetBytes("new damage"));
 
-        XatSidecar.Read(_fileSystem, FilePath);
+        XatSidecar.Read(_fileSystem, SystemSecurityContext.Instance, FilePath);
 
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat"), Is.False);
-        using FileStream stream = _fileSystem.OpenFile("/disc/FILE.xat.bad", FileMode.Open, FileAccess.Read);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat"), Is.False);
+        using FileStream stream = _fileSystem.OpenFile(SystemSecurityContext.Instance, "/disc/FILE.xat.bad", FileMode.Open, FileAccess.Read);
         byte[] buffer = new byte[stream.Length];
         int read = stream.Read(buffer, 0, buffer.Length);
         Assert.That(Encoding.UTF8.GetString(buffer, 0, read), Is.EqualTo("new damage"));
@@ -279,13 +280,13 @@ public sealed class AcornAttributeStoreOwnerTests
     [Test]
     public void XatRead_GoodFile_IsNotMoved()
     {
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 5, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 5, 0);
 
-        IDictionary<string, object>? bag = XatSidecar.Read(_fileSystem, FilePath);
+        IDictionary<string, object>? bag = XatSidecar.Read(_fileSystem, SystemSecurityContext.Instance, FilePath);
 
         Assert.That(bag, Is.Not.Null);
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat"), Is.True);
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat.bad"), Is.False);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat"), Is.True);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat.bad"), Is.False);
     }
 
     [Test]
@@ -293,11 +294,11 @@ public sealed class AcornAttributeStoreOwnerTests
     {
         _fileSystem.AddFile("/disc/FILE.xat", Encoding.UTF8.GetBytes("this is not json"));
 
-        AcornAttributeStore.WriteOwnership(_fileSystem, FilePath, 0x42, 0);
+        AcornAttributeStore.WriteOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x42, 0);
 
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat.bad"), Is.True);
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat"), Is.True);
-        AcornAttributeStore.ReadOwnership(_fileSystem, FilePath, out ushort owner, out _);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat.bad"), Is.True);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat"), Is.True);
+        AcornAttributeStore.ReadOwnership(_fileSystem, SystemSecurityContext.Instance, FilePath, out ushort owner, out _);
         Assert.That(owner, Is.EqualTo(0x42));
     }
 
@@ -306,10 +307,10 @@ public sealed class AcornAttributeStoreOwnerTests
     {
         _fileSystem.AddFile("/disc/FILE.xat", new byte[0]);
 
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 0x1900, 0x8023, 0x13);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x1900, 0x8023, 0x13);
 
-        Assert.That(_fileSystem.FileExists("/disc/FILE.xat.bad"), Is.True);
-        AcornAttributeStore.TryReadAttributes(_fileSystem, FilePath, out uint load, out uint exec, out _, out byte access);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat.bad"), Is.True);
+        AcornAttributeStore.TryReadAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, out uint load, out uint exec, out _, out byte access);
         Assert.That(load, Is.EqualTo(0x1900u));
         Assert.That(exec, Is.EqualTo(0x8023u));
         Assert.That(access, Is.EqualTo(0x13));
@@ -319,11 +320,11 @@ public sealed class AcornAttributeStoreOwnerTests
     public void TryReadAttributes_LengthFollowsTheFileWhenItGrows()
     {
         // No length is stored: the length is the size of the file, never a stored number.
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 0x1900, 0x8023, 0x13);
-        AcornAttributeStore.TryReadAttributes(_fileSystem, FilePath, out _, out _, out int before, out _);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 0x1900, 0x8023, 0x13);
+        AcornAttributeStore.TryReadAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, out _, out _, out int before, out _);
 
         _fileSystem.AddFile(FilePath, Encoding.ASCII.GetBytes("0123456789ABCDEF"));
-        AcornAttributeStore.TryReadAttributes(_fileSystem, FilePath, out _, out _, out int after, out _);
+        AcornAttributeStore.TryReadAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, out _, out _, out int after, out _);
 
         Assert.That(before, Is.EqualTo(10));
         Assert.That(after, Is.EqualTo(16));
@@ -335,8 +336,8 @@ public sealed class AcornAttributeStoreOwnerTests
         for (int i = 0; i < AcornProperties.All.Length; i++)
             Assert.That(AcornProperties.All[i].Key, Is.Not.EqualTo("acorn.length"));
 
-        AcornAttributeStore.WriteAttributes(_fileSystem, FilePath, 1, 2, 0x03);
-        IDictionary<string, object>? bag = _fileSystem.GetObjectProperties(FilePath);
+        AcornAttributeStore.WriteAttributes(_fileSystem, SystemSecurityContext.Instance, FilePath, 1, 2, 0x03);
+        IDictionary<string, object>? bag = _fileSystem.GetObjectProperties(SystemSecurityContext.Instance, FilePath);
         Assert.That(bag, Is.Not.Null);
         Assert.That(bag!.ContainsKey("acorn.length"), Is.False);
     }
@@ -391,8 +392,8 @@ public sealed class FileServerOwnerTests
     // Makes HELLO a file with the given access byte and owner.
     private void SeedHello(byte access, ushort owner)
     {
-        AcornAttributeStore.WriteAttributes(_harness.FileSystem, HelloPath, 0, 0, access);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, HelloPath, owner, 0);
+        AcornAttributeStore.WriteAttributes(_harness.FileSystem, SystemSecurityContext.Instance, HelloPath, 0, 0, access);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, HelloPath, owner, 0);
     }
 
     private static byte[] InfoRequest(byte command, string name)
@@ -460,7 +461,7 @@ public sealed class FileServerOwnerTests
     {
         // Command 6 tests the owner only, a system user is not counted for the directory header.
         _harness.LoginAsSyst();
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory, OtherUser, 0);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory, OtherUser, 0);
 
         byte[] reply = _harness.Send(FileServerOpcodes.GetObjectInfo, [6, 13]).Payload;
 
@@ -471,7 +472,7 @@ public sealed class FileServerOwnerTests
     public void GetObjectInfo_Cmd6_DirectoryOwnedByTheCaller_OwnerByteIsZero()
     {
         _harness.LoginAsUser();
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory, LoggedInUserIndex(), 0);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory, LoggedInUserIndex(), 0);
 
         byte[] reply = _harness.Send(FileServerOpcodes.GetObjectInfo, [6, 13]).Payload;
 
@@ -500,7 +501,7 @@ public sealed class FileServerOwnerTests
 
     private ushort OwnerOf(string unixPath)
     {
-        AcornAttributeStore.ReadOwnership(_harness.FileSystem, unixPath, out ushort owner, out _);
+        AcornAttributeStore.ReadOwnership(_harness.FileSystem, SystemSecurityContext.Instance, unixPath, out ushort owner, out _);
         return owner;
     }
 
@@ -538,7 +539,7 @@ public sealed class FileServerOwnerTests
 
         Assert.That(final, Is.Not.Null);
         Assert.That(OwnerOf(UserDirectory + "/DATA"), Is.EqualTo(LoggedInUserIndex()));
-        AcornAttributeStore.TryReadAttributes(_harness.FileSystem, UserDirectory + "/DATA", out _, out _, out int length, out _);
+        AcornAttributeStore.TryReadAttributes(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory + "/DATA", out _, out _, out int length, out _);
         Assert.That(length, Is.EqualTo(5));
     }
 
@@ -580,7 +581,7 @@ public sealed class FileServerOwnerTests
     {
         _harness.LoginAsUser();
         _harness.FileSystem.AddDirectory(UserDirectory + "/OLD");
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory + "/OLD", OtherUser, 0);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory + "/OLD", OtherUser, 0);
 
         _harness.Send(FileServerOpcodes.CreateDir, [0, (byte)'O', (byte)'L', (byte)'D', 13]);
 
@@ -619,7 +620,7 @@ public sealed class FileServerOwnerTests
         byte[] reply = _harness.Send(FileServerOpcodes.Delete, Encoding.ASCII.GetBytes("HELLO\r")).Payload;
 
         Assert.That(reply[1], Is.EqualTo(0));
-        Assert.That(_harness.FileSystem.FileExists(XatSidecar.GetXatPath(HelloPath)), Is.False);
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, XatSidecar.GetXatPath(HelloPath)), Is.False);
         _harness.FileSystem.AddFile(HelloPath, Encoding.ASCII.GetBytes("new"));
         Assert.That(OwnerOf(HelloPath), Is.EqualTo(0));
     }
@@ -677,7 +678,7 @@ public sealed class FileServerOwnerTests
 
         List<string> entries = ExamineTextEntries();
 
-        Assert.That(_harness.FileSystem.FileExists(XatSidecar.GetXatPath(HelloPath)), Is.True, "the .xat file is there to be hidden");
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, XatSidecar.GetXatPath(HelloPath)), Is.True, "the .xat file is there to be hidden");
         for (int i = 0; i < entries.Count; i++)
             Assert.That(entries[i], Does.Not.Contain(".xat"), entries[i]);
         Assert.That(ExamineTextLine("HELLO"), Is.Not.Empty);
@@ -702,8 +703,8 @@ public sealed class FileServerOwnerTests
         _harness.FileSystem.AddFile(HelloPath + ",inf", text);
 
         Assert.That(ExamineTextLine("HELLO,inf"), Is.Not.Empty, "an ordinary file, listed");
-        Assert.That(_harness.FileSystem.FileExists(HelloPath + ",inf"), Is.True, "and not removed");
-        AcornAttributeStore.TryReadAttributes(_harness.FileSystem, HelloPath, out uint load, out uint exec, out _, out byte access);
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, HelloPath + ",inf"), Is.True, "and not removed");
+        AcornAttributeStore.TryReadAttributes(_harness.FileSystem, SystemSecurityContext.Instance, HelloPath, out uint load, out uint exec, out _, out byte access);
         Assert.That(load, Is.EqualTo(0u));
         Assert.That(exec, Is.EqualTo(0u));
         Assert.That(access, Is.EqualTo(AcornAttributeStore.DefaultAccess));
@@ -837,7 +838,7 @@ public sealed class FileServerOwnerTests
         SetFlags(FileServerConfiguration.FlagMdfsFunctions);
         _harness.LoginAsUser();
         _harness.FileSystem.AddDirectory(UserDirectory + "/SUB");
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory + "/SUB", 0x0009, 0);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory + "/SUB", 0x0009, 0);
 
         byte[] entry = BinaryEntry("SUB");
 
@@ -865,7 +866,7 @@ public sealed class FileServerOwnerTests
 
     private ushort HomeOwnerOf(string unixPath)
     {
-        AcornAttributeStore.ReadOwnership(_harness.FileSystem, unixPath, out _, out ushort homeOf);
+        AcornAttributeStore.ReadOwnership(_harness.FileSystem, SystemSecurityContext.Instance, unixPath, out _, out ushort homeOf);
         return homeOf;
     }
 
@@ -894,7 +895,7 @@ public sealed class FileServerOwnerTests
     public void Login_AcornHomeSet_ExistingHomeOwnerIsKept()
     {
         SetFlags(FileServerConfiguration.FlagMdfsFunctions | FileServerConfiguration.FlagAcornHome);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory, 0x0007, OtherUser);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory, 0x0007, OtherUser);
 
         _harness.LoginAsUser();
 
@@ -906,21 +907,21 @@ public sealed class FileServerOwnerTests
     public void GetOwner_AcornHomeSet_ObjectBelowAHomeDirectoryIsOwnedByTheHomeUser()
     {
         SetFlags(FileServerConfiguration.FlagMdfsFunctions | FileServerConfiguration.FlagAcornHome);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory, 0, 0x0077);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, HelloPath, 0x1111, 0);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory, 0, 0x0077);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, HelloPath, 0x1111, 0);
 
-        Assert.That(ObjectOwnership.GetOwner(_harness.Context, HelloPath), Is.EqualTo(0x0077));
-        Assert.That(ObjectOwnership.GetOwner(_harness.Context, UserDirectory), Is.EqualTo(0x0077), "the home directory itself too");
+        Assert.That(ObjectOwnership.GetOwner(_harness.Context, SystemSecurityContext.Instance, HelloPath), Is.EqualTo(0x0077));
+        Assert.That(ObjectOwnership.GetOwner(_harness.Context, SystemSecurityContext.Instance, UserDirectory), Is.EqualTo(0x0077), "the home directory itself too");
     }
 
     [Test]
     public void GetOwner_AcornHomeClear_TheStoredOwnerStands()
     {
         SetFlags(FileServerConfiguration.FlagMdfsFunctions);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory, 0, 0x0077);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, HelloPath, 0x1111, 0);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory, 0, 0x0077);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, HelloPath, 0x1111, 0);
 
-        Assert.That(ObjectOwnership.GetOwner(_harness.Context, HelloPath), Is.EqualTo(0x1111));
+        Assert.That(ObjectOwnership.GetOwner(_harness.Context, SystemSecurityContext.Instance, HelloPath), Is.EqualTo(0x1111));
     }
 
     [Test]
@@ -930,11 +931,11 @@ public sealed class FileServerOwnerTests
         _harness.FileSystem.AddDirectory(UserDirectory + "/A");
         _harness.FileSystem.AddDirectory(UserDirectory + "/A/B");
         _harness.FileSystem.AddFile(UserDirectory + "/A/B/DEEP", Encoding.ASCII.GetBytes("x"));
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory + "/A", 0, 0x0055);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory + "/A/B/DEEP", 0x2222, 0);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory + "/A", 0, 0x0055);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory + "/A/B/DEEP", 0x2222, 0);
 
-        Assert.That(ObjectOwnership.GetOwner(_harness.Context, UserDirectory + "/A/B/DEEP"), Is.EqualTo(0x0055));
-        Assert.That(ObjectOwnership.GetOwner(_harness.Context, HelloPath), Is.EqualTo(0), "HELLO is not below A and USER has no home owner");
+        Assert.That(ObjectOwnership.GetOwner(_harness.Context, SystemSecurityContext.Instance, UserDirectory + "/A/B/DEEP"), Is.EqualTo(0x0055));
+        Assert.That(ObjectOwnership.GetOwner(_harness.Context, SystemSecurityContext.Instance, HelloPath), Is.EqualTo(0), "HELLO is not below A and USER has no home owner");
     }
 
     [Test]
@@ -942,10 +943,10 @@ public sealed class FileServerOwnerTests
     {
         // The home owner is taken from the first directory with a home owner on the way down and is not replaced.
         SetFlags(FileServerConfiguration.FlagMdfsFunctions | FileServerConfiguration.FlagAcornHome);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, DiscRoot, 0, 0x0011);
-        AcornAttributeStore.WriteOwnership(_harness.FileSystem, UserDirectory, 0, 0x0022);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, DiscRoot, 0, 0x0011);
+        AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory, 0, 0x0022);
 
-        Assert.That(ObjectOwnership.GetOwner(_harness.Context, HelloPath), Is.EqualTo(0x0011));
+        Assert.That(ObjectOwnership.GetOwner(_harness.Context, SystemSecurityContext.Instance, HelloPath), Is.EqualTo(0x0011));
     }
 
     [Test]
@@ -1038,6 +1039,6 @@ public sealed class FileServerOwnerTests
         byte[] reply = _harness.HandleOsCli("SETHOME USER NOSUCH\r").Payload;
 
         Assert.That(reply[1], Is.Not.EqualTo(0));
-        Assert.That(_harness.FileSystem.FileExists(XatSidecar.GetXatPath(UserDirectory + "/NOSUCH")), Is.False);
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, XatSidecar.GetXatPath(UserDirectory + "/NOSUCH")), Is.False);
     }
 }

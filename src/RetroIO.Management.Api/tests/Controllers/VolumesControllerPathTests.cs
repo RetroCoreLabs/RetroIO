@@ -11,6 +11,7 @@ using Moq;
 using RetroIO.Management.Api.Controllers;
 using RetroIO.Management.Contracts;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Management.Api.Tests.Controllers;
 
@@ -32,8 +33,8 @@ public class VolumesControllerPathTests
     public void SetUp()
     {
         _backend = new Mock<IFileSystemBackend>();
-        _backend.Setup(b => b.DirectoryExists(It.IsAny<string>()))
-            .Returns<string>(p =>
+        _backend.Setup(b => b.DirectoryExists(It.IsAny<ISecurityContext>(), It.IsAny<string>()))
+            .Returns<ISecurityContext, string>((c, p) =>
             {
                 // The first path the controller asks about is its own volumes folder.
                 if (_volumesPath.Length == 0)
@@ -42,10 +43,10 @@ public class VolumesControllerPathTests
             });
         _backend.Setup(b => b.GetFileName(It.IsAny<string>())).Returns<string>(Path.GetFileName);
         _backend.Setup(b => b.GetFullPath(It.IsAny<string>())).Returns<string>(p => p);
-        _backend.Setup(b => b.FileExists(It.IsAny<string>())).Returns(true);
-        _backend.Setup(b => b.IsDirectory(It.IsAny<string>())).Returns(false);
-        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<string>())).Returns(Array.Empty<string>());
-        _backend.Setup(b => b.GetFileInfo(It.IsAny<string>())).Returns(new BackendFileInfo(10, null, null, null));
+        _backend.Setup(b => b.FileExists(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(true);
+        _backend.Setup(b => b.IsDirectory(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(false);
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(Array.Empty<string>());
+        _backend.Setup(b => b.GetFileInfo(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(new BackendFileInfo(10, null, null, null));
 
         _controller = new VolumesController(_backend.Object, new Mock<ILogger<VolumesController>>().Object);
         _controller.GetVolumes();

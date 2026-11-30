@@ -14,6 +14,7 @@ using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Handlers;
 
@@ -67,7 +68,7 @@ public sealed class ExamineCommandHandler
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
         }
 
-        List<string> names = CatalogueEnumerator.ListSortedNames(_context.FileSystem, unixPath);
+        List<string> names = CatalogueEnumerator.ListSortedNames(_context.FileSystem, session.Caller, unixPath);
 
         // arg 3 = human-readable "long" text format used by *CAT ("%-10s %4s/%-2s\0").
         if (arg == 3)
@@ -80,7 +81,7 @@ public sealed class ExamineCommandHandler
         for (int i = start; i < names.Count && examined < count; i++)
         {
             CatalogueEnumerator.WriteEntry(
-                _context.FileSystem,
+                _context.FileSystem, session.Caller,
                 entryBuffer.AsSpan(entryOffset, 27),
                 unixPath,
                 names[i],
@@ -91,7 +92,7 @@ public sealed class ExamineCommandHandler
             // With the flag clear the reference puts an internal number there, which this server does not have (bytes stay 0).
             if (_context.Configuration.MdfsFunctions)
             {
-                ushort owner = ObjectOwnership.GetOwner(_context, _context.FileSystem.CombinePath(unixPath, names[i]));
+                ushort owner = ObjectOwnership.GetOwner(_context, session.Caller, _context.FileSystem.CombinePath(unixPath, names[i]));
                 Span<byte> entry = entryBuffer.AsSpan(entryOffset, 27);
                 entry[21] = (byte)(owner & 0xFF);
                 entry[22] = (byte)((owner & 0x700) >> 3);
@@ -124,14 +125,14 @@ public sealed class ExamineCommandHandler
         {
             string name = names[i];
             string fullPath = _context.FileSystem.CombinePath(unixPath, name);
-            bool isDirectory = _context.FileSystem.IsDirectory(fullPath);
+            bool isDirectory = _context.FileSystem.IsDirectory(session.Caller, fullPath);
 
             byte perm = isDirectory ? defaultDirPerm : defaultFilePerm;
-            if (!isDirectory && !AcornAttributeStore.TryReadAttributes(_context.FileSystem, fullPath, out _, out _, out _, out perm))
+            if (!isDirectory && !AcornAttributeStore.TryReadAttributes(_context.FileSystem, session.Caller, fullPath, out _, out _, out _, out perm))
                 perm = defaultFilePerm;
 
             // The owner test is the effective owner test, so a system user counts as the owner.
-            bool isOwner = ObjectOwnership.IsEffectiveOwner(session, ObjectOwnership.GetOwner(_context, fullPath));
+            bool isOwner = ObjectOwnership.IsEffectiveOwner(session, ObjectOwnership.GetOwner(_context, session.Caller, fullPath));
             entries.AddRange(Encoding.ASCII.GetBytes(FormatTextEntry(name, isDirectory, perm, _context.Configuration, isOwner)));
             entries.Add(0);
             examined++;

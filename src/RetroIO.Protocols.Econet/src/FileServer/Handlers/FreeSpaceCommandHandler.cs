@@ -12,6 +12,7 @@ using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Handlers;
 
@@ -75,7 +76,7 @@ public sealed class FreeSpaceCommandHandler
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Unsupported, "No such disc"));
 
         string discPath = _context.Discs.GetDiscDirectoryPath(disc.Index);
-        if (!TryQueryDiscSpace(discPath, out uint free, out uint extent))
+        if (!TryQueryDiscSpace(session.Caller, discPath, out uint free, out uint extent))
         {
             free = UnknownSpaceSectors;
             extent = UnknownSpaceSectors;
@@ -103,7 +104,7 @@ public sealed class FreeSpaceCommandHandler
     /// </remarks>
     public const uint UnknownSpaceSectors = 100 * 1024 * 1024 / 256;
 
-    private bool TryQueryDiscSpace(string discPath, out uint free, out uint extent)
+    private bool TryQueryDiscSpace(ISecurityContext caller, string discPath, out uint free, out uint extent)
     {
         free = 0;
         extent = 0;
@@ -111,7 +112,7 @@ public sealed class FreeSpaceCommandHandler
         {
             // The disc's own storage answers (a host folder's drive, a disk image, a TNFS share), not
             // the drive this computer runs on.
-            if (!_context.FileSystem.TryGetSpace(discPath, out long freeBytes, out long totalBytes))
+            if (!_context.FileSystem.TryGetSpace(caller, discPath, out long freeBytes, out long totalBytes))
                 return false;
 
             long freeUnits = freeBytes / 256;

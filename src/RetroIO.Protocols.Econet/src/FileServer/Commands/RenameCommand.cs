@@ -73,19 +73,19 @@ public sealed class RenameCommand : IOsCliCommand
         if (string.IsNullOrEmpty(toPath))
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
-        if (call.Context.FileSystem.FileExists(toPath) || call.Context.FileSystem.DirectoryExists(toPath))
+        if (call.Context.FileSystem.FileExists(call.Session!.Caller, toPath) || call.Context.FileSystem.DirectoryExists(call.Session!.Caller, toPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Already exists");
 
         // Through the backend: the paths belong to it and need not be paths on the host disk.
-        if (call.Context.FileSystem.FileExists(fromPath))
-            call.Context.FileSystem.MoveFile(fromPath, toPath);
-        else if (call.Context.FileSystem.DirectoryExists(fromPath))
-            call.Context.FileSystem.MoveDirectory(fromPath, toPath);
+        if (call.Context.FileSystem.FileExists(call.Session!.Caller, fromPath))
+            call.Context.FileSystem.MoveFile(call.Session!.Caller, fromPath, toPath);
+        else if (call.Context.FileSystem.DirectoryExists(call.Session!.Caller, fromPath))
+            call.Context.FileSystem.MoveDirectory(call.Session!.Caller, fromPath, toPath);
         else
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
         // The attribute file (here the property bag with the owner and the other Acorn attributes) is renamed with the object.
-        AcornAttributeStore.MoveAttributes(call.Context.FileSystem, fromPath, toPath);
+        AcornAttributeStore.MoveAttributes(call.Context.FileSystem, call.Session!.Caller, fromPath, toPath);
 
         return FileServerReply.Success();
     }

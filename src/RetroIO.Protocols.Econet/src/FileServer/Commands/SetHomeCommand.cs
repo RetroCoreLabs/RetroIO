@@ -95,7 +95,7 @@ public sealed class SetHomeCommand : IOsCliCommand
         {
             bool cleared = call.Context.Users.TrySetHome(targetUserId, string.Empty);
             if (cleared && oldHomeUnix != null)
-                ObjectOwnership.SetHomeOwner(call.Context, oldHomeUnix, 0);
+                ObjectOwnership.SetHomeOwner(call.Context, call.Session!.Caller, oldHomeUnix, 0);
 
             return StoreReply(cleared);
         }
@@ -103,7 +103,7 @@ public sealed class SetHomeCommand : IOsCliCommand
         // Validate the directory resolves for the acting session, exactly as *DIR does.
         string acorn = AcornDirectoryNavigation.Resolve(call.Session!.AcornHomePath, dir);
         if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _) ||
-            !call.Context.FileSystem.DirectoryExists(unixPath))
+            !call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
             return FileServerReply.Error(FileServerErrors.BadDirectory, "Bad directory");
         }
@@ -114,10 +114,10 @@ public sealed class SetHomeCommand : IOsCliCommand
             // The old home loses its home owner and the new home gets the user,
             // except a disc root ("Don't set it on root!"). This is done whatever the AcornHome flag says.
             if (oldHomeUnix != null)
-                ObjectOwnership.SetHomeOwner(call.Context, oldHomeUnix, 0);
+                ObjectOwnership.SetHomeOwner(call.Context, call.Session!.Caller, oldHomeUnix, 0);
 
             if (!ObjectOwnership.IsDiscRoot(call.Context, unixPath))
-                ObjectOwnership.SetHomeOwner(call.Context, unixPath, target.UserIndex);
+                ObjectOwnership.SetHomeOwner(call.Context, call.Session!.Caller, unixPath, target.UserIndex);
         }
 
         return StoreReply(stored);
@@ -132,7 +132,7 @@ public sealed class SetHomeCommand : IOsCliCommand
 
         string oldAcorn = AcornDirectoryNavigation.Resolve(call.Session!.AcornHomePath, target.Home);
         if (call.Context.Paths.TryResolve(call.Session!, oldAcorn, out string oldUnix, out _, out _) &&
-            call.Context.FileSystem.DirectoryExists(oldUnix))
+            call.Context.FileSystem.DirectoryExists(call.Session!.Caller, oldUnix))
         {
             return oldUnix;
         }

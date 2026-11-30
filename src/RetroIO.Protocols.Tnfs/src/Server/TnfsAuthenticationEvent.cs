@@ -61,6 +61,12 @@ public sealed class TnfsAuthenticationResponse
     public bool IsAdmin { get; set; }
 
     /// <summary>
+    /// The IDs of the groups the user belongs to, in the "D" text form of a GUID. Empty when the user
+    /// belongs to no group or when authentication failed.
+    /// </summary>
+    public string[] Groups { get; set; } = Array.Empty<string>();
+
+    /// <summary>
     /// Error message if authentication failed
     /// </summary>
     public string? ErrorMessage { get; set; }
@@ -77,17 +83,21 @@ public sealed class TnfsAuthenticationResponse
     /// <param name="isAdmin">
     /// True when the user is an administrator.
     /// </param>
+    /// <param name="groups">
+    /// The IDs of the groups the user belongs to, or null for none.
+    /// </param>
     /// <returns>
     /// A response with IsAuthenticated set to true.
     /// </returns>
-    public static TnfsAuthenticationResponse Success(Guid userId, string username, bool isAdmin = false)
+    public static TnfsAuthenticationResponse Success(Guid userId, string username, bool isAdmin = false, string[]? groups = null)
     {
         return new TnfsAuthenticationResponse
         {
             IsAuthenticated = true,
             UserId = userId,
             Username = username,
-            IsAdmin = isAdmin
+            IsAdmin = isAdmin,
+            Groups = groups ?? Array.Empty<string>()
         };
     }
 

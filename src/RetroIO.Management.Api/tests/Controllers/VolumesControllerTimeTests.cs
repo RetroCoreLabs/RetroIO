@@ -11,6 +11,7 @@ using Moq;
 using RetroIO.Management.Api.Controllers;
 using RetroIO.Management.Contracts;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Management.Api.Tests.Controllers;
 
@@ -31,8 +32,8 @@ public class VolumesControllerTimeTests
     public void SetUp()
     {
         _backend = new Mock<IFileSystemBackend>();
-        _backend.Setup(b => b.DirectoryExists(It.IsAny<string>()))
-            .Returns<string>(p =>
+        _backend.Setup(b => b.DirectoryExists(It.IsAny<ISecurityContext>(), It.IsAny<string>()))
+            .Returns<ISecurityContext, string>((c, p) =>
             {
                 // The first path the controller asks about is its own volumes folder.
                 if (_volumesPath.Length == 0)
@@ -41,8 +42,8 @@ public class VolumesControllerTimeTests
             });
         _backend.Setup(b => b.GetFileName(It.IsAny<string>())).Returns<string>(Path.GetFileName);
         _backend.Setup(b => b.GetFullPath(It.IsAny<string>())).Returns<string>(p => p);
-        _backend.Setup(b => b.FileExists(It.IsAny<string>())).Returns(true);
-        _backend.Setup(b => b.IsDirectory(It.IsAny<string>())).Returns(false);
+        _backend.Setup(b => b.FileExists(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(true);
+        _backend.Setup(b => b.IsDirectory(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(false);
 
         _controller = new VolumesController(_backend.Object, new Mock<ILogger<VolumesController>>().Object);
     }
@@ -50,7 +51,7 @@ public class VolumesControllerTimeTests
     private string VolumeFile()
     {
         // Ask once so the controller reveals its folder, then name a file inside it.
-        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<string>())).Returns(Array.Empty<string>());
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(Array.Empty<string>());
         _controller.GetVolumes();
         Assert.That(_volumesPath, Is.Not.Empty);
         return Path.Combine(_volumesPath, "DISK.d64");
@@ -58,7 +59,7 @@ public class VolumesControllerTimeTests
 
     private void BackendKnowsFile(string path, long length, DateTime? lastWriteUtc)
     {
-        _backend.Setup(b => b.GetFileInfo(path)).Returns(new BackendFileInfo(length, null, lastWriteUtc, null));
+        _backend.Setup(b => b.GetFileInfo(It.IsAny<ISecurityContext>(), path)).Returns(new BackendFileInfo(length, null, lastWriteUtc, null));
     }
 
     private static T Data<T>(ActionResult<ApiResponse<T>> result)
@@ -78,7 +79,7 @@ public class VolumesControllerTimeTests
     {
         string file = VolumeFile();
         BackendKnowsFile(file, 1024, WrittenUtc);
-        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<string>())).Returns(new[] { file });
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(new[] { file });
 
         VolumeListResponse data = Data(_controller.GetVolumes());
 
@@ -96,7 +97,7 @@ public class VolumesControllerTimeTests
     {
         string file = VolumeFile();
         BackendKnowsFile(file, 1024, null);
-        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<string>())).Returns(new[] { file });
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<ISecurityContext>(), It.IsAny<string>())).Returns(new[] { file });
 
         VolumeListResponse data = Data(_controller.GetVolumes());
 
@@ -114,7 +115,7 @@ public class VolumesControllerTimeTests
         string unknown = Path.Combine(_volumesPath, "OTHER.d64");
         BackendKnowsFile(file, 10, WrittenUtc);
         BackendKnowsFile(unknown, 20, null);
-        _backend.Setup(b => b.EnumerateFileSystemEntries(_volumesPath)).Returns(new[] { file, unknown });
+        _backend.Setup(b => b.EnumerateFileSystemEntries(It.IsAny<ISecurityContext>(), _volumesPath)).Returns(new[] { file, unknown });
 
         VolumeContentsResponse data = Data(_controller.BrowseVolume(new VolumeContentsRequest { Path = _volumesPath }));
 

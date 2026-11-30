@@ -70,16 +70,16 @@ public sealed class EconetVfsDiscsTests
         _vfs = vfs;
 
         // Virtual root lists the synthesised disc dirs (Index+AcornName).
-        string[] leaves = composite.EnumerateFileSystemEntries(Root)
+        string[] leaves = composite.EnumerateFileSystemEntries(SystemSecurityContext.Instance, Root)
             .Select(e => composite.GetFileName(e))
             .ToArray();
         Assert.That(leaves, Is.EquivalentTo(new[] { "0AAA", "1BBB" }));
 
         // Each disc's file is reachable, and NOT visible on the other disc.
-        Assert.That(composite.FileExists(Root + "/0AAA/F0"), Is.True);
-        Assert.That(composite.FileExists(Root + "/1BBB/F1"), Is.True);
-        Assert.That(composite.FileExists(Root + "/0AAA/F1"), Is.False);
-        Assert.That(composite.FileExists(Root + "/1BBB/F0"), Is.False);
+        Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/0AAA/F0"), Is.True);
+        Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/1BBB/F1"), Is.True);
+        Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/0AAA/F1"), Is.False);
+        Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/1BBB/F0"), Is.False);
     }
 
     [Test]
@@ -102,15 +102,15 @@ public sealed class EconetVfsDiscsTests
 
         // Read-only disc rejects a write up front...
         Assert.Throws<UnauthorizedAccessException>(
-            () => composite.OpenFile(Root + "/0AAA/NEW.TXT", FileMode.Create, FileAccess.Write));
+            () => composite.OpenFile(SystemSecurityContext.Instance, Root + "/0AAA/NEW.TXT", FileMode.Create, FileAccess.Write));
         Assert.That(File.Exists(Path.Combine(_disc0Dir, "NEW.TXT")), Is.False);
-        Assert.Throws<UnauthorizedAccessException>(() => composite.CreateDirectory(Root + "/0AAA/NODIR"));
+        Assert.Throws<UnauthorizedAccessException>(() => composite.CreateDirectory(SystemSecurityContext.Instance, Root + "/0AAA/NODIR"));
 
         // ...while reads on that same disc still work.
-        Assert.That(composite.FileExists(Root + "/0AAA/F0"), Is.True);
+        Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/0AAA/F0"), Is.True);
 
         // The writable disc accepts a write.
-        using (FileStream s = composite.OpenFile(Root + "/1BBB/NEW.TXT", FileMode.Create, FileAccess.Write))
+        using (FileStream s = composite.OpenFile(SystemSecurityContext.Instance, Root + "/1BBB/NEW.TXT", FileMode.Create, FileAccess.Write))
         {
             byte[] b = System.Text.Encoding.ASCII.GetBytes("ok");
             s.Write(b, 0, b.Length);
@@ -141,7 +141,7 @@ public sealed class EconetVfsDiscsTests
         _vfs = vfs;
 
         // The referenced native mount is served as disc 0AAA — its file is reachable.
-        Assert.That(composite.FileExists(Root + "/0AAA/F0"), Is.True);
+        Assert.That(composite.FileExists(SystemSecurityContext.Instance, Root + "/0AAA/F0"), Is.True);
     }
 
     [Test]
@@ -167,7 +167,7 @@ public sealed class EconetVfsDiscsTests
         _vfs = vfs;
 
         Assert.Throws<UnauthorizedAccessException>(
-            () => composite.OpenFile(Root + "/0AAA/NEW.TXT", FileMode.Create, FileAccess.Write));
+            () => composite.OpenFile(SystemSecurityContext.Instance, Root + "/0AAA/NEW.TXT", FileMode.Create, FileAccess.Write));
     }
 
     [Test]

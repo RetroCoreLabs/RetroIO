@@ -11,6 +11,7 @@ using RetroIO.Protocols.Econet.Common;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -40,7 +41,7 @@ public sealed class RunAndInfoTests
         _harness.FileSystem.AddFile(InvadersUnix, Encoding.ASCII.GetBytes("invaders code"));
 
         _harness.FileSystem.AddFile(ProgUnix, ProgContent);
-        AcornAttributeStore.WriteAttributes(_harness.FileSystem, ProgUnix, LoadAddress, ExecAddress, Access);
+        AcornAttributeStore.WriteAttributes(_harness.FileSystem, SystemSecurityContext.Instance, ProgUnix, LoadAddress, ExecAddress, Access);
     }
 
     [Test]

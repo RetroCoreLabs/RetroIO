@@ -7,6 +7,7 @@
 
 using System.Globalization;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Metadata;
 
@@ -68,22 +69,26 @@ public static class AcornAttributeStore
     /// <returns>
     /// True when the object has attributes or the file itself exists, otherwise false.
     /// </returns>
-    public static bool TryReadAttributes(IFileSystemBackend fileSystem, string unixPath, out uint load, out uint exec, out int length, out byte access)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static bool TryReadAttributes(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath, out uint load, out uint exec, out int length, out byte access)
     {
         load = 0;
         exec = 0;
         length = 0;
         access = DefaultAccess;
 
-        if (fileSystem.FileExists(unixPath))
+        if (fileSystem.FileExists(caller, unixPath))
         {
-            BackendFileInfo? info = fileSystem.GetFileInfo(unixPath);
+            BackendFileInfo? info = fileSystem.GetFileInfo(caller, unixPath);
             length = (int)(info?.Length ?? 0);
         }
 
-        IDictionary<string, object>? bag = LoadBag(fileSystem, unixPath);
+        IDictionary<string, object>? bag = LoadBag(fileSystem, caller, unixPath);
         if (bag == null)
-            return fileSystem.FileExists(unixPath);
+            return fileSystem.FileExists(caller, unixPath);
 
         if (TryGetNumber(bag, AcornProperties.Load, out long storedLoad))
             load = (uint)storedLoad;
@@ -113,11 +118,15 @@ public static class AcornAttributeStore
     /// <param name="access">
     /// The access byte.
     /// </param>
-    public static void WriteAttributes(IFileSystemBackend fileSystem, string unixPath, uint load, uint exec, byte access)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void WriteAttributes(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath, uint load, uint exec, byte access)
     {
-        IDictionary<string, object> bag = LoadBag(fileSystem, unixPath) ?? new Dictionary<string, object>();
+        IDictionary<string, object> bag = LoadBag(fileSystem, caller, unixPath) ?? new Dictionary<string, object>();
         SetAttributeKeys(bag, load, exec, access);
-        fileSystem.SetObjectProperties(unixPath, bag);
+        fileSystem.SetObjectProperties(caller, unixPath, bag);
     }
 
     /// <summary>
@@ -141,12 +150,16 @@ public static class AcornAttributeStore
     /// <param name="owner">
     /// The user number of the new owner.
     /// </param>
-    public static void WriteAttributes(IFileSystemBackend fileSystem, string unixPath, uint load, uint exec, byte access, ushort owner)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void WriteAttributes(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath, uint load, uint exec, byte access, ushort owner)
     {
-        IDictionary<string, object> bag = LoadBag(fileSystem, unixPath) ?? new Dictionary<string, object>();
+        IDictionary<string, object> bag = LoadBag(fileSystem, caller, unixPath) ?? new Dictionary<string, object>();
         SetAttributeKeys(bag, load, exec, access);
         bag[AcornProperties.Owner] = (int)owner;
-        fileSystem.SetObjectProperties(unixPath, bag);
+        fileSystem.SetObjectProperties(caller, unixPath, bag);
     }
 
     /// <summary>
@@ -167,12 +180,16 @@ public static class AcornAttributeStore
     /// <remarks>
     /// Owner and homeof start at 0 and are replaced only by what the attribute store holds.
     /// </remarks>
-    public static void ReadOwnership(IFileSystemBackend fileSystem, string unixPath, out ushort owner, out ushort homeOf)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void ReadOwnership(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath, out ushort owner, out ushort homeOf)
     {
         owner = DefaultOwner;
         homeOf = 0;
 
-        IDictionary<string, object>? bag = LoadBag(fileSystem, unixPath);
+        IDictionary<string, object>? bag = LoadBag(fileSystem, caller, unixPath);
         if (bag == null)
             return;
 
@@ -197,12 +214,16 @@ public static class AcornAttributeStore
     /// <param name="homeOf">
     /// The user number whose home directory this is, 0 for none.
     /// </param>
-    public static void WriteOwnership(IFileSystemBackend fileSystem, string unixPath, ushort owner, ushort homeOf)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void WriteOwnership(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath, ushort owner, ushort homeOf)
     {
-        IDictionary<string, object> bag = LoadBag(fileSystem, unixPath) ?? new Dictionary<string, object>();
+        IDictionary<string, object> bag = LoadBag(fileSystem, caller, unixPath) ?? new Dictionary<string, object>();
         bag[AcornProperties.Owner] = (int)owner;
         bag[AcornProperties.HomeOf] = (int)homeOf;
-        fileSystem.SetObjectProperties(unixPath, bag);
+        fileSystem.SetObjectProperties(caller, unixPath, bag);
     }
 
     /// <summary>
@@ -220,9 +241,13 @@ public static class AcornAttributeStore
     /// <remarks>
     /// The attribute file is renamed with the object.
     /// </remarks>
-    public static void MoveAttributes(IFileSystemBackend fileSystem, string fromPath, string toPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void MoveAttributes(IFileSystemBackend fileSystem, ISecurityContext caller, string fromPath, string toPath)
     {
-        fileSystem.MoveObjectProperties(fromPath, toPath);
+        fileSystem.MoveObjectProperties(caller, fromPath, toPath);
     }
 
     /// <summary>
@@ -237,9 +262,13 @@ public static class AcornAttributeStore
     /// <remarks>
     /// The attribute file is removed with the object.
     /// </remarks>
-    public static void DeleteAttributes(IFileSystemBackend fileSystem, string unixPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void DeleteAttributes(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath)
     {
-        fileSystem.DeleteObjectProperties(unixPath);
+        fileSystem.DeleteObjectProperties(caller, unixPath);
     }
 
     /// <summary>
@@ -261,9 +290,9 @@ public static class AcornAttributeStore
     }
 
     // Returns the bag of the object, or null when it has none.
-    private static IDictionary<string, object>? LoadBag(IFileSystemBackend fileSystem, string unixPath)
+    private static IDictionary<string, object>? LoadBag(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath)
     {
-        return fileSystem.GetObjectProperties(unixPath);
+        return fileSystem.GetObjectProperties(caller, unixPath);
     }
 
     private static void SetAttributeKeys(IDictionary<string, object> bag, uint load, uint exec, byte access)

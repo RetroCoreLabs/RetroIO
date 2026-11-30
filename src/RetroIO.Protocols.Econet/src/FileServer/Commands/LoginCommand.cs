@@ -154,7 +154,7 @@ public sealed class LoginCommand : IOsCliCommand
         {
             string acornHome = AcornDirectoryNavigation.Resolve(session.AcornHomePath, profile.Home);
             if (context.Paths.TryResolve(session, acornHome, out string homeUnix, out _, out _) &&
-                context.FileSystem.DirectoryExists(homeUnix))
+                context.FileSystem.DirectoryExists(session.Caller, homeUnix))
             {
                 session.AcornHomePath = acornHome;
                 session.AcornCwdPath = acornHome;
@@ -168,7 +168,7 @@ public sealed class LoginCommand : IOsCliCommand
         {
             string acornLib = AcornDirectoryNavigation.Resolve(session.AcornLibPath, profile.Lib);
             if (context.Paths.TryResolve(session, acornLib, out string libUnix, out _, out _) &&
-                context.FileSystem.DirectoryExists(libUnix))
+                context.FileSystem.DirectoryExists(session.Caller, libUnix))
             {
                 session.AcornLibPath = acornLib;
                 session.LibraryDirectoryUnix = libUnix;

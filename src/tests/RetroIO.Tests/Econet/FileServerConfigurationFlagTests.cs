@@ -14,6 +14,7 @@ using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -308,7 +309,7 @@ public sealed class FileServerConfigurationFlagTests
     {
         // The object type is tested: only directories are masked. The file has access 0x13, the
         // same bits that a directory shows as D/.
-        AcornAttributeStore.WriteAttributes(_harness.FileSystem, "/econet-root/0RetroFS/USER/HELLO", 0, 0, 0x13);
+        AcornAttributeStore.WriteAttributes(_harness.FileSystem, SystemSecurityContext.Instance, "/econet-root/0RetroFS/USER/HELLO", 0, 0, 0x13);
         SetFlags(FileServerConfiguration.FlagMdfsFunctions | FileServerConfiguration.FlagAcornDir);
         _harness.LoginAsSyst();
 

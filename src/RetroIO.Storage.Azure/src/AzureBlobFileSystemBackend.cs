@@ -10,6 +10,7 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Logging;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Storage.Azure;
 
@@ -100,7 +101,14 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <summary>
     /// Check if a directory exists by checking if any blobs have this prefix
     /// </summary>
-    public bool DirectoryExists(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public bool DirectoryExists(ISecurityContext caller, string path)
     {
         var prefix = NormalizePath(path);
 
@@ -137,7 +145,11 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <exception cref="System.IO.FileNotFoundException">
     /// Thrown when there is no blob at <paramref name="path"/>.
     /// </exception>
-    public void DeleteFile(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteFile(ISecurityContext caller, string path)
     {
         var blobClient = _containerClient.GetBlobClient(NormalizePath(path));
         if (!blobClient.Exists())
@@ -155,7 +167,11 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <exception cref="NotImplementedException">
     /// Always thrown: a blob container has no real directories, and deleting the marker blob of one is not written yet.
     /// </exception>
-    public void DeleteDirectory(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteDirectory(ISecurityContext caller, string path)
     {
         throw new NotImplementedException("Deleting a directory in blob storage is not implemented yet.");
     }
@@ -172,7 +188,11 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <exception cref="NotImplementedException">
     /// Always thrown: a blob has no rename; copy and delete is not written yet.
     /// </exception>
-    public void MoveFile(string sourcePath, string destinationPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath)
     {
         throw new NotImplementedException("Renaming a blob (copy, then delete) is not implemented yet.");
     }
@@ -189,7 +209,11 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <exception cref="NotImplementedException">
     /// Always thrown: renaming a directory means renaming every blob under it, which is not written yet.
     /// </exception>
-    public void MoveDirectory(string sourcePath, string destinationPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath)
     {
         throw new NotImplementedException("Renaming a directory in blob storage is not implemented yet.");
     }
@@ -205,7 +229,11 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <param name="path">
     /// The directory path to create.
     /// </param>
-    public void CreateDirectory(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void CreateDirectory(ISecurityContext caller, string path)
     {
         var prefix = NormalizePath(path);
         if (string.IsNullOrEmpty(prefix))
@@ -231,7 +259,14 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <summary>
     /// Check if a file exists (as a blob)
     /// </summary>
-    public bool FileExists(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public bool FileExists(ISecurityContext caller, string path)
     {
         var blobName = NormalizePath(path);
 
@@ -257,7 +292,14 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// Enumerate all file system entries in a directory
     /// Returns both files (blobs) and subdirectories (prefixes)
     /// </summary>
-    public IEnumerable<string> EnumerateFileSystemEntries(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path)
     {
         var prefix = NormalizePath(path);
 
@@ -306,7 +348,14 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// Determine if a path represents a directory
     /// Checks if path exists as a prefix (has child blobs)
     /// </summary>
-    public bool IsDirectory(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public bool IsDirectory(ISecurityContext caller, string path)
     {
         var prefix = NormalizePath(path);
 
@@ -334,7 +383,14 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <summary>
     /// Get the length and times of a file from the blob properties
     /// </summary>
-    public BackendFileInfo? GetFileInfo(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    public BackendFileInfo? GetFileInfo(ISecurityContext caller, string path)
     {
         var blobName = NormalizePath(path);
 
@@ -372,7 +428,20 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// Downloads blob to temp file for reading, creates temp file for writing
     /// Upload occurs when stream is disposed
     /// </summary>
-    public FileStream OpenFile(string path, FileMode mode, FileAccess access)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    /// <param name="mode">
+    /// How to open the file.
+    /// </param>
+    /// <param name="access">
+    /// The access wanted.
+    /// </param>
+    public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
     {
         var blobName = NormalizePath(path);
         var blobClient = _containerClient.GetBlobClient(blobName);
@@ -466,8 +535,12 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// The property bag, or null when the object has none.
     /// </returns>
-    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, caller, path);
 
     /// <summary>
     /// Writes the property bag of a file or directory to its .xat file.
@@ -478,8 +551,12 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <param name="propertyBag">
     /// The properties to store. An empty bag removes the .xat file.
     /// </param>
-    public void SetObjectProperties(string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, path, propertyBag);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void SetObjectProperties(ISecurityContext caller, string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, caller, path, propertyBag);
 
     /// <summary>
     /// Moves the .xat file of an object to the new name of the object.
@@ -490,8 +567,12 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <param name="toPath">
     /// The path the object has now.
     /// </param>
-    public void MoveObjectProperties(string fromPath, string toPath)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, fromPath, toPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, caller, fromPath, toPath);
 
     /// <summary>
     /// Removes the .xat file of an object.
@@ -499,6 +580,10 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     /// <param name="path">
     /// The path the object had.
     /// </param>
-    public void DeleteObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, caller, path);
 }

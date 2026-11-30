@@ -7,6 +7,7 @@
 
 using System.Collections.Concurrent;
 using System.Net;
+using RetroIO.Storage.Core;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using RetroIO.Protocols.Tnfs.Protocol;
@@ -77,7 +78,30 @@ public sealed class SessionManager : IDisposable
     /// <exception cref="TnfsSessionLimitException">
     /// The session table is full and no expired session could be removed.
     /// </exception>
-    public TnfsSession CreateSession(IPAddress clientIP, string rootPath, Guid userId = default, string username = "UNKNOWN", bool isAdmin = false)
+    /// <param name="clientIP">
+    /// The address of the client.
+    /// </param>
+    /// <param name="rootPath">
+    /// The folder the session is rooted at.
+    /// </param>
+    /// <param name="userId">
+    /// The ID of the mounted user, or an empty ID when no user was given.
+    /// </param>
+    /// <param name="username">
+    /// The name of the mounted user.
+    /// </param>
+    /// <param name="isAdmin">
+    /// True when the user is an administrator.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking, made once for the session and passed with every storage call. When null it is
+    /// made here from <paramref name="userId"/>, <paramref name="username"/> and <paramref name="isAdmin"/>
+    /// with no groups (see <see cref="TnfsSession.MakeCaller"/>).
+    /// </param>
+    /// <returns>
+    /// The new session.
+    /// </returns>
+    public TnfsSession CreateSession(IPAddress clientIP, string rootPath, Guid userId = default, string username = "UNKNOWN", bool isAdmin = false, ISecurityContext? caller = null)
     {
         // Check if we need to recycle a session from this IP
         var existingSessions = _sessions.Values
@@ -118,6 +142,8 @@ public sealed class SessionManager : IDisposable
             UserId = userId,
             Username = username,
             IsAdmin = isAdmin,
+            // Who is asking, made once here and passed with every storage call of the session.
+            Caller = caller ?? TnfsSession.MakeCaller(userId, username, isAdmin, null),
             CreatedAt = DateTime.UtcNow,
             LastContact = DateTime.UtcNow
         };

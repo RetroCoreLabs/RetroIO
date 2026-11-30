@@ -67,7 +67,7 @@ public sealed class CatHeaderOperation : IFileServerOperation
             : ".";
 
         if (!context.Paths.TryResolve(session, path, call.FsRequest.ResolvedCwd(session, context.Configuration.ManyHandles), out string unixPath, out _, out _) ||
-            !context.FileSystem.DirectoryExists(unixPath))
+            !context.FileSystem.DirectoryExists(session.Caller, unixPath))
         {
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }

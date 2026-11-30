@@ -105,7 +105,15 @@ public static class TnfsServerExtensions
 
                     if (result.IsSuccess && result.User != null)
                     {
-                        return TnfsAuthenticationResponse.Success(result.User.UserId, result.User.Username, result.User.IsAdmin);
+                        // The groups go with the user, so the storage is told who is asking in full.
+                        List<Guid> groupIds = result.User.Groups;
+                        string[] groups = new string[groupIds.Count];
+                        for (int g = 0; g < groups.Length; g++)
+                        {
+                            groups[g] = groupIds[g].ToString("D");
+                        }
+
+                        return TnfsAuthenticationResponse.Success(result.User.UserId, result.User.Username, result.User.IsAdmin, groups);
                     }
 
                     return TnfsAuthenticationResponse.Failed(result.ErrorMessage ?? "Authentication failed");

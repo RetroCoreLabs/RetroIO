@@ -7,6 +7,7 @@
 
 using System.Text.RegularExpressions;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Discs;
 
@@ -211,17 +212,18 @@ public sealed class DiscCatalog
 
     private void Scan()
     {
-        if (!_fileSystem.DirectoryExists(_rootDirectory))
+        // The server does this for itself (start-up layout, the list of discs, finding users), not for a user, so it asks as the system.
+        if (!_fileSystem.DirectoryExists(SystemSecurityContext.Instance, _rootDirectory))
             return;
 
         List<string> entryList = new List<string>();
-        foreach (string entry in _fileSystem.EnumerateFileSystemEntries(_rootDirectory))
+        foreach (string entry in _fileSystem.EnumerateFileSystemEntries(SystemSecurityContext.Instance, _rootDirectory))
             entryList.Add(entry);
 
         for (int i = 0; i < entryList.Count; i++)
         {
             string entry = entryList[i];
-            if (!_fileSystem.IsDirectory(entry))
+            if (!_fileSystem.IsDirectory(SystemSecurityContext.Instance, entry))
                 continue;
 
             string name = _fileSystem.GetFileName(entry);

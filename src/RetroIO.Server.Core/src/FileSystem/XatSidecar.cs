@@ -7,6 +7,7 @@
 
 using System.Text;
 using RetroIO.Storage.Ndfs.PropertyBags;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Server.Core.FileSystem;
 
@@ -112,14 +113,18 @@ public static class XatSidecar
     /// A .xat file that is empty or is not valid JSON for a property bag is moved to its name followed by <c>.bad</c>. An older .bad file of the same name is
     /// replaced. Only the damage is handled here: a failure to read the file or to move it is not caught and reaches the caller.
     /// </remarks>
-    public static IDictionary<string, object>? Read(IFileSystemBackend fileSystem, string objectPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static IDictionary<string, object>? Read(IFileSystemBackend fileSystem, ISecurityContext caller, string objectPath)
     {
         string xatPath = GetXatPath(objectPath);
-        if (!fileSystem.FileExists(xatPath))
+        if (!fileSystem.FileExists(caller, xatPath))
             return null;
 
         byte[] buffer;
-        using (FileStream stream = fileSystem.OpenFile(xatPath, FileMode.Open, FileAccess.Read))
+        using (FileStream stream = fileSystem.OpenFile(caller, xatPath, FileMode.Open, FileAccess.Read))
         {
             buffer = new byte[stream.Length];
             int total = 0;
@@ -152,10 +157,10 @@ public static class XatSidecar
         // The file is empty or does not hold a bag. It reads as no bag, and the damaged file is kept aside under a .bad name so that
         // it can be looked at and so that the next write makes a fresh .xat file.
         string badPath = xatPath + DamagedSuffix;
-        if (fileSystem.FileExists(badPath))
-            fileSystem.DeleteFile(badPath);
+        if (fileSystem.FileExists(caller, badPath))
+            fileSystem.DeleteFile(caller, badPath);
 
-        fileSystem.MoveFile(xatPath, badPath);
+        fileSystem.MoveFile(caller, xatPath, badPath);
         return null;
     }
 
@@ -171,17 +176,21 @@ public static class XatSidecar
     /// <param name="propertyBag">
     /// The properties to store. They replace the properties that were stored.
     /// </param>
-    public static void Write(IFileSystemBackend fileSystem, string objectPath, IDictionary<string, object> propertyBag)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void Write(IFileSystemBackend fileSystem, ISecurityContext caller, string objectPath, IDictionary<string, object> propertyBag)
     {
         if (propertyBag.Count == 0)
         {
-            Delete(fileSystem, objectPath);
+            Delete(fileSystem, caller, objectPath);
             return;
         }
 
         string json = NdfsXatSerializer.SerializeToJson(propertyBag);
         byte[] bytes = new UTF8Encoding(false).GetBytes(json);
-        using FileStream stream = fileSystem.OpenFile(GetXatPath(objectPath), FileMode.Create, FileAccess.Write);
+        using FileStream stream = fileSystem.OpenFile(caller, GetXatPath(objectPath), FileMode.Create, FileAccess.Write);
         stream.Write(bytes, 0, bytes.Length);
     }
 
@@ -197,17 +206,21 @@ public static class XatSidecar
     /// <param name="toPath">
     /// The path the object has now.
     /// </param>
-    public static void Move(IFileSystemBackend fileSystem, string fromPath, string toPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void Move(IFileSystemBackend fileSystem, ISecurityContext caller, string fromPath, string toPath)
     {
         string from = GetXatPath(fromPath);
         string to = GetXatPath(toPath);
-        if (!fileSystem.FileExists(from))
+        if (!fileSystem.FileExists(caller, from))
             return;
 
-        if (fileSystem.FileExists(to))
-            fileSystem.DeleteFile(to);
+        if (fileSystem.FileExists(caller, to))
+            fileSystem.DeleteFile(caller, to);
 
-        fileSystem.MoveFile(from, to);
+        fileSystem.MoveFile(caller, from, to);
     }
 
     /// <summary>
@@ -219,10 +232,14 @@ public static class XatSidecar
     /// <param name="objectPath">
     /// The path of the object that was deleted.
     /// </param>
-    public static void Delete(IFileSystemBackend fileSystem, string objectPath)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public static void Delete(IFileSystemBackend fileSystem, ISecurityContext caller, string objectPath)
     {
         string xatPath = GetXatPath(objectPath);
-        if (fileSystem.FileExists(xatPath))
-            fileSystem.DeleteFile(xatPath);
+        if (fileSystem.FileExists(caller, xatPath))
+            fileSystem.DeleteFile(caller, xatPath);
     }
 }

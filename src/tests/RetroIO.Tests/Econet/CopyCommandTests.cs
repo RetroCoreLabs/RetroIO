@@ -8,6 +8,7 @@
 using System.Text;
 using NUnit.Framework;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -35,7 +36,7 @@ public sealed class CopyCommandTests
 
         Assert.That(payload[0], Is.EqualTo(0), "success reply starts 0x00");
         Assert.That(payload[1], Is.EqualTo(0), "no error code");
-        Assert.That(_harness.FileSystem.FileExists(EconetSampleCatalogFixture.UserDirectory + "/DEST"), Is.True,
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, EconetSampleCatalogFixture.UserDirectory + "/DEST"), Is.True,
             "destination file must exist after copy");
     }
 
@@ -64,7 +65,7 @@ public sealed class CopyCommandTests
         byte[] payload = _harness.HandleOsCli("CO.SOURCE DEST2\r").Payload;
 
         Assert.That(payload[1], Is.EqualTo(0), "abbreviated *CO. copies");
-        Assert.That(_harness.FileSystem.FileExists(EconetSampleCatalogFixture.UserDirectory + "/DEST2"), Is.True);
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, EconetSampleCatalogFixture.UserDirectory + "/DEST2"), Is.True);
     }
 
     [Test]
@@ -73,6 +74,6 @@ public sealed class CopyCommandTests
         // Guards the registration order: "*CO." must select COPY, not CAT/CDIR/CREATE.
         byte[] payload = _harness.HandleOsCli("CO.SOURCE DEST3\r").Payload;
         Assert.That(payload[1], Is.EqualTo(0));
-        Assert.That(_harness.FileSystem.FileExists(EconetSampleCatalogFixture.UserDirectory + "/DEST3"), Is.True);
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, EconetSampleCatalogFixture.UserDirectory + "/DEST3"), Is.True);
     }
 }

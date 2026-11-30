@@ -64,7 +64,7 @@ public sealed class LibCommand : IOsCliCommand
             : AcornDirectoryNavigation.Resolve(call.Session!.AcornLibPath, argument);
 
         if (!call.Context.Paths.TryResolve(call.Session!, newAcorn, out string unixPath, out _, out _) ||
-            !call.Context.FileSystem.DirectoryExists(unixPath))
+            !call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }

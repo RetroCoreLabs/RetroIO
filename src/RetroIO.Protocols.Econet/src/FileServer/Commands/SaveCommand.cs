@@ -67,9 +67,9 @@ public sealed class SaveCommand : IOsCliCommand
         if (!call.Context.Paths.TryResolve(call.Session!, filename, out string unixPath, out _, out _))
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
-        if (length == 0 && call.Context.FileSystem.FileExists(unixPath))
+        if (length == 0 && call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath))
         {
-            RetroIO.Server.Core.FileSystem.BackendFileInfo? info = call.Context.FileSystem.GetFileInfo(unixPath);
+            RetroIO.Server.Core.FileSystem.BackendFileInfo? info = call.Context.FileSystem.GetFileInfo(call.Session!.Caller, unixPath);
             length = (int)(info?.Length ?? 0);
         }
 

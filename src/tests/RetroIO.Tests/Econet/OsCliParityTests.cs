@@ -10,6 +10,7 @@ using NUnit.Framework;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -306,7 +307,7 @@ public sealed class OsCliParityTests
     private byte ReadAccessByte(string acornName)
     {
         string path = _harness.FileSystem.CombinePath(EconetSampleCatalogFixture.UserDirectory, acornName);
-        AcornAttributeStore.TryReadAttributes(_harness.FileSystem, path, out _, out _, out _, out byte access);
+        AcornAttributeStore.TryReadAttributes(_harness.FileSystem, SystemSecurityContext.Instance, path, out _, out _, out _, out byte access);
         return access;
     }
 

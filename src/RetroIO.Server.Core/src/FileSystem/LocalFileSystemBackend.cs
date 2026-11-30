@@ -5,6 +5,8 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Storage.Core;
+
 namespace RetroIO.Server.Core.FileSystem;
 
 /// <summary>
@@ -21,7 +23,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// <c>true</c> when the directory exists; otherwise <c>false</c>.
     /// </returns>
-    public bool DirectoryExists(string path) => Directory.Exists(path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool DirectoryExists(ISecurityContext caller, string path) => Directory.Exists(path);
 
     /// <summary>
     /// Creates a directory, including any missing parent directories, using
@@ -33,7 +39,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <param name="path">
     /// The directory path to create.
     /// </param>
-    public void CreateDirectory(string path) => Directory.CreateDirectory(path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void CreateDirectory(ISecurityContext caller, string path) => Directory.CreateDirectory(path);
 
     /// <summary>
     /// Deletes a file from the local disk.
@@ -44,7 +54,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <exception cref="System.IO.FileNotFoundException">
     /// Thrown when there is no file at <paramref name="path"/>. <c>File.Delete</c> does nothing for a missing file, so the check is made first.
     /// </exception>
-    public void DeleteFile(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteFile(ISecurityContext caller, string path)
     {
         // File.Delete does nothing for a missing file; the interface promises FileNotFoundException.
         if (!File.Exists(path))
@@ -65,7 +79,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <exception cref="System.IO.IOException">
     /// Thrown when the directory is not empty.
     /// </exception>
-    public void DeleteDirectory(string path) => Directory.Delete(path, recursive: false);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteDirectory(ISecurityContext caller, string path) => Directory.Delete(path, recursive: false);
 
     /// <summary>
     /// Moves or renames a file on the local disk, with <c>File.Move</c>.
@@ -82,7 +100,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <exception cref="System.IO.IOException">
     /// Thrown when something already exists at <paramref name="destinationPath"/>.
     /// </exception>
-    public void MoveFile(string sourcePath, string destinationPath) => File.Move(sourcePath, destinationPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath) => File.Move(sourcePath, destinationPath);
 
     /// <summary>
     /// Moves or renames a directory together with everything in it, on the local disk, with <c>Directory.Move</c>.
@@ -99,7 +121,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <exception cref="System.IO.IOException">
     /// Thrown when something already exists at <paramref name="destinationPath"/>.
     /// </exception>
-    public void MoveDirectory(string sourcePath, string destinationPath) => Directory.Move(sourcePath, destinationPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath) => Directory.Move(sourcePath, destinationPath);
 
     /// <summary>
     /// Checks whether a file exists, using <see cref="File.Exists"/>.
@@ -110,7 +136,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// <c>true</c> when the file exists; otherwise <c>false</c>.
     /// </returns>
-    public bool FileExists(string path) => File.Exists(path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool FileExists(ISecurityContext caller, string path) => File.Exists(path);
 
     /// <summary>
     /// Enumerates all files and directories in a directory, using
@@ -125,7 +155,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// The full paths of the entries.
     /// </returns>
-    public IEnumerable<string> EnumerateFileSystemEntries(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path)
         => Directory.EnumerateFileSystemEntries(path);
 
     /// <summary>
@@ -148,7 +182,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// <c>true</c> when the path is an existing directory; otherwise <c>false</c>.
     /// </returns>
-    public bool IsDirectory(string path) => Directory.Exists(path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool IsDirectory(ISecurityContext caller, string path) => Directory.Exists(path);
 
     /// <summary>
     /// Gets the length and times of a file.
@@ -160,7 +198,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// The length and times of the file, or <c>null</c> when there is no file at <paramref name="path"/>:
     /// the path is a directory, does not exist, or is not a valid path (for example null or empty).
     /// </returns>
-    public BackendFileInfo? GetFileInfo(string path)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public BackendFileInfo? GetFileInfo(ISecurityContext caller, string path)
     {
         try
         {
@@ -195,7 +237,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// The opened stream.
     /// </returns>
-    public FileStream OpenFile(string path, FileMode mode, FileAccess access)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
         => File.Open(path, mode, access);
 
     /// <summary>
@@ -224,7 +270,11 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// True when the folder is there and its drive is ready.
     /// </returns>
-    public bool TryGetSpace(string path, out long freeBytes, out long totalBytes)
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public bool TryGetSpace(ISecurityContext caller, string path, out long freeBytes, out long totalBytes)
     {
         freeBytes = 0;
         totalBytes = 0;
@@ -279,8 +329,12 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// The property bag, or null when the object has none.
     /// </returns>
-    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, caller, path);
 
     /// <summary>
     /// Writes the property bag of a file or directory to its .xat file.
@@ -291,8 +345,12 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <param name="propertyBag">
     /// The properties to store. An empty bag removes the .xat file.
     /// </param>
-    public void SetObjectProperties(string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, path, propertyBag);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void SetObjectProperties(ISecurityContext caller, string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, caller, path, propertyBag);
 
     /// <summary>
     /// Moves the .xat file of an object to the new name of the object.
@@ -303,8 +361,12 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <param name="toPath">
     /// The path the object has now.
     /// </param>
-    public void MoveObjectProperties(string fromPath, string toPath)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, fromPath, toPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, caller, fromPath, toPath);
 
     /// <summary>
     /// Removes the .xat file of an object.
@@ -312,6 +374,10 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// <param name="path">
     /// The path the object had.
     /// </param>
-    public void DeleteObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, caller, path);
 }

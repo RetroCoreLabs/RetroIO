@@ -8,6 +8,7 @@
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Bulk;
 
@@ -90,6 +91,11 @@ public sealed class InboundSaveTransfer
     /// Gets the station number of the sending station.
     /// </summary>
     public required byte ClientStation { get; init; }
+
+    /// <summary>
+    /// Who is asking: the user of the session that started the save, passed with the storage calls made when it completes.
+    /// </summary>
+    public ISecurityContext Caller { get; init; } = AnonymousSecurityContext.Instance;
     /// <summary>
     /// Gets the Econet port on the server that receives the file data.
     /// </summary>

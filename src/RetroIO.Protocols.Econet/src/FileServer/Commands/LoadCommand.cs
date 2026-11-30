@@ -71,7 +71,7 @@ public sealed class LoadCommand : IOsCliCommand
         }
 
         if (!call.Context.Paths.TryResolve(call.Session!, filename, out string unixPath, out _, out _) ||
-            !call.Context.FileSystem.FileExists(unixPath))
+            !call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath))
         {
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }

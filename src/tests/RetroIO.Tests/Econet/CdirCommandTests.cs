@@ -7,6 +7,7 @@
 
 using NUnit.Framework;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -33,7 +34,7 @@ public sealed class CdirCommandTests
 
         Assert.That(payload[0], Is.EqualTo(0), "success reply starts 0x00");
         Assert.That(payload[1], Is.EqualTo(0), "success reply has no error code");
-        Assert.That(_harness.FileSystem.DirectoryExists(EconetSampleCatalogFixture.UserDirectory + "/NEWDIR"), Is.True,
+        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, EconetSampleCatalogFixture.UserDirectory + "/NEWDIR"), Is.True,
             "the directory must actually be created in the backend");
     }
 
@@ -44,7 +45,7 @@ public sealed class CdirCommandTests
         byte[] payload = _harness.HandleOsCli("CD.ABBREV\r").Payload;
 
         Assert.That(payload[1], Is.EqualTo(0), "abbreviated *CD. creates the directory");
-        Assert.That(_harness.FileSystem.DirectoryExists(EconetSampleCatalogFixture.UserDirectory + "/ABBREV"), Is.True);
+        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, EconetSampleCatalogFixture.UserDirectory + "/ABBREV"), Is.True);
     }
 
     [Test]
@@ -55,9 +56,9 @@ public sealed class CdirCommandTests
         byte[] payload = _harness.HandleOsCli("CDIR $.ROOTDIR\r").Payload;
 
         Assert.That(payload[1], Is.EqualTo(0), "absolute *CDIR $.X should succeed");
-        Assert.That(_harness.FileSystem.DirectoryExists("/econet-root/0RetroFS/ROOTDIR"), Is.True,
+        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, "/econet-root/0RetroFS/ROOTDIR"), Is.True,
             "the directory must be created at the disc root");
-        Assert.That(_harness.FileSystem.DirectoryExists("/econet-root/0RetroFS/USER/$"), Is.False,
+        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, "/econet-root/0RetroFS/USER/$"), Is.False,
             "must NOT create a literal '$' directory under the current directory");
     }
 

@@ -6,6 +6,7 @@
 //
 
 using System.Net;
+using RetroIO.Storage.Core;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 
@@ -46,6 +47,41 @@ public sealed class TnfsSession
     /// Is user authenticated?
     /// </summary>
     public bool IsAuthenticated => UserId != Guid.Empty;
+
+    /// <summary>
+    /// Who is asking, passed with every call to the storage: the user ID, the user name and the groups
+    /// of the mounted user. Made once when the session is made. A session with no user carries the
+    /// anonymous context.
+    /// </summary>
+    public ISecurityContext Caller { get; init; } = AnonymousSecurityContext.Instance;
+
+    /// <summary>
+    /// Makes the context that says who is asking, for a mounted user or for no user.
+    /// </summary>
+    /// <param name="userId">
+    /// The ID of the user, or an empty ID when the client gave no user.
+    /// </param>
+    /// <param name="username">
+    /// The name of the user.
+    /// </param>
+    /// <param name="isAdmin">
+    /// True when the user is an administrator.
+    /// </param>
+    /// <param name="groups">
+    /// The IDs of the groups of the user, or null for none.
+    /// </param>
+    /// <returns>
+    /// A user context with the ID in the "D" text form of the GUID, or the anonymous context when the ID is empty.
+    /// </returns>
+    public static ISecurityContext MakeCaller(Guid userId, string username, bool isAdmin, string[]? groups)
+    {
+        if (userId == Guid.Empty)
+        {
+            return AnonymousSecurityContext.Instance;
+        }
+
+        return new UserSecurityContext(userId.ToString("D"), username, groups, isAdmin);
+    }
 
     /// <summary>
     /// Root directory path for this session.

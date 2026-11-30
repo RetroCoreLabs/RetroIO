@@ -5,6 +5,8 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Storage.Core;
+
 namespace RetroIO.Protocols.Econet.FileServer.Sessions;
 
 using RetroIO.Protocols.Econet.Common;
@@ -27,6 +29,13 @@ public sealed class FileServerSession
     /// Gets the identifier of the user account.
     /// </summary>
     public Guid RetroUserId { get; init; }
+
+    /// <summary>
+    /// Who is asking, passed with every call to the storage: the user ID, the user name and the groups of
+    /// the user who logged in with *I AM. Made once at login. A session made without a login (only
+    /// tests do that) carries the anonymous context.
+    /// </summary>
+    public ISecurityContext Caller { get; init; } = AnonymousSecurityContext.Instance;
     /// <summary>
     /// Gets the user number of the account, the number stored as the owner of the objects the user makes.
     /// </summary>

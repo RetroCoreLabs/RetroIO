@@ -10,6 +10,7 @@ using System.IO;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.FileServer.Commands;
 
@@ -68,7 +69,7 @@ public sealed class CopyCommand : IOsCliCommand
             return FileServerReply.Error(FileServerErrors.BadCommand, "Bad parameters");
 
         if (!call.Context.Paths.TryResolve(call.Session!, parts[0], out string sourcePath, out _, out _) ||
-            !call.Context.FileSystem.FileExists(sourcePath))
+            !call.Context.FileSystem.FileExists(call.Session!.Caller, sourcePath))
         {
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }
@@ -80,25 +81,25 @@ public sealed class CopyCommand : IOsCliCommand
         if (string.IsNullOrEmpty(destPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Bad destination");
 
-        byte[] data = ReadAll(call.Context, sourcePath);
-        WriteAll(call.Context, destPath, data);
+        byte[] data = ReadAll(call.Context, call.Session!.Caller, sourcePath);
+        WriteAll(call.Context, call.Session!.Caller, destPath, data);
 
         // The copy is owned by the user who made it.
         ObjectOwnership.SetOwner(call.Context, call.Session!, destPath);
         return FileServerReply.Success();
     }
 
-    private static byte[] ReadAll(FileServerContext context, string path)
+    private static byte[] ReadAll(FileServerContext context, ISecurityContext caller, string path)
     {
-        using FileStream stream = context.FileSystem.OpenFile(path, FileMode.Open, FileAccess.Read);
+        using FileStream stream = context.FileSystem.OpenFile(caller, path, FileMode.Open, FileAccess.Read);
         using MemoryStream buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return buffer.ToArray();
     }
 
-    private static void WriteAll(FileServerContext context, string path, byte[] data)
+    private static void WriteAll(FileServerContext context, ISecurityContext caller, string path, byte[] data)
     {
-        using FileStream stream = context.FileSystem.OpenFile(path, FileMode.Create, FileAccess.Write);
+        using FileStream stream = context.FileSystem.OpenFile(caller, path, FileMode.Create, FileAccess.Write);
         stream.Write(data, 0, data.Length);
     }
 }

@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Tests.TNFS;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Tests.Econet;
 
@@ -42,6 +43,9 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     private readonly MockFileSystemBackend _inner;
     private readonly List<BackendCall> _calls = new();
 
+    // Who asked, one entry for each recorded storage call, in order.
+    private readonly List<ISecurityContext> _callers = new();
+
     /// <summary>
     /// Wraps a fresh in-memory mock.
     /// </summary>
@@ -68,6 +72,11 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     /// </summary>
     public IReadOnlyList<BackendCall> Calls => _calls;
 
+    /// <summary>
+    /// The caller passed with each recorded storage call, in order. Calls that only work on path text (file name, full path, combine) take no caller and are not in this list.
+    /// </summary>
+    public IReadOnlyList<ISecurityContext> Callers => _callers;
+
     // Optional per-test behaviour overrides. When set, the hook runs INSTEAD of the inner mock (the
     // call is still recorded first). These are the operations whose behaviour a protocol test most
     // often needs to bend — e.g. force a not-found, a locked file, or canned content.
@@ -80,7 +89,11 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     /// <summary>
     /// Forgets all recorded calls (e.g. to ignore the login's backend traffic before the opcode).
     /// </summary>
-    public void ResetCalls() => _calls.Clear();
+    public void ResetCalls()
+    {
+        _calls.Clear();
+        _callers.Clear();
+    }
 
     /// <summary>
     /// All recorded calls to the named operation, in order.
@@ -96,52 +109,60 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
 
     // ---- IFileSystemBackend: record then delegate (or run the override) -------------------------
 
-    public bool DirectoryExists(string path)
+    public bool DirectoryExists(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(DirectoryExists), path, null, null));
-        return DirectoryExistsHandler?.Invoke(path) ?? _inner.DirectoryExists(path);
+        _callers.Add(caller);
+        return DirectoryExistsHandler?.Invoke(path) ?? _inner.DirectoryExists(caller, path);
     }
 
-    public void CreateDirectory(string path)
+    public void CreateDirectory(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(CreateDirectory), path, null, null));
-        _inner.CreateDirectory(path);
+        _callers.Add(caller);
+        _inner.CreateDirectory(caller, path);
     }
 
-    public void DeleteFile(string path)
+    public void DeleteFile(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(DeleteFile), path, null, null));
-        _inner.DeleteFile(path);
+        _callers.Add(caller);
+        _inner.DeleteFile(caller, path);
     }
 
-    public void DeleteDirectory(string path)
+    public void DeleteDirectory(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(DeleteDirectory), path, null, null));
-        _inner.DeleteDirectory(path);
+        _callers.Add(caller);
+        _inner.DeleteDirectory(caller, path);
     }
 
-    public void MoveFile(string sourcePath, string destinationPath)
+    public void MoveFile(ISecurityContext caller, string sourcePath, string destinationPath)
     {
         _calls.Add(new BackendCall(nameof(MoveFile), sourcePath + " -> " + destinationPath, null, null));
-        _inner.MoveFile(sourcePath, destinationPath);
+        _callers.Add(caller);
+        _inner.MoveFile(caller, sourcePath, destinationPath);
     }
 
-    public void MoveDirectory(string sourcePath, string destinationPath)
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath)
     {
         _calls.Add(new BackendCall(nameof(MoveDirectory), sourcePath + " -> " + destinationPath, null, null));
-        _inner.MoveDirectory(sourcePath, destinationPath);
+        _callers.Add(caller);
+        _inner.MoveDirectory(caller, sourcePath, destinationPath);
     }
 
-    public bool FileExists(string path)
+    public bool FileExists(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(FileExists), path, null, null));
-        return FileExistsHandler?.Invoke(path) ?? _inner.FileExists(path);
+        _callers.Add(caller);
+        return FileExistsHandler?.Invoke(path) ?? _inner.FileExists(caller, path);
     }
 
-    public IEnumerable<string> EnumerateFileSystemEntries(string path)
+    public IEnumerable<string> EnumerateFileSystemEntries(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(EnumerateFileSystemEntries), path, null, null));
-        return EnumerateHandler?.Invoke(path) ?? _inner.EnumerateFileSystemEntries(path);
+        _callers.Add(caller);
+        return EnumerateHandler?.Invoke(path) ?? _inner.EnumerateFileSystemEntries(caller, path);
     }
 
     public string GetFileName(string path)
@@ -150,22 +171,25 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
         return _inner.GetFileName(path);
     }
 
-    public bool IsDirectory(string path)
+    public bool IsDirectory(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(IsDirectory), path, null, null));
-        return _inner.IsDirectory(path);
+        _callers.Add(caller);
+        return _inner.IsDirectory(caller, path);
     }
 
-    public BackendFileInfo? GetFileInfo(string path)
+    public BackendFileInfo? GetFileInfo(ISecurityContext caller, string path)
     {
         _calls.Add(new BackendCall(nameof(GetFileInfo), path, null, null));
-        return GetFileInfoHandler?.Invoke(path) ?? _inner.GetFileInfo(path);
+        _callers.Add(caller);
+        return GetFileInfoHandler?.Invoke(path) ?? _inner.GetFileInfo(caller, path);
     }
 
-    public FileStream OpenFile(string path, FileMode mode, FileAccess access)
+    public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
     {
         _calls.Add(new BackendCall(nameof(OpenFile), path, mode, access));
-        return OpenFileHandler?.Invoke(path, mode, access) ?? _inner.OpenFile(path, mode, access);
+        _callers.Add(caller);
+        return OpenFileHandler?.Invoke(path, mode, access) ?? _inner.OpenFile(caller, path, mode, access);
     }
 
     public string GetFullPath(string path)
@@ -203,8 +227,12 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     /// <returns>
     /// The property bag, or null when the object has none.
     /// </returns>
-    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public System.Collections.Generic.IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Read(this, caller, path);
 
     /// <summary>
     /// Writes the property bag of a file or directory to its .xat file.
@@ -215,8 +243,12 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     /// <param name="propertyBag">
     /// The properties to store. An empty bag removes the .xat file.
     /// </param>
-    public void SetObjectProperties(string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, path, propertyBag);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void SetObjectProperties(ISecurityContext caller, string path, System.Collections.Generic.IDictionary<string, object> propertyBag)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Write(this, caller, path, propertyBag);
 
     /// <summary>
     /// Moves the .xat file of an object to the new name of the object.
@@ -227,8 +259,12 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     /// <param name="toPath">
     /// The path the object has now.
     /// </param>
-    public void MoveObjectProperties(string fromPath, string toPath)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, fromPath, toPath);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void MoveObjectProperties(ISecurityContext caller, string fromPath, string toPath)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Move(this, caller, fromPath, toPath);
 
     /// <summary>
     /// Removes the .xat file of an object.
@@ -236,6 +272,10 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     /// <param name="path">
     /// The path the object had.
     /// </param>
-    public void DeleteObjectProperties(string path)
-        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, path);
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    public void DeleteObjectProperties(ISecurityContext caller, string path)
+        => RetroIO.Server.Core.FileSystem.XatSidecar.Delete(this, caller, path);
 }

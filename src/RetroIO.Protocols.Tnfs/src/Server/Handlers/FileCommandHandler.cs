@@ -12,6 +12,7 @@ using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Security.Implementation.Auditing;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 using RetroIO.Server.Core.Utils;
 
 namespace RetroIO.Protocols.Tnfs.Server.Handlers;
@@ -104,8 +105,8 @@ public class FileCommandHandler
         }
 
         // Check if path exists
-        bool isDirectory = _fileSystem.DirectoryExists(fullPath);
-        bool isFile = !isDirectory && _fileSystem.FileExists(fullPath);
+        bool isDirectory = _fileSystem.DirectoryExists(session.Caller, fullPath);
+        bool isFile = !isDirectory && _fileSystem.FileExists(session.Caller, fullPath);
 
         if (!isDirectory && !isFile)
         {
@@ -134,7 +135,7 @@ public class FileCommandHandler
             writeOffset += 2;
 
             // Get file info for size and timestamps
-            BackendFileInfo? fileInfo = isDirectory ? null : _fileSystem.GetFileInfo(fullPath);
+            BackendFileInfo? fileInfo = isDirectory ? null : _fileSystem.GetFileInfo(session.Caller, fullPath);
             DateTime creationTime = DateTime.UtcNow;
             DateTime lastWriteTime = DateTime.UtcNow;
             DateTime lastAccessTime = DateTime.UtcNow;
@@ -286,7 +287,7 @@ public class FileCommandHandler
             FileMode fileMode = ConvertToFileMode(flags);
 
             // Open the file
-            FileStream fs = _fileSystem.OpenFile(fullPath, fileMode, access);
+            FileStream fs = _fileSystem.OpenFile(session.Caller, fullPath, fileMode, access);
             session.FileDescriptors[fd] = fs;
 
             stopwatch.Stop();
@@ -741,7 +742,7 @@ public class FileCommandHandler
         try
         {
             // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
-            _fileSystem.DeleteFile(fullPath);
+            _fileSystem.DeleteFile(session.Caller, fullPath);
             stopwatch.Stop();
 
             _logger.LogDebug("UNLINK: Success - {Path}", fullPath);
@@ -834,8 +835,8 @@ public class FileCommandHandler
         try
         {
             // Check if source exists
-            bool isDirectory = _fileSystem.DirectoryExists(fullSourcePath);
-            bool isFile = !isDirectory && _fileSystem.FileExists(fullSourcePath);
+            bool isDirectory = _fileSystem.DirectoryExists(session.Caller, fullSourcePath);
+            bool isFile = !isDirectory && _fileSystem.FileExists(session.Caller, fullSourcePath);
 
             if (!isDirectory && !isFile)
             {
@@ -847,9 +848,9 @@ public class FileCommandHandler
             // Perform rename
             // Through the backend, never the host's own calls, so the server works on any store (a disk image, FTP), not only a host folder.
             if (isDirectory)
-                _fileSystem.MoveDirectory(fullSourcePath, fullDestPath);
+                _fileSystem.MoveDirectory(session.Caller, fullSourcePath, fullDestPath);
             else
-                _fileSystem.MoveFile(fullSourcePath, fullDestPath);
+                _fileSystem.MoveFile(session.Caller, fullSourcePath, fullDestPath);
 
             stopwatch.Stop();
 
