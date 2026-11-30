@@ -13,7 +13,7 @@ namespace RetroIO.Server.Hosting.Configuration;
 /// </summary>
 /// <remarks>
 /// The node makes RetroServer an XMSG machine: it joins an Ethernet segment (normally RetroServer's own
-/// hub) and opens a port that client and server programs (<c>retro-chat</c>, <c>retro-chat-server</c>)
+/// hub), or takes one HDLC line to its peer (<see cref="Link"/>), and opens a port that client and server programs (<c>retro-chat</c>, <c>retro-chat-server</c>)
 /// connect to. Off by default.
 /// </remarks>
 public sealed class XmsgNodeServerConfiguration
@@ -35,9 +35,79 @@ public sealed class XmsgNodeServerConfiguration
     public int PeerSystemNumber { get; set; }
 
     /// <summary>
-    /// Gets or sets the Ethernet segment to join. Default <c>tcp:127.0.0.1:5010</c>, RetroServer's own hub.
+    /// Gets or sets the Ethernet segment to join when <see cref="Link"/> is <c>ethernet</c>. Default
+    /// <c>tcp:127.0.0.1:5010</c>, RetroServer's own hub.
     /// </summary>
     public string Ethernet { get; set; } = "tcp:127.0.0.1:5010";
+
+    /// <summary>
+    /// The <see cref="Link"/> value for Ethernet, the setting in <see cref="Ethernet"/>.
+    /// </summary>
+    public const string LinkEthernet = "ethernet";
+
+    /// <summary>
+    /// The <see cref="Link"/> value for one HDLC line, set by <see cref="HdlcMode"/> and the fields under it.
+    /// </summary>
+    public const string LinkHdlc = "hdlc";
+
+    /// <summary>
+    /// The <see cref="HdlcMode"/> value for HDLC over TCP, the node dialling the line.
+    /// </summary>
+    public const string HdlcTcpConnect = "tcp_client";
+
+    /// <summary>
+    /// The <see cref="HdlcMode"/> value for HDLC over TCP, the node waiting for the line to dial it.
+    /// </summary>
+    public const string HdlcTcpWait = "tcp_server";
+
+    /// <summary>
+    /// The <see cref="HdlcMode"/> value for HDLC on a serial port of this computer.
+    /// </summary>
+    public const string HdlcSerial = "serial";
+
+    /// <summary>
+    /// The serial speeds the node takes, in bits per second. The same list as RetroIO's serial HDLC
+    /// line (<c>SerialBridgeTransport.Speeds</c>); a test checks the two agree.
+    /// </summary>
+    public static readonly int[] SerialSpeeds = { 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 };
+
+    /// <summary>
+    /// Gets or sets how the node reaches its peer: <c>ethernet</c> (the default, and what a file
+    /// written before this setting existed means) or <c>hdlc</c>.
+    /// </summary>
+    public string Link { get; set; } = LinkEthernet;
+
+    /// <summary>
+    /// Gets or sets the way of the HDLC line when <see cref="Link"/> is <c>hdlc</c>:
+    /// <c>tcp_client</c> (the node dials a TCP port that carries the line, the default),
+    /// <c>tcp_server</c> (the node waits on a TCP port of this computer for the line to dial it) or
+    /// <c>serial</c> (a serial port of this computer cabled to the machine's line). The same three
+    /// ways as the COSMOS file source's link setting.
+    /// </summary>
+    public string HdlcMode { get; set; } = HdlcTcpConnect;
+
+    /// <summary>
+    /// Gets or sets the computer the node dials for <c>tcp_client</c>. Default <c>127.0.0.1</c>.
+    /// </summary>
+    public string HdlcHost { get; set; } = "127.0.0.1";
+
+    /// <summary>
+    /// Gets or sets the TCP port of the line: the one dialled for <c>tcp_client</c>, or the one waited
+    /// on for <c>tcp_server</c>. Default 10362.
+    /// </summary>
+    public int HdlcPort { get; set; } = 10362;
+
+    /// <summary>
+    /// Gets or sets the serial port for <c>serial</c>, such as <c>COM3</c> or <c>/dev/ttyUSB0</c>, or null.
+    /// </summary>
+    public string? SerialPort { get; set; }
+
+    /// <summary>
+    /// Gets or sets the serial speed for <c>serial</c>, in bits per second; one of
+    /// <see cref="SerialSpeeds"/>. Always 8 data bits, no parity, 1 stop bit, no flow control.
+    /// Default 115200.
+    /// </summary>
+    public int SerialSpeed { get; set; } = 115200;
 
     /// <summary>
     /// Gets or sets the address programs connect to. Default <c>127.0.0.1</c>, this machine only: the

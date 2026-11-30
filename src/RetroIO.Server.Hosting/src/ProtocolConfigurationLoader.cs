@@ -447,7 +447,8 @@ public static class ProtocolConfigurationLoader
     /// <remarks>
     /// Works like <see cref="LoadXmsgHubConfiguration"/>: a missing or unreadable file means the defaults (node off), and
     /// an existing file is never overwritten here. The keys XmsgNode:Enabled, XmsgNode:SystemNumber,
-    /// XmsgNode:PeerSystemNumber, XmsgNode:Ethernet, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
+    /// XmsgNode:PeerSystemNumber, XmsgNode:Ethernet, XmsgNode:Link, XmsgNode:HdlcMode, XmsgNode:HdlcHost, XmsgNode:HdlcPort,
+    /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
     /// override the loaded values.
     /// </remarks>
     /// <param name="retroFsPath">
@@ -513,6 +514,30 @@ public static class ProtocolConfigurationLoader
         string? ethernet = configuration["XmsgNode:Ethernet"];
         if (!string.IsNullOrEmpty(ethernet))
             config.Ethernet = ethernet;
+
+        string? link = configuration["XmsgNode:Link"];
+        if (!string.IsNullOrEmpty(link))
+            config.Link = link;
+
+        string? hdlcMode = configuration["XmsgNode:HdlcMode"];
+        if (!string.IsNullOrEmpty(hdlcMode))
+            config.HdlcMode = hdlcMode;
+
+        string? hdlcHost = configuration["XmsgNode:HdlcHost"];
+        if (!string.IsNullOrEmpty(hdlcHost))
+            config.HdlcHost = hdlcHost;
+
+        string? hdlcPort = configuration["XmsgNode:HdlcPort"];
+        if (!string.IsNullOrEmpty(hdlcPort) && int.TryParse(hdlcPort, out int hdlcPortNumber))
+            config.HdlcPort = hdlcPortNumber;
+
+        string? serialPort = configuration["XmsgNode:SerialPort"];
+        if (!string.IsNullOrEmpty(serialPort))
+            config.SerialPort = serialPort;
+
+        string? serialSpeed = configuration["XmsgNode:SerialSpeed"];
+        if (!string.IsNullOrEmpty(serialSpeed) && int.TryParse(serialSpeed, out int serialSpeedNumber))
+            config.SerialSpeed = serialSpeedNumber;
 
         string? bind = configuration["XmsgNode:ProgramBindAddress"];
         if (!string.IsNullOrEmpty(bind))

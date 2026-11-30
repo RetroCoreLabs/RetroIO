@@ -92,9 +92,37 @@ public class XmsgNodeController : ControllerBase
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("'" + request.ProgramBindAddress + "' is not an IP address."));
         }
 
-        if (string.IsNullOrWhiteSpace(request.Ethernet))
+        // A link field that is not sent (null, or 0 for a number) keeps the stored value, so a client
+        // written before these fields existed cannot switch an HDLC node back to Ethernet by saving.
+        XmsgNodeServerConfiguration stored = Read();
+        string link = (request.Link == null ? stored.Link : request.Link).Trim().ToLowerInvariant();
+        if (link != XmsgNodeServerConfiguration.LinkEthernet && link != XmsgNodeServerConfiguration.LinkHdlc)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The link must be ethernet or hdlc."));
+        }
+
+        string hdlcMode = (request.HdlcMode == null ? stored.HdlcMode : request.HdlcMode).Trim().ToLowerInvariant();
+        string hdlcHost = (request.HdlcHost == null ? stored.HdlcHost : request.HdlcHost).Trim();
+        int hdlcPort = request.HdlcPort == 0 ? stored.HdlcPort : request.HdlcPort;
+        string? serialPort = request.SerialPort == null ? stored.SerialPort : request.SerialPort.Trim();
+        if (string.IsNullOrEmpty(serialPort))
+        {
+            serialPort = null;
+        }
+
+        int serialSpeed = request.SerialSpeed == 0 ? stored.SerialSpeed : request.SerialSpeed;
+        if (link == XmsgNodeServerConfiguration.LinkEthernet && string.IsNullOrWhiteSpace(request.Ethernet))
         {
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The Ethernet segment is needed, for example tcp:127.0.0.1:5010."));
+        }
+
+        if (link == XmsgNodeServerConfiguration.LinkHdlc)
+        {
+            string? refused = CheckHdlc(hdlcMode, hdlcHost, hdlcPort, serialPort, serialSpeed);
+            if (refused != null)
+            {
+                return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail(refused));
+            }
         }
 
         if (request.FileServerEnabled)
@@ -139,13 +167,19 @@ public class XmsgNodeController : ControllerBase
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The program log level must be one of: " + string.Join(", ", LogLevels) + "."));
         }
 
-        XmsgNodeServerConfiguration stored = Read();
         XmsgNodeServerConfiguration config = new XmsgNodeServerConfiguration
         {
             Enabled = request.Enabled,
             SystemNumber = request.SystemNumber,
             PeerSystemNumber = request.PeerSystemNumber,
-            Ethernet = request.Ethernet.Trim(),
+            // The Ethernet setting is kept while HDLC is chosen, so switching back finds it again.
+            Ethernet = string.IsNullOrWhiteSpace(request.Ethernet) ? stored.Ethernet : request.Ethernet.Trim(),
+            Link = link,
+            HdlcMode = hdlcMode,
+            HdlcHost = hdlcHost,
+            HdlcPort = hdlcPort,
+            SerialPort = serialPort,
+            SerialSpeed = serialSpeed,
             ProgramBindAddress = request.ProgramBindAddress.Trim(),
             ProgramPort = request.ProgramPort,
             ProgramToken = request.NewProgramToken == null
@@ -168,6 +202,62 @@ public class XmsgNodeController : ControllerBase
         return Ok(ApiResponse<XmsgNodeSettingsDto>.Ok(ToDto(config)));
     }
 
+    /// <summary>
+    /// Checks the HDLC line fields, the same rules the node applies when it starts.
+    /// </summary>
+    /// <param name="mode">
+    /// The HDLC way, in lower case.
+    /// </param>
+    /// <param name="host">
+    /// The computer to connect to, for tcp_client.
+    /// </param>
+    /// <param name="port">
+    /// The TCP port, for tcp_client and tcp_server.
+    /// </param>
+    /// <param name="serialPort">
+    /// The serial port, for serial, or null.
+    /// </param>
+    /// <param name="speed">
+    /// The serial speed, for serial.
+    /// </param>
+    /// <returns>
+    /// Null when they are usable, or why not in plain words.
+    /// </returns>
+    private static string? CheckHdlc(string mode, string host, int port, string? serialPort, int speed)
+    {
+        if (mode == XmsgNodeServerConfiguration.HdlcSerial)
+        {
+            if (serialPort == null)
+            {
+                return "The HDLC line is a serial port: name the port, such as COM3 or /dev/ttyUSB0.";
+            }
+
+            if (Array.IndexOf(XmsgNodeServerConfiguration.SerialSpeeds, speed) < 0)
+            {
+                return "The serial speed must be one of " + string.Join(", ", XmsgNodeServerConfiguration.SerialSpeeds) + ".";
+            }
+
+            return null;
+        }
+
+        if (mode != XmsgNodeServerConfiguration.HdlcTcpConnect && mode != XmsgNodeServerConfiguration.HdlcTcpWait)
+        {
+            return "The HDLC way must be tcp_client, tcp_server or serial.";
+        }
+
+        if (port < 1 || port > 65535)
+        {
+            return "The HDLC TCP port must be 1 to 65535.";
+        }
+
+        if (mode == XmsgNodeServerConfiguration.HdlcTcpConnect && host.Length == 0)
+        {
+            return "The HDLC line is reached over TCP: name the computer to connect to, for example 127.0.0.1.";
+        }
+
+        return null;
+    }
+
     private XmsgNodeServerConfiguration Read()
     {
         return ProtocolConfigurationLoader.ReadSettingsFile(
@@ -182,6 +272,12 @@ public class XmsgNodeController : ControllerBase
             SystemNumber = config.SystemNumber,
             PeerSystemNumber = config.PeerSystemNumber,
             Ethernet = config.Ethernet,
+            Link = config.Link,
+            HdlcMode = config.HdlcMode,
+            HdlcHost = config.HdlcHost,
+            HdlcPort = config.HdlcPort,
+            SerialPort = config.SerialPort,
+            SerialSpeed = config.SerialSpeed,
             ProgramBindAddress = config.ProgramBindAddress,
             ProgramPort = config.ProgramPort,
             ProgramTokenSet = !string.IsNullOrEmpty(config.ProgramToken),

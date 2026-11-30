@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The in-memory serial cable the COSMOS serial loopback tests use, shared rather than copied. -->
+    <Compile Include="..\..\RetroIO.Protocols.Xmsg.Hosting\tests\CrossedStreams.cs" Link="CrossedStreams.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\src\RetroIO.Protocols.Xmsg.Plugins.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Plugins.Client\src\RetroIO.Protocols.Xmsg.Plugins.Client.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Chat\src\RetroIO.Protocols.Xmsg.Chat.csproj" />

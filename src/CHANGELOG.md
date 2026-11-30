@@ -5,6 +5,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- RetroServer's XMSG node (`XmsgNodeService`) can take **one HDLC line** to its peer instead of
+  Ethernet: TCP connect, TCP wait, or a serial port (8N1), with LAPB under the same node, file
+  server and program port. New settings `Link`, `HdlcMode`, `HdlcHost`, `HdlcPort`, `SerialPort`,
+  `SerialSpeed` in `xmsgnode-config.json`, `--XmsgNode:*` and the management API; a file without
+  them is Ethernet as before. They apply at the next start.
 - `RetroIO.Storage.Core`: **`IFileSource`, one shape for anything with files in it** (see
   FILE-SOURCES.md): describe, list, read, write, delete, rename, folders, and properties read and
   changed as text; every failure is one `FileSourceException` that keeps its cause.

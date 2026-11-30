@@ -28,7 +28,11 @@ is **off** until you switch it on.
 | `Enabled` | Runs the node | `false` |
 | `SystemNumber` | RetroServer's own XMSG system number. Must be unique on the network, and not the number an `xmsgrunner` on the same computer uses | none: required |
 | `PeerSystemNumber` | The one machine the node talks to (one only, for now) | none: required |
-| `Ethernet` | The segment to join; normally RetroServer's own hub, which must be on as well (`xmsghub-config.json`) | `tcp:127.0.0.1:5010` |
+| `Link` | How the node reaches its peer: `ethernet` (the `Ethernet` key) or `hdlc` (one HDLC line, the keys below). A file without this key means `ethernet` | `ethernet` |
+| `Ethernet` | The segment to join when `Link` is `ethernet`; normally RetroServer's own hub, which must be on as well (`xmsghub-config.json`) | `tcp:127.0.0.1:5010` |
+| `HdlcMode` | The way of the HDLC line: `tcp_client` (connect to `HdlcHost`:`HdlcPort`, such as an emulated ND machine's line bridge), `tcp_server` (wait on `HdlcPort` on this computer for the line to connect) or `serial` (`SerialPort` at `SerialSpeed`, 8N1, no flow control) | `tcp_client` |
+| `HdlcHost`, `HdlcPort` | The TCP end of the HDLC line | `127.0.0.1`, `10362` |
+| `SerialPort`, `SerialSpeed` | The serial HDLC line: a port such as `COM3`, and 9600 to 921600 bits per second | none, `115200` |
 | `ProgramBindAddress`, `ProgramPort` | Where programs connect | `127.0.0.1`, `5011` |
 | `ProgramToken` | The secret every program must send. Empty means no check (insecure mode). When set it is always checked, also on this computer | empty |
 | `ProgramLogMinimum` | The lowest level of log line kept from programs: `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`, `None` | `Information` |

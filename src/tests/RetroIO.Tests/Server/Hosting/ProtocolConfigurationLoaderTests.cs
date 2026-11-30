@@ -311,6 +311,76 @@ public sealed class ProtocolConfigurationLoaderTests
         }
     }
 
+    /// <summary>
+    /// A node file written before the HDLC link existed (only the Ethernet setting) still means
+    /// Ethernet, with that segment, and the file is not rewritten.
+    /// </summary>
+    [Test]
+    public void LoadXmsgNodeConfiguration_OldFileWithOnlyEthernet_IsStillEthernet()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+
+        try
+        {
+            string file = Path.Combine(tempPath, "xmsgnode-config.json");
+            string old = "{ \"Enabled\": true, \"SystemNumber\": 19998, \"PeerSystemNumber\": 100, \"Ethernet\": \"tcp:10.0.0.7:5010\" }";
+            File.WriteAllText(file, old);
+
+            XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, new ConfigurationBuilder().Build());
+            Assert.That(result.Link, Is.EqualTo(XmsgNodeServerConfiguration.LinkEthernet));
+            Assert.That(result.Ethernet, Is.EqualTo("tcp:10.0.0.7:5010"));
+            Assert.That(result.SystemNumber, Is.EqualTo(19998));
+            Assert.That(result.PeerSystemNumber, Is.EqualTo(100));
+            Assert.That(result.HdlcMode, Is.EqualTo(XmsgNodeServerConfiguration.HdlcTcpConnect));
+            Assert.That(result.HdlcPort, Is.EqualTo(10362));
+            Assert.That(result.SerialSpeed, Is.EqualTo(115200));
+            Assert.That(File.ReadAllText(file), Is.EqualTo(old));
+        }
+        finally
+        {
+            if (Directory.Exists(tempPath))
+                Directory.Delete(tempPath, true);
+        }
+    }
+
+    /// <summary>
+    /// The HDLC link settings are read from the file, and the start-up overrides reach them too.
+    /// </summary>
+    [Test]
+    public void LoadXmsgNodeConfiguration_HdlcFile_ThenOverrides()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(tempPath, "xmsgnode-config.json"),
+                "{ \"SystemNumber\": 19998, \"PeerSystemNumber\": 100, \"Link\": \"hdlc\", \"HdlcMode\": \"tcp_client\", \"HdlcHost\": \"10.0.0.9\", \"HdlcPort\": 10364 }");
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["XmsgNode:HdlcMode"] = "serial",
+                    ["XmsgNode:SerialPort"] = "COM7",
+                    ["XmsgNode:SerialSpeed"] = "921600",
+                })
+                .Build();
+
+            XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
+            Assert.That(result.Link, Is.EqualTo("hdlc"));
+            Assert.That(result.HdlcHost, Is.EqualTo("10.0.0.9"));
+            Assert.That(result.HdlcPort, Is.EqualTo(10364));
+            Assert.That(result.HdlcMode, Is.EqualTo("serial"));
+            Assert.That(result.SerialPort, Is.EqualTo("COM7"));
+            Assert.That(result.SerialSpeed, Is.EqualTo(921600));
+        }
+        finally
+        {
+            if (Directory.Exists(tempPath))
+                Directory.Delete(tempPath, true);
+        }
+    }
+
     [Test]
     public void LoadXmsgHubConfiguration_FileThenOverrides_AndTheFileIsNotRewritten()
     {

@@ -151,8 +151,21 @@ public static class ServerHostingBanners
         ConsoleBox.Divider();
         ConsoleBox.LabelValue("  System number:   ", config.SystemNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
         ConsoleBox.LabelValue("  Peer:            ", config.PeerSystemNumber.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        ConsoleBox.LabelValue("  Ethernet:        ", config.Ethernet);
-        ConsoleBox.LabelValue("  Programs:        ", $"{config.ProgramBindAddress}:{config.ProgramPort}");
+        if (string.Equals(config.Link, XmsgNodeServerConfiguration.LinkHdlc, StringComparison.OrdinalIgnoreCase))
+        {
+            string line = string.Equals(config.HdlcMode, XmsgNodeServerConfiguration.HdlcSerial, StringComparison.OrdinalIgnoreCase)
+                ? $"serial {config.SerialPort} at {config.SerialSpeed} 8N1"
+                : string.Equals(config.HdlcMode, XmsgNodeServerConfiguration.HdlcTcpWait, StringComparison.OrdinalIgnoreCase)
+                    ? $"TCP, waiting on port {config.HdlcPort}"
+                    : $"TCP, connect to {config.HdlcHost}:{config.HdlcPort}";
+            ConsoleBox.LabelValue("  HDLC line:       ", line);
+        }
+        else
+        {
+            ConsoleBox.LabelValue("  Ethernet:        ", config.Ethernet);
+        }
+
+        ConsoleBox.LabelValue("  Programs:      ", $"{config.ProgramBindAddress}:{config.ProgramPort}");
         // Never print the token itself; only whether one is set.
         ConsoleBox.LabelValue("  Program logs:    ", config.ProgramLogMinimum + " and above");
         ConsoleBox.LabelValue("  Program token:   ", string.IsNullOrEmpty(config.ProgramToken) ? "none (insecure mode)" : "set");

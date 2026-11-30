@@ -307,6 +307,14 @@ public static class RetroServerComposition
                     o.PeerSystemNumber = nodeConfig.PeerSystemNumber > 0 && nodeConfig.PeerSystemNumber <= ushort.MaxValue
                         ? (ushort)nodeConfig.PeerSystemNumber : (ushort)0;
                     o.Ethernet = nodeConfig.Ethernet;
+                    // The link choice is passed as written; the node refuses a value it does not
+                    // know, with a log line, rather than picking one.
+                    o.Link = nodeConfig.Link;
+                    o.HdlcMode = nodeConfig.HdlcMode;
+                    o.HdlcHost = nodeConfig.HdlcHost;
+                    o.HdlcPort = nodeConfig.HdlcPort;
+                    o.SerialPort = nodeConfig.SerialPort;
+                    o.SerialSpeed = nodeConfig.SerialSpeed;
                     o.PluginBindAddress = nodeConfig.ProgramBindAddress;
                     o.PluginPort = nodeConfig.ProgramPort;
                     o.ProgramToken = nodeConfig.ProgramToken;

@@ -83,17 +83,56 @@ public class XmsgNodeSettingsDto
     /// <summary>
     /// Gets or sets RetroServer's own XMSG system number; 0 means not set.
     /// </summary>
+    [System.ComponentModel.Description("RetroServer's own COSMOS system number, 1 to 65535, for example 19998. 0 means not set. The peer machine must know it: on an HDLC line, its XMSG must route this number to that line.")]
     public int SystemNumber { get; set; }
 
     /// <summary>
     /// Gets or sets the one machine the node talks to; 0 means not set.
     /// </summary>
+    [System.ComponentModel.Description("The system number of the one machine the node talks to, for example 100. 0 means not set. On an HDLC line the machine also says its number when the line comes up; a different number is logged as a warning.")]
     public int PeerSystemNumber { get; set; }
 
     /// <summary>
     /// Gets or sets the Ethernet segment to join, for example <c>tcp:127.0.0.1:5010</c>.
     /// </summary>
+    [System.ComponentModel.Description("The Ethernet segment to join when Link is ethernet: tcp:host:port (a hub, RetroServer's own is tcp:127.0.0.1:5010), udp:group:port, or pcap:adapter. Kept but not used when Link is hdlc.")]
     public string Ethernet { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets how the node reaches its peer: <c>ethernet</c> or <c>hdlc</c>.
+    /// </summary>
+    [System.ComponentModel.Description("How the node reaches its peer: ethernet (the Ethernet setting) or hdlc (one HDLC line, set by HdlcMode and the fields under it). A settings file from before this field means ethernet. Left out (null) when saving keeps the stored value.")]
+    public string? Link { get; set; }
+
+    /// <summary>
+    /// Gets or sets the way of the HDLC line: <c>tcp_client</c>, <c>tcp_server</c> or <c>serial</c>.
+    /// </summary>
+    [System.ComponentModel.Description("The way of the HDLC line when Link is hdlc: tcp_client (the node connects to a TCP port that carries the machine's HDLC line, such as an emulated ND machine's line bridge), tcp_server (the node waits on a TCP port of this computer for the line to connect to it), or serial (a serial port of this computer cabled to the machine's HDLC line). Left out (null) when saving keeps the stored value.")]
+    public string? HdlcMode { get; set; }
+
+    /// <summary>
+    /// Gets or sets the computer the node connects to for <c>tcp_client</c>.
+    /// </summary>
+    [System.ComponentModel.Description("The computer the node connects to when HdlcMode is tcp_client, for example 127.0.0.1. Left out (null) when saving keeps the stored value.")]
+    public string? HdlcHost { get; set; }
+
+    /// <summary>
+    /// Gets or sets the TCP port of the HDLC line.
+    /// </summary>
+    [System.ComponentModel.Description("The TCP port of the HDLC line, 1 to 65535: the port the node connects to for tcp_client, or the port it waits on (on 127.0.0.1) for tcp_server. Default 10362. Left out (0) when saving keeps the stored value.")]
+    public int HdlcPort { get; set; }
+
+    /// <summary>
+    /// Gets or sets the serial port for <c>serial</c>, or null.
+    /// </summary>
+    [System.ComponentModel.Description("The serial port cabled to the machine's HDLC line when HdlcMode is serial, such as COM3 on Windows or /dev/ttyUSB0 on Linux. A port another program has open cannot be used. Left out (null) when saving keeps the stored value; empty removes it.")]
+    public string? SerialPort { get; set; }
+
+    /// <summary>
+    /// Gets or sets the serial speed in bits per second for <c>serial</c>.
+    /// </summary>
+    [System.ComponentModel.Description("The serial speed in bits per second when HdlcMode is serial: 9600, 19200, 38400, 57600, 115200, 230400, 460800 or 921600. The machine's line must be set to the same. Always 8 data bits, no parity, 1 stop bit, no flow control. Default 115200. Left out (0) when saving keeps the stored value.")]
+    public int SerialSpeed { get; set; }
 
     /// <summary>
     /// Gets or sets where XMSG programs connect: the address.

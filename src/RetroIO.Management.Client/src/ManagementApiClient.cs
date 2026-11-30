@@ -822,6 +822,12 @@ public sealed class ManagementApiClient : IDisposable
     /// <summary>
     /// Gets RetroServer's XMSG node settings (xmsgnode-config.json). The program token is never sent; only whether one is set.
     /// </summary>
+    /// <remarks>
+    /// The settings are what is stored, which is what the node uses from its next start. They include the link to the
+    /// peer machine: Link is ethernet (the Ethernet setting, such as tcp:127.0.0.1:5010 for RetroServer's own hub) or
+    /// hdlc (one HDLC line). For hdlc, HdlcMode is tcp_client (connect to HdlcHost:HdlcPort), tcp_server (wait on
+    /// HdlcPort for the line to connect) or serial (SerialPort at SerialSpeed, 8N1).
+    /// </remarks>
     /// <returns>
     /// Settings envelope, or null on failure.
     /// </returns>
@@ -829,10 +835,18 @@ public sealed class ManagementApiClient : IDisposable
         GetAsync<XmsgNodeSettingsDto>("get XMSG node settings", "/api/v1/xmsgnode/settings");
 
     /// <summary>
-    /// Saves RetroServer's XMSG node settings. They take effect when the server is restarted.
+    /// Saves RetroServer's XMSG node settings. They take effect when the server is restarted; the running node keeps
+    /// the settings it started with until then.
     /// </summary>
+    /// <remarks>
+    /// To serve over an HDLC line instead of Ethernet, set Link to hdlc and HdlcMode to tcp_client (with HdlcHost and
+    /// HdlcPort), tcp_server (with HdlcPort) or serial (with SerialPort and SerialSpeed, one of 9600 to 921600). The
+    /// node's own SystemNumber and the PeerSystemNumber of the machine on the line are needed either way. A refused
+    /// setting comes back with the reason in plain words and nothing is saved.
+    /// </remarks>
     /// <param name="settings">
-    /// Every setting; <see cref="XmsgNodeSettingsDto.NewProgramToken"/> null keeps the token, empty removes it.
+    /// Every setting; <see cref="XmsgNodeSettingsDto.NewProgramToken"/> null keeps the token, empty removes it. A link
+    /// field left null (or 0 for a number) keeps the stored value.
     /// </param>
     /// <returns>
     /// The saved settings envelope, or null on failure.
