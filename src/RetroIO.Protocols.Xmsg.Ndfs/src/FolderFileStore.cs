@@ -656,6 +656,13 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return false;
             }
 
+            // The name may be a link on the host disk that points outside the served folder.
+            // It is refused the same way as a name with "..", so the client sees a bad name.
+            if (!BackendPathContainment.IsInside(_backend, _root, candidate))
+            {
+                return false;
+            }
+
             path = candidate;
             return true;
         }

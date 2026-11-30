@@ -111,7 +111,9 @@ public class VolumesController : ControllerBase
 
             // Security: Ensure path is within volumes directory
             var fullPath = _fileSystem.GetFullPath(path);
-            if (!fullPath.StartsWith(_volumesPath, StringComparison.OrdinalIgnoreCase))
+            // With a separator after the folder, so a sibling such as "volumes-x" is not inside,
+            // and after following links when the backend is the host disk.
+            if (!BackendPathContainment.IsInside(_fileSystem, _volumesPath, fullPath))
             {
                 return BadRequest(ApiResponse<VolumeContentsResponse>.Fail("Invalid path", "INVALID_PATH"));
             }
@@ -168,7 +170,9 @@ public class VolumesController : ControllerBase
             var fullPath = _fileSystem.GetFullPath(path);
 
             // Security: Ensure path is within volumes directory
-            if (!fullPath.StartsWith(_volumesPath, StringComparison.OrdinalIgnoreCase))
+            // With a separator after the folder, so a sibling such as "volumes-x" is not inside,
+            // and after following links when the backend is the host disk.
+            if (!BackendPathContainment.IsInside(_fileSystem, _volumesPath, fullPath))
             {
                 return BadRequest(ApiResponse<VolumeDto>.Fail("Invalid path", "INVALID_PATH"));
             }

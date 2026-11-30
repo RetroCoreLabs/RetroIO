@@ -140,7 +140,7 @@ public sealed class PathResolver
                 ? namedDiscPath
                 : _fileSystem.GetFullPath(_fileSystem.CombinePath(namedDiscPath, namedRelative));
 
-            return _fileSystem.DirectoryExists(unixPath) || _fileSystem.FileExists(unixPath);
+            return IsServedAndThere(unixPath);
         }
 
         if (trimmed.StartsWith('$'))
@@ -153,7 +153,7 @@ public sealed class PathResolver
         if (TryResolveExplicitDisc(session, acornPath, out string? discBasePath, out string discRelative))
         {
             unixPath = _fileSystem.GetFullPath(_fileSystem.CombinePath(discBasePath!, discRelative));
-            return _fileSystem.DirectoryExists(unixPath) || _fileSystem.FileExists(unixPath);
+            return IsServedAndThere(unixPath);
         }
 
         string fullAcornPath = AcornPath.CombineAcorn(acornBase, trimmed);
@@ -176,6 +176,26 @@ public sealed class PathResolver
         unixPath = string.IsNullOrEmpty(relativeUnix)
             ? discPath
             : _fileSystem.GetFullPath(_fileSystem.CombinePath(discPath, relativeUnix));
+
+        return IsServedAndThere(unixPath);
+    }
+
+    /// <summary>
+    /// Tells whether a resolved host path is inside the served root, after following any links,
+    /// and is there. A path outside gets the same "Not found" as a path that is not there.
+    /// </summary>
+    /// <param name="unixPath">
+    /// The resolved host path.
+    /// </param>
+    /// <returns>
+    /// True when the path is inside the root and is a file or a directory.
+    /// </returns>
+    private bool IsServedAndThere(string unixPath)
+    {
+        if (!BackendPathContainment.IsInside(_fileSystem, _rootDirectory, unixPath))
+        {
+            return false;
+        }
 
         return _fileSystem.DirectoryExists(unixPath) || _fileSystem.FileExists(unixPath);
     }

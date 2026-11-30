@@ -159,6 +159,15 @@ public sealed class SessionCommandHandler
         // Construct full root path for session
         string sessionRoot = Path.Combine(_rootDirectory, mountPoint.TrimStart('/'));
 
+        // The mount point must stay inside the served folder, by text (no "..") and after following
+        // links, the same rule every file path in a session is checked with. A mount point that
+        // escapes gets access denied, the answer TNFS gives a file path that escapes.
+        if (!PathValidator.IsPathSafe(mountPoint, _rootDirectory, _fileSystem))
+        {
+            _logger.LogWarning("MOUNT: mount point '{MountPoint}' rejected (outside the served folder)", mountPoint);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
         // Validate directory exists using filesystem backend
         if (!_fileSystem.DirectoryExists(sessionRoot))
         {

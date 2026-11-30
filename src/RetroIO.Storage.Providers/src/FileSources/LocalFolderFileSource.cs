@@ -108,7 +108,12 @@ namespace RetroIO.Storage.Providers.FileSources
                 false,
                 () =>
                 {
-                    string full = Full(p);
+                    // A path whose real place is outside the folder is not there.
+                    if (!TryFull(p, out string full))
+                    {
+                        return null;
+                    }
+
                     if (Directory.Exists(full))
                     {
                         return (FileMetadata?)ToMetadata(new DirectoryInfo(full), p);
@@ -261,8 +266,30 @@ namespace RetroIO.Storage.Providers.FileSources
             };
         }
 
-        // NormalizePath already refused . and .., so the result stays under the root.
-        private string Full(string path) => path == "/" ? _root : Path.Combine(_root, path.Substring(1).Replace('/', Path.DirectorySeparatorChar));
+        // NormalizePath already refused . and .., so the text stays under the root. A link inside
+        // the folder can still point outside it, so the real place is checked too; a path whose
+        // real place is outside is "not found", as if it were not there.
+        private string Full(string path)
+        {
+            if (!TryFull(path, out string full))
+            {
+                throw new FileSourceException(FileSourceError.NotFound, path, "No " + path + " in the folder.");
+            }
+
+            return full;
+        }
+
+        private bool TryFull(string path, out string full)
+        {
+            if (path == "/")
+            {
+                full = _root;
+                return true;
+            }
+
+            full = Path.Combine(_root, path.Substring(1).Replace('/', Path.DirectorySeparatorChar));
+            return HostPathContainment.IsInside(_root, full);
+        }
 
         private Task<T> Run<T>(string path, bool changes, Func<T> work)
         {

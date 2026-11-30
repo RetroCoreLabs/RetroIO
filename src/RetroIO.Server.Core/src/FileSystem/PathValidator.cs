@@ -49,7 +49,11 @@ public static class PathValidator
                 if (!normalizedPath.EndsWith("/"))
                     normalizedPath += "/";
 
-                return normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+                if (!normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                // The text is inside; now follow any links on the host disk to where they really go.
+                return BackendPathContainment.IsInside(fileSystem, sessionRoot, combinedPath);
             }
             else
             {
@@ -70,7 +74,11 @@ public static class PathValidator
                     normalizedPath += Path.DirectorySeparatorChar;
 
                 // Path must start with root (Path.GetFullPath already resolved all "..")
-                return normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase);
+                if (!normalizedPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                // GetFullPath does not follow links, so a link inside the root could point outside it.
+                return BackendPathContainment.IsInside(null, sessionRoot, combinedPath);
             }
         }
         catch

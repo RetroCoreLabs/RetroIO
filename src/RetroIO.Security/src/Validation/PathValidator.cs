@@ -120,7 +120,8 @@ public static class PathValidator
             fullPath = Path.GetFullPath(Path.Combine(normalizedRoot, relativePath));
 
             // Ensure result is within root directory
-            if (!fullPath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+            // The shared host disk rule: a separator after the root, and every link followed first.
+            if (!RetroIO.Storage.Core.HostPathContainment.IsInside(normalizedRoot, fullPath))
                 return PathValidationResult.Failure("Path traversal attempt detected - path escapes root directory");
         }
         catch (Exception ex)
