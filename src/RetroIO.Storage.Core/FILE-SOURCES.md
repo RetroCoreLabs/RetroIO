@@ -323,9 +323,7 @@ Step 6, third part, 2026-11-29:
   date word with no exact date form as its number. Tests in `FileCopyTests` (each fails on the
   old code).
 - Not done yet: `IFileSystemBackend` is still the shape the TNFS, Econet and COSMOS servers are
-  written on, with `FileSourceFileSystemBackend` between them and a source. Only the folder source
-  gives its size in `Describe()`; a disk image source gives none, because the drivers have no
-  free-space call (see Order of work).
+  written on, with `FileSourceFileSystemBackend` between them and a source.
 
 ## Order of work
 
@@ -335,7 +333,7 @@ Each step ships with its tests, and RetroCommander moves with it:
 7. Free and total space from every disk driver, counted from its own allocation table (the BAM,
    the FAT, the bit map), given by `DriverFileSource.Describe()`. RetroCommander asked for it.
    Done (2026-11-29, `ISpaceReport`, `DiskSpaceTests`): Commodore D64/D71/D81, FAT12/16/32, NDFS,
-   CoCo Disk BASIC, OS-9, CP/M. Left, each blocked: BSD V7 (s_tfree, s_fsize less s_isize) and
-   Sun FFS (fs_cstotal and fs_dsize) have no disk image on this computer to test against;
+   CoCo Disk BASIC, OS-9, CP/M, BSD V7 (2026-11-29, a real 2.11BSD root). Left, each blocked:
+   Sun FFS (fs_cstotal and fs_dsize) has no disk image on this computer to test against;
    DragonDOS has its free count but no document yet for its total. Tapes, cartridges and
    program files (TAP, T64, CRT, PRG) have no free space to give.
