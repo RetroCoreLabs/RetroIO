@@ -21,6 +21,16 @@ namespace RetroIO.Protocols.X25.Protocols
     {
         private readonly ILogger? _logger;
         private readonly Dictionary<byte, byte> _parameters = new Dictionary<byte, byte>();
+
+        /// <summary>
+        /// Guards <see cref="_parameters"/>. One PAD's table is read and written from more than one thread: the
+        /// terminal's thread (a typed SET, CLR or EXIT puts the table back after the call) and the X.25 side's thread
+        /// (an X.29 set from the host, a clear from the far end). Without it a clear typed while the host's X.29 set
+        /// arrived corrupted the Dictionary ("Operations that change non-concurrent collections must have exclusive
+        /// access", GitHub run 46422218791, XotPeerTests.OldStyle_ClientAndServerEntries_StillWork). The
+        /// ParametersChanged event is always raised outside it.
+        /// </summary>
+        private readonly object _parametersLock = new object();
         
         /// <summary>
         /// Event fired when X.3 parameters are changed
@@ -314,7 +324,10 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         public void SetDefaultProfile()
         {
-            FillDefaultValues(_parameters);
+            lock (_parametersLock)
+            {
+                FillDefaultValues(_parameters);
+            }
 
             _logger?.LogDebug("X.3: Set default parameter profile");
         }
@@ -332,11 +345,15 @@ namespace RetroIO.Protocols.X25.Protocols
                 throw new ArgumentNullException(nameof(values));
             }
 
-            FillDefaultValues(_parameters);
-            Dictionary<byte, byte>.Enumerator e = values.GetEnumerator();
-            while (e.MoveNext())
+            // The clear and the refill are one step under the lock: no other thread sees the table half filled.
+            lock (_parametersLock)
             {
-                _parameters[e.Current.Key] = e.Current.Value;
+                FillDefaultValues(_parameters);
+                Dictionary<byte, byte>.Enumerator e = values.GetEnumerator();
+                while (e.MoveNext())
+                {
+                    _parameters[e.Current.Key] = e.Current.Value;
+                }
             }
 
             ParametersChanged?.Invoke(this, EventArgs.Empty);
@@ -390,7 +407,10 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         public void SetTransparentProfile()
         {
-            FillTransparentProfile(_parameters);
+            lock (_parametersLock)
+            {
+                FillTransparentProfile(_parameters);
+            }
 
             _logger?.LogDebug("X.3: Set transparent standard profile (Table 1/X.28)");
         }
@@ -400,7 +420,10 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         public void SetSimpleProfile()
         {
-            FillSimpleProfile(_parameters);
+            lock (_parametersLock)
+            {
+                FillSimpleProfile(_parameters);
+            }
 
             _logger?.LogDebug("X.3: Set simple standard profile (Table 1/X.28)");
         }
@@ -508,7 +531,14 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </returns>
         public byte GetParameter(byte parameterNumber)
         {
-            if (_parameters.TryGetValue(parameterNumber, out byte value))
+            bool found;
+            byte value;
+            lock (_parametersLock)
+            {
+                found = _parameters.TryGetValue(parameterNumber, out value);
+            }
+
+            if (found)
             {
                 _logger?.LogTrace("X.3: Get parameter {ParamNum} = {Value}", parameterNumber, value);
                 return value;
@@ -538,8 +568,12 @@ namespace RetroIO.Protocols.X25.Protocols
                 return false;
             }
 
-            byte oldValue = GetParameter(parameterNumber);
-            _parameters[parameterNumber] = value;
+            byte oldValue;
+            lock (_parametersLock)
+            {
+                _parameters.TryGetValue(parameterNumber, out oldValue);
+                _parameters[parameterNumber] = value;
+            }
             
             _logger?.LogDebug("X.3: Set parameter {ParamNum}: {OldValue} → {NewValue}", 
                 parameterNumber, oldValue, value);
@@ -668,7 +702,10 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </returns>
         public Dictionary<byte, byte> GetAllParameters()
         {
-            return new Dictionary<byte, byte>(_parameters);
+            lock (_parametersLock)
+            {
+                return new Dictionary<byte, byte>(_parameters);
+            }
         }
 
         /// <summary>
@@ -686,7 +723,14 @@ namespace RetroIO.Protocols.X25.Protocols
             
             foreach (byte paramNum in parameterNumbers)
             {
-                if (_parameters.TryGetValue(paramNum, out byte value))
+                bool found;
+                byte value;
+                lock (_parametersLock)
+                {
+                    found = _parameters.TryGetValue(paramNum, out value);
+                }
+
+                if (found)
                 {
                     result[paramNum] = value;
                 }
@@ -747,10 +791,12 @@ namespace RetroIO.Protocols.X25.Protocols
         public X3 Clone()
         {
             var clone = new X3(_logger);
+            Dictionary<byte, byte> copy = GetAllParameters();
             clone._parameters.Clear();
-            foreach (var kvp in _parameters)
+            Dictionary<byte, byte>.Enumerator e = copy.GetEnumerator();
+            while (e.MoveNext())
             {
-                clone._parameters[kvp.Key] = kvp.Value;
+                clone._parameters[e.Current.Key] = e.Current.Value;
             }
             return clone;
         }
@@ -768,10 +814,13 @@ namespace RetroIO.Protocols.X25.Protocols
             
             foreach (byte paramNum in parameterNumbers)
             {
-                if (_parameters.ContainsKey(paramNum))
+                lock (_parametersLock)
                 {
-                    _parameters[paramNum] = defaults.GetParameter(paramNum);
-                    resetCount++;
+                    if (_parameters.ContainsKey(paramNum))
+                    {
+                        _parameters[paramNum] = defaults.GetParameter(paramNum);
+                        resetCount++;
+                    }
                 }
             }
             
@@ -788,7 +837,7 @@ namespace RetroIO.Protocols.X25.Protocols
         {
             var defaults = new X3();
             var nonDefaultParams = new List<KeyValuePair<byte, byte>>();
-            foreach (var kvp in _parameters)
+            foreach (var kvp in GetAllParameters())
             {
                 if (kvp.Value != defaults.GetParameter(kvp.Key))
                 {
