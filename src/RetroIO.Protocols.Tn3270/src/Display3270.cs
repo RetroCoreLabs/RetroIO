@@ -328,6 +328,10 @@ namespace RetroIO.Protocols.Tn3270
         // reply knows whether the host placed the cursor (p. 4-23).
         private bool _insertCursorSeen;
 
+        // Set when the WSF being applied holds a Read Partition, so ProcessOutbound knows the
+        // record was a read and does not end the Attn clock (GA23-0059-4 p. 3-20).
+        private bool _wsfHoldsReadPartition;
+
         // What the record being applied is to a pending trigger action (p. 4-24), decided before
         // it is applied.
         private TriggerReply _triggerReply;
@@ -1797,6 +1801,7 @@ namespace RetroIO.Protocols.Tn3270
         public bool ProcessOutbound(ReadOnlySpan<byte> record)
         {
             _failed = false;
+            _wsfHoldsReadPartition = false;
             if (record.Length == 0)
             {
                 return true;
@@ -1925,6 +1930,25 @@ namespace RetroIO.Protocols.Tn3270
                 default:
                     Error("Unknown command X'" + command.ToString("X2", System.Globalization.CultureInfo.InvariantCulture) + "' (GA23-0059-4 p. 3-2).");
                     break;
+            }
+
+            // The Attn clock (TWAIT set by Attn or LockForAttention) ends "by a write with keyboard
+            // restore to any partition or by any transmission that after processing leaves the
+            // display in SEND or CONTENTION state" (GA23-0059-4 p. 3-20). A keyboard restore has
+            // already cleared it in Write or EAU. TN3270 carries no SNA request header (no Change
+            // Direction, no End Bracket), so which records leave SEND or CONTENTION is read here
+            // the same way as for the acknowledgment (see AcknowledgeInbound): a host record that
+            // was applied without error and is not a read ends the host's turn. These are treated
+            // so: Write, Erase/Write and Erase/Write Alternate (with or without a WCC), Erase All
+            // Unprotected, and a Write Structured Field that holds no Read Partition. Not treated
+            // so: Read Buffer, Read Modified, Read Modified All and a WSF with a Read Partition,
+            // because the display answers a read by sending, so the host keeps its turn; and a
+            // record refused with a protocol error. That is this display's reading for TN3270,
+            // not a sentence of the manual. An SSCP-LU message or NVT text also clears it, with
+            // every other input inhibit (ClearAllInputInhibit; GA23-0061-2 p. 5-36).
+            if (_deviceLock == KeyboardLock.WaitingForHost && !_failed && !isRead && !_wsfHoldsReadPartition)
+            {
+                _deviceLock = KeyboardLock.None;
             }
 
             if (_triggerReply == TriggerReply.Negative && !_failed)
@@ -2738,17 +2762,57 @@ namespace RetroIO.Protocols.Tn3270
 
         /// <summary>
         /// The data-stream half of Attn in plain TN3270: the PA1 short read, sent whatever the
-        /// keyboard lock is, and the lock left as it was.
+        /// keyboard lock is. When the keyboard was unlocked, it is then locked with the clock
+        /// (<see cref="KeyboardLock.WaitingForHost"/>, TWAIT) until the host answers, as
+        /// <see cref="LockForAttention"/> describes; a keyboard already locked keeps its lock.
         /// </summary>
         /// <remarks>
-        /// Taken from x3270 (Common\kybd.c, Attn_action, the IN_3270 case, commented "This is
-        /// what PCOMM does in plain TN3270 mode: PA1, then TELNET BREAK"): ctlr_read_modified with
-        /// AID_PA1, then net_break. The telnet break is the connection's job, not the display's;
-        /// the caller sends it after this. Attn works while the keyboard is locked, because
-        /// interrupting a host that does not answer is what it is for. No IBM manual held here
-        /// describes Attn on a TN3270 connection, so x3270 is the only source.
+        /// The PA1 short read is taken from x3270 (Common\kybd.c, Attn_action, the IN_3270 case,
+        /// commented "This is what PCOMM does in plain TN3270 mode: PA1, then TELNET BREAK"):
+        /// ctlr_read_modified with AID_PA1, then net_break. The telnet break is the connection's
+        /// job, not the display's; the caller sends it after this. Attn works while the keyboard
+        /// is locked, because interrupting a host that does not answer is what it is for. No IBM
+        /// manual held here describes Attn on a TN3270 connection, so x3270 is the only source
+        /// for what is sent. The lock afterwards is IBM's: GA27-2890-4 p. 3-32.
         /// </remarks>
-        public void Attn() => SendReadModified(Aid.PA1, all: false);
+        public void Attn()
+        {
+            bool wasUnlocked = Lock == KeyboardLock.None;
+            SendReadModified(Aid.PA1, all: false);
+            if (wasUnlocked)
+            {
+                _deviceLock = KeyboardLock.WaitingForHost;
+            }
+        }
+
+        /// <summary>
+        /// Locks the keyboard for an Attn whose signal went to the host some other way than a
+        /// 3270 record (on TN3270E, the telnet Interrupt Process): the clock comes on
+        /// (<see cref="KeyboardLock.WaitingForHost"/>, TWAIT, shown as X and a clock) and nothing
+        /// is sent. Does nothing when the keyboard is already locked.
+        /// </summary>
+        /// <remarks>
+        /// GA27-2890-4 p. 3-32: "While your display station is signaling the program, the Time
+        /// message comes on in the Operator Information Area, disabling your keyboard. Most
+        /// programs, when responding to this key, turn off the Time message." The lock ends as
+        /// TWAIT ends, GA23-0059-4 p. 3-20: "by a write with keyboard restore to any partition or
+        /// by any transmission that after processing leaves the display in SEND or CONTENTION
+        /// state". The operator's Reset key does not clear it (p. 3-20: TWAIT cannot be cleared by
+        /// the operator). On TN3270 there is no SNA Change Direction or End Bracket to read, so
+        /// this display takes every host record applied without error that is not a read as
+        /// leaving SEND or CONTENTION: Write, Erase/Write, Erase/Write Alternate, Erase All
+        /// Unprotected, and a Write Structured Field with no Read Partition in it. Read Buffer,
+        /// Read Modified, Read Modified All, a Write Structured Field holding a Read Partition,
+        /// and a record refused with a protocol error leave the clock on. An SSCP-LU message or
+        /// NVT text clears it too, with every other lock (GA23-0061-2 p. 5-36).
+        /// </remarks>
+        public void LockForAttention()
+        {
+            if (Lock == KeyboardLock.None)
+            {
+                _deviceLock = KeyboardLock.WaitingForHost;
+            }
+        }
 
         /// <summary>
         /// Refuses a key whose function is not available now: the keyboard locks with Minus
@@ -3871,6 +3935,7 @@ namespace RetroIO.Protocols.Tn3270
                 if (id == StructuredFieldId.ReadPartition)
                 {
                     holdsReadPartition = true;
+                    _wsfHoldsReadPartition = true;
                 }
 
                 pos += length;
@@ -5458,6 +5523,11 @@ namespace RetroIO.Protocols.Tn3270
                         _p.FieldOutliningAt[address] = value;
                         break;
                     case 0x41:
+                        if (!CheckHighlightValue(value, "SFE or MF"))
+                        {
+                            return false;
+                        }
+
                         _p.FieldHighlight[address] = value;
                         break;
                     case 0x42:
@@ -5538,6 +5608,24 @@ namespace RetroIO.Protocols.Tn3270
             return false;
         }
 
+        // The value of an extended highlighting attribute (type X'41') in SA, SFE or MF
+        // (GA23-0059-4 p. 4-18): "Following are valid settings for the highlighting value byte:
+        // X'00' Default, X'F0' Normal, X'F1' Blink, X'F2' Reverse video, X'F4' Underscore. All
+        // others reserved." X'F8' (intensify) is reserved too: p. 6-56 lists it as a value a
+        // display may offer in its Highlight query reply, and this display's reply does not
+        // offer it. Refused as a protocol error, the same way as a reserved character set value
+        // (CheckCharacterSetValue).
+        private bool CheckHighlightValue(byte value, string order)
+        {
+            if (value == 0x00 || value == 0xF0 || value == 0xF1 || value == 0xF2 || value == 0xF4)
+            {
+                return true;
+            }
+
+            Error(order + " highlighting X'" + Hex(value) + "' is reserved (p. 4-18: all others reserved).");
+            return false;
+        }
+
         private bool ApplySetAttribute(byte type, byte value)
         {
             switch (type)
@@ -5547,6 +5635,11 @@ namespace RetroIO.Protocols.Tn3270
                     _saHighlight = _saColor = _saCharset = _saBackground = _saTransparency = 0;
                     return true;
                 case 0x41:
+                    if (!CheckHighlightValue(value, "SA"))
+                    {
+                        return false;
+                    }
+
                     _saHighlight = value;
                     return true;
                 case 0x42:

@@ -1,0 +1,205 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+
+using Xunit;
+
+namespace RetroIO.Protocols.Tn3270.Tests
+{
+    /// <summary>
+    /// ATTN locks the keyboard with the clock until the host answers (GA27-2890-4 p. 3-32;
+    /// GA23-0059-4 p. 3-20), and reserved extended highlight values are refused (GA23-0059-4
+    /// p. 4-18).
+    /// </summary>
+    public class AttnAndHighlightTests
+    {
+        private static (Display3270 Display, List<string> Errors) Create()
+        {
+            var display = new Display3270(24, 80, 24, 80);
+            var errors = new List<string>();
+            display.ProtocolError += errors.Add;
+
+            // A formatted screen written with keyboard restore: the keyboard is unlocked.
+            Assert.True(display.ProcessOutbound(new byte[] { Command3270.EraseWrite, Wcc.KeyboardRestore, Order3270.StartField, 0x40 }));
+            Assert.Equal(KeyboardLock.None, display.Lock);
+            return (display, errors);
+        }
+
+        // A Write with WCC 0 and the given orders and data.
+        private static byte[] Write(params byte[] ordersAndData)
+        {
+            var record = new byte[2 + ordersAndData.Length];
+            record[0] = Command3270.Write;
+            Array.Copy(ordersAndData, 0, record, 2, ordersAndData.Length);
+            return record;
+        }
+
+        [Fact]
+        public void AttnOnAnUnlockedKeyboardSetsTheClock()
+        {
+            var (d, _) = Create();
+            d.Attn();
+            Assert.Equal(KeyboardLock.WaitingForHost, d.Lock);
+        }
+
+        [Fact]
+        public void TheTn3270EAttnSetsTheClockWithoutSending()
+        {
+            var (d, _) = Create();
+            int sent = 0;
+            d.InboundRecord += _ => sent++;
+            d.LockForAttention();
+            Assert.Equal(KeyboardLock.WaitingForHost, d.Lock);
+            Assert.Equal(0, sent);
+        }
+
+        [Fact]
+        public void AttnOnALockedKeyboardLeavesTheLockAsItWas()
+        {
+            // p. 3-32 speaks of the unlocked keyboard; an operator error stays what it was.
+            var (d, _) = Create();
+            d.RefuseFunction();
+            d.Attn();
+            Assert.Equal(KeyboardLock.MinusFunction, d.Lock);
+        }
+
+        [Fact]
+        public void ResetLeavesTheAttnClockSet()
+        {
+            var (d, _) = Create();
+            d.Attn();
+            d.Reset();
+            Assert.Equal(KeyboardLock.WaitingForHost, d.Lock);
+        }
+
+        [Fact]
+        public void AWriteWithKeyboardRestoreClearsTheAttnClock()
+        {
+            var (d, _) = Create();
+            d.Attn();
+            Assert.True(d.ProcessOutbound(new byte[] { Command3270.Write, Wcc.KeyboardRestore }));
+            Assert.Equal(KeyboardLock.None, d.Lock);
+        }
+
+        public static TheoryData<byte[]> AnsweringRecords => new TheoryData<byte[]>
+        {
+            // Write, Erase/Write and Erase/Write Alternate without keyboard restore.
+            new byte[] { Command3270.Write, 0x00 },
+            new byte[] { Command3270.EraseWrite, 0x00 },
+            new byte[] { Command3270.EraseWriteAlternate, 0x00 },
+
+            // Erase All Unprotected.
+            new byte[] { Command3270.EraseAllUnprotected },
+
+            // A WSF with no Read Partition: Set Reply Mode, partition 0, field mode (p. 5-55).
+            new byte[] { Command3270.WriteStructuredField, 0x00, 0x05, StructuredFieldId.SetReplyMode, 0x00, 0x00 },
+        };
+
+        [Theory]
+        [MemberData(nameof(AnsweringRecords))]
+        public void EachAnsweringTransmissionClearsTheAttnClock(byte[] record)
+        {
+            var (d, errors) = Create();
+            d.Attn();
+            Assert.True(d.ProcessOutbound(record));
+            Assert.Empty(errors);
+            Assert.NotEqual(KeyboardLock.WaitingForHost, d.Lock);
+            Assert.NotEqual(KeyboardLock.PartitionWait, d.Lock);
+        }
+
+        [Fact]
+        public void AnSscpLuMessageClearsTheAttnClock()
+        {
+            // GA23-0061-2 p. 5-36: unlocked in contention or send-not-xmit.
+            var (d, _) = Create();
+            d.Attn();
+            Assert.True(d.ProcessSscpLuData(new byte[] { 0xC1 }));
+            Assert.Equal(KeyboardLock.None, d.Lock);
+        }
+
+        public static TheoryData<byte[]> ReadRecords => new TheoryData<byte[]>
+        {
+            new byte[] { Command3270.ReadBuffer },
+            new byte[] { Command3270.ReadModified },
+            new byte[] { Command3270.ReadModifiedAll },
+
+            // A WSF holding Read Partition Query (p. 5-46).
+            new byte[] { Command3270.WriteStructuredField, 0x00, 0x05, StructuredFieldId.ReadPartition, 0xFF, 0x02 },
+        };
+
+        [Theory]
+        [MemberData(nameof(ReadRecords))]
+        public void AReadDoesNotClearTheAttnClock(byte[] record)
+        {
+            // A read makes the display send: it does not leave it in SEND or CONTENTION state for
+            // the operator (p. 3-20).
+            var (d, _) = Create();
+            d.Attn();
+            Assert.True(d.ProcessOutbound(record));
+            Assert.Equal(KeyboardLock.WaitingForHost, d.Lock);
+        }
+
+        [Theory]
+        [InlineData(0x00)]
+        [InlineData(0xF0)]
+        [InlineData(0xF1)]
+        [InlineData(0xF2)]
+        [InlineData(0xF4)]
+        public void EachListedHighlightValueIsAccepted(byte value)
+        {
+            var (d, errors) = Create();
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x50, Order3270.SetAttribute, 0x41, value, 0xC1)));
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.StartFieldExtended, 0x02, 0xC0, 0x40, 0x41, value)));
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.ModifyField, 0x01, 0x41, value)));
+            Assert.Empty(errors);
+            Assert.Equal(value, d.GetCharacterHighlight(0x10));
+            Assert.Equal(value, d.GetFieldHighlight(0x20));
+        }
+
+        [Theory]
+        [InlineData(0xF8)]
+        [InlineData(0xF3)]
+        [InlineData(0x01)]
+        public void AReservedHighlightValueIsRefusedInSa(byte value)
+        {
+            var (d, errors) = Create();
+            Assert.False(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x50, Order3270.SetAttribute, 0x41, value, 0xC1)));
+            Assert.Single(errors);
+            Assert.Contains("reserved", errors[0]);
+            Assert.Equal(0, d.GetCharacterHighlight(0x10));
+        }
+
+        [Theory]
+        [InlineData(0xF8)]
+        [InlineData(0xF3)]
+        [InlineData(0x01)]
+        public void AReservedHighlightValueIsRefusedInSfe(byte value)
+        {
+            var (d, errors) = Create();
+            Assert.False(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.StartFieldExtended, 0x02, 0xC0, 0x40, 0x41, value)));
+            Assert.Single(errors);
+            Assert.Contains("reserved", errors[0]);
+            Assert.Equal(0, d.GetFieldHighlight(0x20));
+        }
+
+        [Theory]
+        [InlineData(0xF8)]
+        [InlineData(0xF3)]
+        [InlineData(0x01)]
+        public void AReservedHighlightValueIsRefusedInMf(byte value)
+        {
+            var (d, errors) = Create();
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.StartFieldExtended, 0x01, 0xC0, 0x40)));
+            Assert.False(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.ModifyField, 0x01, 0x41, value)));
+            Assert.Single(errors);
+            Assert.Contains("reserved", errors[0]);
+            Assert.Equal(0, d.GetFieldHighlight(0x20));
+        }
+    }
+}
