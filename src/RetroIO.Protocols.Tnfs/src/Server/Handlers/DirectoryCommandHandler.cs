@@ -75,15 +75,20 @@ public sealed class DirectoryCommandHandler
             session.SessionId, dirPath);
 
         // Validate and resolve path
-        string fullPath = _fileSystem.CombinePath(session.RootPath, dirPath.TrimStart('/'));
+        TnfsPathKind kind = TnfsPaths.Resolve(_fileSystem, session, dirPath, out string fullPath);
 
-        if (!PathValidator.IsPathSafe(dirPath, session.RootPath, _fileSystem))
+        if (kind == TnfsPathKind.Denied)
         {
             _logger.LogWarning("OPENDIR: Path '{Path}' rejected (security)", dirPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
-        if (!_fileSystem.DirectoryExists(session.Caller, fullPath))
+        if (kind == TnfsPathKind.VirtualRoot)
+        {
+            return OpenVirtualRoot(request, session);
+        }
+
+        if (kind == TnfsPathKind.NotFound || !_fileSystem.DirectoryExists(session.Caller, fullPath))
         {
             _logger.LogWarning("OPENDIR: Directory '{Path}' not found", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
@@ -132,6 +137,53 @@ public sealed class DirectoryCommandHandler
     }
 
     /// <summary>
+    /// Opens the top folder of a session with folders: it lists the names of the folders shown there
+    /// (home, public, the mapped folders), each a folder.
+    /// </summary>
+    /// <param name="request">
+    /// The OPENDIR request.
+    /// </param>
+    /// <param name="session">
+    /// The session, which has <see cref="TnfsSession.Folders"/>.
+    /// </param>
+    /// <returns>
+    /// The handle, or EMFILE when no handle is free.
+    /// </returns>
+    private TnfsMessage OpenVirtualRoot(TnfsMessage request, TnfsSession session)
+    {
+        int handle = session.FindFreeDirectoryHandle();
+        if (handle < 0)
+        {
+            _logger.LogWarning("OPENDIR: No free directory handles for session 0x{SessionId:X4}",
+                session.SessionId);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EMFILE);
+        }
+
+        TnfsFolderView folders = session.Folders!;
+        string[] names = new string[folders.Count];
+        for (int i = 0; i < names.Length; i++)
+        {
+            names[i] = folders.NameAt(i);
+        }
+
+        session.DirectoryHandles[handle] = new DirectoryHandle
+        {
+            IsOpen = true,
+            Path = "/",
+            Enumerator = ((IEnumerable<string>)names).GetEnumerator(),
+            IsVirtualRoot = true,
+            OpenedAt = DateTime.UtcNow
+        };
+
+        _logger.LogInformation("OPENDIR: Session=0x{SessionId:X4}, Handle={Handle}, the top folder ({Count} folders)",
+            session.SessionId, handle, names.Length);
+
+        Span<byte> responseData = stackalloc byte[1];
+        responseData[0] = (byte)handle;
+        return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS, responseData);
+    }
+
+    /// <summary>
     /// Handle READDIR command (0x11).
     /// Reads next directory entry and returns name + attributes.
     /// </summary>
@@ -175,7 +227,7 @@ public sealed class DirectoryCommandHandler
         }
 
         string entryPath = dirHandle.Enumerator.Current;
-        string entryName = _fileSystem.GetFileName(entryPath);
+        string entryName = dirHandle.IsVirtualRoot ? entryPath : _fileSystem.GetFileName(entryPath);
 
         try
         {
@@ -248,12 +300,13 @@ public sealed class DirectoryCommandHandler
         }
 
         string entryPath = dirHandle.Enumerator.Current;
-        string entryName = _fileSystem.GetFileName(entryPath);
+        string entryName = dirHandle.IsVirtualRoot ? entryPath : _fileSystem.GetFileName(entryPath);
 
         try
         {
             // Get file/directory attributes
-            bool isDirectory = _fileSystem.IsDirectory(session.Caller, entryPath);
+            // Everything in the top folder of a session with folders is a folder.
+            bool isDirectory = dirHandle.IsVirtualRoot || _fileSystem.IsDirectory(session.Caller, entryPath);
             BackendFileInfo? fileInfo = isDirectory ? null : _fileSystem.GetFileInfo(session.Caller, entryPath);
 
             // Build response: flags(1) + size(4) + mtime(4) + ctime(4) + name + 0x00
@@ -381,14 +434,12 @@ public sealed class DirectoryCommandHandler
         _logger.LogInformation("MKDIR: Session=0x{SessionId:X4}, Path='{Path}'",
             session.SessionId, path);
 
-        // Resolve to absolute path
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
-
-        // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        // Resolve to absolute path, and validate path security
+        TnfsPathKind kind = TnfsPaths.Resolve(_fileSystem, session, path, out string fullPath);
+        if (kind != TnfsPathKind.Real)
         {
-            _logger.LogWarning("MKDIR: Path '{Path}' rejected (security)", path);
-            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+            _logger.LogWarning("MKDIR: Path '{Path}' rejected ({Kind})", path, kind);
+            return TnfsMessage.CreateResponse(request, TnfsPaths.Refusal(kind));
         }
 
         try
@@ -451,14 +502,12 @@ public sealed class DirectoryCommandHandler
         _logger.LogInformation("RMDIR: Session=0x{SessionId:X4}, Path='{Path}'",
             session.SessionId, path);
 
-        // Resolve to absolute path
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
-
-        // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        // Resolve to absolute path, and validate path security
+        TnfsPathKind kind = TnfsPaths.Resolve(_fileSystem, session, path, out string fullPath);
+        if (kind != TnfsPathKind.Real)
         {
-            _logger.LogWarning("RMDIR: Path '{Path}' rejected (security)", path);
-            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+            _logger.LogWarning("RMDIR: Path '{Path}' rejected ({Kind})", path, kind);
+            return TnfsMessage.CreateResponse(request, TnfsPaths.Refusal(kind));
         }
 
         try

@@ -49,19 +49,21 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
 
 3. **Server security: the front-end user secures the back end** (Ronny, 2026-11-30). Measured
    today: every server passes its user (ID, name, groups) with each storage call through
-   `IFileSystemBackend`; nothing checks it yet. The path escapes are closed (68d6180). The design,
-   approved by Ronny 2026-11-30:
+   `IFileSystemBackend`; nothing checks it yet. The path escapes are closed (68d6180). The shared
+   storage has folder settings (`FileSystem:Folders`: home pattern, public, mapped folders, default
+   user): TNFS shows them at `/`, Econet takes the home from the pattern. The design, approved by
+   Ronny 2026-11-30:
    - RetroIO never acts as a Windows, Linux or Azure user; the service account does the storage
      access and the check is made above it.
    - One rights check in the layer: owner, group and other rights kept with each file. Acorn's
      owner and public bits and SINTRAN's own, friend and public are translated onto them; SINTRAN
      friend lists give the friend level.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
-   - Set per storage: the home folder pattern, the public folder, other mapped folders, and a
-     default user (zero or more groups) for a client that gives no user.
-   - TNFS: `/` shows the user's home, public and any mapped folders (FujiNet and Spectranet both
-     move through folders). Econet: like a real Acorn, `$` and other discs reachable, rights
-     decide. COSMOS: `(BOB)FILE` opens when BOB's rights allow it.
+   - The folder settings for the other storages too: the mounts.json volumes and the Econet discs
+     made from them (today only the shared storage has them), and in the management API and UI
+     (today only the host configuration keys).
+   - Econet: like a real Acorn, `$` and other discs reachable, rights decide. COSMOS: `(BOB)FILE`
+     opens when BOB's rights allow it.
    - COSMOS directories: any number of mount points, each a directory name, so
      `(PACK-ONE:BOB)FILE` and `(PACK-TWO:BOB)FILE` are in different places. Default: one,
      named `PACK-ONE`.

@@ -56,6 +56,18 @@ public sealed class TnfsSession
     public ISecurityContext Caller { get; init; } = AnonymousSecurityContext.Instance;
 
     /// <summary>
+    /// The folders the session sees at <c>/</c> when the storage has folders set, or null when it has
+    /// none, in which case the session sees its root folder as before. Made once at mount.
+    /// </summary>
+    public TnfsFolderView? Folders { get; init; }
+
+    /// <summary>
+    /// The mount point the client gave, used with <see cref="Folders"/>: every path the client sends is
+    /// taken from here. <c>/</c> when the client mounted the top.
+    /// </summary>
+    public string MountPath { get; init; } = "/";
+
+    /// <summary>
     /// Makes the context that says who is asking, for a mounted user or for no user.
     /// </summary>
     /// <param name="userId">
@@ -273,6 +285,12 @@ public struct DirectoryHandle
     public IEnumerator<string>? Enumerator { get; set; }
 
     /// <summary>
+    /// True when this handle lists the top folder of a session with <see cref="TnfsSession.Folders"/>:
+    /// the enumerator then gives the names of the folders shown there, not paths on the storage.
+    /// </summary>
+    public bool IsVirtualRoot { get; set; }
+
+    /// <summary>
     /// Close directory handle and free resources.
     /// </summary>
     public void Close()
@@ -280,6 +298,7 @@ public struct DirectoryHandle
         IsOpen = false;
         Enumerator?.Dispose();
         Enumerator = null;
+        IsVirtualRoot = false;
         CachedEntries = null;
         CurrentPosition = 0;
     }

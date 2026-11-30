@@ -95,18 +95,20 @@ public class FileCommandHandler
             session.SessionId, path);
 
         // Resolve to absolute path using session's root directory
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
+        TnfsPathKind kind = TnfsPaths.Resolve(_fileSystem, session, path, out string fullPath);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        if (kind == TnfsPathKind.Denied)
         {
             _logger.LogWarning("STAT: Path '{Path}' rejected (security)", path);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
-        // Check if path exists
-        bool isDirectory = _fileSystem.DirectoryExists(session.Caller, fullPath);
-        bool isFile = !isDirectory && _fileSystem.FileExists(session.Caller, fullPath);
+        // Check if path exists. The top folder of a session with folders is a folder that is not on
+        // the storage; a name there that is none of the shown folders does not exist.
+        bool isDirectory = kind == TnfsPathKind.VirtualRoot
+            || (kind == TnfsPathKind.Real && _fileSystem.DirectoryExists(session.Caller, fullPath));
+        bool isFile = !isDirectory && kind == TnfsPathKind.Real && _fileSystem.FileExists(session.Caller, fullPath);
 
         if (!isDirectory && !isFile)
         {
@@ -259,16 +261,16 @@ public class FileCommandHandler
             session.SessionId, path, flags, mode);
 
         // Resolve to absolute path
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
+        TnfsPathKind kind = TnfsPaths.Resolve(_fileSystem, session, path, out string fullPath);
 
         _logger.LogDebug("OPEN: Resolved path - RootPath='{RootPath}', RequestPath='{RequestPath}', FullPath='{FullPath}'",
             session.RootPath, path, fullPath);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        if (kind != TnfsPathKind.Real)
         {
-            _logger.LogWarning("OPEN: Path '{Path}' rejected (security)", path);
-            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+            _logger.LogWarning("OPEN: Path '{Path}' rejected ({Kind})", path, kind);
+            return TnfsMessage.CreateResponse(request, TnfsPaths.Refusal(kind));
         }
 
         // Find free file descriptor
@@ -728,14 +730,20 @@ public class FileCommandHandler
             session.SessionId, path);
 
         // Resolve to absolute path
-        string fullPath = _fileSystem.CombinePath(session.RootPath, path.TrimStart('/'));
+        TnfsPathKind kind = TnfsPaths.Resolve(_fileSystem, session, path, out string fullPath);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(path, session.RootPath, _fileSystem))
+        if (kind == TnfsPathKind.Denied)
         {
             _logger.LogWarning("UNLINK: Path '{Path}' rejected (security)", path);
             _ = EmitFileEventAsync(session, SecurityEventType.FileDelete, path, false, "Path security violation");
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
+        if (kind != TnfsPathKind.Real)
+        {
+            _logger.LogWarning("UNLINK: Path '{Path}' rejected ({Kind})", path, kind);
+            return TnfsMessage.CreateResponse(request, TnfsPaths.Refusal(kind));
         }
 
         var stopwatch = Stopwatch.StartNew();
@@ -819,16 +827,21 @@ public class FileCommandHandler
             session.SessionId, sourcePath, destPath);
 
         // Resolve to absolute paths
-        string fullSourcePath = _fileSystem.CombinePath(session.RootPath, sourcePath.TrimStart('/'));
-        string fullDestPath = _fileSystem.CombinePath(session.RootPath, destPath.TrimStart('/'));
+        TnfsPathKind sourceKind = TnfsPaths.Resolve(_fileSystem, session, sourcePath, out string fullSourcePath);
+        TnfsPathKind destKind = TnfsPaths.Resolve(_fileSystem, session, destPath, out string fullDestPath);
 
         // Validate path security
-        if (!PathValidator.IsPathSafe(sourcePath, session.RootPath, _fileSystem) ||
-            !PathValidator.IsPathSafe(destPath, session.RootPath, _fileSystem))
+        if (sourceKind == TnfsPathKind.Denied || destKind == TnfsPathKind.Denied)
         {
             _logger.LogWarning("RENAME: Path rejected (security)");
             _ = EmitFileEventAsync(session, SecurityEventType.FileRename, $"{sourcePath} -> {destPath}", false, "Path security violation");
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
+        if (sourceKind != TnfsPathKind.Real || destKind != TnfsPathKind.Real)
+        {
+            _logger.LogWarning("RENAME: Path rejected ({Source}, {Dest})", sourceKind, destKind);
+            return TnfsMessage.CreateResponse(request, TnfsPaths.Refusal(sourceKind != TnfsPathKind.Real ? sourceKind : destKind));
         }
 
         var stopwatch = Stopwatch.StartNew();

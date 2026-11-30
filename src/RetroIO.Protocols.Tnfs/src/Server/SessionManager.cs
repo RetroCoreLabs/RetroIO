@@ -98,10 +98,16 @@ public sealed class SessionManager : IDisposable
     /// made here from <paramref name="userId"/>, <paramref name="username"/> and <paramref name="isAdmin"/>
     /// with no groups (see <see cref="TnfsSession.MakeCaller"/>).
     /// </param>
+    /// <param name="folders">
+    /// The folders the session sees at <c>/</c>, or null to see <paramref name="rootPath"/> as before.
+    /// </param>
+    /// <param name="mountPath">
+    /// The mount point in <paramref name="folders"/>; <c>/</c> for the top.
+    /// </param>
     /// <returns>
     /// The new session.
     /// </returns>
-    public TnfsSession CreateSession(IPAddress clientIP, string rootPath, Guid userId = default, string username = "UNKNOWN", bool isAdmin = false, ISecurityContext? caller = null)
+    public TnfsSession CreateSession(IPAddress clientIP, string rootPath, Guid userId = default, string username = "UNKNOWN", bool isAdmin = false, ISecurityContext? caller = null, TnfsFolderView? folders = null, string mountPath = "/")
     {
         // Check if we need to recycle a session from this IP
         var existingSessions = _sessions.Values
@@ -144,6 +150,8 @@ public sealed class SessionManager : IDisposable
             IsAdmin = isAdmin,
             // Who is asking, made once here and passed with every storage call of the session.
             Caller = caller ?? TnfsSession.MakeCaller(userId, username, isAdmin, null),
+            Folders = folders,
+            MountPath = mountPath,
             CreatedAt = DateTime.UtcNow,
             LastContact = DateTime.UtcNow
         };

@@ -15,6 +15,7 @@ using RetroIO.Security.Firewall;
 using RetroIO.Security.Implementation.Auditing;
 using RetroIO.Security.Implementation.RateLimiting;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Tnfs.Server;
 
@@ -51,7 +52,9 @@ public static class TnfsServerExtensions
                 sp.GetRequiredService<SessionManager>(),
                 sp.GetRequiredService<ILogger<SessionCommandHandler>>(),
                 options.RootDirectory,
-                sp.GetRequiredService<IFileSystemBackend>()));
+                sp.GetRequiredService<IFileSystemBackend>(),
+                // The folders and the default user set for the storage; none registered keeps today's behaviour.
+                sp.GetService<StorageFolderSettings>()));
 
         services.AddSingleton<DirectoryCommandHandler>(sp =>
             new DirectoryCommandHandler(

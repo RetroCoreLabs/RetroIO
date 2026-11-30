@@ -24,6 +24,9 @@ public sealed class SessionCommandHandler
     private readonly string _rootDirectory;
     private readonly IFileSystemBackend _fileSystem;
 
+    // The folders and the default user of the storage, or null when it has none set.
+    private readonly StorageFolderSettings? _folders;
+
     /// <summary>
     /// Authentication event - raised when MOUNT includes credentials
     /// If no handler is registered, anonymous access is allowed
@@ -45,12 +48,19 @@ public sealed class SessionCommandHandler
     /// <param name="fileSystem">
     /// The file system backend used by the handler.
     /// </param>
+    /// <param name="folders">
+    /// The folders and the default user of the storage. Null, or settings with nothing set, keep the
+    /// server exactly as before: the session sees its mount point folder, and a client without a user
+    /// has none.
+    /// </param>
     public SessionCommandHandler(
         SessionManager sessionManager,
         ILogger<SessionCommandHandler> logger,
         string rootDirectory,
-        IFileSystemBackend fileSystem)
+        IFileSystemBackend fileSystem,
+        StorageFolderSettings? folders = null)
     {
+        _folders = folders;
         _sessionManager = sessionManager;
         _logger = logger;
         _rootDirectory = rootDirectory;
@@ -159,6 +169,23 @@ public sealed class SessionCommandHandler
                 request.ClientIP, mountPoint);
         }
 
+        // Who is asking: made once here, used for the checks below and kept by the session. A client
+        // that gave no user gets the storage's default user, when one is set.
+        ISecurityContext caller = TnfsSession.MakeCaller(userId, authenticatedUsername, isAdmin, groups);
+        string? folderUser = authenticatedUsername;
+        if (userId == Guid.Empty)
+        {
+            caller = _folders != null ? _folders.MakeDefaultCaller() : AnonymousSecurityContext.Instance;
+            folderUser = caller.IsAnonymous ? null : caller.UserDisplayName;
+        }
+
+        // The storage shows folders at the top (home, public, mapped): the session sees those.
+        TnfsFolderView? view = TnfsFolderView.Build(_folders, _fileSystem, _rootDirectory, folderUser);
+        if (view != null)
+        {
+            return MountWithFolders(request, mountPoint, view, userId, authenticatedUsername, isAdmin, caller);
+        }
+
         // Construct full root path for session
         string sessionRoot = Path.Combine(_rootDirectory, mountPoint.TrimStart('/'));
 
@@ -170,9 +197,6 @@ public sealed class SessionCommandHandler
             _logger.LogWarning("MOUNT: mount point '{MountPoint}' rejected (outside the served folder)", mountPoint);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
-
-        // Who is asking: made once here, used for the check below and kept by the session.
-        ISecurityContext caller = TnfsSession.MakeCaller(userId, authenticatedUsername, isAdmin, groups);
 
         // Validate directory exists using filesystem backend
         if (!_fileSystem.DirectoryExists(caller, sessionRoot))
@@ -211,6 +235,75 @@ public sealed class SessionCommandHandler
         _logger.LogInformation("MOUNT SUCCESS: SessionId=0x{SessionId:X4}, Root='{Root}'",
             session.SessionId, sessionRoot);
 
+        return response;
+    }
+
+    /// <summary>
+    /// Mounts a session that sees the storage's folders at <c>/</c>. The mount point is a path in that
+    /// view: <c>/</c> for the top, or a folder below one of the shown folders.
+    /// </summary>
+    /// <param name="request">
+    /// The MOUNT request.
+    /// </param>
+    /// <param name="mountPoint">
+    /// The mount point the client gave.
+    /// </param>
+    /// <param name="view">
+    /// The folders the session sees.
+    /// </param>
+    /// <param name="userId">
+    /// The ID of the mounted user, or an empty ID.
+    /// </param>
+    /// <param name="username">
+    /// The name of the mounted user.
+    /// </param>
+    /// <param name="isAdmin">
+    /// True when the user is an administrator.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <returns>
+    /// The MOUNT reply.
+    /// </returns>
+    private TnfsMessage MountWithFolders(TnfsMessage request, string mountPoint, TnfsFolderView view, Guid userId, string username, bool isAdmin, ISecurityContext caller)
+    {
+        TnfsPathKind kind = view.Resolve(_fileSystem, mountPoint, out string mountFull);
+        if (kind == TnfsPathKind.Denied)
+        {
+            _logger.LogWarning("MOUNT: mount point '{MountPoint}' rejected (outside its folder)", mountPoint);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
+        if (kind == TnfsPathKind.NotFound || (kind == TnfsPathKind.Real && !_fileSystem.DirectoryExists(caller, mountFull)))
+        {
+            _logger.LogWarning("MOUNT: Invalid directory '{Path}'", mountPoint);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
+        }
+
+        TnfsSession session;
+        try
+        {
+            session = _sessionManager.CreateSession(request.ClientIP, _rootDirectory, userId, username, isAdmin, caller, view, "/" + mountPoint.Replace('\\', '/').Trim('/'));
+        }
+        catch (TnfsSessionLimitException ex)
+        {
+            _logger.LogWarning("MOUNT: {Message}", ex.Message);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENFILE);
+        }
+
+        Span<byte> responseData = stackalloc byte[4];
+        responseData[0] = (byte)TnfsConstants.PROTOVERSION_LSB;
+        responseData[1] = (byte)TnfsConstants.PROTOVERSION_MSB;
+        responseData[2] = (byte)TnfsConstants.TIMEOUT_LSB;
+        responseData[3] = (byte)TnfsConstants.TIMEOUT_MSB;
+        TnfsMessage response = TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS, responseData);
+        TnfsHeader header = response.Header;
+        header.SessionId = session.SessionId;
+        response.Header = header;
+
+        _logger.LogInformation("MOUNT SUCCESS: SessionId=0x{SessionId:X4}, the storage's folders ({Count}), mount point '{MountPoint}'",
+            session.SessionId, view.Count, mountPoint);
         return response;
     }
 

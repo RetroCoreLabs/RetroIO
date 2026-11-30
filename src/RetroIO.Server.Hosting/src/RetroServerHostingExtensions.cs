@@ -16,6 +16,7 @@ using RetroIO.Server.Core.FileSystem;
 using RetroIO.Storage.Azure;
 using RetroIO.Storage.Utilities;
 using RetroIO.Storage.Utilities.Logging;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Server.Hosting;
 
@@ -197,6 +198,76 @@ public static class RetroServerHostingExtensions
             services.AddSingleton<IFileSystemBackend, LocalFileSystemBackend>();
         }
 
+        // The folders this storage offers its users, and the user a client without a user gets.
+        // Set per storage, so every server on this storage sees the same folders.
+        services.AddSingleton(ReadFolderSettings(configuration));
+
         return services;
+    }
+
+    /// <summary>
+    /// Reads the folder settings of the shared storage from the <c>FileSystem:Folders</c> keys.
+    /// </summary>
+    /// <remarks>
+    /// The keys, each relative to the folder a server serves from this storage:
+    ///  - FileSystem:Folders:HomeFolderPattern: where each user's home is, with {user} for the user name, for example home/{user}. Empty: no home folders.
+    ///  - FileSystem:Folders:PublicFolder: the folder every user sees. Empty: none.
+    ///  - FileSystem:Folders:MappedFolders:N:Name and :Path: other folders, the name users see and where it is. Empty: none.
+    ///  - FileSystem:Folders:DefaultUser: the user a client that gives no user is treated as. Empty: such a client has no user, as before.
+    ///  - FileSystem:Folders:DefaultUserGroups:N: the groups of the default user. Empty: none.
+    /// With none of them set, every server behaves exactly as before.
+    /// </remarks>
+    /// <param name="configuration">
+    /// The host configuration.
+    /// </param>
+    /// <returns>
+    /// The settings; empty when nothing is set.
+    /// </returns>
+    public static StorageFolderSettings ReadFolderSettings(IConfiguration configuration)
+    {
+        IConfigurationSection section = configuration.GetSection("FileSystem:Folders");
+        StorageFolderSettings settings = new StorageFolderSettings
+        {
+            HomeFolderPattern = section["HomeFolderPattern"],
+            PublicFolder = section["PublicFolder"],
+            DefaultUser = section["DefaultUser"],
+        };
+
+        List<StorageMappedFolder> mapped = new List<StorageMappedFolder>();
+        using (IEnumerator<IConfigurationSection> entries = section.GetSection("MappedFolders").GetChildren().GetEnumerator())
+        {
+            while (entries.MoveNext())
+            {
+                mapped.Add(new StorageMappedFolder
+                {
+                    Name = entries.Current["Name"] ?? string.Empty,
+                    Path = entries.Current["Path"] ?? string.Empty,
+                });
+            }
+        }
+
+        if (mapped.Count > 0)
+        {
+            settings.MappedFolders = mapped;
+        }
+
+        List<string> groups = new List<string>();
+        using (IEnumerator<IConfigurationSection> entries = section.GetSection("DefaultUserGroups").GetChildren().GetEnumerator())
+        {
+            while (entries.MoveNext())
+            {
+                if (!string.IsNullOrWhiteSpace(entries.Current.Value))
+                {
+                    groups.Add(entries.Current.Value!);
+                }
+            }
+        }
+
+        if (groups.Count > 0)
+        {
+            settings.DefaultUserGroups = groups;
+        }
+
+        return settings;
     }
 }

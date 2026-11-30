@@ -27,6 +27,9 @@ public sealed class FileServerSessionManager
     private readonly EconetUserDirectory _users;
     private readonly DiscCatalog _discs;
     private readonly IFileSystemBackend _fileSystem;
+
+    // The folders of the storage; only the home folder pattern is used here.
+    private readonly StorageFolderSettings? _folders;
     private readonly string _rootDirectory;
 
     /// <summary>
@@ -44,12 +47,19 @@ public sealed class FileServerSessionManager
     /// <param name="rootDirectory">
     /// The root directory that holds the disc directories.
     /// </param>
+    /// <param name="folders">
+    /// The folders of the storage. Its home folder pattern, relative to the root of the disc, gives each
+    /// user's home (the URD) when that folder exists. Null, or no pattern, keeps the rule from before:
+    /// the USER folder of the disc, or the disc root.
+    /// </param>
     public FileServerSessionManager(
         IFileSystemBackend fileSystem,
         EconetUserDirectory users,
         DiscCatalog discs,
-        string rootDirectory)
+        string rootDirectory,
+        StorageFolderSettings? folders = null)
     {
+        _folders = folders;
         _fileSystem = fileSystem;
         _users = users;
         _discs = discs;
@@ -197,6 +207,9 @@ public sealed class FileServerSessionManager
             if (!_fileSystem.DirectoryExists(caller, homeUnix))
                 homeUnix = discPath;
 
+            // The storage's home folder pattern wins when the user's folder is there.
+            homeUnix = PatternHome(caller, discPath, profile.Username.TrimEnd()) ?? homeUnix;
+
             string discAcorn = disc?.AcornName ?? "RetroFS";
             string discRootAcorn = $":{discAcorn}.$";
             string acornHome = BuildAcornPath(discRootAcorn, discPath, homeUnix);
@@ -238,6 +251,34 @@ public sealed class FileServerSessionManager
         errorCode = FileServerErrors.TooManyUsers;
         errorMessage = "Too many users";
         return false;
+    }
+
+    /// <summary>
+    /// Finds a user's home folder on a disc from the storage's home folder pattern.
+    /// </summary>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="discPath">
+    /// The root of the disc; the pattern is relative to it.
+    /// </param>
+    /// <param name="userName">
+    /// The user name.
+    /// </param>
+    /// <returns>
+    /// The home folder, or null when no pattern is set, the folder would leave the disc, or the folder
+    /// is not there (the user then keeps the home from before).
+    /// </returns>
+    private string? PatternHome(ISecurityContext caller, string discPath, string userName)
+    {
+        string? relative = _folders?.HomeFolderOf(userName);
+        if (relative == null || !PathValidator.IsPathSafe(relative, discPath, _fileSystem))
+        {
+            return null;
+        }
+
+        string home = _fileSystem.CombinePath(discPath, relative);
+        return _fileSystem.DirectoryExists(caller, home) ? home : null;
     }
 
     /// <summary>
@@ -305,6 +346,9 @@ public sealed class FileServerSessionManager
         string homeUnix = _fileSystem.CombinePath(discPath, "USER");
         if (!_fileSystem.DirectoryExists(session.Caller, homeUnix))
             homeUnix = discPath;
+
+        // The storage's home folder pattern wins when the user's folder is on this disc.
+        homeUnix = PatternHome(session.Caller, discPath, session.Username) ?? homeUnix;
 
         // The Acorn paths are what *DIR and *LIB resolve against, so they move with the Unix paths.
         // Built the same way TryLogin builds them for a user whose home is on this disc.

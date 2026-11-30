@@ -24,6 +24,7 @@ using RetroIO.Security.Firewall;
 using RetroIO.Security.Implementation.Auditing;
 using RetroIO.Security.Implementation.RateLimiting;
 using RetroIO.Server.Core.FileSystem;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Econet.Server;
 
@@ -76,7 +77,8 @@ public static class EconetFileServerExtensions
                 sp.GetRequiredService<EconetFileSystem>().Backend,
                 sp.GetRequiredService<EconetUserDirectory>(),
                 sp.GetRequiredService<DiscCatalog>(),
-                options.RootDirectory));
+                options.RootDirectory,
+                FoldersOfTheStorage(sp)));
 
         services.AddSingleton<FileServerHandleManager>();
         services.AddSingleton<BulkTransferManager>();
@@ -158,6 +160,27 @@ public static class EconetFileServerExtensions
             list.Add(enumerator.Current);
 
         return list.ToArray();
+    }
+
+    /// <summary>
+    /// Gives the folder settings of the storage the file server uses, when it uses the shared storage.
+    /// The discs of econet-config Discs[] are other storages, and get none.
+    /// </summary>
+    /// <param name="sp">
+    /// The services.
+    /// </param>
+    /// <returns>
+    /// The settings, or null.
+    /// </returns>
+    private static StorageFolderSettings? FoldersOfTheStorage(IServiceProvider sp)
+    {
+        IFileSystemBackend? shared = sp.GetService<IFileSystemBackend>();
+        if (shared == null || !ReferenceEquals(shared, sp.GetRequiredService<EconetFileSystem>().Backend))
+        {
+            return null;
+        }
+
+        return sp.GetService<StorageFolderSettings>();
     }
 }
 
