@@ -390,6 +390,27 @@
         "evidence": "observed as TypedInteger 0x0030 in a rejected open"
       },
       {
+        "name": "NoDirectoryAccess",
+        "value": 56,
+        "meaning": "the caller's rights do not allow creating, deleting or renaming in that user's folder (NOT DIRECTORY ACCESS)",
+        "status": "DOCUMENTED",
+        "evidence": "SINTRAN's own number and text: SintranErrors, from NDIX release 3 systemerrors.h"
+      },
+      {
+        "name": "NoWriteAccess",
+        "value": 70,
+        "meaning": "the caller's rights do not allow writing the file (NOT WRITE ACCESS)",
+        "status": "DOCUMENTED",
+        "evidence": "SINTRAN's own number and text: SintranErrors, from NDIX release 3 systemerrors.h"
+      },
+      {
+        "name": "NoReadAccess",
+        "value": 73,
+        "meaning": "the caller's rights do not allow reading the file (NOT READ ACCESS)",
+        "status": "DOCUMENTED",
+        "evidence": "SINTRAN's own number and text: SintranErrors, from NDIX release 3 systemerrors.h"
+      },
+      {
         "name": "StoreError",
         "value": 97,
         "meaning": "the machine could not write it - out of room, or the disc complained",

@@ -8,6 +8,8 @@
 using System;
 using System.Collections.Generic;
 
+using RetroIO.Storage.Core;
+
 namespace RetroIO.Protocols.Xmsg.Ndfs
 {
     /// <summary>
@@ -48,6 +50,15 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             Folders = folders ?? throw new ArgumentNullException(nameof(folders));
             ReadOnly = readOnly;
             Security = security;
+
+            // A pack with its own rights check checks rights exactly when its security is on (Ronny,
+            // 2026-11-30: with security off everyone sees everything, and can write unless the pack is
+            // read-only). The settings object is shared with the check, so a change of the switch while
+            // the server runs reaches it at once.
+            if (folders.PackRights != null)
+            {
+                folders.PackRights.CheckRights = security;
+            }
         }
 
         /// <summary>
@@ -66,7 +77,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         public bool ReadOnly { get; }
 
         /// <summary>
-        /// Gets a value indicating whether only users the shared user store knows are let in.
+        /// Gets a value indicating whether only users the shared user store knows are let in, their
+        /// passwords are checked, and each file's rights decide who may read, write and change it.
         /// </summary>
         public bool Security { get; }
 
@@ -106,8 +118,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// pack's files keeps them until it asks again.
     /// </para>
     /// <para>
-    /// NOT BUILT, waiting on a decision: passwords are not checked (the wire carries a 16-bit password
-    /// word, not text); which of an image's own users a secure pack shows; friend access on packs.
+    /// Another user's files are reached through rights: <c>(BOB)FILE</c> asked by ALICE is checked as
+    /// ALICE, who is BOB's owner, friend or public, by the rights check in front of the pack's storage.
     /// </para>
     /// </remarks>
     public sealed class FaPackSet
@@ -158,6 +170,44 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// security on lets nobody in.
         /// </summary>
         public Func<string, ushort?>? PasswordWordOf { get; set; }
+
+        /// <summary>
+        /// Gets or sets how the logged-in user of a conversation is made into a caller for the rights
+        /// check: given a user name, its context from the shared user store (its groups, and whether it
+        /// is an administrator), or null when the store does not know it. Null means no user store; the
+        /// caller is then made from the name alone (<see cref="CallerFor"/>).
+        /// </summary>
+        public Func<string, ISecurityContext?>? CallerOf { get; set; }
+
+        /// <summary>
+        /// Makes the caller the rights check judges for a conversation's logged-in user.
+        /// </summary>
+        /// <param name="user">
+        /// The logged-in user's name; null or empty when the conversation has none.
+        /// </param>
+        /// <returns>
+        /// The user's context from the shared user store; when the store does not know the user, a
+        /// context with the name only (no groups, not an administrator); the anonymous context when
+        /// there is no user.
+        /// </returns>
+        public ISecurityContext CallerFor(string? user)
+        {
+            if (string.IsNullOrWhiteSpace(user))
+            {
+                return AnonymousSecurityContext.Instance;
+            }
+
+            string name = user.Trim();
+            Func<string, ISecurityContext?>? lookup = CallerOf;
+            ISecurityContext? known = lookup == null ? null : lookup(name);
+            if (known != null)
+            {
+                return known;
+            }
+
+            string upper = name.ToUpperInvariant();
+            return new UserSecurityContext(upper, upper);
+        }
 
         /// <summary>
         /// Checks the password word a client sent for a user on a pack. A pack with security off takes
@@ -411,6 +461,32 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </returns>
         public IFaFileStore? ForUser(string? packName, string? user, out FaPack? pack)
         {
+            return ForUser(packName, user, null, out pack);
+        }
+
+        /// <summary>
+        /// Gets one user's files on one pack as a caller reaches them, as that pack allows them to be
+        /// used. Every storage call is made as the caller, so the rights check judges the caller.
+        /// </summary>
+        /// <param name="packName">
+        /// The pack name, or null or empty for the default pack.
+        /// </param>
+        /// <param name="user">
+        /// The SINTRAN user whose files are reached.
+        /// </param>
+        /// <param name="caller">
+        /// Who is asking: the conversation's logged-in user. Null means the user itself.
+        /// </param>
+        /// <param name="pack">
+        /// Receives the pack, or null when there is none of that name.
+        /// </param>
+        /// <returns>
+        /// The user's files, or null when the pack or the user is not there, or the pack has security
+        /// on and the shared user store does not know the user. On a read-only pack every change to the
+        /// files is refused.
+        /// </returns>
+        public IFaFileStore? ForUser(string? packName, string? user, ISecurityContext? caller, out FaPack? pack)
+        {
             pack = Find(packName);
             if (pack == null || user == null)
             {
@@ -425,7 +501,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return null;
             }
 
-            IFaFileStore? store = pack.Folders.ForUser(user);
+            IFaFileStore? store = caller == null ? pack.Folders.ForUser(user) : pack.Folders.ForUser(user, caller);
             if (store == null || !pack.ReadOnly)
             {
                 return store;

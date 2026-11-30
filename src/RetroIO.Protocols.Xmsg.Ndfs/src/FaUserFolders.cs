@@ -21,7 +21,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// <remarks>
     /// <para>
     /// <c>(ROLF)LETTER:SYMB</c> is <c>&lt;root&gt;\ROLF\LETTER.SYMB</c>. A user with no folder under the
-    /// root does not exist: <see cref="ForUser"/> returns null and the server answers SINTRAN error 39,
+    /// root does not exist: <see cref="ForUser(string)"/> returns null and the server answers SINTRAN error 39,
     /// "No such user name in main directory". The server never creates a user folder by itself; a user
     /// is made by creating the folder (Ronny, 2026-11-22: per-user always, no flat-folder setting).
     /// </para>
@@ -102,6 +102,31 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         }
 
         /// <summary>
+        /// Gets the storage the user folders are on, as the file server reaches it (with the rights check
+        /// in front when there is one), or null for a local folder served straight from disk.
+        /// </summary>
+        public IFileSystemBackend? Backend
+        {
+            get { return _backend; }
+        }
+
+        /// <summary>
+        /// Gets the folder on <see cref="Backend"/> that holds one folder per user.
+        /// </summary>
+        public string Root
+        {
+            get { return _root; }
+        }
+
+        /// <summary>
+        /// Gets or sets the folder settings of the rights check in front of these folders when that check
+        /// belongs to the pack: its <see cref="StorageFolderSettings.CheckRights"/> follows the pack's
+        /// security switch (<see cref="FaPack"/>). Null when the rights check reads somebody else's
+        /// settings (a mounts.json volume) or there is none.
+        /// </summary>
+        public StorageFolderSettings? PackRights { get; set; }
+
+        /// <summary>
         /// Gets where the user folders are, for logs.
         /// </summary>
         public string Location
@@ -120,6 +145,51 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// is under the root.
         /// </returns>
         public IFaFileStore? ForUser(string? user)
+        {
+            return OwnStore(user);
+        }
+
+        /// <summary>
+        /// Gets the files of one user, reached by a caller who may be someone else: every storage call is
+        /// made as the caller, so the rights check in front of the storage judges the caller (owner,
+        /// friend or public) and not the user whose files these are.
+        /// </summary>
+        /// <param name="user">
+        /// The SINTRAN user whose files are reached, as the client sent it.
+        /// </param>
+        /// <param name="caller">
+        /// Who is asking: the user logged in on the conversation.
+        /// </param>
+        /// <returns>
+        /// The user's files as the caller reaches them, or null when the name is not a valid user name or
+        /// no folder of that name is under the root.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="caller"/> is null.
+        /// </exception>
+        public IFaFileStore? ForUser(string? user, ISecurityContext caller)
+        {
+            ArgumentNullException.ThrowIfNull(caller);
+            FolderFileStore? own = OwnStore(user);
+            if (own == null || _backend == null)
+            {
+                // A local folder served straight from disk has no rights check to ask.
+                return own;
+            }
+
+            return own.ForCaller(caller);
+        }
+
+        /// <summary>
+        /// Gets the store of a user's folder made as that user, made once and kept.
+        /// </summary>
+        /// <param name="user">
+        /// The SINTRAN user name.
+        /// </param>
+        /// <returns>
+        /// The store, or null when there is no such user.
+        /// </returns>
+        private FolderFileStore? OwnStore(string? user)
         {
             if (user == null || !IsValidUserName(user))
             {

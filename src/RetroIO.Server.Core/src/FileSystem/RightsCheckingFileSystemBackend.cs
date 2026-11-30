@@ -114,6 +114,39 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     }
 
     /// <summary>
+    /// The key in a refusal's <see cref="Exception.Data"/> that holds the <see cref="FileOperation"/> refused,
+    /// so a server that answers each kind of refusal with its own number (COSMOS: not read access, not
+    /// write access, not directory access) can choose it. The refusal stays a plain
+    /// <see cref="UnauthorizedAccessException"/>, which every server already turns into its own error.
+    /// </summary>
+    public const string RefusedOperationKey = "rights.refusedOperation";
+
+    /// <summary>
+    /// Says whether an exception is a refusal by a rights check, and which work it refused.
+    /// </summary>
+    /// <param name="exception">
+    /// The exception caught.
+    /// </param>
+    /// <param name="operation">
+    /// Receives the work refused; <see cref="FileOperation.Read"/> when it is not a rights refusal.
+    /// </param>
+    /// <returns>
+    /// True when the exception came from a rights check.
+    /// </returns>
+    public static bool TryGetRefusedOperation(Exception exception, out FileOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        if (exception is UnauthorizedAccessException && exception.Data[RefusedOperationKey] is FileOperation refused)
+        {
+            operation = refused;
+            return true;
+        }
+
+        operation = FileOperation.Read;
+        return false;
+    }
+
+    /// <summary>
     /// The storage behind the check.
     /// </summary>
     public IFileSystemBackend Inner => _inner;
@@ -143,7 +176,8 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     /// The work asked for.
     /// </param>
     /// <exception cref="UnauthorizedAccessException">
-    /// Thrown when the caller may not do it.
+    /// Thrown when the caller may not do it. Its <see cref="Exception.Data"/> names the work refused under
+    /// <see cref="RefusedOperationKey"/> (read it with <see cref="TryGetRefusedOperation"/>).
     /// </exception>
     public void Demand(ISecurityContext caller, string path, FileOperation operation)
     {
@@ -160,7 +194,9 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
             : entry.Rights.AllowsBits(Combined(caller, entry, level, friendMask), operation);
         if (!allowed)
         {
-            throw new UnauthorizedAccessException("Access denied: " + operation.ToString() + " on " + path);
+            UnauthorizedAccessException refused = new UnauthorizedAccessException("Access denied: " + operation.ToString() + " on " + path);
+            refused.Data[RefusedOperationKey] = operation;
+            throw refused;
         }
     }
 

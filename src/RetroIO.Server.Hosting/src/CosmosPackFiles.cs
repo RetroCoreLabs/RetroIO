@@ -104,7 +104,8 @@ public static class CosmosPackFiles
         IReadOnlyList<string> users = folders.ListUsers();
         for (int u = 0; u < users.Count; u++)
         {
-            IFaFileStore? store = folders.ForUser(users[u]);
+            // The management tool reads as the server itself, which passes every rights check.
+                IFaFileStore? store = folders.ForUser(users[u], SystemSecurityContext.Instance);
             if (store == null)
             {
                 continue;
@@ -159,7 +160,8 @@ public static class CosmosPackFiles
         ArgumentNullException.ThrowIfNull(folders);
         bytes = null;
         message = string.Empty;
-        IFaFileStore? store = string.IsNullOrWhiteSpace(user) ? null : folders.ForUser(user.Trim());
+        // The management tool reads as the server itself, which passes every rights check.
+            IFaFileStore? store = string.IsNullOrWhiteSpace(user) ? null : folders.ForUser(user.Trim(), SystemSecurityContext.Instance);
         if (store == null)
         {
             message = "There is no user " + user + " here.";

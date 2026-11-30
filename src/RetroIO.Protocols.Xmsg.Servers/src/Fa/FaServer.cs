@@ -11,6 +11,7 @@ using RetroIO.Protocols.Xmsg.Fa;
 using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Protocols.Xmsg.Node.Services;
 using RetroIO.Protocols.Xmsg.Qform;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Protocols.Xmsg.Servers.Fa
 {
@@ -1310,8 +1311,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// </param>
         /// <returns>
         /// <see cref="FaServerStatus.Ok"/>; <see cref="FaServerStatus.WrongPassword"/> when the files
-        /// are on a pack with security on and the conversation has not proved the password of that
-        /// user; or <see cref="FaServerStatus.NoSuchUser"/> when the pack or the user is not there.
+        /// are on a pack with security on and the conversation has not proved the password of its own
+        /// logged-in user; or <see cref="FaServerStatus.NoSuchUser"/> when the pack or the user is not
+        /// there.
         /// </returns>
         /// <remarks>
         /// <para>
@@ -1325,16 +1327,24 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// password travels with the user it belongs to, <c>d100(user(password))</c> (NDInsight,
         /// XMSG-FA-ACCESS-PASSWORD-ON-THE-WIRE-2026-07-29.md, sections 1 and 6.2), and a missing or
         /// wrong one is answered with error 48. So a request reaching a secure pack is let through
-        /// only when the user it reaches is the conversation's own user and the word sent with that
-        /// user passes that pack's check. Reaching another user's files through rights (friend or
-        /// public access on a pack) is not built (PLAN item 3), so it is refused the same way.
+        /// only when the conversation has a logged-in user whose word passes that pack's check.
+        /// </para>
+        /// <para>
+        /// Error 48 is ONLY for that. The user the request reaches may be someone else: ALICE asking
+        /// for <c>(BOB)FILE</c> gets BOB's files, and every storage call on them is made as ALICE
+        /// (<see cref="FaPackSet.CallerFor"/>), so the rights check in front of the pack's storage
+        /// decides whether ALICE is BOB's owner, friend or public and what that level allows. A
+        /// refusal there is SINTRAN's own number for it: 73 NOT READ ACCESS, 70 NOT WRITE ACCESS,
+        /// 56 NOT DIRECTORY ACCESS (<see cref="StatusFor(FaStoreStatus)"/>).
         /// </para>
         /// </remarks>
         private FaServerStatus StoreFor(FaServerSession session, string specification, out IFaFileStore? store)
         {
             FaPack? pack;
-            string user;
             FaFileName? parsed;
+
+            // The caller is always the conversation's logged-in user, whoever's files are reached.
+            ISecurityContext caller = _packs.CallerFor(session.User);
             if (specification.Length > 0
                 && FaFileName.TryParse(specification, out parsed)
                 && parsed != null
@@ -1343,23 +1353,26 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 // (PACK:USER) names a pack; no pack means the default one. An unknown pack is refused
                 // the same way an unknown user is (error 39), the code measured for a missing user
                 // directory; what a real server sends for an unknown pack has not been captured.
-                store = _packs.ForUser(parsed.Pack, parsed.User, out pack);
-                user = parsed.User;
+                store = _packs.ForUser(parsed.Pack, parsed.User, caller, out pack);
                 if (pack == null)
                 {
                     Log?.Invoke($"[fa] {specification}: no pack named {parsed.Pack} here");
                 }
             }
+            else if (session.Store != null)
+            {
+                // The conversation's own files, as its user with that user's groups and standing.
+                store = _packs.ForUser(session.Pack.Length > 0 ? session.Pack : null, session.User, caller, out pack);
+            }
             else
             {
-                store = session.Store;
-                user = session.User;
-                pack = store != null ? _packs.Find(session.Pack.Length > 0 ? session.Pack : null) : null;
+                store = null;
+                pack = null;
             }
 
-            if (pack != null && pack.Security && !PasswordProvedFor(session, pack, user))
+            if (pack != null && pack.Security && !LoginProved(session, pack))
             {
-                Log?.Invoke($"[fa] '{specification}' for system {session.ClientSystem}: pack {pack.Name} has security on and the conversation has not proved the password of {user}; error 48");
+                Log?.Invoke($"[fa] '{specification}' for system {session.ClientSystem}: pack {pack.Name} has security on and the conversation has not proved the password of a logged-in user; error 48");
                 store = null;
                 return FaServerStatus.WrongPassword;
             }
@@ -1368,8 +1381,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         }
 
         /// <summary>
-        /// Says whether the conversation has proved the password of a user on a pack: the user is the
-        /// conversation's own user, and the word sent with it passes that pack's check.
+        /// Says whether the conversation has proved who it is on a pack: it has a logged-in user, and
+        /// the word sent with that user passes the pack's check. Whose files the request reaches is not
+        /// asked here; the rights check decides that.
         /// </summary>
         /// <param name="session">
         /// The conversation.
@@ -1377,16 +1391,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// <param name="pack">
         /// The pack the request reaches.
         /// </param>
-        /// <param name="user">
-        /// The user whose files the request reaches.
-        /// </param>
         /// <returns>
         /// True when the request may go on.
         /// </returns>
-        private bool PasswordProvedFor(FaServerSession session, FaPack pack, string user)
+        private bool LoginProved(FaServerSession session, FaPack pack)
         {
-            if (session.User.Length == 0
-                || !string.Equals(user.Trim(), session.User, StringComparison.OrdinalIgnoreCase))
+            if (session.User.Length == 0)
             {
                 return false;
             }
@@ -2244,6 +2254,22 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             if (status == FaStoreStatus.NoSuchFile)
             {
                 return FaServerStatus.NoSuchFile;
+            }
+
+            // The rights check's refusals, each with SINTRAN's own number for it (SintranErrors).
+            if (status == FaStoreStatus.NoReadAccess)
+            {
+                return FaServerStatus.NoReadAccess;
+            }
+
+            if (status == FaStoreStatus.NoWriteAccess)
+            {
+                return FaServerStatus.NoWriteAccess;
+            }
+
+            if (status == FaStoreStatus.NoDirectoryAccess)
+            {
+                return FaServerStatus.NoDirectoryAccess;
             }
 
             return FaServerStatus.StoreError;

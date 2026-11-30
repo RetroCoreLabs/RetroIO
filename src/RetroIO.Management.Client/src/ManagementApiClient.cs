@@ -991,7 +991,9 @@ public sealed class ManagementApiClient : IDisposable
     /// Lists one folder of a storage, with the owner and a rights summary of each entry.
     /// </summary>
     /// <param name="storageId">
-    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// Which storage: an id from <see cref="GetStorageFolderStoragesAsync"/>, or a COSMOS file server pack
+    /// written as <c>cosmos-pack:</c> and the pack name (for example <c>cosmos-pack:PACK-ONE</c>) or as the
+    /// bare pack name. A pack's top folder holds one folder per SINTRAN user.
     /// </param>
     /// <param name="path">
     /// The folder, relative to the top of the storage; empty for the top.
@@ -1006,7 +1008,9 @@ public sealed class ManagementApiClient : IDisposable
     /// Gets the owner and the rights of one file or folder.
     /// </summary>
     /// <param name="storageId">
-    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// Which storage: an id from <see cref="GetStorageFolderStoragesAsync"/>, or a COSMOS file server pack
+    /// written as <c>cosmos-pack:</c> and the pack name (for example <c>cosmos-pack:PACK-ONE</c>) or as the
+    /// bare pack name. A pack's top folder holds one folder per SINTRAN user.
     /// </param>
     /// <param name="path">
     /// The entry, relative to the top of the storage.
@@ -1018,11 +1022,16 @@ public sealed class ManagementApiClient : IDisposable
         GetAsync<FileRightsDto>("get rights", "/api/v1/rights/" + Uri.EscapeDataString(storageId) + "/entry?path=" + Uri.EscapeDataString(path ?? string.Empty));
 
     /// <summary>
-    /// Changes the owner and the rights of one file or folder. A storage that cannot store rights (a SINTRAN
-    /// disk image) answers with a failure that says so, and nothing is changed.
+    /// Changes the owner and the rights of one file or folder. On a COSMOS pack the rights are the SINTRAN
+    /// ones: public, friend and own, each a set of letters, and they decide what another user logged in on
+    /// the file server may do with the file. A change the storage cannot keep (an owner other than the user
+    /// whose folder holds a file on a SINTRAN disk image, or grants to other users or groups there) answers
+    /// with a failure that says so, and nothing is changed.
     /// </summary>
     /// <param name="storageId">
-    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// Which storage: an id from <see cref="GetStorageFolderStoragesAsync"/>, or a COSMOS file server pack
+    /// written as <c>cosmos-pack:</c> and the pack name (for example <c>cosmos-pack:PACK-ONE</c>) or as the
+    /// bare pack name. A pack's top folder holds one folder per SINTRAN user.
     /// </param>
     /// <param name="path">
     /// The entry, relative to the top of the storage.

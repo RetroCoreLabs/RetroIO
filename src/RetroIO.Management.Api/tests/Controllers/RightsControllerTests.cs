@@ -13,6 +13,7 @@ using Moq;
 using RetroIO.Identity;
 using RetroIO.Management.Api.Controllers;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
@@ -481,6 +482,45 @@ public class RightsControllerTests
                 () => server.OpenFile(bob, "/econet-root/0AAA/F", FileMode.Open, FileAccess.Read).Dispose(),
                 "the server still reads with the rights from before the change");
         }
+    }
+
+    /// <summary>
+    /// A COSMOS pack is a storage of the rights endpoints, by cosmos-pack: and its name or by its bare
+    /// name, and a change made there is the one the running file server judges with: once BOB's file has
+    /// no public rights, ALICE is refused it with not read access.
+    /// </summary>
+    [Test]
+    public async Task ACosmosPack_IsAStorage_AndAChangeReachesTheRunningFileServer()
+    {
+        string folder = Path.Combine(_top, "cosmos");
+        Directory.CreateDirectory(Path.Combine(folder, "BOB"));
+        File.WriteAllText(Path.Combine(folder, "BOB", "S.SYMB"), "secret");
+        XmsgPackSetting setting = new XmsgPackSetting { Folder = folder, NameOverride = "PACK-ONE", Security = true };
+        ImageCache cache = new ImageCache(Path.Combine(_top, "image-cache"));
+        XmsgFileServerStore.DisposeAll owned = new XmsgFileServerStore.DisposeAll();
+        FaPack pack = XmsgFileServerStore.OpenPack(setting, 0, Path.Combine(_top, "fa-cache"), cache, null, null, owned, null);
+        FaPackSet packs = new FaPackSet(name => true);
+        packs.Add(pack);
+        List<CosmosPackOrigin> origins = new List<CosmosPackOrigin> { new CosmosPackOrigin(pack.Name, setting, owned) };
+        using CosmosPackHost host = new CosmosPackHost(packs, origins, Path.Combine(_top, "fa-cache"), cache, null);
+        RightsController controller = new RightsController(null, null, null, _data, null, null, host);
+        controller.ControllerContext = Make(true).ControllerContext;
+
+        // Before: the SINTRAN defaults, public R, and ALICE reads the file.
+        FileRightsDto before = Data(controller.GetEntry("cosmos-pack:PACK-ONE", "BOB/S.SYMB"));
+        Assert.That(before.OtherRights, Is.EqualTo("R"));
+        Assert.That(before.Owner, Is.EqualTo("BOB"), "an older file belongs to the user whose folder holds it");
+        UserSecurityContext alice = new UserSecurityContext("ALICE", "ALICE");
+        IFaFileStore asAlice = packs.ForUser(null, "BOB", alice, out _)!;
+        Assert.That(asAlice.Open("S:SYMB", false, out ushort handle), Is.EqualTo(FaStoreStatus.Ok));
+        asAlice.Close(handle);
+
+        // The bare pack name is the same storage.
+        FileRightsDto change = new FileRightsDto { OwnerRights = "RWACD", FriendRights = "R", OtherRights = string.Empty };
+        FileRightsDto saved = Data(await controller.PutEntry("PACK-ONE", "BOB/S.SYMB", change));
+        Assert.That(saved.OtherRights, Is.EqualTo(string.Empty));
+
+        Assert.That(asAlice.Open("S:SYMB", false, out _), Is.EqualTo(FaStoreStatus.NoReadAccess), "the running server judges with the change");
     }
 
     /// <summary>

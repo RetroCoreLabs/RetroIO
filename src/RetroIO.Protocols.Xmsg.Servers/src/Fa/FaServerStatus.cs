@@ -95,10 +95,41 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// </summary>
         /// <remarks>
         /// VERIFIED in the 2026-07-29 access capture, written up in
-        /// <c>DOC\XMSG-FA-ACCESS-PASSWORD-ON-THE-WIRE-2026-07-29.md</c>. We do not check passwords
-        /// yet, so nothing sends this - it is here so the number is not lost.
+        /// <c>DOC\XMSG-FA-ACCESS-PASSWORD-ON-THE-WIRE-2026-07-29.md</c>. Sent only when the
+        /// conversation's own password word fails a secure pack's check; never for a rights refusal,
+        /// which has its own numbers below.
         /// </remarks>
         WrongPassword = 48,
+
+        /// <summary>
+        /// The caller's rights do not allow creating, deleting or renaming in the user's folder -
+        /// SINTRAN error 56, <c>0x0038</c>, NOT DIRECTORY ACCESS.
+        /// </summary>
+        /// <remarks>
+        /// The number and text are SINTRAN's own (<c>SintranErrors</c>, generated from NDIX release 3
+        /// <c>systemerrors.h</c>: entry 56 is "NOT DIRECTORY ACCESS").
+        /// </remarks>
+        NoDirectoryAccess = 56,
+
+        /// <summary>
+        /// The caller's rights do not allow writing the file - SINTRAN error 70, <c>0x0046</c>,
+        /// NOT WRITE ACCESS.
+        /// </summary>
+        /// <remarks>
+        /// SINTRAN's own number and text (<c>SintranErrors</c>, NDIX release 3 <c>systemerrors.h</c>,
+        /// entry 70).
+        /// </remarks>
+        NoWriteAccess = 70,
+
+        /// <summary>
+        /// The caller's rights do not allow reading the file - SINTRAN error 73, <c>0x0049</c>,
+        /// NOT READ ACCESS.
+        /// </summary>
+        /// <remarks>
+        /// SINTRAN's own number and text (<c>SintranErrors</c>, NDIX release 3 <c>systemerrors.h</c>,
+        /// entry 73).
+        /// </remarks>
+        NoReadAccess = 73,
 
         /// <summary>
         /// The operation is one this server does not implement - SINTRAN error 129,

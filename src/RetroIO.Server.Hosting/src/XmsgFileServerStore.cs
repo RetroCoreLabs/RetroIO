@@ -24,11 +24,17 @@ namespace RetroIO.Server.Hosting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A plain local folder named in the node settings is served straight from disk
-/// (<see cref="FaUserFolders(string)"/>), so it keeps the file sharing rules of an open
-/// <c>FileStream</c>; the storage layer has no share mode. Everything else - TNFS, a read-only folder, a
-/// referenced mount - is opened as a file source and served through
-/// <see cref="FileSourceFileSystemBackend"/>, and a referenced mount also through the rights check.
+/// Every pack is served through the storage layer with <see cref="RightsCheckingFileSystemBackend"/> in
+/// front, so the logged-in user's rights decide what another user's files allow. A plain local folder
+/// goes through <see cref="LocalFileSystemBackend"/> made to share open files as the file server always
+/// did (a file being written can still be read). Everything else - TNFS, a read-only folder, a disk image,
+/// a referenced mount - is opened as a file source and served through
+/// <see cref="FileSourceFileSystemBackend"/>.
+/// </para>
+/// <para>
+/// A pack's own rights check is on exactly when the pack's security is on (<see cref="FaPack"/>); the
+/// single store made from a mounts.json volume reads the volume's settings instead. The owner of a file
+/// is the user who created it; for an older file, the user whose folder holds it.
 /// </para>
 /// <para>
 /// A TNFS mount connects at once, so an unreachable server fails here, at start-up, with its reason.
@@ -148,7 +154,7 @@ public static class XmsgFileServerStore
         StorageFolderSettings? volume = VolumeSettings(config.FileServerMountRef, registryMounts, folderRegistry);
         if (provider == "native" && !readOnly && volume == null)
         {
-            return new FaUserFolders(uri);
+            return OverLocalFolder(uri, friends);
         }
 
         // Every other case is served through a file source: a volume, a read-only folder, or a TNFS server.
@@ -157,10 +163,9 @@ public static class XmsgFileServerStore
         {
             IFileSource source = sources.Open(provider, uri, readOnly);
             FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, tempCacheDir);
-            IFileSystemBackend checkedBackend = volume == null
-                ? backend
-                : new RightsCheckingFileSystemBackend(backend, volume, friends);
-            FaUserFolders store = new FaUserFolders(checkedBackend, MountPath, provider + ":" + uri);
+            FaUserFolders store = volume == null
+                ? Checked(backend, MountPath, provider + ":" + uri, friends)
+                : new FaUserFolders(new RightsCheckingFileSystemBackend(backend, volume, friends), MountPath, provider + ":" + uri);
             keepOpen = sources;
             return store;
         }
@@ -411,7 +416,7 @@ public static class XmsgFileServerStore
                 // Each pack gets its own list of things to close, so one pack can be closed alone.
                 DisposeAll own = new DisposeAll();
                 owned.Add(own);
-                FaPack pack = OpenPack(config.Packs[i], i, tempCacheDir, cache, archive, packs, own);
+                FaPack pack = OpenPack(config.Packs[i], i, tempCacheDir, cache, archive, packs, own, friends);
                 packs.Add(pack);
                 origins?.Add(new CosmosPackOrigin(pack.Name, config.Packs[i], own));
             }
@@ -480,6 +485,46 @@ public static class XmsgFileServerStore
     public static FaPack OpenPack(
         XmsgPackSetting setting, int index, string tempCacheDir, ImageCache cache, NdArchiveClient? archive, FaPackSet? existing, DisposeAll owned)
     {
+        return OpenPack(setting, index, tempCacheDir, cache, archive, existing, owned, null);
+    }
+
+    /// <summary>
+    /// Opens one pack from its setting, with the rights check in front of its storage.
+    /// </summary>
+    /// <param name="setting">
+    /// The pack setting.
+    /// </param>
+    /// <param name="index">
+    /// Its place in the list, for messages.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for temporary copies of open files.
+    /// </param>
+    /// <param name="cache">
+    /// Where a packed image (<c>.img.gz</c>) is unpacked before it is served.
+    /// </param>
+    /// <param name="archive">
+    /// The Norsk Data archive client, for a pack set by MD5; null when there is none.
+    /// </param>
+    /// <param name="existing">
+    /// The packs already there, so an archive pack whose catalogue name is taken uses its override.
+    /// </param>
+    /// <param name="owned">
+    /// Collects what must be closed at shutdown.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists from the shared user store; null when there is none, so nobody is anybody's
+    /// friend.
+    /// </param>
+    /// <returns>
+    /// The pack. Its rights check is on exactly when its security is on.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the setting names neither or both of a folder and an image, or the pack has no name.
+    /// </exception>
+    public static FaPack OpenPack(
+        XmsgPackSetting setting, int index, string tempCacheDir, ImageCache cache, NdArchiveClient? archive, FaPackSet? existing, DisposeAll owned, IFileFriendDirectory? friends)
+    {
         ArgumentNullException.ThrowIfNull(setting);
         ArgumentNullException.ThrowIfNull(owned);
         bool hasFolder = !string.IsNullOrWhiteSpace(setting.Folder);
@@ -494,7 +539,7 @@ public static class XmsgFileServerStore
 
         if (hasArchive)
         {
-            return OpenArchivePack(setting, index, tempCacheDir, archive, existing, owned);
+            return OpenArchivePack(setting, index, tempCacheDir, archive, existing, owned, friends);
         }
 
         if (hasFolder)
@@ -509,13 +554,13 @@ public static class XmsgFileServerStore
             FaUserFolders folders;
             if (!folderReadOnly)
             {
-                folders = new FaUserFolders(setting.Folder!);
+                folders = OverLocalFolder(setting.Folder!, friends);
             }
             else
             {
                 ServedSources folderSources = new ServedSources();
                 owned.Add(folderSources);
-                folders = OverSource(folderSources.Open("native", setting.Folder!, true), tempCacheDir, "native:" + setting.Folder);
+                folders = OverSource(folderSources.Open("native", setting.Folder!, true), tempCacheDir, "native:" + setting.Folder, friends);
             }
 
             return new FaPack(setting.NameOverride!, folders, folderReadOnly, setting.Security);
@@ -549,11 +594,11 @@ public static class XmsgFileServerStore
                 "The image " + setting.Image + " has no pack name of its own. Set a name override.");
         }
 
-        return new FaPack(name, OverSource(source, tempCacheDir, "ndfs:" + setting.Image), readOnly, setting.Security);
+        return new FaPack(name, OverSource(source, tempCacheDir, "ndfs:" + setting.Image, friends), readOnly, setting.Security);
     }
 
     private static FaPack OpenArchivePack(
-        XmsgPackSetting setting, int index, string tempCacheDir, NdArchiveClient? archive, FaPackSet? existing, DisposeAll owned)
+        XmsgPackSetting setting, int index, string tempCacheDir, NdArchiveClient? archive, FaPackSet? existing, DisposeAll owned, IFileFriendDirectory? friends)
     {
         if (archive == null)
         {
@@ -583,13 +628,66 @@ public static class XmsgFileServerStore
         ServedSources sources = new ServedSources();
         owned.Add(sources);
         IFileSource source = sources.Open("ndfs", path, true);
-        return new FaPack(name, OverSource(source, tempCacheDir, "archive:" + md5), true, setting.Security);
+        return new FaPack(name, OverSource(source, tempCacheDir, "archive:" + md5, friends), true, setting.Security);
     }
 
-    private static FaUserFolders OverSource(IFileSource source, string tempCacheDir, string location)
+    private static FaUserFolders OverSource(IFileSource source, string tempCacheDir, string location, IFileFriendDirectory? friends)
     {
         FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, tempCacheDir);
-        return new FaUserFolders(backend, MountPath, location);
+        return Checked(backend, MountPath, location, friends);
+    }
+
+    /// <summary>
+    /// Serves a local folder of user folders through the storage layer, sharing open files as the file
+    /// server always did, with the pack's rights check in front.
+    /// </summary>
+    /// <param name="folder">
+    /// The folder that holds one folder per user.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists, or null.
+    /// </param>
+    /// <returns>
+    /// The user folders.
+    /// </returns>
+    private static FaUserFolders OverLocalFolder(string folder, IFileFriendDirectory? friends)
+    {
+        string full = System.IO.Path.GetFullPath(folder);
+        return Checked(new LocalFileSystemBackend(true), full, full, friends);
+    }
+
+    /// <summary>
+    /// Puts a pack's own rights check in front of a storage and serves its user folders through it. The
+    /// check is off until the pack is made (<see cref="FaPack"/> switches it with the pack's security).
+    /// A file's owner is the user who created it, kept with the file; for an older file it is the user
+    /// whose folder holds it, found with the home folder pattern <c>&lt;root&gt;/{user}</c> (on a SINTRAN
+    /// disk image the image itself names the user).
+    /// </summary>
+    /// <param name="backend">
+    /// The storage.
+    /// </param>
+    /// <param name="root">
+    /// The folder on the storage that holds one folder per user.
+    /// </param>
+    /// <param name="location">
+    /// How the storage is named in logs.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists, or null.
+    /// </param>
+    /// <returns>
+    /// The user folders, with <see cref="FaUserFolders.PackRights"/> set.
+    /// </returns>
+    private static FaUserFolders Checked(IFileSystemBackend backend, string root, string location, IFileFriendDirectory? friends)
+    {
+        string top = backend.GetFullPath(root).Replace('\\', '/').Trim('/');
+        StorageFolderSettings rights = new StorageFolderSettings
+        {
+            HomeFolderPattern = top + "/" + StorageFolderSettings.UserToken,
+        };
+        FaUserFolders folders = new FaUserFolders(new RightsCheckingFileSystemBackend(backend, rights, friends), root, location);
+        folders.PackRights = rights;
+        return folders;
     }
 
     /// <summary>

@@ -52,7 +52,25 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// <summary>
         /// The host filesystem refused the operation.
         /// </summary>
-        IoError
+        IoError,
+
+        /// <summary>
+        /// The caller's rights do not allow reading the file. The file server answers SINTRAN error 73,
+        /// NOT READ ACCESS.
+        /// </summary>
+        NoReadAccess,
+
+        /// <summary>
+        /// The caller's rights do not allow writing the file. The file server answers SINTRAN error 70,
+        /// NOT WRITE ACCESS.
+        /// </summary>
+        NoWriteAccess,
+
+        /// <summary>
+        /// The caller's rights do not allow creating, deleting or renaming in the user's folder. The file
+        /// server answers SINTRAN error 56, NOT DIRECTORY ACCESS.
+        /// </summary>
+        NoDirectoryAccess
     }
 
     /// <summary>
@@ -169,17 +187,19 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         // routing the local case through it as well would change that behaviour.
         private readonly IFileSystemBackend? _backend;
 
-        // Who is asking, passed with every storage call: the user whose files these are. A store made
+        // Who is asking, passed with every storage call: the user logged in on the conversation, which
+        // need not be the user whose files these are (A reading (BOB)FILE asks as A). A store made
         // without a user carries the anonymous context.
         private readonly ISecurityContext _caller = AnonymousSecurityContext.Instance;
         private readonly string _location;
+
+        // The file numbers, the open files and the lock belong to the folder, not to the caller: every
+        // view made by ForCaller shares them, so a file has one number whoever asks.
         private readonly Dictionary<string, ushort> _fileNumbers =
             new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<ushort, OpenFile> _open = new Dictionary<ushort, OpenFile>();
         private readonly object _gate = new object();
-
-        private ushort _nextFileNumber = 1;
-        private ushort _nextHandle = 1;
+        private readonly Counters _counters = new Counters();
 
         /// <summary>
         /// Opens a store over a folder, creating the folder when it does not exist.
@@ -272,6 +292,56 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         }
 
         /// <summary>
+        /// Makes a view of the same folder for another caller: the same files, numbers and open files,
+        /// with every storage call made as that caller, so the rights check in front of the storage
+        /// judges the logged-in user and not the owner of the folder.
+        /// </summary>
+        /// <param name="original">
+        /// The store whose folder, numbers and open files are shared.
+        /// </param>
+        /// <param name="caller">
+        /// Who is asking.
+        /// </param>
+        private FolderFileStore(FolderFileStore original, ISecurityContext caller)
+        {
+            _root = original._root;
+            _backend = original._backend;
+            _location = original._location;
+            _fileNumbers = original._fileNumbers;
+            _open = original._open;
+            _gate = original._gate;
+            _counters = original._counters;
+            _caller = caller;
+        }
+
+        /// <summary>
+        /// Gets a view of these files for another caller: the same folder, file numbers and open files,
+        /// with every storage call made as that caller.
+        /// </summary>
+        /// <param name="caller">
+        /// Who is asking: the user logged in on the conversation.
+        /// </param>
+        /// <returns>
+        /// The view; this store itself when the caller is the same object.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="caller"/> is null.
+        /// </exception>
+        public FolderFileStore ForCaller(ISecurityContext caller)
+        {
+            ArgumentNullException.ThrowIfNull(caller);
+            return ReferenceEquals(caller, _caller) ? this : new FolderFileStore(this, caller);
+        }
+
+        /// <summary>
+        /// Gets who every storage call of this store is made as.
+        /// </summary>
+        public ISecurityContext Caller
+        {
+            get { return _caller; }
+        }
+
+        /// <summary>
         /// Gets the folder being served.
         /// </summary>
         public string RootFolder
@@ -350,6 +420,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 {
                     CreateEmptyHostFile(path!);
                 }
+                catch (UnauthorizedAccessException refused) when (RightsCheckingFileSystemBackend.TryGetRefusedOperation(refused, out FileOperation operation))
+                {
+                    return StatusFor(operation);
+                }
                 catch (IOException)
                 {
                     return FaStoreStatus.IoError;
@@ -395,6 +469,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 try
                 {
                     DeleteHostFile(path!);
+                }
+                catch (UnauthorizedAccessException refused) when (RightsCheckingFileSystemBackend.TryGetRefusedOperation(refused, out FileOperation operation))
+                {
+                    return StatusFor(operation);
                 }
                 catch (IOException)
                 {
@@ -444,6 +522,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 {
                     stream = OpenHostFile(path!, forWrite);
                 }
+                catch (UnauthorizedAccessException refused) when (RightsCheckingFileSystemBackend.TryGetRefusedOperation(refused, out FileOperation operation))
+                {
+                    return StatusFor(operation);
+                }
                 catch (IOException)
                 {
                     return FaStoreStatus.IoError;
@@ -453,7 +535,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                     return FaStoreStatus.IoError;
                 }
 
-                handle = _nextHandle++;
+                handle = _counters.NextHandle++;
                 _open[handle] = new OpenFile(stream, forWrite, FileNumberFor(name!));
                 return FaStoreStatus.Ok;
             }
@@ -659,7 +741,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return existing;
             }
 
-            ushort assigned = _nextFileNumber++;
+            ushort assigned = _counters.NextFileNumber++;
             _fileNumbers[key] = assigned;
             return assigned;
         }
@@ -960,6 +1042,49 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             return new FaFileName(null, bare, type);
+        }
+
+        /// <summary>
+        /// Says which refusal a rights check gave, as the file server reports it: reading refused is
+        /// not read access; writing, appending or replacing refused is not write access; creating,
+        /// deleting, renaming or changing rights refused is not directory access (the folder's D right,
+        /// which SINTRAN calls directory access).
+        /// </summary>
+        /// <param name="operation">
+        /// The work the rights check refused.
+        /// </param>
+        /// <returns>
+        /// The store's status for it.
+        /// </returns>
+        private static FaStoreStatus StatusFor(FileOperation operation)
+        {
+            switch (operation)
+            {
+                case FileOperation.Read:
+                    return FaStoreStatus.NoReadAccess;
+                case FileOperation.Write:
+                case FileOperation.Append:
+                case FileOperation.Overwrite:
+                    return FaStoreStatus.NoWriteAccess;
+                default:
+                    return FaStoreStatus.NoDirectoryAccess;
+            }
+        }
+
+        /// <summary>
+        /// The next file number and the next open-file handle, shared by every caller's view of a folder.
+        /// </summary>
+        private sealed class Counters
+        {
+            /// <summary>
+            /// The number the next new file name gets.
+            /// </summary>
+            public ushort NextFileNumber = 1;
+
+            /// <summary>
+            /// The handle the next open file gets.
+            /// </summary>
+            public ushort NextHandle = 1;
         }
 
         /// <summary>

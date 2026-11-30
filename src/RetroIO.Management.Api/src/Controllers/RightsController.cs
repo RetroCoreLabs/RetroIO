@@ -55,6 +55,7 @@ public class RightsController : ControllerBase
     private readonly string _dataPath;
     private readonly StorageFolderRegistry? _registry;
     private readonly ServedStorages? _served;
+    private readonly CosmosPackHost? _packs;
 
     /// <summary>
     /// Creates the controller.
@@ -79,15 +80,21 @@ public class RightsController : ControllerBase
     /// The storages the running servers have open. A storage found here is used as the server uses it,
     /// never opened a second time, so a change is seen by the server at once.
     /// </param>
+    /// <param name="packs">
+    /// The COSMOS file server's packs. A pack is named <c>cosmos-pack:</c> and its name, or by its bare
+    /// name, and is used as the file server uses it, so a change is seen by the server at once.
+    /// </param>
     public RightsController(
         IFileSystemBackend? shared = null,
         StorageFolderSettings? sharedSettings = null,
         IRetroIDP? idp = null,
         string? dataPath = null,
         StorageFolderRegistry? registry = null,
-        ServedStorages? served = null)
+        ServedStorages? served = null,
+        CosmosPackHost? packs = null)
     {
         _served = served;
+        _packs = packs;
         _shared = shared;
         _sharedSettings = sharedSettings;
         _idp = idp;
@@ -648,6 +655,13 @@ public class RightsController : ControllerBase
         }
         else
         {
+            // A COSMOS pack, by cosmos-pack: and its name or by its bare name: the file server's own
+            // opening, with the rights check it judges with.
+            if (_packs != null && _packs.TryGetRights(id, out RightsCheckingFileSystemBackend? packRights, out string? packRoot))
+            {
+                return new Opened(packRights!, new List<Root> { new Root(string.Empty, packRoot!) }, null);
+            }
+
             return null;
         }
 

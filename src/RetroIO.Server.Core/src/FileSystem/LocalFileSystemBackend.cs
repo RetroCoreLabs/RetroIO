@@ -14,6 +14,33 @@ namespace RetroIO.Server.Core.FileSystem;
 /// </summary>
 public sealed class LocalFileSystemBackend : IFileSystemBackend
 {
+    // True: an open file may also be opened by others (a file being written can still be read, and the
+    // other way round), as the COSMOS file server has always opened its local files. False: the plain
+    // File.Open sharing (none), which every other user of this backend has always had.
+    private readonly bool _shareOpenFiles;
+
+    /// <summary>
+    /// Initialises the backend with the plain sharing of <see cref="File.Open(string, FileMode, FileAccess)"/>:
+    /// a file open here cannot be opened again until it is closed.
+    /// </summary>
+    public LocalFileSystemBackend()
+        : this(false)
+    {
+    }
+
+    /// <summary>
+    /// Initialises the backend, choosing how open files are shared.
+    /// </summary>
+    /// <param name="shareOpenFiles">
+    /// True to let a file be opened again while it is open: a file opened for reading may still be
+    /// written, and a file opened for writing may still be read. This is how the COSMOS file server has
+    /// always opened its local files, so two conversations can read a file while a third writes it.
+    /// False for the plain sharing (none).
+    /// </param>
+    public LocalFileSystemBackend(bool shareOpenFiles)
+    {
+        _shareOpenFiles = shareOpenFiles;
+    }
     /// <summary>
     /// Checks whether a directory exists, using <see cref="Directory.Exists"/>.
     /// </summary>
@@ -242,7 +269,16 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// behind this one; no rights are checked with it yet.
     /// </param>
     public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
-        => File.Open(path, mode, access);
+    {
+        if (!_shareOpenFiles)
+        {
+            return File.Open(path, mode, access);
+        }
+
+        // A reader lets others write; a writer lets others read.
+        FileShare share = (access & FileAccess.Write) != 0 ? FileShare.Read : FileShare.ReadWrite;
+        return new FileStream(path, mode, access, share);
+    }
 
     /// <summary>
     /// Gets the full, absolute path, using <see cref="Path.GetFullPath(string)"/>.

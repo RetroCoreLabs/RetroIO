@@ -11,7 +11,9 @@ using System.IO;
 using System.Net.Http;
 
 using RetroIO.Protocols.Xmsg.Ndfs;
+using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting.Configuration;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Server.Hosting;
 
@@ -156,6 +158,7 @@ public sealed class CosmosPackHost : IDisposable
     private readonly string _tempCacheDir;
     private readonly ImageCache _cache;
     private readonly NdArchiveClient? _archive;
+    private readonly IFileFriendDirectory? _friends;
 
     /// <summary>
     /// Initialises the host.
@@ -176,7 +179,35 @@ public sealed class CosmosPackHost : IDisposable
     /// The Norsk Data archive client, or null when the archive is not used.
     /// </param>
     public CosmosPackHost(FaPackSet packs, List<CosmosPackOrigin> origins, string tempCacheDir, ImageCache cache, NdArchiveClient? archive)
+        : this(packs, origins, tempCacheDir, cache, archive, null)
     {
+    }
+
+    /// <summary>
+    /// Initialises the host, with the friend lists the rights check of each pack added later reads.
+    /// </summary>
+    /// <param name="packs">
+    /// The live pack list the file server serves.
+    /// </param>
+    /// <param name="origins">
+    /// Where each pack came from, from the BuildPacks overload of <see cref="XmsgFileServerStore"/> that records them.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for temporary copies of open files.
+    /// </param>
+    /// <param name="cache">
+    /// Where packed images are unpacked.
+    /// </param>
+    /// <param name="archive">
+    /// The Norsk Data archive client, or null when the archive is not used.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists from the shared user store; null when there is no user store, so nobody is
+    /// anybody's friend.
+    /// </param>
+    public CosmosPackHost(FaPackSet packs, List<CosmosPackOrigin> origins, string tempCacheDir, ImageCache cache, NdArchiveClient? archive, IFileFriendDirectory? friends)
+    {
+        _friends = friends;
         _packs = packs ?? throw new ArgumentNullException(nameof(packs));
         _origins = origins ?? throw new ArgumentNullException(nameof(origins));
         _tempCacheDir = tempCacheDir ?? throw new ArgumentNullException(nameof(tempCacheDir));
@@ -198,6 +229,58 @@ public sealed class CosmosPackHost : IDisposable
     public string TempCacheFolder
     {
         get { return _tempCacheDir; }
+    }
+
+    /// <summary>
+    /// The start of a COSMOS pack's storage id in the management API's rights calls, for example
+    /// <c>cosmos-pack:PACK-ONE</c>. The bare pack name is taken too.
+    /// </summary>
+    public const string StorageIdPrefix = "cosmos-pack:";
+
+    /// <summary>
+    /// Finds the storage of a pack as the file server uses it, with the rights check in front, so the
+    /// management API reads and changes rights through the same check (and the same cache) the server
+    /// judges with.
+    /// </summary>
+    /// <param name="storageId">
+    /// <c>cosmos-pack:</c> and the pack name, or the bare pack name.
+    /// </param>
+    /// <param name="rights">
+    /// Receives the pack's storage behind its rights check, or null.
+    /// </param>
+    /// <param name="root">
+    /// Receives the folder on that storage that holds one folder per user, or null.
+    /// </param>
+    /// <returns>
+    /// True when a pack of that name is served and has a rights check in front.
+    /// </returns>
+    public bool TryGetRights(string storageId, out RightsCheckingFileSystemBackend? rights, out string? root)
+    {
+        rights = null;
+        root = null;
+        string id = (storageId ?? string.Empty).Trim();
+        if (id.StartsWith(StorageIdPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            id = id.Substring(StorageIdPrefix.Length).Trim();
+        }
+
+        if (id.Length == 0)
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            FaPack? pack = _packs.Find(id);
+            if (pack == null || pack.Folders.Backend is not RightsCheckingFileSystemBackend found)
+            {
+                return false;
+            }
+
+            rights = found;
+            root = pack.Folders.Root;
+            return true;
+        }
     }
 
     /// <summary>
@@ -377,7 +460,7 @@ public sealed class CosmosPackHost : IDisposable
             FaPack pack;
             try
             {
-                pack = XmsgFileServerStore.OpenPack(own, 0, _tempCacheDir, _cache, _archive, _packs, owned);
+                pack = XmsgFileServerStore.OpenPack(own, 0, _tempCacheDir, _cache, _archive, _packs, owned, _friends);
             }
             catch (Exception e) when (IsOpenFailure(e))
             {
@@ -524,7 +607,7 @@ public sealed class CosmosPackHost : IDisposable
             FaPack reopened;
             try
             {
-                reopened = XmsgFileServerStore.OpenPack(changed, 0, _tempCacheDir, _cache, _archive, null, owned);
+                reopened = XmsgFileServerStore.OpenPack(changed, 0, _tempCacheDir, _cache, _archive, null, owned, _friends);
             }
             catch (Exception e) when (IsOpenFailure(e))
             {

@@ -271,6 +271,24 @@ public static class RetroServerComposition
                         {
                             // A pack with security on checks the SINTRAN password word stored beside the hash.
                             filePacks.PasswordWordOf = name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult()?.SintranPasswordWord;
+                            // The rights check judges the logged-in user with its groups and administrator standing
+                            // from the shared user store, as the Econet server makes its caller.
+                            filePacks.CallerOf = name =>
+                            {
+                                RetroIO.Identity.RetroUser? user = idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult();
+                                if (user == null)
+                                {
+                                    return null;
+                                }
+
+                                string[] groups = new string[user.Groups.Count];
+                                for (int g = 0; g < groups.Length; g++)
+                                {
+                                    groups[g] = user.Groups[g].ToString("D");
+                                }
+
+                                return new RetroIO.Storage.Core.UserSecurityContext(user.UserId.ToString("D"), user.Username.Trim(), groups, user.IsAdmin);
+                            };
                         }
 
                         if (filePacks != null)
@@ -279,7 +297,7 @@ public static class RetroServerComposition
                             services.AddSingleton(filePacks);
                             services.AddSingleton(archive);
                             // Made by a factory so the container closes the packs added while the server runs.
-                            RetroIO.Server.Hosting.CosmosPackHost packHost = new RetroIO.Server.Hosting.CosmosPackHost(filePacks, origins, faCache, imageCache, archive);
+                            RetroIO.Server.Hosting.CosmosPackHost packHost = new RetroIO.Server.Hosting.CosmosPackHost(filePacks, origins, faCache, imageCache, archive, friends);
                             services.AddSingleton(_ => packHost);
                         }
 
