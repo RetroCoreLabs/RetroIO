@@ -322,6 +322,26 @@ namespace RetroIO.Network.Pcap
             return labels;
         }
 
+        /// <summary>
+        /// Lists the host capture adapters with pcap's name, description and the system's own
+        /// connection name of each, for a settings window that offers a choice of adapter.
+        /// </summary>
+        /// <returns>
+        /// The adapters; empty when there are none, or when no pcap driver is installed.
+        /// </returns>
+        public static PcapAdapter[] ListAdapters()
+        {
+            try
+            {
+                return DescribeAdapters(CaptureDeviceList.Instance);
+            }
+            catch (Exception)
+            {
+                // No pcap driver / no permission: nothing to offer. Opening a link then says why.
+                return Array.Empty<PcapAdapter>();
+            }
+        }
+
         /// <inheritdoc/>
         /// <exception cref="InvalidOperationException">
         /// Thrown when the adapters cannot be listed, no adapter matches, the adapter cannot be

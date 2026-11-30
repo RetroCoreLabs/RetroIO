@@ -34,8 +34,10 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      file's attributes (Set object info, function 19) and the folder-or-file defect in BUGS.md,
      which needs a real Acorn file server's Examine reply before it is fixed.
    - **2c. COSMOS source, what is left**: the Ethernet link types and HDLC on a serial port
-     (2026-11-30, tested over a crossed in-memory cable against RetroIO's own file server) are
-     described and built but have not been run against a machine. See BUGS.md for reading an older file version.
+     (2026-11-30, tested over a crossed in-memory cable against RetroIO's own file server), and
+     Ethernet straight on a network adapter through Npcap (2026-11-30: two handles on the
+     ND-Loopback adapter saw each other's broadcast) are built, but none has been run against a
+     machine. Ethernet on a network adapter into a real ND machine is untried. See BUGS.md for reading an older file version.
    - **2g. Coded numbers still shown as bare numbers** (RetroCommander's rule, 2026-11-29: a
      value people read in another form is not a bare number). Done: the Unix mode (rwxr-xr-x)
      and the OS-9 attributes (os9.access letters beside the number). Left, blocked on a source:

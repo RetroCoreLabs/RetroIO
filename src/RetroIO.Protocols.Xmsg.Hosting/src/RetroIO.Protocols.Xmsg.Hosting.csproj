@@ -31,6 +31,8 @@
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Ndfs\src\RetroIO.Protocols.Xmsg.Ndfs.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Servers\src\RetroIO.Protocols.Xmsg.Servers.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Sync\src\RetroIO.Protocols.Xmsg.Sync.csproj" />
+    <!-- The COSMOS link straight on a network adapter (AdapterEthernetBackend), through Npcap. -->
+    <ProjectReference Include="..\..\RetroIO.Network.Pcap\src\RetroIO.Network.Pcap.csproj" />
   </ItemGroup>
 
   <ItemGroup>

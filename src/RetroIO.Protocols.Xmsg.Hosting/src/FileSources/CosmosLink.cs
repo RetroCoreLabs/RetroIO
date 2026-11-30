@@ -312,8 +312,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             {
                 CosmosLinkKind.EthernetUdp => "udp:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture),
                 CosmosLinkKind.EthernetTcpListen => "listen:" + _config.Port.ToString(CultureInfo.InvariantCulture),
+                CosmosLinkKind.EthernetAdapter => "pcap:" + _config.Host,
                 _ => "tcp:" + _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture),
             };
+            // The adapter backend carries the Npcap dependency, so the factory gets it from here.
+            AdapterEthernetBackend.Register();
             IEthernetBackend backend = EthernetBackendFactory.FromSpec(spec)
                 ?? throw new InvalidOperationException("The Ethernet setting '" + spec + "' is not understood.");
             _peer = _config.PeerSystem;

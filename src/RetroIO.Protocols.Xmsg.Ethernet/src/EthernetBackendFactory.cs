@@ -31,13 +31,29 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
     ///  - <c>null</c>, <c>none</c> - a backend that carries nothing, for tests and for a node
     ///    configured without a segment.
     /// <para>
-    /// <c>pcap:interface</c> - a real host adapter - is NOT implemented here. It needs the
-    /// SharpPcap/npcap dependency, and is only useful for talking to physical hardware or to
-    /// emulators bridged onto a real NIC. Use the UDP or TCP forms for emulated segments.
+    /// <c>pcap:adapter</c> - a real host network adapter - is not built in this library, because it
+    /// needs the SharpPcap and Npcap (or libpcap) dependency. A program that carries that
+    /// dependency registers the maker once with <see cref="RegisterAdapterBackend"/> (the COSMOS
+    /// link in <c>RetroIO.Protocols.Xmsg.Hosting</c> does). Without one, <c>pcap:</c> gives null:
+    /// a caller asking for a real adapter is never quietly given another transport.
     /// </para>
     /// </remarks>
     public static class EthernetBackendFactory
     {
+        private static Func<string, IEthernetBackend>? s_adapterBackend;
+
+        /// <summary>
+        /// Registers how a backend on a real network adapter is made, for the <c>pcap:</c> spec.
+        /// </summary>
+        /// <param name="make">
+        /// Makes a backend for the adapter name that follows <c>pcap:</c>; an empty name means the
+        /// default adapter. Null removes the maker.
+        /// </param>
+        public static void RegisterAdapterBackend(Func<string, IEthernetBackend>? make)
+        {
+            s_adapterBackend = make;
+        }
+
         /// <summary>
         /// Creates a backend for a spec.
         /// </summary>
@@ -71,9 +87,10 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
 
             if (s.StartsWith("pcap:", StringComparison.OrdinalIgnoreCase))
             {
-                // Deliberately unsupported rather than silently wrong: a caller asking for a real
-                // adapter must not be quietly given a different transport.
-                return null;
+                // Only through the registered maker: a caller asking for a real adapter must never
+                // be quietly given a different transport.
+                Func<string, IEthernetBackend>? make = s_adapterBackend;
+                return make == null ? null : make(s.Substring("pcap:".Length).Trim());
             }
 
             return TcpEthernetBackend.FromSpec(s);
