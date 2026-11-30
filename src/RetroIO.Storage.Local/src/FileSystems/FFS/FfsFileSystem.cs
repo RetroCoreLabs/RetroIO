@@ -235,7 +235,7 @@ namespace RetroIO.Storage.Local.FFS.FileSystems
             // Initialize readers with partition-aware device
             _mapper = new FfsBlockMapper(fsDevice, _superblock);
             _inodeReader = new FfsInodeReader(_mapper, _superblock);
-            _dirReader = new FfsDirectoryReader(_mapper);
+            _dirReader = new FfsDirectoryReader(_mapper, _superblock.UsesBsd44DirectoryFormat);
         }
 
         /// <summary>

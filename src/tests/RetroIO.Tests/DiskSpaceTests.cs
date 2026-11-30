@@ -171,6 +171,58 @@ namespace RetroIO.Tests
             Assert.That(d.FreeBytes, Is.GreaterThan(0).And.LessThan(d.TotalBytes));
         }
 
+        // A real big-endian FFS (FFSv1) disk: the NetBSD 9.3 sparc miniroot. It was made by NetBSD,
+        // not by SunOS. The numbers come from its superblock at byte 8192, read from the raw bytes
+        // (magic 0x00011954 big-endian): fs_fsize 512, fs_frag 8, fs_dsize 18927 fragments,
+        // fs_cstotal.cs_nbfree 315 and cs_nffree 7. NetBSD also keeps 64-bit copies of these and they
+        // agree. The root folder names were read from the image too: inode 2 sits in the inode
+        // table at fragment 56 (fs_iblkno) and its directory at fragment 673.
+        [Test]
+        public void ARealBigEndianFfsDisk_GivesItsSuperblockSpace()
+        {
+            string path = TestData.FromVariable(TestData.TestImagesVariable, "bsd/netbsd93-sparc-miniroot.fs");
+            if (!File.Exists(path))
+            {
+                Assert.Ignore("Test image not found: " + path);
+            }
+
+            // Every local driver is registered, so the format is found the normal way.
+            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            factory.Register(new CommodoreDiskDriverProvider());
+            factory.Register(new T64DriverProvider());
+            factory.Register(new P00DriverProvider());
+            factory.Register(new PrgDriverProvider());
+            factory.Register(new CrtDriverProvider());
+            factory.Register(new TapDriverProvider());
+            factory.Register(new DragonDskDriverProvider());
+            factory.Register(new DragonVdkDriverProvider());
+            factory.Register(new DragonDmkDriverProvider());
+            factory.Register(new PcFloppyDriverProvider());
+            factory.Register(new V7DriverProvider());
+            factory.Register(new FfsDriverProvider());
+            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true);
+            FileSourceDescription d = source.Describe();
+            Assert.That(d.TotalBytes, Is.EqualTo(18927L * 512), "fs_dsize x fs_fsize");
+            Assert.That(d.FreeBytes, Is.EqualTo((315L * 8 + 7) * 512), "(cs_nbfree x fs_frag + cs_nffree) x fs_fsize");
+
+            IReadOnlyList<FileMetadata> root = source.ListAsync("/").GetAwaiter().GetResult();
+            string[] expected = { "bin", "etc", "netbsd", "sysinst", "install.md", ".profile" };
+            for (int i = 0; i < expected.Length; i++)
+            {
+                bool found = false;
+                for (int j = 0; j < root.Count; j++)
+                {
+                    if (root[j].Name == expected[i])
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+
+                Assert.That(found, Is.True, expected[i] + " is in the root folder");
+            }
+        }
+
         private static DriverFileSource Open(IBlankImageProvider provider, string layout)
         {
             byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());

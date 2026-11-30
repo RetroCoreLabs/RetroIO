@@ -170,10 +170,15 @@ namespace RetroIO.Storage.Local.FFS.Structures
         /// <param name="offset">
         /// Offset where entry starts.
         /// </param>
+        /// <param name="bsd44">
+        /// True when the file system uses the 4.4BSD layout (see
+        /// <see cref="FfsSuperblock.UsesBsd44DirectoryFormat"/>): byte 6 is d_type and byte 7 is
+        /// d_namlen, instead of a two-byte d_namlen.
+        /// </param>
         /// <returns>
         /// Parsed directory entry.
         /// </returns>
-        public static FfsDirectoryEntry Parse(byte[] buffer, int offset)
+        public static FfsDirectoryEntry Parse(byte[] buffer, int offset, bool bsd44 = false)
         {
             if (buffer == null)
                 throw new ArgumentNullException(nameof(buffer));
@@ -189,12 +194,23 @@ namespace RetroIO.Storage.Local.FFS.Structures
             // Read reclen (2 bytes, offset 4-5) - big-endian
             entry.d_reclen = ReadUInt16BE(buffer, offset + 4);
 
-            // Read namlen (2 bytes, offset 6-7) - big-endian (OLD SUNOS FORMAT)
-            // Per SunOS 3.4 fsdir.h: "u_short d_namlen"
-            entry.d_namlen = ReadUInt16BE(buffer, offset + 6);
+            if (bsd44)
+            {
+                // 4.4BSD dir.h: "u_int8_t d_type" then "u_int8_t d_namlen". Read as one two-byte
+                // word, a directory "bin" (type 4, length 3) would give 0x0403, so the name would
+                // run on into the padding.
+                entry.d_type = buffer[offset + 6];
+                entry.d_namlen = buffer[offset + 7];
+            }
+            else
+            {
+                // Read namlen (2 bytes, offset 6-7) - big-endian (OLD SUNOS FORMAT)
+                // Per SunOS 3.4 fsdir.h: "u_short d_namlen"
+                entry.d_namlen = ReadUInt16BE(buffer, offset + 6);
 
-            // Old SunOS format doesn't have d_type field - set to unknown
-            entry.d_type = DT_UNKNOWN;
+                // Old SunOS format doesn't have d_type field - set to unknown
+                entry.d_type = DT_UNKNOWN;
+            }
 
             // Read name (variable length, starts at offset 8)
             if (entry.d_namlen > 0)
@@ -248,10 +264,13 @@ namespace RetroIO.Storage.Local.FFS.Structures
         /// <param name="includeDots">
         /// If false, exclude "." and ".." entries.
         /// </param>
+        /// <param name="bsd44">
+        /// True when the file system uses the 4.4BSD directory layout.
+        /// </param>
         /// <returns>
         /// Array of parsed directory entries.
         /// </returns>
-        public static FfsDirectoryEntry[] ParseAll(byte[] buffer, bool includeDots = true)
+        public static FfsDirectoryEntry[] ParseAll(byte[] buffer, bool includeDots = true, bool bsd44 = false)
         {
             if (buffer == null || buffer.Length == 0)
             {
@@ -271,7 +290,7 @@ namespace RetroIO.Storage.Local.FFS.Structures
                 }
 
                 // Parse entry
-                var entry = Parse(buffer, offset);
+                var entry = Parse(buffer, offset, bsd44);
 
                 // Stop on invalid record length
                 // Note: d_reclen can be very large (e.g., DIRBLKSIZ) for the last entry in a block

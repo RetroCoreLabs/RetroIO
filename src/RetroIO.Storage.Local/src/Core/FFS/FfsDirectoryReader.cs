@@ -18,6 +18,7 @@ namespace RetroIO.Storage.Local.FFS.Core
     public class FfsDirectoryReader
     {
         private readonly FfsBlockMapper _mapper;
+        private readonly bool _bsd44;
 
         /// <summary>
         /// Creates a directory reader that reads blocks through the given mapper.
@@ -25,12 +26,16 @@ namespace RetroIO.Storage.Local.FFS.Core
         /// <param name="mapper">
         /// The block mapper of the file system.
         /// </param>
+        /// <param name="bsd44">
+        /// True when the file system uses the 4.4BSD directory layout (one-byte d_type and d_namlen).
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="mapper"/> is null.
         /// </exception>
-        public FfsDirectoryReader(FfsBlockMapper mapper)
+        public FfsDirectoryReader(FfsBlockMapper mapper, bool bsd44 = false)
         {
             _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
+            _bsd44 = bsd44;
         }
 
         /// <summary>
@@ -57,7 +62,7 @@ namespace RetroIO.Storage.Local.FFS.Core
                 return Array.Empty<FfsDirectoryEntry>();
 
             // Parse all entries
-            return FfsDirectoryEntry.ParseAll(dirData, includeDots);
+            return FfsDirectoryEntry.ParseAll(dirData, includeDots, _bsd44);
         }
 
         /// <summary>
@@ -95,7 +100,7 @@ namespace RetroIO.Storage.Local.FFS.Core
                     break;
 
                 // Parse entry
-                var entry = FfsDirectoryEntry.Parse(dirData, offset);
+                var entry = FfsDirectoryEntry.Parse(dirData, offset, _bsd44);
 
                 // Stop only on a genuinely malformed record. d_reclen legitimately runs PAST the
                 // end of the data we hold: the last entry in a directory block pads its reclen out
@@ -158,7 +163,7 @@ namespace RetroIO.Storage.Local.FFS.Core
                     break;
 
                 // Parse entry
-                var entry = FfsDirectoryEntry.Parse(dirData, offset);
+                var entry = FfsDirectoryEntry.Parse(dirData, offset, _bsd44);
 
                 // Same rule as FindEntry: a reclen that overruns the data we hold is normal for the
                 // last entry in a block, not a reason to stop before examining it.

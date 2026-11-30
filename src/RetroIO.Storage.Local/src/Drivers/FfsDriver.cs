@@ -22,7 +22,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// Thin wrapper that composes GenericBlockDevice + FfsFileSystem.
     /// Supports SunOS 3.4 / 4.2BSD filesystem format with BSD Disk Label partitions.
     /// </summary>
-    public sealed class FfsDriver : IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider, IVolumeInfoProvider, IPropertyTextForm
+    public sealed class FfsDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider, IVolumeInfoProvider, IPropertyTextForm
     {
         private GenericBlockDevice? _blockDevice;
         private FfsFileSystem? _filesystem;
@@ -48,6 +48,42 @@ namespace RetroIO.Storage.Local.Drivers
         /// Gets the volume label of the mounted FFS file system, or an empty string when nothing is mounted.
         /// </summary>
         public string VolumeLabel => _filesystem?.VolumeLabel ?? string.Empty;
+        /// <summary>
+        /// Reads the free and total space from the superblock's summary counts.
+        /// </summary>
+        /// <remarks>
+        /// The fields are the ones in the Berkeley fast file system superblock (struct fs in fs.h of
+        /// 4.3BSD and SunOS): fs_cstotal.cs_nbfree counts free whole blocks, fs_cstotal.cs_nffree
+        /// counts free fragments outside them, fs_frag is the fragments in a block, fs_fsize the bytes
+        /// in a fragment and fs_dsize the fragments that can hold data. Free is
+        /// (cs_nbfree x fs_frag + cs_nffree) x fs_fsize, the way df counts it; total is
+        /// fs_dsize x fs_fsize. Space held back for the superuser (fs_minfree) is counted as free.
+        /// </remarks>
+        /// <param name="freeBytes">
+        /// The free space in bytes.
+        /// </param>
+        /// <param name="totalBytes">
+        /// The data space in bytes, free and used.
+        /// </param>
+        /// <returns>
+        /// True when a file system is mounted and its superblock was read.
+        /// </returns>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = 0;
+            totalBytes = 0;
+            FfsSuperblock? sb = _filesystem?.Superblock;
+            if (sb == null)
+            {
+                return false;
+            }
+
+            long freeFragments = (long)sb.fs_cstotal_cs_nbfree * sb.fs_frag + sb.fs_cstotal_cs_nffree;
+            freeBytes = freeFragments * sb.fs_fsize;
+            totalBytes = (long)sb.fs_dsize * sb.fs_fsize;
+            return true;
+        }
+
         /// <summary>
         /// Gets an empty string, because FFS names have no separate extension.
         /// </summary>

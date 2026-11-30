@@ -290,6 +290,31 @@ namespace RetroIO.Storage.Local.FFS.Structures
         /// </summary>
         public uint fs_cstotal_cs_nffree { get; set; }
 
+        /// <summary>
+        /// The longest symbolic link kept inside the inode (4.4BSD fs_maxsymlinklen, offset 1320).
+        /// </summary>
+        /// <remarks>
+        /// 4.2BSD and SunOS leave these bytes as spare (zero). 4.4BSD treats zero or less as the old
+        /// format.
+        /// </remarks>
+        public int fs_maxsymlinklen { get; set; }
+
+        /// <summary>
+        /// The inode format (4.4BSD fs_inodefmt, offset 1324): 2 is the 4.4BSD format, less is the
+        /// old 4.2BSD format.
+        /// </summary>
+        public int fs_inodefmt { get; set; }
+
+        /// <summary>
+        /// Gets whether directory entries use the 4.4BSD layout: a one-byte d_type and a one-byte
+        /// d_namlen, where 4.2BSD and SunOS keep a two-byte d_namlen.
+        /// </summary>
+        /// <remarks>
+        /// 4.4BSD's own rule: a file system whose fs_inodefmt is below 2 is old, and an old file
+        /// system, or one with fs_maxsymlinklen of zero or less, uses the old directory layout.
+        /// </remarks>
+        public bool UsesBsd44DirectoryFormat => fs_inodefmt >= 2 && fs_maxsymlinklen > 0;
+
         // =================================================================
         // FILESYSTEM STATE AND FLAGS (offset 168-687, 520 bytes)
         // =================================================================
@@ -559,6 +584,10 @@ namespace RetroIO.Storage.Local.FFS.Structures
             // sb.fs_nrpos = BsdEndianHelper.ReadUInt32BE(buffer, offset + ???);
             // sb.fs_postbloff = BsdEndianHelper.ReadUInt32BE(buffer, offset + ???);
             // sb.fs_rotbloff = BsdEndianHelper.ReadUInt32BE(buffer, offset + ???);
+
+            // 4.4BSD fields (offsets 1320 and 1324), spare and zero on 4.2BSD and SunOS.
+            sb.fs_maxsymlinklen = (int)BsdEndianHelper.ReadUInt32BE(buffer, offset + 1320);
+            sb.fs_inodefmt = (int)BsdEndianHelper.ReadUInt32BE(buffer, offset + 1324);
 
             // Magic number (offset 1372, 4 bytes from start of superblock)
             sb.fs_magic = BsdEndianHelper.ReadUInt32BE(buffer, offset + 1372);

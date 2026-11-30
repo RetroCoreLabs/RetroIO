@@ -102,3 +102,8 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    cache on the sequence number, and no anonymous fallback when a name and password are given
    but no login checker is set; a WireGuard tunnel documented for use over the internet. First
    measure whether FujiNet and Spectranet keep one UDP port for a whole session.
+
+4. **FFS free and total space: no SunOS-made disk tested.** The space (fs_cstotal and fs_dsize) is
+   built and tested on a big-endian FFS made by NetBSD (the NetBSD 9.3 sparc miniroot,
+   `DiskSpaceTests`, 2026-11-30). No disk made by SunOS is tested for it yet; test one when a
+   SunOS image is on this computer.
