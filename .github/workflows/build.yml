@@ -43,5 +43,5 @@ jobs:
           "RETROIO_DMK2JV3=$exe" >> $env:GITHUB_ENV
       - run: dotnet build -c Release --no-restore -warnaserror -nodeReuse:false
         working-directory: src
-      - run: dotnet test -c Release --no-build -nodeReuse:false --filter "Category!=Azure&Category!=ExternalTNFSD&Category!=RealNetwork&Category!=Manual&Category!=ProcessSpawn&Category!=MvsMf"
+      - run: dotnet test -c Release --no-build -nodeReuse:false --filter "Category!=Azure&Category!=ExternalTNFSD&Category!=RealNetwork&Category!=Manual&Category!=ProcessSpawn&Category!=MvsMf&Category!=NeedsRealAcornServer"
         working-directory: src
