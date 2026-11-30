@@ -336,16 +336,18 @@ Step 6, fourth part, 2026-11-30:
 - Tests moved onto sources: `MockFileSource` (in memory) for the TNFS tests that used the
   in-memory backend, `LocalFolderFileSource` for those on a host folder, the disk source itself for
   the CP/M disk over TNFS.
+- The management API's volume browser reads the volumes folder as a file source (`VolumeFolder`);
+  the API still gives and takes paths on this computer.
 - Not done yet: the Econet server (11 files, the two-disc composite and the Acorn property bags)
-  and the management API's volume browser are still written on `IFileSystemBackend`, so it and
-  `FileSourceFileSystemBackend` stay. See the order of work.
+  is still written on `IFileSystemBackend`, so it and `FileSourceFileSystemBackend` stay. See the
+  order of work.
 
 ## Order of work
 
 Each step ships with its tests, and RetroCommander moves with it:
 
-6. Retire `IFileSystemBackend`: TNFS and COSMOS are done. Left: the Econet server (its paths,
-   its property bags and the disc composite) and the management API's volume browser; then
+6. Retire `IFileSystemBackend`: TNFS, COSMOS and the volume browser are done. Left: the Econet
+   server (its paths, its property bags and the disc composite); then
    `IFileSystemBackend`, `LocalFileSystemBackend`, `AzureBlobFileSystemBackend`,
    `CompositeVfsFileSystemBackend` and `FileSourceFileSystemBackend` are deleted.
 7. Free and total space from every disk driver, counted from its own allocation table (the BAM,
