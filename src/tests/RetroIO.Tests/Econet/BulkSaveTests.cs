@@ -77,15 +77,35 @@ public sealed class BulkSaveReplyTests
     }
 
     [Test]
-    public void Save_ZeroLength_ReturnsFiveByteCreateCompletion()
+    public void Save_ZeroLength_SendsTheFirstReplyAndThenTheFinalReply()
     {
+        // Measured on Acorn's Level 3 1.25 under BeebEm (2026-11-30): a Save of no bytes gets the
+        // first reply and then the final reply 03 00 70 3C 6D (BUGS.md).
         _harness.HandleOsCli("I AM SYST \r");
 
-        byte[] reply = SaveRequest("EMPTY", load: 0, exec: 0, length: 0);
+        EconetMessage first = SaveMessage("EMPTY", load: 0, exec: 0, length: 0);
 
-        Assert.That(reply, Has.Length.EqualTo(5), "create/zero-length close is 5 bytes");
-        Assert.That(reply[0], Is.EqualTo(0), "return code 0 (not the FS3 code 3)");
-        Assert.That(reply[1], Is.EqualTo(0));
+        Assert.That(first.Payload, Has.Length.EqualTo(5), "the first reply");
+        Assert.That(first.Payload[0], Is.EqualTo(0));
+        Assert.That(first.Payload[1], Is.EqualTo(0));
+        Assert.That(first.FollowUp, Is.Not.Null, "a second reply");
+        Assert.That(first.FollowUp!.Payload, Has.Length.EqualTo(5), "the final reply is 5 bytes");
+        Assert.That(first.FollowUp.Payload[0], Is.EqualTo(3), "command code 3");
+        Assert.That(first.FollowUp.Payload[1], Is.EqualTo(0), "return code 0");
+    }
+
+    [Test]
+    public void CreateFile_SendsOneShortReply()
+    {
+        // Create (function 29) goes straight to the final reply with command code 0 (Level 3
+        // source, FileServer 1.33, SAVE).
+        _harness.HandleOsCli("I AM SYST \r");
+
+        EconetMessage reply = SaveMessage("EMPTY", load: 0, exec: 0, length: 0, FileServerOpcodes.CreateFile);
+
+        Assert.That(reply.Payload, Has.Length.EqualTo(5));
+        Assert.That(reply.Payload[0], Is.EqualTo(0));
+        Assert.That(reply.FollowUp, Is.Null);
     }
 
     [Test]
@@ -96,7 +116,7 @@ public sealed class BulkSaveReplyTests
         _harness.Clock.SetUtc(new DateTime(2026, 10, 18, 12, 0, 0, DateTimeKind.Utc));
         _harness.HandleOsCli("I AM SYST \r");
 
-        byte[] reply = SaveRequest("EMPTY", load: 0, exec: 0, length: 0);
+        byte[] reply = SaveMessage("EMPTY", load: 0, exec: 0, length: 0).FollowUp!.Payload;
 
         byte day = reply[3];
         byte monthYear = reply[4];
@@ -118,10 +138,15 @@ public sealed class BulkSaveReplyTests
     // Build a SAVE request (fsop 0x01): [replyPort, opcode, ackPort, 0, 0, load(4), exec(4), length(3), name\r].
     private byte[] SaveRequest(string filename, uint load, uint exec, int length)
     {
+        return SaveMessage(filename, load, exec, length).Payload;
+    }
+
+    private EconetMessage SaveMessage(string filename, uint load, uint exec, int length, byte function = FileServerOpcodes.Save)
+    {
         byte[] name = Encoding.ASCII.GetBytes(filename + "\r");
         byte[] payload = new byte[FileServerBulkPacketLayout.SaveFilenameOffset + name.Length];
         payload[0] = 0x80;
-        payload[1] = FileServerOpcodes.Save;
+        payload[1] = function;
         payload[2] = 0x40; // ack port
         payload[5] = (byte)load;
         payload[6] = (byte)(load >> 8);
@@ -137,7 +162,7 @@ public sealed class BulkSaveReplyTests
         name.CopyTo(payload, FileServerBulkPacketLayout.SaveFilenameOffset);
 
         EconetMessage request = EconetFsTestHarness.CreateMessage(payload);
-        return _harness.Handler.Handle(request)!.Payload;
+        return _harness.Handler.Handle(request)!;
     }
 }
 

@@ -216,6 +216,7 @@ public sealed class EconetFileServerService : BackgroundService
                     response = _bulkHandler.HandleData(request);
             }
 
+            EconetMessage? followUp = response?.FollowUp;
             if (response?.Transport != null)
             {
                 // FS reply DATA gets a FRESH server sequence (+= 4) — NOT the client's
@@ -247,6 +248,28 @@ public sealed class EconetFileServerService : BackgroundService
                     _logger.LogWarning(sendEx, "Outbound AUN send failed; queued for retry");
                     _statistics?.RecordError();
                     _retryQueue.Enqueue(response);
+                }
+
+                // A second reply goes out straight after the first, with its own server sequence
+                // and its own retransmission.
+                if (followUp?.Transport != null)
+                {
+                    if (trackReplyForRetransmit)
+                        followUp = followUp.WithSequence(_outboundSequence.Next());
+
+                    try
+                    {
+                        EconetServerJsonLog.WriteOutboundAun(followUp);
+                        await followUp.Transport!.SendAsync(followUp);
+                        if (trackReplyForRetransmit)
+                            _replyRetransmitter.Track(followUp);
+                    }
+                    catch (Exception sendEx)
+                    {
+                        _logger.LogWarning(sendEx, "Outbound AUN send failed; queued for retry");
+                        _statistics?.RecordError();
+                        _retryQueue.Enqueue(followUp);
+                    }
                 }
             }
 

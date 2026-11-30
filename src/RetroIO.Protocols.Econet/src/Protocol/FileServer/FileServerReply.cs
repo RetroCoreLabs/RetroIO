@@ -394,6 +394,32 @@ public static class FileServerReply
     }
 
     /// <summary>
+    /// Builds the final reply of a Save of no bytes, sent after the first reply.
+    /// </summary>
+    /// <remarks>
+    /// Acorn's Level 3 file server 1.25 sent 03 00 70 3C 6D here (measured under BeebEm,
+    /// 2026-11-30): command code 3, return code 0, then three bytes. The 3C 6D are the date, as in
+    /// the Examine entries of the same capture. What 70h is was not worked out (the file's own
+    /// Examine access was 0Ch); this server sends its access byte there (BUGS.md).
+    /// </remarks>
+    /// <param name="access">
+    /// The access byte.
+    /// </param>
+    /// <param name="day">
+    /// The day byte of the date.
+    /// </param>
+    /// <param name="monthYear">
+    /// The month and year byte of the date.
+    /// </param>
+    /// <returns>
+    /// The bytes 3, 0, the access, the day and the month and year.
+    /// </returns>
+    public static byte[] SaveZeroLengthComplete(byte access, byte day, byte monthYear)
+    {
+        return [3, 0, access, day, monthYear];
+    }
+
+    /// <summary>
     /// SAVE completion reply (Level-3 close packet after bulk data received).
     /// </summary>
     public static byte[] SaveComplete(byte access, byte day, byte monthYear, string acornFilename)
@@ -814,7 +840,8 @@ public static class FileServerReply
     /// The file length. The low 3 bytes are written for a file.
     /// </param>
     /// <param name="perm">
-    /// The access byte, written at offset 18.
+    /// The access byte as this server stores it (<see cref="EconetAccess"/>). It is written at
+    /// offset 18 in the layout a real Level 3 server sends (<see cref="ToExamineAccess"/>).
     /// </param>
     /// <returns>
     /// The number of bytes in an entry, 27.
@@ -826,9 +853,10 @@ public static class FileServerReply
         destination.Slice(0, 10).Fill((byte)' ');
         ascii.AsSpan(0, copyLength).CopyTo(destination.Slice(0, copyLength));
 
+        byte wireAccess = ToExamineAccess(perm, isDirectory);
         if (isDirectory)
         {
-            destination[18] = perm;
+            destination[18] = wireAccess;
             // Examine arg 0: directory length is &200 (FS3 catalogue entry size)
             destination[24] = 0x00;
             destination[25] = 0x02;
@@ -836,7 +864,7 @@ public static class FileServerReply
         }
         else
         {
-            destination[18] = perm;
+            destination[18] = wireAccess;
             destination[10] = 0;
             destination[11] = 0;
             destination[12] = 0;
@@ -847,6 +875,45 @@ public static class FileServerReply
         }
 
         return 27;
+    }
+
+    /// <summary>
+    /// Converts a stored access byte to the access byte of an Examine entry.
+    /// </summary>
+    /// <remarks>
+    /// The stored byte is <see cref="EconetAccess"/>: owner read 01h, owner write 02h, locked 04h,
+    /// others read 10h, others write 20h, hidden 80h. A real Acorn Level 3 file server 1.25 sends
+    /// b0 others read, b1 others write, b2 owner read, b3 owner write, b4 locked (measured under
+    /// BeebEm on 2026-11-30, test fixture level3-1.25-examine.bin: WR/ is 0Ch, LWR/ 1Ch, WR/WR
+    /// 0Fh), which is the RISC OS PRM layout (volume 2, chapter 48). The PRM gives b5 as directory;
+    /// that bit is set here for a directory but is NOT measured yet, because the capture holds no
+    /// folder's entry (BUGS.md). The hidden bit has no place in that layout and is not sent.
+    /// </remarks>
+    /// <param name="stored">
+    /// The access byte as this server stores it.
+    /// </param>
+    /// <param name="isDirectory">
+    /// True for a directory.
+    /// </param>
+    /// <returns>
+    /// The access byte to send.
+    /// </returns>
+    public static byte ToExamineAccess(byte stored, bool isDirectory)
+    {
+        int wire = 0;
+        if ((stored & (byte)EconetAccess.PublicRead) != 0)
+            wire |= 0x01;
+        if ((stored & (byte)EconetAccess.PublicWrite) != 0)
+            wire |= 0x02;
+        if ((stored & (byte)EconetAccess.OwnerRead) != 0)
+            wire |= 0x04;
+        if ((stored & (byte)EconetAccess.OwnerWrite) != 0)
+            wire |= 0x08;
+        if ((stored & (byte)EconetAccess.Locked) != 0)
+            wire |= 0x10;
+        if (isDirectory)
+            wire |= 0x20;
+        return (byte)wire;
     }
 
     private static void WriteUInt32LE(byte[] buffer, int offset, uint value)

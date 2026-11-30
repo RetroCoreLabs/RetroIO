@@ -56,6 +56,14 @@ public sealed class EconetMessage
     /// Gets or sets the transport the message arrived on or is sent through.
     /// </summary>
     public ITransport? Transport { get; set; }
+    /// <summary>
+    /// Gets a second reply the server sends straight after this one, or null.
+    /// </summary>
+    /// <remarks>
+    /// Used by a Save of no bytes: Acorn's Level 3 file server 1.25 sends the first reply and then
+    /// the final reply (measured under BeebEm, 2026-11-30).
+    /// </remarks>
+    public EconetMessage? FollowUp { get; init; }
 
     /// <summary>
     /// Returns a copy of the message with a different payload.

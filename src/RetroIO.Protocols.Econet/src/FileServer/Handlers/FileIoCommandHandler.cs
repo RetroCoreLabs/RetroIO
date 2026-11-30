@@ -202,7 +202,10 @@ public sealed class FileIoCommandHandler
 
         // Owner or public by the path the file is saved through (from $ even the owner is public).
         ISecurityContext caller = PathResolver.CallerFor(session, filename);
-        const byte defaultAccess = 0x33;
+        // A saved file gets owner read and write only: Acorn's Level 3 file server 1.25 gave a newly
+        // saved file the Examine access 0Ch, WR/ (measured under BeebEm, 2026-11-30, fixture
+        // level3-1.25-examine.bin), which is the default file access of the configuration.
+        byte defaultAccess = _context.Configuration.DefaultFilePerm;
         if (length <= 0)
         {
             using (FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write))
@@ -212,12 +215,44 @@ public sealed class FileIoCommandHandler
             // The user who saves a file becomes its owner.
             AcornAttributeStore.WriteAttributes(_context.FileSystem, caller, unixPath, load, exec, defaultAccess, session.UserIndex);
             AcornPath.EncodeFileDate(_context.ServerClock.UtcNow, out byte day, out byte monthYear);
-            // Create only / length 0 sends the short 5-byte completion (return code 0),
-            // not the 21-byte FS3 data-transfer close packet.
-            return Reply(
-                request,
-                fsRequest.ReplyPort,
-                FileServerReply.SaveCreateComplete(defaultAccess, day, monthYear));
+
+            // Create (function 29) sends one short reply with return code 0 (Level 3 source,
+            // FileServer 1.33, SAVE: a create clears the command code and goes to the final reply).
+            if (fsRequest.Opcode == FileServerOpcodes.CreateFile)
+            {
+                return Reply(
+                    request,
+                    fsRequest.ReplyPort,
+                    FileServerReply.SaveCreateComplete(defaultAccess, day, monthYear));
+            }
+
+            // A Save of no bytes gets the first reply and then the final reply, with no data in
+            // between: measured on Level 3 1.25 (final reply 03 00 70 3C 6D) and in its source
+            // (SAVE, "Check if zero length file ... send final reply"). The data port in the first
+            // reply is not used, so it is not kept.
+            byte unusedPort = 0;
+            if (_context.BulkTransfers.TryAllocatePort(out byte freePort))
+            {
+                unusedPort = freePort;
+                _context.BulkTransfers.ReleasePort(freePort);
+            }
+
+            EconetMessage final = Reply(request, fsRequest.ReplyPort, FileServerReply.SaveZeroLengthComplete(defaultAccess, day, monthYear));
+            EconetMessage first = Reply(request, fsRequest.ReplyPort, FileServerReply.SaveSetup(unusedPort, _context.Configuration.SaveWindow));
+            return new EconetMessage
+            {
+                PacketType = first.PacketType,
+                EconetPort = first.EconetPort,
+                Control = first.Control,
+                Sequence = first.Sequence,
+                Payload = first.Payload,
+                ClientAddress = first.ClientAddress,
+                ClientPort = first.ClientPort,
+                ClientNet = first.ClientNet,
+                ClientStation = first.ClientStation,
+                Transport = first.Transport,
+                FollowUp = final,
+            };
         }
 
         if (!_context.BulkTransfers.TryAllocatePort(out byte bulkPort))

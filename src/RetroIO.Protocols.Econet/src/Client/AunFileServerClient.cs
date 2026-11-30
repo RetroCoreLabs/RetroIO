@@ -26,6 +26,28 @@ public sealed class AunFileServerClient : IDisposable
   private const int ReceiveTimeoutMs = 5000;
   private const int MaxDatagramSize = 4096;
 
+  /// <summary>
+  /// The most entries one Examine request asks for. 20 was measured to work on Acorn's Level 3
+  /// file server 1.25, where 255 gave "F.S. Error 4E".
+  /// </summary>
+  public const byte ExamineEntriesPerRequest = 20;
+
+  // Bit 5 of the access byte in an Examine entry: a directory (RISC OS PRM volume 2, chapter 48).
+  // Not measured on a real server yet (BUGS.md).
+  private const byte DirectoryAccessBit = 0x20;
+
+  // How long a data block of a Save waits for its answer before it is sent again, and how many
+  // times it is sent in all. A real Level 3 1.25 server did not answer the first block sent at
+  // once after the Save's first reply, and took the same block sent again (measured under BeebEm,
+  // 2026-11-30). These two numbers are our choice; no source gives them.
+  private const int DataBlockAnswerWaitMs = 500;
+  private const int DataBlockSendTries = 10;
+
+  // The size, in 256-byte pages, asked for with Create directory (function 27). The Level 3
+  // source (FileServer 1.33, CDIRFN) refuses 0 with DRERRP, error 41 "cdir too big", and its
+  // own *CDIR uses 2.
+  private const byte CreateDirectoryPages = 2;
+
   private readonly InMemoryAunTransport? _inMemoryTransport;
   private readonly Socket? _udpSocket;
   private readonly IPEndPoint? _serverEndPoint;
@@ -42,6 +64,7 @@ public sealed class AunFileServerClient : IDisposable
   private byte _lib;
   private bool _loggedIn;
   private bool _disposed;
+  private EconetMessage? _lastReply;
 
   /// <summary>
   /// Creates a client that talks to a file server over a UDP socket bound to the loopback address.
@@ -196,6 +219,13 @@ public sealed class AunFileServerClient : IDisposable
   /// <summary>
   /// Lists directory contents via examine (opcode <c>0x03</c>).
   /// </summary>
+  /// <remarks>
+  /// The entries are asked for in pages of <see cref="ExamineEntriesPerRequest"/>, from entry 0 on,
+  /// until a page comes back short. Acorn's Level 3 file server 1.25 answered a request for 255
+  /// entries with "F.S. Error 4E" and one for 20 with the entries (measured under BeebEm,
+  /// 2026-11-30). The Level 3 source (FileServer 1.33, CHKENS) refuses more than LGBFSZ / 27 = 56
+  /// entries for argument 0 with DRERRN, "client asks for too many entries", which is 4E.
+  /// </remarks>
   public AunDirectoryEntry[] ListDirectory(string path)
   {
     ObjectDisposedException.ThrowIf(_disposed, this);
@@ -205,26 +235,61 @@ public sealed class AunFileServerClient : IDisposable
     byte[] pathBytes = Encoding.ASCII.GetBytes(acornPath + "\r");
     byte[] parameters = new byte[3 + pathBytes.Length];
     parameters[0] = 0;
-    parameters[1] = 0;
-    parameters[2] = 0xFF;
+    parameters[2] = ExamineEntriesPerRequest;
     for (int i = 0; i < pathBytes.Length; i++)
       parameters[3 + i] = pathBytes[i];
 
-    EconetMessage response = SendFileServerCommand(FileServerOpcodes.Examine, parameters, loggedIn: true);
-    ValidateFsResponse(response);
+    List<AunDirectoryEntry> all = new List<AunDirectoryEntry>();
+    // The first entry number is one byte, so a directory is read up to entry 255.
+    while (all.Count <= 255)
+    {
+      parameters[1] = (byte)all.Count;
+      EconetMessage response = SendFileServerCommand(FileServerOpcodes.Examine, parameters, loggedIn: true);
+      ValidateFsResponse(response);
 
-    if (response.Payload.Length > 1 && response.Payload[1] != 0)
-      throw new IOException($"Econet examine failed (0x{response.Payload[1]:X2}).");
+      if (response.Payload[1] != 0)
+        throw new IOException($"Econet examine failed (0x{response.Payload[1]:X2}).");
 
-    if (response.Payload.Length < 4)
+      AunDirectoryEntry[] page = ParseExamineReply(response.Payload);
+      for (int i = 0; i < page.Length; i++)
+        all.Add(page[i]);
+
+      if (page.Length < ExamineEntriesPerRequest)
+        break;
+    }
+
+    return all.ToArray();
+  }
+
+  /// <summary>
+  /// Reads the entries of an Examine reply asked for with argument 0 (all information, machine
+  /// readable).
+  /// </summary>
+  /// <remarks>
+  /// Reply layout, from a real Level 3 1.25 reply (test fixture level3-1.25-examine.bin): command
+  /// code, return code, number of entries, one byte not used here, then 27 bytes per entry, then
+  /// 80h. An entry is a 10-byte name padded with spaces, the load address (4 bytes), the execute
+  /// address (4 bytes), the access byte, 2 date bytes, 3 bytes the server uses for itself, and the
+  /// length (3 bytes), all low byte first.
+  /// </remarks>
+  /// <param name="payload">
+  /// The reply as it came from the server.
+  /// </param>
+  /// <returns>
+  /// The entries; none when the reply holds none.
+  /// </returns>
+  public static AunDirectoryEntry[] ParseExamineReply(byte[] payload)
+  {
+    ArgumentNullException.ThrowIfNull(payload);
+    if (payload.Length < 4)
       return Array.Empty<AunDirectoryEntry>();
 
-    int entryCount = response.Payload[2];
-    int entryBytes = response.Payload.Length - 4;
-    if (response.Payload[^1] == 0x80)
+    int entryCount = payload[2];
+    int entryBytes = payload.Length - 4;
+    if (payload[^1] == 0x80)
       entryBytes--;
 
-    return ParseCatalogEntries(response.Payload.AsSpan(4, entryBytes), entryCount);
+    return ParseCatalogEntries(payload.AsSpan(4, entryBytes), entryCount);
   }
 
   /// <summary>
@@ -243,7 +308,6 @@ public sealed class AunFileServerClient : IDisposable
     body[2] = 0;
     nameBytes.CopyTo(body, 3);
 
-    uint requestSequence = _sequence + 1;
     EconetMessage metadata = SendBulkFileServerCommand(FileServerOpcodes.Load, body);
     ValidateFsResponse(metadata);
 
@@ -258,7 +322,7 @@ public sealed class AunFileServerClient : IDisposable
         | (metadata.Payload[12] << 16);
     }
 
-    SendAck(requestSequence);
+    // The metadata reply was acknowledged as it was taken (TakeReply); that ACK starts the data.
 
     List<byte> fileData = new List<byte>(expectedLength > 0 ? expectedLength : 256);
     bool loadComplete = false;
@@ -283,6 +347,9 @@ public sealed class AunFileServerClient : IDisposable
 
       if (packet.EconetPort == _replyPort)
       {
+        if (!TakeReply(packet))
+          continue;
+
         if (packet.Payload.Length >= 2 && packet.Payload[0] == 0 && packet.Payload[1] == 0)
         {
           loadComplete = true;
@@ -310,8 +377,13 @@ public sealed class AunFileServerClient : IDisposable
   ///    4-5).
   ///  - Each data block goes to that port; the server acknowledges every block but the last on the
   ///    acknowledge port, and answers the last with the final reply on the reply port.
-  ///  - A file of no bytes has no data phase. The page does not say what follows then; this server
-  ///    sends the final reply at once, and the client takes the first reply as the end.
+  ///  - A file of no bytes has no data phase. The page does not say what follows then. Acorn's
+  ///    Level 3 1.25 sends the first reply and then the final reply (03 00 70 3C 6D measured under
+  ///    BeebEm, 2026-11-30); its source (FileServer 1.33, SAVE) goes straight to the final reply
+  ///    for a zero length. So the client reads both.
+  ///  - A data block with no answer is sent again, with the same sequence number: Level 3 1.25
+  ///    did not answer the first block sent at once after the first reply, and took it when sent
+  ///    again.
   /// </remarks>
   /// <param name="path">
   /// The file, as a path from the user's root directory.
@@ -350,7 +422,11 @@ public sealed class AunFileServerClient : IDisposable
     EconetMessage first = SendBulkFileServerCommand(FileServerOpcodes.Save, body);
     CheckReply(first, "Save " + path);
     if (data.Length == 0)
+    {
+      // The final reply follows the first one with no data in between.
+      CheckReply(ReceiveFsResponse(), "Save " + path);
       return;
+    }
 
     if (first.Payload.Length < 5)
       throw new IOException("The Econet save reply was too short.");
@@ -364,18 +440,27 @@ public sealed class AunFileServerClient : IDisposable
     while (sent < data.Length)
     {
       int size = Math.Min(block, data.Length - sent);
-      SendData(dataPort, data.Slice(sent, size));
+      // An acknowledgement on our port, or a refusal; after the last block, the final reply.
+      EconetMessage answer = SendDataBlock(dataPort, data.Slice(sent, size), path);
       sent += size;
-      EconetMessage answer = ReceiveFsResponse();
-      if (sent < data.Length)
-      {
-        // An acknowledgement on our port, or a refusal.
-        CheckReply(answer, "Save " + path);
-        continue;
-      }
-
       CheckReply(answer, "Save " + path);
     }
+  }
+
+  // Sends one data block of a Save and waits for its answer, sending the same block again (same
+  // sequence number) when none comes in DataBlockAnswerWaitMs.
+  private EconetMessage SendDataBlock(byte dataPort, ReadOnlySpan<byte> block, string path)
+  {
+    _sequence++;
+    uint sequence = _sequence;
+    for (int attempt = 0; attempt < DataBlockSendTries; attempt++)
+    {
+      SendData(dataPort, block, sequence);
+      if (TryReceiveFsResponse(DataBlockAnswerWaitMs, out EconetMessage? answer))
+        return answer!;
+    }
+
+    throw new IOException("Save " + path + ": the server did not answer a data block sent " + DataBlockSendTries.ToString(System.Globalization.CultureInfo.InvariantCulture) + " times.");
   }
 
   /// <summary>
@@ -403,8 +488,10 @@ public sealed class AunFileServerClient : IDisposable
   /// Makes a directory (Create directory, function 27).
   /// </summary>
   /// <remarks>
-  /// Request: the Tx header, the most sectors to give it (byte 6), then the name ending in CR
-  /// (RISC OS PRM volume 2, chapter 48). 0 sectors leaves the size to the server.
+  /// Request: the Tx header, the size in 256-byte pages (byte 6), then the name ending in CR
+  /// (RISC OS PRM volume 2, chapter 48). The size sent is 2, as the Level 3 server's own *CDIR
+  /// uses; Level 3 1.25 answered 0 with "F.S. Error 41" (measured under BeebEm, 2026-11-30), and
+  /// its source (CDIRFN) refuses 0 as error 41, "cdir too big".
   /// </remarks>
   /// <param name="path">
   /// The new directory, as a path from the user's root directory.
@@ -418,6 +505,7 @@ public sealed class AunFileServerClient : IDisposable
     EnsureLoggedIn();
     byte[] name = Encoding.ASCII.GetBytes(ToAcornFilePath(path) + "\r");
     byte[] parameters = new byte[1 + name.Length];
+    parameters[0] = CreateDirectoryPages;
     name.CopyTo(parameters, 1);
     CheckReply(SendFileServerCommand(FileServerOpcodes.CreateDir, parameters, loggedIn: true), "Create directory " + path);
   }
@@ -440,6 +528,30 @@ public sealed class AunFileServerClient : IDisposable
     EnsureLoggedIn();
     byte[] command = Encoding.ASCII.GetBytes("RENAME " + ToAcornFilePath(fromPath) + " " + ToAcornFilePath(toPath) + "\r");
     CheckReply(SendFileServerCommand(FileServerOpcodes.OsCli, command, loggedIn: true), "Rename " + fromPath);
+  }
+
+  /// <summary>
+  /// Sends one file server function with the logged-in handles and returns the server's reply
+  /// exactly as it came (command code, return code, then the function's own bytes).
+  /// </summary>
+  /// <remarks>
+  /// Request layout: reply port, function, URD, CSD, LIB handles, then <paramref name="parameters"/>
+  /// (RISC OS PRM volume 2, chapter 48). Used to capture real server replies byte for byte.
+  /// </remarks>
+  /// <param name="function">
+  /// The file server function number (for example 3 for Examine, 0 for a command line).
+  /// </param>
+  /// <param name="parameters">
+  /// The bytes after the three handles.
+  /// </param>
+  /// <returns>
+  /// The reply payload, unparsed.
+  /// </returns>
+  public byte[] SendRawCommand(byte function, byte[] parameters)
+  {
+    ObjectDisposedException.ThrowIf(_disposed, this);
+    EnsureLoggedIn();
+    return SendFileServerCommand(function, parameters, loggedIn: true).Payload;
   }
 
   /// <summary>
@@ -511,15 +623,14 @@ public sealed class AunFileServerClient : IDisposable
     return ReceiveFsResponse();
   }
 
-  private void SendData(byte port, ReadOnlySpan<byte> block)
+  private void SendData(byte port, ReadOnlySpan<byte> block, uint sequence)
   {
-    _sequence++;
     SendMessage(new EconetMessage
     {
       PacketType = AunPacketType.Unicast,
       EconetPort = port,
       Control = 0x80,
-      Sequence = _sequence,
+      Sequence = sequence,
       Payload = block.ToArray(),
       ClientAddress = _clientAddress,
       ClientPort = _clientPort,
@@ -563,10 +674,70 @@ public sealed class AunFileServerClient : IDisposable
     while (true)
     {
       EconetMessage message = ReceiveMessage();
-      if (message.PacketType == AunPacketType.Ack)
-        continue;
+      if (TakeReply(message))
+        return message;
+    }
+  }
 
-      return message;
+  // Every reply is acknowledged with an AUN ACK that quotes its sequence number (RISC OS PRM
+  // volume 5a, chapter 122): a server sends a reply again until it is acknowledged (RetroIO's own
+  // server every second, up to 5 times), and without the ACK a resent reply was read as the answer
+  // to the next request. A reply that is the same as the one taken just before (same sequence,
+  // same bytes) is such a resend: it is acknowledged again and skipped. False for an AUN ACK and
+  // for a resend.
+  private bool TakeReply(EconetMessage message)
+  {
+    if (message.PacketType == AunPacketType.Ack)
+      return false;
+
+    SendAck(message.EconetPort, message.Sequence);
+    if (_lastReply != null && _lastReply.Sequence == message.Sequence && _lastReply.Payload.AsSpan().SequenceEqual(message.Payload))
+      return false;
+
+    _lastReply = message;
+    return true;
+  }
+
+  // Waits up to timeoutMs for a message that is not an AUN acknowledgement. False when none came.
+  private bool TryReceiveFsResponse(int timeoutMs, out EconetMessage? message)
+  {
+    long deadline = Environment.TickCount64 + timeoutMs;
+    while (true)
+    {
+      int left = (int)(deadline - Environment.TickCount64);
+      if (left <= 0)
+      {
+        message = null;
+        return false;
+      }
+
+      if (_inMemoryTransport != null)
+      {
+        using CancellationTokenSource wait = new CancellationTokenSource(left);
+        try
+        {
+          message = _inMemoryTransport.ReceiveResponseAsync(wait.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+          // The wait ran out with nothing sent.
+          message = null;
+          return false;
+        }
+      }
+      else
+      {
+        if (!_udpSocket!.Poll(TimeSpan.FromMilliseconds(left), SelectMode.SelectRead))
+        {
+          message = null;
+          return false;
+        }
+
+        message = ReceiveMessage();
+      }
+
+      if (TakeReply(message))
+        return true;
     }
   }
 
@@ -611,12 +782,14 @@ public sealed class AunFileServerClient : IDisposable
     };
   }
 
-  private void SendAck(uint sequence)
+  private void SendAck(uint sequence) => SendAck(_dataPort, sequence);
+
+  private void SendAck(byte port, uint sequence)
   {
     EconetMessage ack = new EconetMessage
     {
       PacketType = AunPacketType.Ack,
-      EconetPort = _dataPort,
+      EconetPort = port,
       Control = 0x80,
       Sequence = sequence,
       Payload = Array.Empty<byte>(),
@@ -658,6 +831,7 @@ public sealed class AunFileServerClient : IDisposable
     AunDirectoryEntry[] entries = new AunDirectoryEntry[entryCount];
     int offset = 0;
 
+    int parsed = 0;
     for (int i = 0; i < entryCount; i++)
     {
       if (offset + 27 > entryData.Length)
@@ -665,22 +839,35 @@ public sealed class AunFileServerClient : IDisposable
 
       ReadOnlySpan<byte> entry = entryData.Slice(offset, 27);
       string name = Encoding.ASCII.GetString(entry.Slice(0, 10)).TrimEnd();
-      bool isDirectory = entry[24] == 0x02;
-      long size = 0;
-      if (!isDirectory)
-      {
-        size = entry[24] | (entry[25] << 8) | (entry[26] << 16);
-      }
+      uint load = (uint)(entry[10] | (entry[11] << 8) | (entry[12] << 16) | (entry[13] << 24));
+      uint exec = (uint)(entry[14] | (entry[15] << 8) | (entry[16] << 16) | (entry[17] << 24));
+
+      // The access byte (entry byte 18) in the layout a real Level 3 1.25 server sends, measured
+      // under BeebEm on 2026-11-30: b0 others read, b1 others write, b2 owner read, b3 owner
+      // write, b4 locked (default file 0Ch, locked 1Ch, others read and write 0Fh). That is the
+      // RISC OS PRM layout (volume 2, chapter 48), which also gives b5 as "directory". The
+      // directory bit is NOT measured yet: the capture holds no folder's entry (BUGS.md). The
+      // length bytes are a length only, never a folder flag.
+      byte access = entry[18];
+      bool isDirectory = (access & DirectoryAccessBit) != 0;
+      long size = isDirectory ? 0 : entry[24] | (entry[25] << 8) | (entry[26] << 16);
 
       entries[i] = new AunDirectoryEntry
       {
         Name = name,
         IsDirectory = isDirectory,
         Size = size,
+        Access = access,
+        LoadAddress = load,
+        ExecAddress = exec,
       };
 
       offset += 27;
+      parsed++;
     }
+
+    if (parsed < entries.Length)
+      Array.Resize(ref entries, parsed);
 
     return entries;
   }

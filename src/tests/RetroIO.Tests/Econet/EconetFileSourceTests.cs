@@ -24,6 +24,7 @@ using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.FileServer.Users;
+using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Protocols.Econet.Server.Transport;
 using RetroIO.Server.Core.FileSystem;
@@ -141,6 +142,60 @@ public sealed class AunFileServerClientTests
     public void ReadFile_WithoutLogin_Throws()
     {
         Assert.Throws<InvalidOperationException>(() => _client.ReadFile("HELLO"));
+    }
+
+    [Test]
+    public void Examine_OfTheObjectsLevel3WasCapturedWith_GivesTheSameEntriesAsTheRealServer()
+    {
+        // The same steps as the capture in Fixtures/level3-1.25-examine.txt, against this server.
+        _client.Login("SYST", string.Empty);
+        _client.CreateDirectory("D");
+        _client.WriteFile("D/EMPTY", Array.Empty<byte>());
+        _client.WriteFile("D/TWO", new byte[] { 0x41, 0x42 });
+        _client.WriteFile("D/LOCKED", new byte[] { 1 });
+        _client.WriteFile("D/OPEN", new byte[] { 2 });
+        _client.WriteFile("D/SHUT", new byte[] { 3 });
+        AssertCommandOk("ACCESS D.LOCKED LWR/");
+        AssertCommandOk("ACCESS D.OPEN WR/WR");
+        AssertCommandOk("ACCESS D.SHUT WR/");
+
+        byte[] request = { 0, 0, 20, (byte)'D', 0x0D };
+        byte[] reply = _client.SendRawCommand(FileServerOpcodes.Examine, request);
+
+        // Name, load address, execute address, access and length must match byte for byte. The
+        // date and the server's own 3 bytes (entry bytes 19 to 23) differ by nature.
+        byte[] real = Level3MeasuredBehaviourTests.ReadExamineFixture();
+        Assert.That(reply[1], Is.EqualTo(0), "return code");
+        Assert.That(reply[2], Is.EqualTo(real[2]), "number of entries");
+        Assert.That(reply[^1], Is.EqualTo(0x80), "end marker");
+        for (int entry = 0; entry < real[2]; entry++)
+        {
+            int at = 4 + (entry * 27);
+            string name = Encoding.ASCII.GetString(real, at, 10).TrimEnd();
+            Assert.That(reply.AsSpan(at, 19).ToArray(), Is.EqualTo(real.AsSpan(at, 19).ToArray()), name + ": name, load, exec and access");
+            Assert.That(reply.AsSpan(at + 24, 3).ToArray(), Is.EqualTo(real.AsSpan(at + 24, 3).ToArray()), name + ": length");
+        }
+    }
+
+    [Test]
+    public void ListDirectory_OfMoreEntriesThanOneRequestAsksFor_ListsThemAll()
+    {
+        _client.Login("SYST", string.Empty);
+        _client.CreateDirectory("MANY");
+        for (int i = 0; i < 45; i++)
+            _client.WriteFile("MANY/F" + i.ToString("D2", System.Globalization.CultureInfo.InvariantCulture), new byte[] { (byte)i });
+
+        AunDirectoryEntry[] entries = _client.ListDirectory("MANY");
+
+        Assert.That(entries.Length, Is.EqualTo(45));
+        Assert.That(entries[0].Name, Is.EqualTo("F00"));
+        Assert.That(entries[44].Name, Is.EqualTo("F44"));
+    }
+
+    private void AssertCommandOk(string line)
+    {
+        byte[] reply = _client.SendRawCommand(0, Encoding.ASCII.GetBytes(line + "\r"));
+        Assert.That(reply[1], Is.EqualTo(0), line);
     }
 }
 
@@ -264,15 +319,13 @@ public sealed class EconetFileSourceTests
         Assert.That(source.Describe().IsReadOnly, Is.False);
     }
 
-    // Red on purpose until a real Acorn Level 3 file server's reply settles the bug (BUGS.md).
-    // The category keeps it out of the GitHub build only; it still runs and fails on a developer PC.
     [Test]
-    [Category("NeedsRealAcornServer")]
     public async Task FileSource_AFolderIsAFolder_AndATwoByteFileIsAFile()
     {
-        // The examine entry says "directory" in bit 5 of the attribute byte (RISC OS PRM volume 2,
-        // chapter 48, Attributes); the length is three bytes of its own. A two-byte file once read
-        // as a folder, because the low length byte was tested for 2.
+        // The examine entry says "directory" in bit 5 of the access byte (RISC OS PRM volume 2,
+        // chapter 48, Attributes; bits 0 to 4 measured on Level 3 1.25, bit 5 not yet, BUGS.md);
+        // the length is three bytes of its own. A two-byte file once read as a folder, because
+        // the low length byte was tested for 2.
         _fileSystem.AddDirectory(EconetSampleCatalogFixture.UserDirectory + "/GAMES");
         _fileSystem.AddFile(EconetSampleCatalogFixture.UserDirectory + "/TWO", new byte[] { 1, 2 });
         using RetroIO.Storage.Core.FileSources.IFileSource source = RetroIO.Storage.Providers.FileSources.EconetFileSource.LogIn(new AunFileServerClient(_transport), "SYST", string.Empty, "test");

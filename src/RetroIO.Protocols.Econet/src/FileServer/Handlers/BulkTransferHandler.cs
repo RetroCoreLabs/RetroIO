@@ -56,7 +56,8 @@ public sealed class BulkTransferHandler
 
         if (transfer.Remaining <= 0)
         {
-            const byte defaultAccess = 0x33;
+            // The default file access of the configuration, as on Acorn's Level 3 file server 1.25 (see FileIoCommandHandler.HandleSave).
+            byte defaultAccess = _context.Configuration.DefaultFilePerm;
             long bytes = transfer.ExpectedBytes - transfer.Remaining;
             InboundSaveTransfer? completed = _context.BulkTransfers.CompleteSave(request.EconetPort);
             if (completed != null)

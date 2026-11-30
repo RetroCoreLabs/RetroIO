@@ -46,6 +46,10 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <TargetPath>TestData\BIGDISK0-K-201users.img.gz</TargetPath>
     </Content>
+    <!-- Real Acorn Level 3 file server replies captured under BeebEm (see each .txt beside them). -->
+    <Content Include="Econet\Fixtures\*.bin">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
 </Project>
