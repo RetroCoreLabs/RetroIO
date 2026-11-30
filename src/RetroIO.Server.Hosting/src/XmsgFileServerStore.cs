@@ -149,6 +149,45 @@ public static class XmsgFileServerStore
         Func<string, bool>? userExists,
         out IDisposable? keepOpen)
     {
+        return BuildPacks(config, tempCacheDir, registryMounts, userExists, null, out keepOpen);
+    }
+
+    /// <summary>
+    /// Builds every pack the file server offers, with an archive client for packs set by
+    /// <see cref="XmsgPackSetting.ArchiveMd5"/>.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for the storage layer's temporary copies of open files.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of <c>mounts.json</c>; needed only for the single store's mount reference.
+    /// </param>
+    /// <param name="userExists">
+    /// Answers whether the shared user store knows a user; null when there is no user store.
+    /// </param>
+    /// <param name="archive">
+    /// The Norsk Data archive client; null when no pack comes from the archive.
+    /// </param>
+    /// <param name="keepOpen">
+    /// Receives everything the packs read through, to dispose at shutdown.
+    /// </param>
+    /// <returns>
+    /// The packs, or null when the file server is off.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when a setting is incomplete or two packs end up with the same name.
+    /// </exception>
+    public static FaPackSet? BuildPacks(
+        XmsgNodeServerConfiguration config,
+        string tempCacheDir,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        Func<string, bool>? userExists,
+        NdArchiveClient? archive,
+        out IDisposable? keepOpen)
+    {
         ArgumentNullException.ThrowIfNull(config);
         keepOpen = null;
         if (!config.FileServerEnabled)
@@ -176,7 +215,7 @@ public static class XmsgFileServerStore
 
             for (int i = 0; i < config.Packs.Count; i++)
             {
-                packs.Add(OpenPack(config.Packs[i], i, tempCacheDir, cache, owned));
+                packs.Add(OpenPack(config.Packs[i], i, tempCacheDir, cache, archive, packs, owned));
             }
 
             keepOpen = owned;
@@ -204,6 +243,12 @@ public static class XmsgFileServerStore
     /// <param name="cache">
     /// Where a packed image (<c>.img.gz</c>) is unpacked before it is served.
     /// </param>
+    /// <param name="archive">
+    /// The Norsk Data archive client, for a pack set by MD5; null when there is none.
+    /// </param>
+    /// <param name="existing">
+    /// The packs already there, so an archive pack whose catalogue name is taken uses its override.
+    /// </param>
     /// <param name="owned">
     /// Collects what must be closed at shutdown.
     /// </param>
@@ -213,17 +258,24 @@ public static class XmsgFileServerStore
     /// <exception cref="InvalidOperationException">
     /// Thrown when the setting names neither or both of a folder and an image, or the pack has no name.
     /// </exception>
-    public static FaPack OpenPack(XmsgPackSetting setting, int index, string tempCacheDir, ImageCache cache, DisposeAll owned)
+    public static FaPack OpenPack(
+        XmsgPackSetting setting, int index, string tempCacheDir, ImageCache cache, NdArchiveClient? archive, FaPackSet? existing, DisposeAll owned)
     {
         ArgumentNullException.ThrowIfNull(setting);
         ArgumentNullException.ThrowIfNull(owned);
         bool hasFolder = !string.IsNullOrWhiteSpace(setting.Folder);
         bool hasImage = !string.IsNullOrWhiteSpace(setting.Image);
-        if (hasFolder == hasImage)
+        bool hasArchive = !string.IsNullOrWhiteSpace(setting.ArchiveMd5);
+        int kinds = (hasFolder ? 1 : 0) + (hasImage ? 1 : 0) + (hasArchive ? 1 : 0);
+        if (kinds != 1)
         {
             throw new InvalidOperationException(
-                "The file server's pack number " + (index + 1) + " must name either a folder or an image, not "
-                + (hasFolder ? "both." : "neither."));
+                "The file server's pack number " + (index + 1) + " must name exactly one of a folder, an image or an archive MD5.");
+        }
+
+        if (hasArchive)
+        {
+            return OpenArchivePack(setting, index, tempCacheDir, archive, existing, owned);
         }
 
         if (hasFolder)
@@ -279,6 +331,40 @@ public static class XmsgFileServerStore
         }
 
         return new FaPack(name, OverSource(source, tempCacheDir, "ndfs:" + setting.Image), readOnly, setting.Security);
+    }
+
+    private static FaPack OpenArchivePack(
+        XmsgPackSetting setting, int index, string tempCacheDir, NdArchiveClient? archive, FaPackSet? existing, DisposeAll owned)
+    {
+        if (archive == null)
+        {
+            throw new InvalidOperationException(
+                "The file server's pack number " + (index + 1) + " comes from the Norsk Data archive, but no archive client was given.");
+        }
+
+        string md5 = setting.ArchiveMd5!.Trim();
+        NdArchiveImage image = archive.FindAsync(md5).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("The Norsk Data archive has no image with MD5 " + md5 + ".");
+        string path = archive.FetchAsync(image).GetAwaiter().GetResult();
+
+        // The catalogue's pack name, unless another pack already has it; then the override.
+        string name = image.PackName;
+        if (string.IsNullOrWhiteSpace(name) || (existing != null && existing.Find(name) != null))
+        {
+            name = setting.NameOverride ?? string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new InvalidOperationException(
+                "The archive image " + md5 + " is named '" + image.PackName + "', which is taken or empty. Set a name override.");
+        }
+
+        // An archive image is a cached copy, so it is always read-only.
+        ServedSources sources = new ServedSources();
+        owned.Add(sources);
+        IFileSource source = sources.Open("ndfs", path, true);
+        return new FaPack(name, OverSource(source, tempCacheDir, "archive:" + md5), true, setting.Security);
     }
 
     private static FaUserFolders OverSource(IFileSource source, string tempCacheDir, string location)

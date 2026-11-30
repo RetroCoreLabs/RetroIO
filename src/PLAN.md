@@ -70,19 +70,21 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide. COSMOS: `(BOB)FILE`
      opens when BOB's rights allow it.
-   - COSMOS packs (step 4): any number, each a name, so `(PACK-ONE:BOB)FILE` and
-     `(PACK-TWO:BOB)FILE` are in different places but BOB is the SAME user in both. Default: one,
-     named `PACK-ONE`. A pack is a host folder or an NDFS .IMG (floppy or hard disk). Per pack:
-     read-only (default for images) or read/write; a name override (an image named PACK-ONE when
-     that name is taken is mounted as P-ONE); a security switch: on = user and password checked
-     against the SERVER's user list, not the image's; off = everyone sees all users and files,
-     and writes when not read-only. Found today: the pack part of `(PACK:USER)` is lost in
-     `FaFileName.TryParse`; the pack name is fixed `PACK-ONE` (`FaServer.cs`); the server does not
-     register the NDFS driver; no `.gz` support.
-   - Floppies from github.com/RetroCoreLabs/norskdata-software-archive (the images are in that
-     GitHub repository, `images/<md5>/<name>.img.gz` plus a `.yaml`; not on Internet Archive yet).
-     1140 floppies; `catalog/index.json` (short) and `catalog/floppies.json` (full, with size).
-     Names repeat, so the full MD5 is the key. Search, download, check the MD5, cache, mount.
+   - COSMOS packs (step 4), what is left. Built: `(PACK:USER)` parsing, the pack list
+     (`FaPackSet`), `Packs[]` settings (folder, image, archive MD5, read-only, name override,
+     security), the NDFS driver in the servers, `.img.gz` cache, the archive client. Still to do:
+     (a) PASSWORDS on a secure pack (Ronny 2026-11-30: build it): fold rule acc = ROL16(acc,3) +
+     toupper(c) (a-z only, no 7-bit cut, not proven), vectors "secret" 0x6D2A, "ORANGE" 0x382A;
+     store the 16-bit word beside the hash whenever a password is set (`RetroUser`, `JsonRetroIDP`,
+     both being changed by the rights work, so wait for it to commit); the reserve's password word
+     must equal it, else error 48 WRONG PASSWORD; a user with no stored word cannot log in to a
+     secure pack. The fold is written, not yet in the tree. (b) Management: `CosmosPackModels`,
+     `CosmosPacksController` (list, add, remove, rename, read-only, security), `ArchiveController`
+     (search, mount by MD5), client methods, packages to the local feed, tell RetroServer. The live
+     pack list is the `FaPackSet` singleton; adding uses `XmsgFileServerStore.OpenPack`. (c) A
+     secure pack shows ALL of an image's users; rights decide (Ronny 2026-11-30); check this once
+     the rights decorator lands. (d) Friend access on packs comes from the rights work.
+     Waiting on a machine: the write-protect refusal code (BUGS.md, general refusal until measured).
    - Management endpoints for all of it live in RetroIO (Management.Api controllers,
      Management.Contracts, Management.Client), never in RetroServer, which builds the admin UI and
      docs on top: packs (list, add, remove, rename, read-only or

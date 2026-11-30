@@ -247,8 +247,22 @@ public static class RetroServerComposition
                         Func<string, bool>? userExists = idp == null
                             ? null
                             : name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult() != null;
+                        // Packs taken from the Norsk Data archive by MD5 are downloaded into the image cache.
+                        RetroIO.Server.Hosting.NdArchiveClient? archive = null;
+                        for (int p = 0; p < nodeConfig.Packs.Count; p++)
+                        {
+                            if (!string.IsNullOrWhiteSpace(nodeConfig.Packs[p].ArchiveMd5) && archive == null)
+                            {
+                                string imageCache = string.IsNullOrWhiteSpace(nodeConfig.ImageCacheFolder)
+                                    ? Path.Combine(retroFsPath, "xmsg", "image-cache")
+                                    : nodeConfig.ImageCacheFolder;
+                                archive = new RetroIO.Server.Hosting.NdArchiveClient(
+                                    new System.Net.Http.HttpClient(), new RetroIO.Server.Hosting.ImageCache(imageCache));
+                            }
+                        }
+
                         filePacks = XmsgFileServerStore.BuildPacks(
-                            nodeConfig, Path.Combine(retroFsPath, "xmsg", "fa-cache"), registry, userExists, out IDisposable? fileSource);
+                            nodeConfig, Path.Combine(retroFsPath, "xmsg", "fa-cache"), registry, userExists, archive, out IDisposable? fileSource);
                         if (filePacks != null)
                         {
                             // The management tool changes the packs while the server runs.
@@ -264,7 +278,8 @@ public static class RetroServerComposition
                         }
                     }
                     catch (Exception ex) when (ex is InvalidOperationException || ex is NotSupportedException
-                        || ex is IOException || ex is UnauthorizedAccessException || ex is System.Net.Sockets.SocketException)
+                        || ex is IOException || ex is UnauthorizedAccessException || ex is System.Net.Sockets.SocketException
+                        || ex is System.Net.Http.HttpRequestException || ex is InvalidDataException)
                     {
                         Console.WriteLine($"XMSG node: the file server is OFF - {ex.Message}");
                     }

@@ -12,7 +12,7 @@ namespace RetroIO.Server.Hosting.Configuration;
 /// disk image.
 /// </summary>
 /// <remarks>
-/// Set exactly one of <see cref="Folder"/> and <see cref="Image"/>.
+/// Set exactly one of <see cref="Folder"/>, <see cref="Image"/> and <see cref="ArchiveMd5"/>.
 /// </remarks>
 public sealed class XmsgPackSetting
 {
@@ -26,6 +26,14 @@ public sealed class XmsgPackSetting
     /// Gets or sets a SINTRAN disk image file (<c>.img</c>). Null when the pack is a folder.
     /// </summary>
     public string? Image { get; set; }
+
+    /// <summary>
+    /// Gets or sets the MD5 of an image in the Norsk Data software archive, as its catalogue lists it.
+    /// The image is downloaded once into the image cache and always served read-only. The pack takes
+    /// the catalogue's pack name, or the name override when that name is already taken. Null when the
+    /// pack is a folder or an image file.
+    /// </summary>
+    public string? ArchiveMd5 { get; set; }
 
     /// <summary>
     /// Gets or sets whether every change to the pack is refused. Null means the usual: a folder may be
