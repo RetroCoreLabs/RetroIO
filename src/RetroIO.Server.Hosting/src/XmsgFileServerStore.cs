@@ -112,4 +112,219 @@ public static class XmsgFileServerStore
             throw;
         }
     }
+
+    /// <summary>
+    /// Builds every pack the file server offers: the single store above as PACK-ONE (when it is set),
+    /// then each entry of <see cref="XmsgNodeServerConfiguration.Packs"/>. Returns null when the file
+    /// server is switched off.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for the storage layer's temporary copies of open files.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of <c>mounts.json</c>; needed only for the single store's mount reference.
+    /// </param>
+    /// <param name="userExists">
+    /// Answers whether the shared user store knows a user, for packs with security on; null when there
+    /// is no user store.
+    /// </param>
+    /// <param name="keepOpen">
+    /// Receives everything the packs read through, which the caller must dispose at shutdown; null when
+    /// nothing needs closing.
+    /// </param>
+    /// <returns>
+    /// The packs, or null when the file server is off.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when a setting is incomplete, or two packs end up with the same name (the message tells
+    /// the user to set a name override).
+    /// </exception>
+    public static FaPackSet? BuildPacks(
+        XmsgNodeServerConfiguration config,
+        string tempCacheDir,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        Func<string, bool>? userExists,
+        out IDisposable? keepOpen)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        keepOpen = null;
+        if (!config.FileServerEnabled)
+        {
+            return null;
+        }
+
+        FaPackSet packs = new FaPackSet(userExists);
+        DisposeAll owned = new DisposeAll();
+        ImageCache cache = new ImageCache(string.IsNullOrWhiteSpace(config.ImageCacheFolder)
+            ? System.IO.Path.Combine(tempCacheDir, "..", "image-cache")
+            : config.ImageCacheFolder);
+        try
+        {
+            // The old single setting is PACK-ONE, writable, security off: exactly what it served before.
+            bool single = !string.IsNullOrEmpty(config.FileServerProvider)
+                || !string.IsNullOrEmpty(config.FileServerUri)
+                || !string.IsNullOrEmpty(config.FileServerMountRef);
+            if (single || config.Packs.Count == 0)
+            {
+                FaUserFolders? first = Build(config, tempCacheDir, registryMounts, out IDisposable? firstOpen);
+                owned.Add(firstOpen);
+                packs.Add(new FaPack(FaPackSet.DefaultPackName, first!, false, false));
+            }
+
+            for (int i = 0; i < config.Packs.Count; i++)
+            {
+                packs.Add(OpenPack(config.Packs[i], i, tempCacheDir, cache, owned));
+            }
+
+            keepOpen = owned;
+            return packs;
+        }
+        catch
+        {
+            owned.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Opens one pack from its setting.
+    /// </summary>
+    /// <param name="setting">
+    /// The pack setting.
+    /// </param>
+    /// <param name="index">
+    /// Its place in the list, for messages.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for temporary copies of open files.
+    /// </param>
+    /// <param name="cache">
+    /// Where a packed image (<c>.img.gz</c>) is unpacked before it is served.
+    /// </param>
+    /// <param name="owned">
+    /// Collects what must be closed at shutdown.
+    /// </param>
+    /// <returns>
+    /// The pack.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the setting names neither or both of a folder and an image, or the pack has no name.
+    /// </exception>
+    public static FaPack OpenPack(XmsgPackSetting setting, int index, string tempCacheDir, ImageCache cache, DisposeAll owned)
+    {
+        ArgumentNullException.ThrowIfNull(setting);
+        ArgumentNullException.ThrowIfNull(owned);
+        bool hasFolder = !string.IsNullOrWhiteSpace(setting.Folder);
+        bool hasImage = !string.IsNullOrWhiteSpace(setting.Image);
+        if (hasFolder == hasImage)
+        {
+            throw new InvalidOperationException(
+                "The file server's pack number " + (index + 1) + " must name either a folder or an image, not "
+                + (hasFolder ? "both." : "neither."));
+        }
+
+        if (hasFolder)
+        {
+            if (string.IsNullOrWhiteSpace(setting.NameOverride))
+            {
+                throw new InvalidOperationException(
+                    "The file server's pack number " + (index + 1) + " is a folder, which has no pack name of its own. Set a name override.");
+            }
+
+            bool folderReadOnly = setting.ReadOnly ?? false;
+            FaUserFolders folders;
+            if (!folderReadOnly)
+            {
+                folders = new FaUserFolders(setting.Folder!);
+            }
+            else
+            {
+                ServedSources folderSources = new ServedSources();
+                owned.Add(folderSources);
+                folders = OverSource(folderSources.Open("native", setting.Folder!, true), tempCacheDir, "native:" + setting.Folder);
+            }
+
+            return new FaPack(setting.NameOverride!, folders, folderReadOnly, setting.Security);
+        }
+
+        // An image: read-only unless the setting says otherwise. A writable image is changed in place.
+        bool readOnly = setting.ReadOnly ?? true;
+        string imagePath = setting.Image!;
+        if (ImageCache.IsPacked(imagePath))
+        {
+            // A packed image is unpacked once into the cache and always served read-only: the cached
+            // copy is not the user's file, and a change to it would be lost.
+            ArgumentNullException.ThrowIfNull(cache);
+            imagePath = cache.Unpack(imagePath);
+            readOnly = true;
+        }
+
+        ServedSources sources = new ServedSources();
+        owned.Add(sources);
+        IFileSource source = sources.Open("ndfs", imagePath, readOnly);
+        string name = setting.NameOverride ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name) && source is DriverFileSource driverSource)
+        {
+            // The pack name is written in the image itself.
+            name = driverSource.Driver.VolumeLabel;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new InvalidOperationException(
+                "The image " + setting.Image + " has no pack name of its own. Set a name override.");
+        }
+
+        return new FaPack(name, OverSource(source, tempCacheDir, "ndfs:" + setting.Image), readOnly, setting.Security);
+    }
+
+    private static FaUserFolders OverSource(IFileSource source, string tempCacheDir, string location)
+    {
+        FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, MountPath, tempCacheDir);
+        return new FaUserFolders(backend, MountPath, location);
+    }
+
+    /// <summary>
+    /// Closes a list of things together, in the order they were added.
+    /// </summary>
+    public sealed class DisposeAll : IDisposable
+    {
+        private readonly List<IDisposable> _items = new List<IDisposable>();
+
+        /// <summary>
+        /// Adds something to close; null is ignored.
+        /// </summary>
+        /// <param name="item">
+        /// The thing to close.
+        /// </param>
+        public void Add(IDisposable? item)
+        {
+            if (item != null)
+            {
+                lock (_items)
+                {
+                    _items.Add(item);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Closes everything added.
+        /// </summary>
+        public void Dispose()
+        {
+            lock (_items)
+            {
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    _items[i].Dispose();
+                }
+
+                _items.Clear();
+            }
+        }
+    }
 }

@@ -77,5 +77,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// or null for no file server.
         /// </summary>
         public RetroIO.Protocols.Xmsg.Ndfs.FaUserFolders? FileStore { get; set; }
+
+        /// <summary>
+        /// Gets or sets the packs the node serves as <c>*FA-SERVER</c>, built from the settings by the host.
+        /// When set, it is used in place of <see cref="FileStore"/>; null uses <see cref="FileStore"/>.
+        /// </summary>
+        public RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? FilePacks { get; set; }
     }
 }

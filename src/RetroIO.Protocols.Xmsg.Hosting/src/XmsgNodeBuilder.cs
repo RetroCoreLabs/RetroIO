@@ -165,7 +165,41 @@ namespace RetroIO.Protocols.Xmsg.Hosting
                 throw new ArgumentNullException(nameof(stateDirectory));
             }
 
-            FaServer server = new FaServer(folders, userIndex);
+            return CreateFileServer(FaPackSet.Single(folders), userIndex, stateDirectory, log);
+        }
+
+        /// <summary>
+        /// Creates the COSMOS file server (<c>*FA-SERVER</c>) over a list of packs and reserves its
+        /// connection numbers.
+        /// </summary>
+        /// <param name="packs">
+        /// The packs, each one folder per SINTRAN user.
+        /// </param>
+        /// <param name="userIndex">
+        /// The user index the server reports in its directory entries.
+        /// </param>
+        /// <param name="stateDirectory">
+        /// The folder that holds <c>fa-connection.state</c>.
+        /// </param>
+        /// <param name="log">
+        /// Where the server's own lines are written. Null discards them.
+        /// </param>
+        /// <returns>
+        /// The server.
+        /// </returns>
+        public static FaServer CreateFileServer(FaPackSet packs, byte userIndex, string stateDirectory, XmsgLogHandler? log)
+        {
+            if (packs == null)
+            {
+                throw new ArgumentNullException(nameof(packs));
+            }
+
+            if (string.IsNullOrEmpty(stateDirectory))
+            {
+                throw new ArgumentNullException(nameof(stateDirectory));
+            }
+
+            FaServer server = new FaServer(packs, userIndex);
             server.NextConnectionNumber = FaConnectionNumbers.Reserve(
                 XmsgStateFiles.PathOf(stateDirectory, XmsgStateFiles.FaConnection), log);
             if (log != null)
@@ -173,9 +207,16 @@ namespace RetroIO.Protocols.Xmsg.Hosting
                 server.Log += line => log(line);
             }
             log?.Invoke($"[fa] file server ON as {FaServer.ServerName} (logical port {FaServer.ServerLogicalPort}, wire port 0x{FaServer.FaServerWirePort:X4})");
-            log?.Invoke($"[fa] serving: {folders.Location} (one folder per user)");
-            IReadOnlyList<string> users = folders.ListUsers();
-            log?.Invoke($"[fa] users now: {users.Count}" + (users.Count == 0 ? " - make a folder per user to serve files" : " (" + string.Join(", ", users) + ")"));
+            IReadOnlyList<FaPack> list = packs.List();
+            for (int p = 0; p < list.Count; p++)
+            {
+                FaPack pack = list[p];
+                log?.Invoke($"[fa] pack {pack.Name}{(pack.Name == packs.DefaultName ? " (default)" : string.Empty)}: {pack.Folders.Location} (one folder per user)"
+                    + (pack.ReadOnly ? ", read-only" : string.Empty) + (pack.Security ? ", security on" : string.Empty));
+                IReadOnlyList<string> users = pack.Folders.ListUsers();
+                log?.Invoke($"[fa] users now: {users.Count}" + (users.Count == 0 ? " - make a folder per user to serve files" : " (" + string.Join(", ", users) + ")"));
+            }
+
             return server;
         }
 

@@ -188,16 +188,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // The file server, when the host built a store for it. A store that cannot be read is
             // reported and the node runs without the file server rather than not at all.
             RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? fileServer = null;
-            if (_options.FileStore != null)
+            if (_options.FilePacks != null || _options.FileStore != null)
             {
                 try
                 {
-                    fileServer = XmsgNodeBuilder.CreateFileServer(_options.FileStore, 0, _options.StateDirectory!, Log);
+                    RetroIO.Protocols.Xmsg.Ndfs.FaPackSet packs = _options.FilePacks
+                        ?? RetroIO.Protocols.Xmsg.Ndfs.FaPackSet.Single(_options.FileStore!);
+                    fileServer = XmsgNodeBuilder.CreateFileServer(packs, 0, _options.StateDirectory!, Log);
                 }
                 catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
                 {
                     Telemetry.Log(LogLevel.Error, ex, "XMSG node: the file server's files could not be read; the file server is OFF.",
-                        new KeyValuePair<string, string>("location", _options.FileStore.Location ?? string.Empty));
+                        new KeyValuePair<string, string>("location", _options.FileStore != null ? _options.FileStore.Location : "packs"));
                 }
             }
 

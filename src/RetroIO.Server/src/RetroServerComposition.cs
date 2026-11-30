@@ -233,7 +233,7 @@ public static class RetroServerComposition
                 // TNFS, or a mounts.json volume - the same rules as the Econet discs). A setting that
                 // cannot be used is reported and the node starts WITHOUT the file server, never with a
                 // different folder than the one asked for.
-                RetroIO.Protocols.Xmsg.Ndfs.FaUserFolders? fileStore = null;
+                RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? filePacks = null;
                 if (nodeConfig.FileServerEnabled)
                 {
                     try
@@ -242,8 +242,19 @@ public static class RetroServerComposition
                             string.IsNullOrEmpty(nodeConfig.FileServerMountRef)
                                 ? null
                                 : RetroIO.Storage.Core.UnifiedMountConfigStore.Load(null).Mounts;
-                        fileStore = XmsgFileServerStore.Build(
-                            nodeConfig, Path.Combine(retroFsPath, "xmsg", "fa-cache"), registry, out IDisposable? fileSource);
+                        // A pack with security on asks the shared user store whether a user exists.
+                        RetroIO.Identity.IRetroIDP? idp = FindInstance<RetroIO.Identity.IRetroIDP>(services);
+                        Func<string, bool>? userExists = idp == null
+                            ? null
+                            : name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult() != null;
+                        filePacks = XmsgFileServerStore.BuildPacks(
+                            nodeConfig, Path.Combine(retroFsPath, "xmsg", "fa-cache"), registry, userExists, out IDisposable? fileSource);
+                        if (filePacks != null)
+                        {
+                            // The management tool changes the packs while the server runs.
+                            services.AddSingleton(filePacks);
+                        }
+
                         if (fileSource != null)
                         {
                             // DI owns the file source so it is disposed at shutdown. It is made by a
@@ -261,7 +272,7 @@ public static class RetroServerComposition
 
                 services.AddXmsgNode(o =>
                 {
-                    o.FileStore = fileStore;
+                    o.FilePacks = filePacks;
                     // A number outside 1..65535 is left at zero, which the node refuses with a log line.
                     o.SystemNumber = nodeConfig.SystemNumber > 0 && nodeConfig.SystemNumber <= ushort.MaxValue
                         ? (ushort)nodeConfig.SystemNumber : (ushort)0;
@@ -365,5 +376,33 @@ public static class RetroServerComposition
         }
 
         return endpoints;
+    }
+
+    /// <summary>
+    /// Finds a service that was registered as a ready-made object, before the container is built.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The service type.
+    /// </typeparam>
+    /// <param name="services">
+    /// The registrations so far.
+    /// </param>
+    /// <returns>
+    /// The last object registered for the type, or null when there is none.
+    /// </returns>
+    private static T? FindInstance<T>(IServiceCollection services)
+        where T : class
+    {
+        T? found = null;
+        for (int i = 0; i < services.Count; i++)
+        {
+            ServiceDescriptor d = services[i];
+            if (d.ServiceType == typeof(T) && !d.IsKeyedService && d.ImplementationInstance is T instance)
+            {
+                found = instance;
+            }
+        }
+
+        return found;
     }
 }

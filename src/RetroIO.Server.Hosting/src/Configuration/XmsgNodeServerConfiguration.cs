@@ -94,6 +94,20 @@ public sealed class XmsgNodeServerConfiguration
     public string? FileServerMountRef { get; set; }
 
     /// <summary>
+    /// Gets or sets more packs (SINTRAN directories) for the file server to offer beside the one above.
+    /// A client picks one by writing its name before the user: <c>(PACK-TWO:BOB)FILE:SYMB</c>. The
+    /// pack set above, when there is one, is always named PACK-ONE and is the default pack; with none,
+    /// the first pack here is the default. Empty by default, which keeps every setup as it was.
+    /// </summary>
+    public System.Collections.Generic.List<XmsgPackSetting> Packs { get; set; } = new System.Collections.Generic.List<XmsgPackSetting>();
+
+    /// <summary>
+    /// Gets or sets the folder where packed images (<c>.img.gz</c>) are unpacked, once each, before
+    /// they are served. Null (the default) means a folder inside the server's data folder.
+    /// </summary>
+    public string? ImageCacheFolder { get; set; }
+
+    /// <summary>
     /// Returns the defaults: node off.
     /// </summary>
     /// <returns>
