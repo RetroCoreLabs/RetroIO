@@ -144,6 +144,24 @@ public sealed class PathResolver
             return IsServedAndThere(session.Caller, unixPath);
         }
 
+        // "&" is the user's home folder and "@" the current folder, alone or followed by ".name"
+        // (Level 3 file server 1.33 source: "&" gives the ufd, UMHUFD). Acorn's Level 3 1.25 listed
+        // the home folder for an Examine of "&" and of "@" (measured under BeebEm, 2026-11-30), and
+        // RetroIO's own client sends "&" for the root of a file source.
+        if (trimmed.Length > 0 && (trimmed[0] == '&' || trimmed[0] == '@')
+            && (trimmed.Length == 1 || trimmed[1] == '.'))
+        {
+            string named = trimmed[0] == '&' ? session.AcornHomePath : session.AcornCwdPath;
+            string rest = trimmed.Length > 2 ? trimmed.Substring(2) : string.Empty;
+            string fullNamed = AcornPath.CombineAcorn(named, rest);
+            if (TryResolveUnixUnderDisc(session, AcornPath.AcornFullToUnixRelative(fullNamed), out unixPath))
+                return true;
+
+            errorCode = FileServerErrors.NotFound;
+            errorMessage = "Not found";
+            return false;
+        }
+
         if (trimmed.StartsWith('$'))
         {
             string fullAcorn = AcornPath.CombineAcorn(GetDiscRootAcorn(session), trimmed);

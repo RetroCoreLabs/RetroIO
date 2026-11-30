@@ -1,0 +1,50 @@
+level3-1.25-examine-root.bin - a real Acorn Level 3 file server's Examine reply on the root ($)
+==============================================================================================
+
+Where it came from
+------------------
+- Server: Acorn File Server Level 3, Version 1.25 (FS3-125 on the L3FS disc, interleaved .adl copy),
+  in the second processor of an emulated BBC Model B (6502 Tube, DNFS, ADFS 1.30, Acorn 1770
+  floppy board) in BeebEm 4.19, Econet station 254, AUN over UDP on 127.0.0.1:32768.
+- Client: RetroIO AunFileServerClient as station 0.101, UDP 127.0.0.1:10101, logged in as SYST
+  (no password).
+- Captured 2026-11-30. Setup: src/docfx/econet/level3-beebem-setup.md.
+
+The request
+-----------
+Function 3 (Examine), argument 0 (all information, machine readable), first entry 0, at most 20
+entries, path "$" (the root). Request bytes: 00 00 14 24 0D.
+
+The reply bytes (194)
+---------------------
+Byte 0  00  command code
+Byte 1  00  return code (no error)
+Byte 2  07  number of entries
+Byte 3  06  not explained here (the entries start at byte 4; the folder D capture had 20 here)
+Then 7 entries of 27 bytes each:
+  10 bytes name, padded with spaces
+   4 bytes load address, low byte first
+   4 bytes execute address
+   1 byte  access
+   2 bytes date
+   3 bytes system internal name
+   3 bytes length, low byte first
+Last byte (193)  80  end of the list
+
+The entries
+-----------
+Name        Load      Exec      Access  Date   SIN       Length
+ArthurLib   00000000  00000000  30      43 71  81 06 00  0000FC
+D           00000000  00000000  30      3C 6D  DD 07 00  000200
+Library     00000000  00000000  30      43 71  61 06 00  0002EA
+Library1    00000000  00000000  30      43 71  71 06 00  000200
+MDFSLib     00000000  00000000  30      43 71  A1 06 00  0006FA
+Passwords   00000000  00000000  00      43 71  51 06 00  000100
+Utils       00000000  00000000  30      43 71  91 06 00  0000FC
+
+What it shows
+-------------
+The folder D (made with *CDIR D) has access byte 30 = bits 4 and 5. Bit 5 is set: the
+directory bit of the RISC OS PRM layout, which was not measured before this capture. Bit 4 is
+set too (locked). Every folder in the root has 30; the one file, Passwords, has 00, so bit 5
+separates folders from files here.

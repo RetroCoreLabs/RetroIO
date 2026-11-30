@@ -848,9 +848,10 @@ public sealed class AunFileServerClient : IDisposable
       // The access byte (entry byte 18) in the layout a real Level 3 1.25 server sends, measured
       // under BeebEm on 2026-11-30: b0 others read, b1 others write, b2 owner read, b3 owner
       // write, b4 locked (default file 0Ch, locked 1Ch, others read and write 0Fh). That is the
-      // RISC OS PRM layout (volume 2, chapter 48), which also gives b5 as "directory". The
-      // directory bit is NOT measured yet: the capture holds no folder's entry (BUGS.md). The
-      // length bytes are a length only, never a folder flag.
+      // RISC OS PRM layout (volume 2, chapter 48), which also gives b5 as "directory". b5 is
+      // measured too: in the Examine of $ (fixture level3-1.25-examine-root.bin) every folder has
+      // 30h (b5 directory, b4 locked) and the one file, Passwords, has 00h. The length bytes are a
+      // length only, never a folder flag (Level 3 gave its folders lengths FCh, 200h, 2EAh, 6FAh).
       byte access = entry[18];
       bool isDirectory = (access & DirectoryAccessBit) != 0;
       long size = isDirectory ? 0 : entry[24] | (entry[25] << 8) | (entry[26] << 16);
@@ -875,14 +876,22 @@ public sealed class AunFileServerClient : IDisposable
     return entries;
   }
 
+  // The user's root folder is sent as "&". Acorn's Level 3 file server 1.25 answered an Examine of
+  // "." with error CCh, "Bad file name" (DRERRA in the Level 3 1.33 source, "invalid separator in
+  // file title"), and listed the root for "&", "$", "@" and an empty name (measured under BeebEm,
+  // 2026-11-30, logged in as SYST). In the Level 3 source "&" is the user's root folder (UMHUFD),
+  // which is what "/" means to this client; "$" is the disc root, a different folder for any user
+  // whose home is not $.
+  private const string UserRootName = "&";
+
   private static string ToAcornPath(string path)
   {
     if (string.IsNullOrWhiteSpace(path) || path == "/" || path == ".")
-      return ".";
+      return UserRootName;
 
     string normalized = path.Replace('\\', '/').Trim('/');
     if (normalized.Length == 0)
-      return ".";
+      return UserRootName;
 
     return normalized.Replace('/', '.');
   }

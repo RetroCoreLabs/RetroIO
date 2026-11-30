@@ -76,6 +76,31 @@ public sealed class Level3MeasuredBehaviourTests
     }
 
     [Test]
+    public void ParseExamineReply_OfTheRealRootListing_ReadsTheFoldersAsFoldersAndPasswordsAsAFile()
+    {
+        // Fixtures/level3-1.25-examine-root.bin: Level 3 1.25's Examine of $. Every folder has
+        // access 30h (b5 directory, b4 locked); the one file, Passwords, has 00h.
+        string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "Econet", "Fixtures", "level3-1.25-examine-root.bin");
+        byte[] reply = File.ReadAllBytes(path);
+        Assert.That(reply.Length, Is.EqualTo(194), "the captured reply");
+
+        AunDirectoryEntry[] entries = AunFileServerClient.ParseExamineReply(reply);
+
+        string[] names = { "ArthurLib", "D", "Library", "Library1", "MDFSLib", "Passwords", "Utils" };
+        bool[] folders = { true, true, true, true, true, false, true };
+        Assert.That(entries.Length, Is.EqualTo(7));
+        for (int i = 0; i < entries.Length; i++)
+        {
+            Assert.That(entries[i].Name, Is.EqualTo(names[i]), "entry " + i);
+            Assert.That(entries[i].IsDirectory, Is.EqualTo(folders[i]), names[i] + " folder or file");
+            Assert.That(entries[i].Access, Is.EqualTo(folders[i] ? (byte)0x30 : (byte)0x00), names[i] + " access");
+        }
+
+        // Passwords is 100h bytes long.
+        Assert.That(entries[5].Size, Is.EqualTo(0x100));
+    }
+
+    [Test]
     public void WriteFile_OfNoBytes_ReadsBothReplies_SoTheNextReplyBelongsToTheNextRequest()
     {
         using ScriptedLevel3Server server = new ScriptedLevel3Server();
@@ -129,6 +154,19 @@ public sealed class Level3MeasuredBehaviourTests
         Assert.That(server.LargestExamineCount, Is.LessThanOrEqualTo(20));
     }
 
+    [Test]
+    public void ListDirectory_OfTheRoot_SendsTheHomeFolderSign_WhichLevel3Takes()
+    {
+        using ScriptedLevel3Server server = new ScriptedLevel3Server { ObjectCount = 3 };
+        using AunFileServerClient client = new AunFileServerClient(server.Transport);
+        client.Login("SYST");
+
+        AunDirectoryEntry[] entries = client.ListDirectory("/");
+
+        Assert.That(server.ExaminedPath, Is.EqualTo("&"), "the user's root folder");
+        Assert.That(entries.Length, Is.EqualTo(3));
+    }
+
     /// <summary>
     /// A file server on an in-memory transport that answers the way Level 3 1.25 was measured or
     /// written to answer: two replies to a Save of no bytes, error 41 to Create directory with size
@@ -165,6 +203,8 @@ public sealed class Level3MeasuredBehaviourTests
         public int CreateDirectorySize { get; private set; } = -1;
 
         public int LargestExamineCount { get; private set; }
+
+        public string ExaminedPath { get; private set; } = string.Empty;
 
         public void Dispose()
         {
@@ -243,6 +283,15 @@ public sealed class Level3MeasuredBehaviourTests
                 if (count > 56)
                 {
                     await ReplyAsync(message, replyPort, Error(0x4E, "F.S. Error 4E"));
+                    return;
+                }
+
+                // Level 3 1.25 answered an Examine of "." with CCh, "Bad file name" (measured
+                // under BeebEm, 2026-11-30).
+                ExaminedPath = Encoding.ASCII.GetString(message.Payload, 8, message.Payload.Length - 8).TrimEnd('\r');
+                if (ExaminedPath == ".")
+                {
+                    await ReplyAsync(message, replyPort, Error(0xCC, "Bad file name"));
                     return;
                 }
 

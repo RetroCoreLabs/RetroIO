@@ -137,6 +137,22 @@ Type each line and press Return:
 
 The server did not ask for the date in this setup; it showed `04th April 2075` on its own.
 
+### Typing it all from the start command
+
+BeebEm can type these lines itself with `-KbdCmd`. Add this to the start command above (worked on
+2026-11-30):
+
+```
+-KbdCmd "OSCLI\s2\SADFS\s2\S\nOSCLI\s2\SMOUNT 0\s2\S\nOSCLI\s2\SRUN FS3-125\s2\S\n1\nS\n10\n"
+```
+
+The lines are BASIC: `OSCLI"ADFS"`, `OSCLI"MOUNT 0"`, `OSCLI"RUN FS3-125"`, then the answers
+`1`, `S` and `10`. `\s2\S` is read here as Shift down, `2`, Shift up, which is `"` on the BBC
+keyboard, and `\n` as Return; that reading comes from the result, BeebEm's help was not checked.
+
+**Do not add a pause such as `\d4000`:** with it, keys repeat and the server gets the wrong
+answers. The server is up when its `Ready` line shows a clock that counts.
+
 ## Logging in
 
 The user is `SYST` with no password: `*I AM SYST` from a BBC, or `AunFileServerClient.Login("SYST")`

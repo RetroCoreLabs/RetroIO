@@ -130,6 +130,34 @@ public sealed class FileServerCommandHandlerTests
         Assert.That(response.Payload[^1], Is.EqualTo(0x80));
     }
 
+    [TestCase("&")]
+    [TestCase("@")]
+    [TestCase("&.")]
+    public void Examine_OfTheHomeOrCurrentFolderSign_ListsWhatAnOldClientsDotLists(string path)
+    {
+        // Level 3 1.25 listed the user's root for "&" and "@" and refused "." (measured under
+        // BeebEm, 2026-11-30); RetroIO's client now sends "&", and an old client still sends ".".
+        Login();
+
+        byte[] dot = ExamineReply(".");
+        byte[] sign = ExamineReply(path);
+
+        Assert.That(dot[1], Is.EqualTo(0), "the old client's dot");
+        Assert.That(dot[2], Is.GreaterThan(0), "the dot lists something");
+        Assert.That(sign, Is.EqualTo(dot), path + " lists the same folder");
+    }
+
+    private byte[] ExamineReply(string path)
+    {
+        byte[] name = Encoding.ASCII.GetBytes(path + "\r");
+        byte[] examineParams = new byte[3 + name.Length];
+        examineParams[2] = 20;
+        name.CopyTo(examineParams, 3);
+        EconetMessage? response = _handler.Handle(CreateLoggedInRequest(FileServerOpcodes.Examine, examineParams));
+        Assert.That(response, Is.Not.Null);
+        return response!.Payload;
+    }
+
     [Test]
     public void Sdisc_AfterLogin_ChangesCurrentDisc()
     {
