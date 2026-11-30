@@ -55,18 +55,38 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    Ronny 2026-11-30:
    - RetroIO never acts as a Windows, Linux or Azure user; the service account does the storage
      access and the check is made above it.
-   - One rights check in the layer: owner, group and other rights kept with each file. Acorn's
-     owner and public bits and SINTRAN's own, friend and public are translated onto them; SINTRAN
-     friend lists give the friend level.
+   - One rights check in the layer (step 3). Measured from the manuals (ND-60.128.5 pp.256-260;
+     Acorn Econet L2/3 user guide 412,018 pp.14-15, 24-26): levels owner, friend and other, each
+     with R W A C D (read, write, append, common, directory), plus a lock flag. SINTRAN friends:
+     each owner has up to 8, each with a mask; a friend gets (its mask AND the file's friend
+     level). Acorn: owner or not depends on the path (through the home folder = owner, through
+     `$` = public), so the protocol layer says who is owner. Not confirmed: what a system user
+     may override, on either machine; leave it out until a source says.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - The folder settings for the other storages too: the mounts.json volumes and the Econet discs
      made from them (today only the shared storage has them), and in the management API and UI
      (today only the host configuration keys).
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide. COSMOS: `(BOB)FILE`
      opens when BOB's rights allow it.
-   - COSMOS directories: any number of mount points, each a directory name, so
-     `(PACK-ONE:BOB)FILE` and `(PACK-TWO:BOB)FILE` are in different places. Default: one,
-     named `PACK-ONE`.
+   - COSMOS packs (step 4): any number, each a name, so `(PACK-ONE:BOB)FILE` and
+     `(PACK-TWO:BOB)FILE` are in different places but BOB is the SAME user in both. Default: one,
+     named `PACK-ONE`. A pack is a host folder or an NDFS .IMG (floppy or hard disk). Per pack:
+     read-only (default for images) or read/write; a name override (an image named PACK-ONE when
+     that name is taken is mounted as P-ONE); a security switch: on = user and password checked
+     against the SERVER's user list, not the image's; off = everyone sees all users and files,
+     and writes when not read-only. Found today: the pack part of `(PACK:USER)` is lost in
+     `FaFileName.TryParse`; the pack name is fixed `PACK-ONE` (`FaServer.cs`); the server does not
+     register the NDFS driver; no `.gz` support.
+   - Floppies from github.com/RetroCoreLabs/norskdata-software-archive (the images are in that
+     GitHub repository, `images/<md5>/<name>.img.gz` plus a `.yaml`; not on Internet Archive yet).
+     1140 floppies; `catalog/index.json` (short) and `catalog/floppies.json` (full, with size).
+     Names repeat, so the full MD5 is the key. Search, download, check the MD5, cache, mount.
+   - Management endpoints for all of it live in RetroIO (Management.Api controllers,
+     Management.Contracts, Management.Client), never in RetroServer, which builds the admin UI and
+     docs on top: storage folder settings; packs (list, add, remove, rename, read-only or
+     read/write, security); archive search (md5, id, pack name, image name, product, size, kind)
+     and mount by md5; rights view AND change per file or folder (Ronny chose this). Every setting
+     carries a plain-words description. Tell RetroServer the commit and package version for each.
 
    **3b. Safer TNFS logins (low priority).** TNFS sends the user name and password as plain text
    in the mount request over UDP, and later requests are tied to the login only by a session
@@ -74,3 +94,8 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    by FujiNet and Spectranet (which send the plain mount request) while making the password
    useless to someone listening, for example a one-time or per-client token set up out of band,
    limiting a login to the client address it came from, or a protected tunnel in front.
+   Proposed (2026-11-30, research only): a token per device used as the password (limited to a
+   folder, read-only if wanted, revocable), plus binding a session to the client's port, a reply
+   cache on the sequence number, and no anonymous fallback when a name and password are given
+   but no login checker is set; a WireGuard tunnel documented for use over the internet. First
+   measure whether FujiNet and Spectranet keep one UDP port for a whole session.
