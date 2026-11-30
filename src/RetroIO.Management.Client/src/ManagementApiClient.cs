@@ -941,6 +941,100 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<StorageFolderSettingsDto, StorageFolderSettingsDto>("update storage folder settings", "/api/v1/storage-folders/" + Uri.EscapeDataString(storageId), settings);
 
     /// <summary>
+    /// Lists one folder of a storage, with the owner and a rights summary of each entry.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// </param>
+    /// <param name="path">
+    /// The folder, relative to the top of the storage; empty for the top.
+    /// </param>
+    /// <returns>
+    /// Folder envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<RightsFolderDto>?> GetRightsFolderAsync(string storageId, string path) =>
+        GetAsync<RightsFolderDto>("list a folder with rights", "/api/v1/rights/" + Uri.EscapeDataString(storageId) + "?path=" + Uri.EscapeDataString(path ?? string.Empty));
+
+    /// <summary>
+    /// Gets the owner and the rights of one file or folder.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// </param>
+    /// <param name="path">
+    /// The entry, relative to the top of the storage.
+    /// </param>
+    /// <returns>
+    /// Rights envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<FileRightsDto>?> GetRightsAsync(string storageId, string path) =>
+        GetAsync<FileRightsDto>("get rights", "/api/v1/rights/" + Uri.EscapeDataString(storageId) + "/entry?path=" + Uri.EscapeDataString(path ?? string.Empty));
+
+    /// <summary>
+    /// Changes the owner and the rights of one file or folder. A storage that cannot store rights (a SINTRAN
+    /// disk image) answers with a failure that says so, and nothing is changed.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from <see cref="GetStorageFolderStoragesAsync"/>.
+    /// </param>
+    /// <param name="path">
+    /// The entry, relative to the top of the storage.
+    /// </param>
+    /// <param name="rights">
+    /// The owner, the three levels as letters, and the lock.
+    /// </param>
+    /// <returns>
+    /// The stored rights envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<FileRightsDto>?> UpdateRightsAsync(string storageId, string path, FileRightsDto rights) =>
+        PutAsync<FileRightsDto, FileRightsDto>("update rights", "/api/v1/rights/" + Uri.EscapeDataString(storageId) + "/entry?path=" + Uri.EscapeDataString(path ?? string.Empty), rights);
+
+    /// <summary>
+    /// Lists a user's friends.
+    /// </summary>
+    /// <param name="userId">
+    /// The user id.
+    /// </param>
+    /// <returns>
+    /// Friend list envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<FriendDto>>?> GetFriendsAsync(string userId) =>
+        GetAsync<List<FriendDto>>("list friends", "/api/v1/users/" + Uri.EscapeDataString(userId) + "/friends");
+
+    /// <summary>
+    /// Adds a friend to a user's friend list, or changes its letters. At most eight friends per user.
+    /// </summary>
+    /// <param name="userId">
+    /// The user whose friend list is changed.
+    /// </param>
+    /// <param name="friendUserId">
+    /// The user to make a friend.
+    /// </param>
+    /// <param name="rights">
+    /// The friend's letters R W A C D; empty gives RWA.
+    /// </param>
+    /// <returns>
+    /// The stored friend envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<FriendDto>?> SetFriendAsync(string userId, string friendUserId, string rights) =>
+        PutAsync<SetFriendRequest, FriendDto>("set friend", "/api/v1/users/" + Uri.EscapeDataString(userId) + "/friends/" + Uri.EscapeDataString(friendUserId), new SetFriendRequest { Rights = rights ?? string.Empty });
+
+    /// <summary>
+    /// Takes a friend off a user's friend list.
+    /// </summary>
+    /// <param name="userId">
+    /// The user whose friend list is changed.
+    /// </param>
+    /// <param name="friendUserId">
+    /// The friend to remove.
+    /// </param>
+    /// <returns>
+    /// Envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<object>?> RemoveFriendAsync(string userId, string friendUserId) =>
+        DeleteAsync<object>("remove friend", "/api/v1/users/" + Uri.EscapeDataString(userId) + "/friends/" + Uri.EscapeDataString(friendUserId));
+
+    /// <summary>
     /// Lists the packs of the COSMOS file server; the first is the default.
     /// </summary>
     /// <returns>

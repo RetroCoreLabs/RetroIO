@@ -1,0 +1,608 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using Microsoft.AspNetCore.Mvc;
+using RetroIO.Identity;
+using RetroIO.Management.Contracts;
+using RetroIO.Server.Core.FileSystem;
+using RetroIO.Server.Hosting;
+using RetroIO.Server.Hosting.Configuration;
+using RetroIO.Storage.Core;
+using RetroIO.Storage.Providers;
+using RetroIO.Storage.Utilities;
+
+namespace RetroIO.Management.Api.Controllers;
+
+/// <summary>
+/// The rights of the files and folders on every storage: list a folder with the owner and rights of each
+/// entry, and read or change the owner and rights of one entry. Admin only, like every controller here
+/// (the fallback policy in ManagementApiExtensions); a change also checks the caller itself.
+/// </summary>
+/// <remarks>
+/// The storages are the ones GET api/v1/storage-folders lists: "shared" (the storage FileSystem:Backend
+/// sets up; its top shows the TNFS served folder and the Econet root, as "tnfs" and "econet" when both are
+/// set and differ), "mount:" and a mounts.json volume id, and "econet-disc:" and an Econet disc number.
+/// A volume or a disc is opened for the call and closed after it.
+///
+/// Every read and every change goes through the rights layer (RightsCheckingFileSystemBackend), so what
+/// is shown is what the servers check, and a change is a property write made as the administrator.
+/// </remarks>
+[ApiController]
+[Route("api/v1/rights")]
+public class RightsController : ControllerBase
+{
+    /// <summary>
+    /// The name of the TNFS served folder at the top of the shared storage, when it has two folders.
+    /// </summary>
+    public const string SharedTnfsName = "tnfs";
+
+    /// <summary>
+    /// The name of the Econet root at the top of the shared storage, when it has two folders.
+    /// </summary>
+    public const string SharedEconetName = "econet";
+
+    // The root a volume or a disc opened for one call is served under; only used inside this controller.
+    private const string OpenedRoot = "/storage";
+
+    private readonly IFileSystemBackend? _shared;
+    private readonly StorageFolderSettings? _sharedSettings;
+    private readonly IRetroIDP? _idp;
+    private readonly string _dataPath;
+    private readonly StorageFolderRegistry? _registry;
+
+    /// <summary>
+    /// Creates the controller.
+    /// </summary>
+    /// <param name="shared">
+    /// The shared storage, as the servers use it (with the rights check in front).
+    /// </param>
+    /// <param name="sharedSettings">
+    /// The folder settings of the shared storage.
+    /// </param>
+    /// <param name="idp">
+    /// The user store: owners are checked against it, and the friend lists come from it.
+    /// </param>
+    /// <param name="dataPath">
+    /// RetroServer's data folder, where tnfs-config.json, econet-config.json and mounts.json are. Null means
+    /// the real one; tests pass a temp folder.
+    /// </param>
+    /// <param name="registry">
+    /// The folder settings the running servers hold for the volumes and the Econet discs.
+    /// </param>
+    public RightsController(
+        IFileSystemBackend? shared = null,
+        StorageFolderSettings? sharedSettings = null,
+        IRetroIDP? idp = null,
+        string? dataPath = null,
+        StorageFolderRegistry? registry = null)
+    {
+        _shared = shared;
+        _sharedSettings = sharedSettings;
+        _idp = idp;
+        _dataPath = dataPath ?? PathHelper.GetRetroFSPath();
+        _registry = registry;
+    }
+
+    /// <summary>
+    /// Lists one folder of a storage, with the owner and a rights summary of each entry.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from GET api/v1/storage-folders.
+    /// </param>
+    /// <param name="path">
+    /// The folder, relative to the top of the storage; empty for the top.
+    /// </param>
+    /// <returns>
+    /// The entries; 404 for an unknown storage or folder; 400 for a path that leaves the storage.
+    /// </returns>
+    [HttpGet("{storageId}")]
+    public ActionResult<ApiResponse<RightsFolderDto>> GetFolder(string storageId, [FromQuery] string? path = null)
+    {
+        string? problem = CleanPath(path, out string relative);
+        if (problem != null)
+        {
+            return BadRequest(ApiResponse<RightsFolderDto>.Fail(problem, "INVALID_PATH"));
+        }
+
+        using Opened? opened = Open(storageId, false, out string? openProblem);
+        if (opened == null)
+        {
+            return StorageMissing<RightsFolderDto>(storageId, openProblem);
+        }
+
+        ISecurityContext caller = RequestCaller();
+        RightsFolderDto folder = new RightsFolderDto
+        {
+            StorageId = storageId,
+            Path = relative,
+            CheckingRights = opened.Rights.IsChecking,
+        };
+
+        // The shared storage with two served folders: its top is those two folders.
+        if (relative.Length == 0 && opened.Roots.Count > 1)
+        {
+            for (int i = 0; i < opened.Roots.Count; i++)
+            {
+                folder.Entries.Add(EntryOf(opened, opened.Roots[i].Path, opened.Roots[i].Name, opened.Roots[i].Name, true));
+            }
+
+            return Ok(ApiResponse<RightsFolderDto>.Ok(folder));
+        }
+
+        string? full = opened.FullPath(relative);
+        if (full == null || !opened.Rights.DirectoryExists(caller, full))
+        {
+            return NotFound(ApiResponse<RightsFolderDto>.Fail("There is no folder '" + relative + "' on storage '" + storageId + "'.", "DIRECTORY_NOT_FOUND"));
+        }
+
+        List<string> entries = new List<string>(opened.Rights.EnumerateFileSystemEntries(caller, full));
+        for (int i = 0; i < entries.Count; i++)
+        {
+            string name = opened.Rights.GetFileName(entries[i]);
+            string entryPath = relative.Length == 0 ? name : relative + "/" + name;
+            folder.Entries.Add(EntryOf(opened, entries[i], name, entryPath, opened.Rights.IsDirectory(caller, entries[i])));
+        }
+
+        return Ok(ApiResponse<RightsFolderDto>.Ok(folder));
+    }
+
+    /// <summary>
+    /// Gets the owner and the rights of one file or folder.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from GET api/v1/storage-folders.
+    /// </param>
+    /// <param name="path">
+    /// The entry, relative to the top of the storage.
+    /// </param>
+    /// <returns>
+    /// The owner, the three levels and the lock; 404 for an unknown storage or entry.
+    /// </returns>
+    [HttpGet("{storageId}/entry")]
+    public ActionResult<ApiResponse<FileRightsDto>> GetEntry(string storageId, [FromQuery] string? path = null)
+    {
+        string? problem = CleanPath(path, out string relative);
+        if (problem != null)
+        {
+            return BadRequest(ApiResponse<FileRightsDto>.Fail(problem, "INVALID_PATH"));
+        }
+
+        using Opened? opened = Open(storageId, false, out string? openProblem);
+        if (opened == null)
+        {
+            return StorageMissing<FileRightsDto>(storageId, openProblem);
+        }
+
+        string? full = opened.FullPath(relative);
+        if (full == null || !Exists(opened, full))
+        {
+            return NotFound(ApiResponse<FileRightsDto>.Fail("There is no file or folder '" + relative + "' on storage '" + storageId + "'.", "ENTRY_NOT_FOUND"));
+        }
+
+        return Ok(ApiResponse<FileRightsDto>.Ok(Read(opened, full)));
+    }
+
+    /// <summary>
+    /// Changes the owner and the rights of one file or folder, through the rights layer, as the administrator.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id from GET api/v1/storage-folders.
+    /// </param>
+    /// <param name="path">
+    /// The entry, relative to the top of the storage.
+    /// </param>
+    /// <param name="request">
+    /// The owner, the three levels as letters, and the lock.
+    /// </param>
+    /// <returns>
+    /// The rights as stored; 403 when the caller is not an administrator; 400 for bad letters or an unknown
+    /// owner; 404 for an unknown storage or entry; 409 when the storage cannot store rights.
+    /// </returns>
+    [HttpPut("{storageId}/entry")]
+    public async Task<ActionResult<ApiResponse<FileRightsDto>>> PutEntry(string storageId, [FromQuery] string? path, [FromBody] FileRightsDto request)
+    {
+        ISecurityContext caller = RequestCaller();
+        if (!caller.IsAdministrator)
+        {
+            return StatusCode(403, ApiResponse<FileRightsDto>.Fail("Only an administrator may change rights.", "FORBIDDEN"));
+        }
+
+        if (request == null)
+        {
+            return BadRequest(ApiResponse<FileRightsDto>.Fail("No rights were sent."));
+        }
+
+        string? problem = CleanPath(path, out string relative);
+        string? ownerProblem = RightsLetters.Parse(request.OwnerRights, out FileRightBits owner);
+        string? friendProblem = RightsLetters.Parse(request.FriendRights, out FileRightBits friend);
+        string? otherProblem = RightsLetters.Parse(request.OtherRights, out FileRightBits other);
+        problem = problem ?? ownerProblem ?? friendProblem ?? otherProblem;
+        if (problem != null)
+        {
+            return BadRequest(ApiResponse<FileRightsDto>.Fail(problem, "INVALID_FORMAT"));
+        }
+
+        string ownerName = (request.Owner ?? string.Empty).Trim();
+        if (ownerName.Length > 0 && _idp != null && await _idp.GetUserByUsernameAsync(ownerName) == null)
+        {
+            return BadRequest(ApiResponse<FileRightsDto>.Fail("There is no user '" + ownerName + "' to be the owner.", "UNKNOWN_USER"));
+        }
+
+        using Opened? opened = Open(storageId, true, out string? openProblem);
+        if (opened == null)
+        {
+            return StorageMissing<FileRightsDto>(storageId, openProblem);
+        }
+
+        string? full = opened.FullPath(relative);
+        if (full == null || !Exists(opened, full))
+        {
+            return NotFound(ApiResponse<FileRightsDto>.Fail("There is no file or folder '" + relative + "' on storage '" + storageId + "'.", "ENTRY_NOT_FOUND"));
+        }
+
+        IDictionary<string, object>? stored = opened.Rights.GetObjectProperties(SystemSecurityContext.Instance, full);
+        if (stored != null && stored.ContainsKey(FileRights.SintranAccessPropertyKey))
+        {
+            // BUGS.md: writing rights to a SINTRAN pack is not built; the NDFS driver refuses the keys.
+            return Conflict(ApiResponse<FileRightsDto>.Fail(
+                "This file is on a SINTRAN disk image. Its rights are the access word written in the image, and changing that word from here is not built yet. Nothing was changed.",
+                "RIGHTS_NOT_STORABLE"));
+        }
+
+        FileRights rights = FileRights.Pack(owner, friend, other, request.Locked);
+        Dictionary<string, object> bag = stored == null
+            ? new Dictionary<string, object>(StringComparer.Ordinal)
+            : new Dictionary<string, object>(stored, StringComparer.Ordinal);
+        bag[FileRights.PropertyKey] = (int)rights.Word;
+
+        // Empty means no stored owner; the rights layer then takes the owner of the home folder.
+        bag[FileRights.OwnerPropertyKey] = ownerName;
+
+        // An entry the Econet server has set an access byte on keeps that byte in step, so an Acorn
+        // shows the same rights: owner R 0x01, owner W 0x02, L 0x04, public r 0x10, public w 0x20.
+        if (bag.ContainsKey(FileRights.AcornAccessPropertyKey))
+        {
+            bag[FileRights.AcornAccessPropertyKey] = (int)AcornAccessOf(rights);
+        }
+
+        try
+        {
+            opened.Rights.SetObjectProperties(caller, full, bag);
+        }
+        catch (Exception e) when (e is NotSupportedException || e is ArgumentException || e is InvalidOperationException || e is IOException || e is UnauthorizedAccessException)
+        {
+            return Conflict(ApiResponse<FileRightsDto>.Fail(
+                "The storage did not store the rights: " + e.Message + " Nothing was changed.",
+                "RIGHTS_NOT_STORABLE"));
+        }
+
+        return Ok(ApiResponse<FileRightsDto>.Ok(Read(opened, full), "Saved. The servers use the new rights from the next call."));
+    }
+
+    // The Acorn access byte for a rights word: the owner's and other's read and write, and the lock.
+    private static byte AcornAccessOf(FileRights rights)
+    {
+        int access = 0;
+        if ((rights.Owner & FileRightBits.Read) != 0)
+        {
+            access |= 0x01;
+        }
+
+        if ((rights.Owner & FileRightBits.Write) != 0)
+        {
+            access |= 0x02;
+        }
+
+        if (rights.IsLocked)
+        {
+            access |= 0x04;
+        }
+
+        if ((rights.Other & FileRightBits.Read) != 0)
+        {
+            access |= 0x10;
+        }
+
+        if ((rights.Other & FileRightBits.Write) != 0)
+        {
+            access |= 0x20;
+        }
+
+        return (byte)access;
+    }
+
+    private static bool Exists(Opened opened, string full)
+    {
+        return opened.Rights.FileExists(SystemSecurityContext.Instance, full)
+            || opened.Rights.DirectoryExists(SystemSecurityContext.Instance, full);
+    }
+
+    private static RightsEntryDto EntryOf(Opened opened, string full, string name, string path, bool isDirectory)
+    {
+        FileRights rights = opened.Rights.GetEffectiveRights(full, out string? owner);
+        return new RightsEntryDto
+        {
+            Name = name,
+            Path = path,
+            IsDirectory = isDirectory,
+            Owner = owner ?? string.Empty,
+            Summary = RightsLetters.Summary(rights),
+        };
+    }
+
+    private static FileRightsDto Read(Opened opened, string full)
+    {
+        FileRights rights = opened.Rights.GetEffectiveRights(full, out string? owner);
+        return new FileRightsDto
+        {
+            Owner = owner ?? string.Empty,
+            OwnerRights = RightsLetters.Format(rights.Owner),
+            FriendRights = RightsLetters.Format(rights.Friend),
+            OtherRights = RightsLetters.Format(rights.Other),
+            Locked = rights.IsLocked,
+            Source = SourceOf(opened.Rights.GetObjectProperties(SystemSecurityContext.Instance, full)),
+        };
+    }
+
+    // Where the rights come from, in the order the rights layer looks.
+    private static string SourceOf(IDictionary<string, object>? properties)
+    {
+        if (properties != null)
+        {
+            if (properties.ContainsKey(FileRights.PropertyKey))
+            {
+                return "stored";
+            }
+
+            if (properties.ContainsKey(FileRights.AcornAccessPropertyKey))
+            {
+                return "acorn";
+            }
+
+            if (properties.ContainsKey(FileRights.SintranAccessPropertyKey))
+            {
+                return "sintran";
+            }
+        }
+
+        return "default";
+    }
+
+    private ActionResult StorageMissing<T>(string storageId, string? problem)
+    {
+        if (problem != null)
+        {
+            return Conflict(ApiResponse<T>.Fail(problem, "STORAGE_NOT_OPEN"));
+        }
+
+        return NotFound(ApiResponse<T>.Fail("There is no storage '" + storageId + "'.", "STORAGE_NOT_FOUND"));
+    }
+
+    // A path relative to the storage: slashes either way, no "..", not a full path.
+    private static string? CleanPath(string? path, out string relative)
+    {
+        relative = (path ?? string.Empty).Trim().Replace('\\', '/').Trim('/');
+        if (relative.Length == 0)
+        {
+            return null;
+        }
+
+        if (relative.IndexOf(':') >= 0 || Path.IsPathRooted(relative))
+        {
+            return "The path must be relative to the top of the storage, not a full path.";
+        }
+
+        string[] parts = relative.Split('/');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i] == ".." || parts[i] == "." || parts[i].Length == 0)
+            {
+                return "The path must stay inside the storage; '..', '.' and empty names are not allowed.";
+            }
+        }
+
+        return null;
+    }
+
+    // The signed-in user of this request, as VolumesController makes it.
+    private ISecurityContext RequestCaller()
+    {
+        System.Security.Claims.ClaimsPrincipal? user = HttpContext?.User;
+        string? userId = user?.FindFirst(ManagementAuth.UserIdClaim)?.Value;
+        if (string.IsNullOrEmpty(userId))
+        {
+            return AnonymousSecurityContext.Instance;
+        }
+
+        string? name = user!.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value;
+        bool isAdmin = string.Equals(user.FindFirst(ManagementAuth.AdminClaim)?.Value, "true", StringComparison.Ordinal);
+        return new UserSecurityContext(userId, name, null, isAdmin);
+    }
+
+    // Opens a storage by its id. Null with no problem: no such storage. Null with a problem: the storage
+    // is known but could not be opened, and the problem says why.
+    private Opened? Open(string storageId, bool forWriting, out string? problem)
+    {
+        problem = null;
+        string id = (storageId ?? string.Empty).Trim();
+        IFileFriendDirectory? friends = _idp == null ? null : new RetroIdpFileFriendDirectory(_idp);
+
+        if (string.Equals(id, StorageFoldersController.SharedStorageId, StringComparison.OrdinalIgnoreCase))
+        {
+            if (_shared == null)
+            {
+                return null;
+            }
+
+            RightsCheckingFileSystemBackend rights = _shared as RightsCheckingFileSystemBackend
+                ?? new RightsCheckingFileSystemBackend(_shared, _sharedSettings, friends);
+            List<Root> roots = new List<Root>();
+            TnfsServerConfiguration tnfs = ProtocolConfigurationLoader.ReadSettingsFile(
+                _dataPath, ProtocolConfigurationLoader.TnfsConfigurationFileName, TnfsServerConfiguration.GetDefault);
+            EconetServerConfiguration econet = ProtocolConfigurationLoader.ReadSettingsFile(
+                _dataPath, ProtocolConfigurationLoader.EconetConfigurationFileName, EconetServerConfiguration.GetDefault);
+            if (!string.IsNullOrWhiteSpace(tnfs.RootDirectory))
+            {
+                roots.Add(new Root(SharedTnfsName, tnfs.RootDirectory));
+            }
+
+            if (!string.IsNullOrWhiteSpace(econet.RootDirectory)
+                && (roots.Count == 0 || !string.Equals(rights.GetFullPath(roots[0].Path), rights.GetFullPath(econet.RootDirectory), StringComparison.OrdinalIgnoreCase)))
+            {
+                roots.Add(new Root(SharedEconetName, econet.RootDirectory));
+            }
+
+            if (roots.Count == 0)
+            {
+                problem = "The shared storage has no served folder: neither TNFS nor Econet names a root folder.";
+                return null;
+            }
+
+            return new Opened(rights, roots, null);
+        }
+
+        // A volume or a disc: find its provider, address and read-only flag, as the servers do.
+        string provider;
+        string address;
+        bool readOnly;
+        StorageFolderSettings? settings = _registry?.Find(id);
+        List<UnifiedMountEntry> mounts = UnifiedMountConfigStore.Load(Path.Combine(_dataPath, "mounts.json")).Mounts;
+        if (id.StartsWith(StorageFolderRegistry.MountPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            UnifiedMountEntry? mount = null;
+            for (int i = 0; i < mounts.Count; i++)
+            {
+                if (string.Equals(StorageFolderRegistry.MountId(mounts[i].VolumeId), id, StringComparison.OrdinalIgnoreCase))
+                {
+                    mount = mounts[i];
+                    break;
+                }
+            }
+
+            if (mount == null)
+            {
+                return null;
+            }
+
+            provider = mount.ProviderType;
+            address = mount.SourceUri;
+            readOnly = mount.IsReadOnly;
+            settings ??= mount.Folders;
+        }
+        else if (id.StartsWith(StorageFolderRegistry.EconetDiscPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            EconetServerConfiguration econet = ProtocolConfigurationLoader.ReadSettingsFile(
+                _dataPath, ProtocolConfigurationLoader.EconetConfigurationFileName, EconetServerConfiguration.GetDefault);
+            List<EconetDiscConfiguration> discs = econet.Discs ?? new List<EconetDiscConfiguration>();
+            EconetDiscConfiguration? disc = null;
+            for (int i = 0; i < discs.Count; i++)
+            {
+                if (string.Equals(StorageFolderRegistry.EconetDiscId(discs[i].Index), id, StringComparison.OrdinalIgnoreCase))
+                {
+                    disc = discs[i];
+                    break;
+                }
+            }
+
+            if (disc == null)
+            {
+                return null;
+            }
+
+            settings ??= disc.Folders;
+            try
+            {
+                (provider, address, readOnly) = StorageMountResolver.Resolve(
+                    "Econet disc '" + disc.AcornName + "'", disc.Provider, disc.Uri, disc.MountRef, disc.ReadOnly, mounts);
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is NotSupportedException)
+            {
+                problem = e.Message;
+                return null;
+            }
+        }
+        else
+        {
+            return null;
+        }
+
+        // Listing never changes anything, so it opens the storage read-only.
+        ServedSources sources = new ServedSources();
+        try
+        {
+            RetroIO.Storage.Core.FileSources.IFileSource source = sources.Open(provider, address, readOnly || !forWriting);
+            string temp = Path.Combine(Path.GetTempPath(), "retroio-rights");
+            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(source, OpenedRoot, temp);
+            List<Root> roots = new List<Root> { new Root(string.Empty, OpenedRoot) };
+            return new Opened(new RightsCheckingFileSystemBackend(backend, settings, friends), roots, sources);
+        }
+        catch (Exception e) when (e is IOException || e is NotSupportedException || e is UnauthorizedAccessException || e is InvalidOperationException)
+        {
+            sources.Dispose();
+            problem = "The storage '" + id + "' could not be opened: " + e.Message;
+            return null;
+        }
+    }
+
+    // One served folder at the top of a storage.
+    private sealed class Root
+    {
+        public Root(string name, string path)
+        {
+            Name = name;
+            Path = path;
+        }
+
+        public string Name { get; }
+
+        public string Path { get; }
+    }
+
+    // A storage opened for one call: the rights layer in front of it, its top folders, and what to close.
+    private sealed class Opened : IDisposable
+    {
+        private readonly ServedSources? _sources;
+
+        public Opened(RightsCheckingFileSystemBackend rights, List<Root> roots, ServedSources? sources)
+        {
+            Rights = rights;
+            Roots = roots;
+            _sources = sources;
+        }
+
+        public RightsCheckingFileSystemBackend Rights { get; }
+
+        public List<Root> Roots { get; }
+
+        // The storage's own path for a relative path, or null when its first name is not a top folder.
+        public string? FullPath(string relative)
+        {
+            if (Roots.Count == 1)
+            {
+                return relative.Length == 0 ? Roots[0].Path : Rights.CombinePath(Roots[0].Path, relative);
+            }
+
+            int slash = relative.IndexOf('/');
+            string first = slash < 0 ? relative : relative.Substring(0, slash);
+            string rest = slash < 0 ? string.Empty : relative.Substring(slash + 1);
+            for (int i = 0; i < Roots.Count; i++)
+            {
+                if (string.Equals(Roots[i].Name, first, StringComparison.OrdinalIgnoreCase))
+                {
+                    return rest.Length == 0 ? Roots[i].Path : Rights.CombinePath(Roots[i].Path, rest);
+                }
+            }
+
+            return null;
+        }
+
+        public void Dispose()
+        {
+            _sources?.Dispose();
+        }
+    }
+}

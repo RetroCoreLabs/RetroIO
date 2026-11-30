@@ -275,6 +275,160 @@ public class UsersController : ControllerBase
     }
 
     /// <summary>
+    /// Lists a user's friends, each with the letters it may use in the user's files.
+    /// </summary>
+    /// <param name="userId">
+    /// The user whose friend list is read.
+    /// </param>
+    /// <returns>
+    /// The friends; 404 for an unknown user; 400 for an id that is not one.
+    /// </returns>
+    [HttpGet("{userId}/friends")]
+    public async Task<ActionResult<ApiResponse<List<FriendDto>>>> GetFriends(string userId)
+    {
+        if (!Guid.TryParse(userId, out Guid ownerId))
+        {
+            return BadRequest(ApiResponse<List<FriendDto>>.Fail("Invalid user ID format", "INVALID_FORMAT"));
+        }
+
+        if (await _idp.GetUserAsync(ownerId) == null)
+        {
+            return NotFound(ApiResponse<List<FriendDto>>.Fail("User not found", "USER_NOT_FOUND"));
+        }
+
+        RetroFriend[] friends = await _idp.GetFriendsAsync(ownerId) ?? Array.Empty<RetroFriend>();
+        List<FriendDto> list = new List<FriendDto>(friends.Length);
+        for (int i = 0; i < friends.Length; i++)
+        {
+            RetroUser? friend = await _idp.GetUserAsync(friends[i].UserId);
+            list.Add(new FriendDto
+            {
+                UserId = friends[i].UserId.ToString(),
+                Username = friend?.Username ?? string.Empty,
+                Rights = RightsLetters.Format((RetroIO.Storage.Core.FileRightBits)(friends[i].Mask & 0x1F)),
+            });
+        }
+
+        return Ok(ApiResponse<List<FriendDto>>.Ok(list));
+    }
+
+    /// <summary>
+    /// Adds a friend to a user's friend list, or changes the letters of one already there. A user has at
+    /// most eight friends, and a friend is always another user, never a group.
+    /// </summary>
+    /// <param name="userId">
+    /// The user whose friend list is changed.
+    /// </param>
+    /// <param name="friendId">
+    /// The user to make a friend.
+    /// </param>
+    /// <param name="request">
+    /// The friend's letters; empty gives RWA.
+    /// </param>
+    /// <returns>
+    /// The friend as stored; 400 for bad letters, a ninth friend, the user itself or a friend that is not
+    /// a user; 404 for an unknown user.
+    /// </returns>
+    [HttpPut("{userId}/friends/{friendId}")]
+    public async Task<ActionResult<ApiResponse<FriendDto>>> SetFriend(string userId, string friendId, [FromBody] SetFriendRequest? request)
+    {
+        if (!Guid.TryParse(userId, out Guid ownerId) || !Guid.TryParse(friendId, out Guid friendGuid))
+        {
+            return BadRequest(ApiResponse<FriendDto>.Fail("Invalid user ID format", "INVALID_FORMAT"));
+        }
+
+        string letters = (request?.Rights ?? string.Empty).Trim();
+        string? problem = RightsLetters.Parse(letters, out RetroIO.Storage.Core.FileRightBits mask);
+        if (problem != null)
+        {
+            return BadRequest(ApiResponse<FriendDto>.Fail(problem, "INVALID_FORMAT"));
+        }
+
+        if (letters.Length == 0)
+        {
+            // What SINTRAN's @CREATE-FRIEND gives: read, write and append.
+            mask = RetroIO.Storage.Core.FileRightBits.Read | RetroIO.Storage.Core.FileRightBits.Write | RetroIO.Storage.Core.FileRightBits.Append;
+        }
+
+        if (await _idp.GetUserAsync(ownerId) == null)
+        {
+            return NotFound(ApiResponse<FriendDto>.Fail("User not found", "USER_NOT_FOUND"));
+        }
+
+        if (ownerId == friendGuid)
+        {
+            return BadRequest(ApiResponse<FriendDto>.Fail("A user cannot be its own friend.", "INVALID_FRIEND"));
+        }
+
+        RetroUser? friend = await _idp.GetUserAsync(friendGuid);
+        if (friend == null)
+        {
+            return BadRequest(ApiResponse<FriendDto>.Fail("There is no user with id " + friendId + "; a friend must be a user, never a group.", "INVALID_FRIEND"));
+        }
+
+        RetroFriend[] friends = await _idp.GetFriendsAsync(ownerId) ?? Array.Empty<RetroFriend>();
+        bool already = false;
+        for (int i = 0; i < friends.Length; i++)
+        {
+            if (friends[i].UserId == friendGuid)
+            {
+                already = true;
+                break;
+            }
+        }
+
+        if (!already && friends.Length >= RetroFriend.MaxFriendsPerUser)
+        {
+            return BadRequest(ApiResponse<FriendDto>.Fail(
+                "This user already has " + RetroFriend.MaxFriendsPerUser.ToString(System.Globalization.CultureInfo.InvariantCulture) + " friends, the most SINTRAN allows. Remove one first.",
+                "TOO_MANY_FRIENDS"));
+        }
+
+        if (!await _idp.SetFriendAsync(ownerId, friendGuid, (byte)mask))
+        {
+            return BadRequest(ApiResponse<FriendDto>.Fail("The user store refused the friend.", "INVALID_FRIEND"));
+        }
+
+        await _idp.SaveAsync();
+        FriendDto dto = new FriendDto
+        {
+            UserId = friendGuid.ToString(),
+            Username = friend.Username,
+            Rights = RightsLetters.Format(mask),
+        };
+        return Ok(ApiResponse<FriendDto>.Ok(dto, "Friend saved."));
+    }
+
+    /// <summary>
+    /// Takes a friend off a user's friend list.
+    /// </summary>
+    /// <param name="userId">
+    /// The user whose friend list is changed.
+    /// </param>
+    /// <param name="friendId">
+    /// The friend to remove.
+    /// </param>
+    /// <returns>
+    /// 200 when removed; 404 when the user is unknown or the friend was not on the list.
+    /// </returns>
+    [HttpDelete("{userId}/friends/{friendId}")]
+    public async Task<ActionResult<ApiResponse<object>>> RemoveFriend(string userId, string friendId)
+    {
+        if (!Guid.TryParse(userId, out Guid ownerId) || !Guid.TryParse(friendId, out Guid friendGuid))
+        {
+            return BadRequest(ApiResponse<object>.Fail("Invalid user ID format", "INVALID_FORMAT"));
+        }
+
+        if (!await _idp.RemoveFriendAsync(ownerId, friendGuid))
+        {
+            return NotFound(ApiResponse<object>.Fail("That user is not on the friend list, or the user does not exist.", "FRIEND_NOT_FOUND"));
+        }
+
+        await _idp.SaveAsync();
+        return Ok(ApiResponse<object>.Ok(null, "Friend removed."));
+    }
+
+    /// <summary>
     /// Reads a list of group ids and checks each one names a group that exists.
     /// </summary>
     /// <param name="ids">The ids as sent.</param>
