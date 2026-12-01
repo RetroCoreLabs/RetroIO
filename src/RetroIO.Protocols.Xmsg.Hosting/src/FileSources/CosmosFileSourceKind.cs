@@ -131,6 +131,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         public XmsgLogHandler? Log { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether an HDLC link logs every LAPB frame to
+        /// <see cref="Log"/>, both directions, with N(S) and N(R). For reading a stall afterwards.
+        /// </summary>
+        public bool LogLapbFrames { get; set; }
+
+        /// <summary>
         /// Gets or sets how a serial port is opened for the serial HDLC link, or null for the real
         /// ports of this computer. Tests set it to an in-memory stream.
         /// </summary>
@@ -169,7 +175,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             CosmosLink opened;
             try
             {
-                opened = await CosmosLink.OpenAsync(config, folder, Log, LinkUpTimeout, cancellationToken, SerialPortOpener).ConfigureAwait(false);
+                opened = await CosmosLink.OpenAsync(config, folder, Log, LinkUpTimeout, cancellationToken, SerialPortOpener, LogLapbFrames).ConfigureAwait(false);
             }
             catch (Exception e) when (e is System.Net.Sockets.SocketException || e is TimeoutException || e is IOException || e is InvalidOperationException || e is UnauthorizedAccessException)
             {

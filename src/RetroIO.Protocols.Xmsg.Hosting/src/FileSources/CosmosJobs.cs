@@ -165,6 +165,28 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 }
             }
 
+            // THE SERVER CAN END THE CONVERSATION ITSELF. Measured on D100 2026-12-01, once in
+            // eleven listings: after our 241st walk request it sent its short acknowledgement and
+            // then, in place of the entry, "0788 0002 0068 8000 002C" - the 078x "finished" family
+            // that a CLIENT normally sends at the end, here from the server, with 0x002C where a
+            // normal end carries 0000. What 0x002C means is NOT known. The link was healthy to the
+            // end; we acknowledged the message and then waited out the whole 120 s ceiling because
+            // no driver reads a finished message coming from the server. It is final, so the job
+            // ends here with the bytes in the reason. Nothing is sent back: what a real client
+            // answers to this has never been captured, so we do not invent an answer.
+            if (frame.SubHeader != null && frame.SubHeader.DestinationPort == _driver.OurPort())
+            {
+                byte[] body = frame.GetBodyBytes();
+                if (body.Length >= 10 && ((FaMessageType)NdEndian.GetBe16(body, 0)).IsSessionFinished())
+                {
+                    _driver.Abandon(
+                        "the file server ended the conversation itself with message 0x"
+                        + NdEndian.GetBe16(body, 0).ToString("X4") + ", last word 0x"
+                        + NdEndian.GetBe16(body, 8).ToString("X4") + " (meaning not known): "
+                        + Convert.ToHexString(body));
+                }
+            }
+
             _driver.OnFrame(frame);
         }
 

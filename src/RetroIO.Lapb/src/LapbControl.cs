@@ -121,6 +121,50 @@ namespace RetroIO.Protocols.Xmsg.Hdlc
         /// Frame Reject, without the final bit.
         /// </summary>
         public const byte FrmrBase = 0x87;
+
+        /// <summary>
+        /// Describes one LAPB frame in a line a person can read: address, kind, sequence numbers.
+        /// </summary>
+        /// <param name="frame">
+        /// The frame from the address byte on, FCS included or not; only the first two bytes and
+        /// the length are read.
+        /// </param>
+        /// <returns>
+        /// For example <c>09 I ns=3 nr=5 len=40</c>, <c>07 RR nr=4 F</c> or <c>01 SABM P</c>.
+        /// </returns>
+        /// <remarks>
+        /// For frame logs, so a stall can be read from the link layer up. Modulo 8 as the ND
+        /// machines use it: N(S) in bits 1-3, N(R) in bits 5-7, poll/final in bit 4.
+        /// </remarks>
+        public static string Describe(System.ReadOnlySpan<byte> frame)
+        {
+            if (frame.Length < 2)
+            {
+                return "short frame, " + frame.Length + " byte(s)";
+            }
+
+            byte address = frame[0];
+            byte control = frame[1];
+            string pf = (control & PollFinalBit) != 0 ? " PF" : string.Empty;
+            string head = address.ToString("X2") + " ";
+            int nr = (control & NrFieldMask) >> NrShift;
+            if ((control & FormatMaskI) == 0)
+            {
+                int ns = (control & NsFieldMask) >> NsShift;
+                return head + "I ns=" + ns + " nr=" + nr + pf + " len=" + frame.Length;
+            }
+
+            if ((control & FormatMaskS) == FormatS)
+            {
+                byte kind = (byte)(control & SupervisoryNibbleMask);
+                string name = kind == RrNibble ? "RR" : kind == RnrNibble ? "RNR" : kind == RejNibble ? "REJ" : "S?" + kind.ToString("X2");
+                return head + name + " nr=" + nr + pf;
+            }
+
+            byte u = (byte)(control & ~PollFinalBit);
+            string uname = u == SabmBase ? "SABM" : u == DiscBase ? "DISC" : u == UaBase ? "UA" : u == DmBase ? "DM" : u == FrmrBase ? "FRMR" : "U?" + control.ToString("X2");
+            return head + uname + pf + " len=" + frame.Length;
+        }
     }
 
     /// <summary>

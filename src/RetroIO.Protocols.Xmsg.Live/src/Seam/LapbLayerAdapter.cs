@@ -113,6 +113,16 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
         public XmsgLogHandler? Log { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether every LAPB frame, both directions, goes to
+        /// <see cref="Log"/> as a <c>[lapb]</c> line with the time in milliseconds.
+        /// </summary>
+        /// <remarks>
+        /// Off by default; a frame log for a stall turns it on. The XMSG datagram log alone cannot
+        /// say which side stopped acknowledging, the N(S)/N(R) of each frame can.
+        /// </remarks>
+        public bool LogLapbFrames { get; set; }
+
+        /// <summary>
         /// Occurs when the LAPB link delivers an in-order information field.
         /// </summary>
         /// <remarks>
@@ -638,13 +648,30 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
 
                 if (status != RetroIO.Link.Hdlc.HdlcDecodeStatus.FrameComplete)
                 {
+                    // A broken frame is dropped, as HDLC requires, but never in silence: a dropped
+                    // frame looks exactly like a peer that stopped sending.
+                    if (LogLapbFrames)
+                    {
+                        Log?.Invoke("[lapb] " + CurrentMillis + " rx DROPPED, decoder said " + status);
+                    }
+
                     continue;
                 }
 
                 byte[] frameBytes = _hdlcDecoder.Frame.ToArray();
                 if (!Fcs16.IsValid(frameBytes))
                 {
+                    if (LogLapbFrames)
+                    {
+                        Log?.Invoke("[lapb] " + CurrentMillis + " rx DROPPED, bad FCS: " + Convert.ToHexString(frameBytes));
+                    }
+
                     continue;
+                }
+
+                if (LogLapbFrames)
+                {
+                    Log?.Invoke("[lapb] " + CurrentMillis + " rx " + LapbControl.Describe(frameBytes) + " (with FCS)");
                 }
 
                 // Diagnostic: surface every FCS-valid received frame (SABM/UA/RR/I) before the LAPB
@@ -687,6 +714,11 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
         /// </summary>
         private void EnqueueTransmit(byte[] lapbBody)
         {
+            if (LogLapbFrames)
+            {
+                Log?.Invoke("[lapb] " + CurrentMillis + " tx " + LapbControl.Describe(lapbBody));
+            }
+
             _pendingWrites.Enqueue(HdlcEncoder.Encode(lapbBody));
         }
 

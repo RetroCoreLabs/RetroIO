@@ -168,6 +168,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             CosmosFileSourceKind kind = new CosmosFileSourceKind
             {
                 StateFolder = state.Path,
+                LogLapbFrames = true,
                 LinkSettings = new Dictionary<string, string>
                 {
                     [CosmosLinkSettings.SystemId] = "19999",

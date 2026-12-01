@@ -107,6 +107,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         public XmsgLogHandler? Log { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether an HDLC link also logs every LAPB frame, both
+        /// directions, as <c>[lapb]</c> lines. Read when the link starts.
+        /// </summary>
+        public bool LogLapbFrames { get; set; }
+
+        /// <summary>
         /// Opens the link and waits until a frame we originate can reach the nearest machine.
         /// </summary>
         /// <param name="config">
@@ -128,18 +134,21 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// Opens a serial port by name and speed for the serial HDLC link, or null for the real
         /// ports of this computer (<see cref="SerialBridgeTransport.OpenPort"/>).
         /// </param>
+        /// <param name="logLapbFrames">
+        /// <see langword="true"/> to log every LAPB frame on an HDLC link, both directions.
+        /// </param>
         /// <returns>
         /// The open link.
         /// </returns>
         /// <exception cref="TimeoutException">
         /// Thrown when the link does not come up in time.
         /// </exception>
-        public static async Task<CosmosLink> OpenAsync(CosmosLinkConfig config, string stateFolder, XmsgLogHandler? log, TimeSpan timeout, CancellationToken cancellationToken, SerialPortOpener? openSerial = null)
+        public static async Task<CosmosLink> OpenAsync(CosmosLinkConfig config, string stateFolder, XmsgLogHandler? log, TimeSpan timeout, CancellationToken cancellationToken, SerialPortOpener? openSerial = null, bool logLapbFrames = false)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(stateFolder);
             System.IO.Directory.CreateDirectory(stateFolder);
-            CosmosLink link = new CosmosLink(config, openSerial) { Log = log };
+            CosmosLink link = new CosmosLink(config, openSerial) { Log = log, LogLapbFrames = logLapbFrames };
             try
             {
                 await link.StartAsync(stateFolder, cancellationToken).ConfigureAwait(false);
@@ -299,7 +308,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 }
 
                 _lapb = new LapbLayer(self);
-                _adapter = new LapbLayerAdapter(id, _line, _lapb) { Log = Write };
+                _adapter = new LapbLayerAdapter(id, _line, _lapb) { Log = Write, LogLapbFrames = LogLapbFrames };
                 _host = new XmsgNodeHost(_adapter, self, routes, store, _clientPorts);
                 Wire(_host, stateFolder);
                 _adapter.LoopTick += Tick;

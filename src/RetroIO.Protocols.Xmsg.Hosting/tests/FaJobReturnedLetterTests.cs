@@ -88,6 +88,50 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             Assert.Empty(abandoned);
         }
 
+        /// <summary>
+        /// The server ending a listing on its own ends the job at once.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The last three datagrams D100 sent in a listing on 2026-12-01 that then waited out the
+        /// 120 s ceiling, decoded. The link layer was clean to the end (every I-frame acknowledged).
+        /// </para>
+        /// <code>
+        /// 2113 0003 ... 01EF 0002          XMSG ack of our walk request 01EF
+        /// 2113 000E ... 01EF 0008  body 07A2 0002 7100 922A             short acknowledgement
+        /// 2113 000E ... 01F0 000A  body 0788 0002 0068 8000 002C        "finished", from the SERVER
+        /// </code>
+        /// <para>
+        /// A normal walk ends with OUR 0782 and last word 0000. What 0x002C means is not known.
+        /// </para>
+        /// </remarks>
+        [Fact]
+        public void TheServerEndingTheConversation_EndsTheJob()
+        {
+            string[] lastFromD100 =
+            {
+                "211300034E1F006401EF00028E75",
+                "2113000E4E1F006401EF00088E64210082844E1F0212006406CA000807A200027100922A",
+                "2113000E4E1F006401F0000A8E61210082844E1F0212006406CA000A0788000200688000002C",
+            };
+
+            List<string> abandoned = new List<string>();
+            FaJob job = new FaJob(Calls(abandoned), "list D100 (SYSTEM)");
+            for (int i = 0; i < 2; i++)
+            {
+                job.OnFrame(XmsgFrame.Parse(Convert.FromHexString(lastFromD100[i])));
+            }
+
+            // The control: the ack and the short acknowledgement end nothing.
+            Assert.Empty(abandoned);
+
+            job.OnFrame(XmsgFrame.Parse(Convert.FromHexString(lastFromD100[2])));
+
+            Assert.Single(abandoned);
+            Assert.Contains("0x0788", abandoned[0]);
+            Assert.Contains("0x002C", abandoned[0]);
+        }
+
         private static FaDriverCalls Calls(List<string> abandoned)
         {
             return new FaDriverCalls
