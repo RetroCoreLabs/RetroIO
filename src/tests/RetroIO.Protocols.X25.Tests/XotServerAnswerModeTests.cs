@@ -115,15 +115,21 @@ namespace RetroIO.Protocols.X25.Tests
 
             List<X25CallRequest> offered = new List<X25CallRequest>();
             bool accepted = false;
+            // AcceptCall sends the Call Accepted before it returns, so the caller can have its
+            // channel (and CallWait can return) before this handler has stored the answer. The
+            // test waits for the handler to finish, then reads what AcceptCall returned.
+            ManualResetEventSlim answered = new ManualResetEventSlim(false);
             server.IncomingCall += (s, call) =>
             {
                 offered.Add(call);
                 accepted = server.AcceptCall(call);
+                answered.Set();
             };
 
             using X25Client client = OpenClient(port, "accept-caller");
             ClientVc? vc = client.CallWait(ServiceAddress, 5000);
 
+            Assert.That(answered.Wait(5000), Is.True, "the program must be asked about the call and answer it");
             Assert.That(offered.Count, Is.EqualTo(1), "the call must be offered to the program once");
             Assert.That(offered[0].CalledAddress, Is.EqualTo(ServiceAddress));
             Assert.That(accepted, Is.True, "AcceptCall must report that the Call Accepted went out");
