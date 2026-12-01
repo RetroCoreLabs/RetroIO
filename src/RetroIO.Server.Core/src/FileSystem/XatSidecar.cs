@@ -74,6 +74,36 @@ public static class XatSidecar
     }
 
     /// <summary>
+    /// Tells whether a directory entry name is the new content of a .xat file while it is being written
+    /// (FOO.xat.tmp), before <see cref="IFileSystemBackend.WriteWholeFile"/> renames it over FOO.xat.
+    /// </summary>
+    /// <param name="name">
+    /// The name of the directory entry.
+    /// </param>
+    /// <returns>
+    /// True when the name ends in <c>.xat.tmp</c>.
+    /// </returns>
+    public static bool IsTemporaryXatName(string name)
+    {
+        return RetroIO.Storage.Core.FileSources.SideFile.IsTemporary(name);
+    }
+
+    /// <summary>
+    /// Tells whether a directory entry name is one of the metadata files a listing never shows: a .xat file,
+    /// a damaged one moved aside (.xat.bad), or the new content of one still being written (.xat.tmp).
+    /// </summary>
+    /// <param name="name">
+    /// The name of the directory entry.
+    /// </param>
+    /// <returns>
+    /// True when the name ends in <c>.xat</c>, <c>.xat.bad</c> or <c>.xat.tmp</c>.
+    /// </returns>
+    public static bool IsHiddenName(string name)
+    {
+        return IsXatName(name) || IsDamagedXatName(name) || IsTemporaryXatName(name);
+    }
+
+    /// <summary>
     /// Gets the path of the .xat file of an object.
     /// </summary>
     /// <param name="objectPath">

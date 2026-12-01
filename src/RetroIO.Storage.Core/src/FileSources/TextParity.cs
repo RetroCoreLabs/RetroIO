@@ -19,6 +19,11 @@ namespace RetroIO.Storage.Core.FileSources
     /// <see cref="FileSystemCapabilities.TextParityKey"/>. The same rule as ndmonlib's
     /// <c>ndparity</c> tool (sibling repository ndmonlib), which puts the bit on a host text file
     /// before it is copied into a SINTRAN user folder.
+    /// <para>
+    /// Also used by the COSMOS file server's store (FolderFileStore), whose clients are SINTRAN
+    /// machines. The Econet and TNFS file servers do not use it: their clients are Acorn and 8-bit
+    /// home computers, which never read SINTRAN's parity bit, so they get the host bytes as they are.
+    /// </para>
     /// </remarks>
     public static class TextParity
     {

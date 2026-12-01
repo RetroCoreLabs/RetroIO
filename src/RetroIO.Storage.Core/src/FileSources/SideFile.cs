@@ -46,6 +46,12 @@ namespace RetroIO.Storage.Core.FileSources
         public const string DamagedSuffix = ".bad";
 
         /// <summary>
+        /// The suffix added to a side file's name for the new content while it is being written
+        /// (NAME.EXT.xat.tmp), before it is renamed over the old side file.
+        /// </summary>
+        public const string TemporarySuffix = ".tmp";
+
+        /// <summary>
         /// Gives the side file's name for a file: NAME.EXT gives NAME.EXT.xat.
         /// </summary>
         /// <param name="fileName">
@@ -91,13 +97,14 @@ namespace RetroIO.Storage.Core.FileSources
         }
 
         /// <summary>
-        /// Tells whether a name is a side file, or a damaged one moved aside.
+        /// Tells whether a name is a side file, a damaged one moved aside, or the new content of one
+        /// still being written.
         /// </summary>
         /// <param name="name">
         /// A file name.
         /// </param>
         /// <returns>
-        /// True for a name ending in .xat or .xat.bad, in any case.
+        /// True for a name ending in .xat, .xat.bad or .xat.tmp, in any case.
         /// </returns>
         public static bool IsSideFile(string name)
         {
@@ -107,7 +114,24 @@ namespace RetroIO.Storage.Core.FileSources
             }
 
             return name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)
-                || name.EndsWith(Extension + DamagedSuffix, StringComparison.OrdinalIgnoreCase);
+                || name.EndsWith(Extension + DamagedSuffix, StringComparison.OrdinalIgnoreCase)
+                || IsTemporary(name);
+        }
+
+        /// <summary>
+        /// Tells whether a name is the new content of a side file while it is being written
+        /// (NAME.EXT.xat.tmp). It is renamed over the side file once complete; one is left only when
+        /// a program stopped in the middle of a write.
+        /// </summary>
+        /// <param name="name">
+        /// A file name.
+        /// </param>
+        /// <returns>
+        /// True for a name ending in .xat.tmp, in any case.
+        /// </returns>
+        public static bool IsTemporary(string name)
+        {
+            return !string.IsNullOrEmpty(name) && name.EndsWith(Extension + TemporarySuffix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

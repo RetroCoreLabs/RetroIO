@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Ndfs.Elements;
 using RetroIO.Storage.Ndfs.PropertyBags;
@@ -279,6 +280,39 @@ namespace RetroIO.Tests
             FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => FileCopy.CopyWithPropertiesAsync(folder, "/BAD.SYMB", b.Source, b.Path("BAD:SYMB")));
             Assert.That(error!.Error, Is.EqualTo(FileSourceError.InvalidValue));
             Assert.That(error.Message, Does.Contain("bit 7"));
+        }
+
+        [Test]
+        public async Task CopyIn_WithParityAskedFor_ButAByteWithBit7Set_WritesNothingToTheDisk()
+        {
+            // The check comes before the write: the disk gets no file at all.
+            using NdfsDisk b = new NdfsDisk();
+            File.WriteAllBytes(Path.Combine(_folder, "BAD.SYMB"), new byte[] { 0x41, 0xC1 });
+            File.WriteAllText(Path.Combine(_folder, "BAD.SYMB.xat"), "{ \"" + NdfsPropertyBagKeys.Parity + "\": true }");
+            using LocalFolderFileSource folder = new LocalFolderFileSource(_folder, false);
+
+            Assert.ThrowsAsync<FileSourceException>(() => FileCopy.CopyWithPropertiesAsync(folder, "/BAD.SYMB", b.Source, b.Path("BAD:SYMB")));
+
+            FileMetadata? onDisk = await b.Source.GetEntryAsync(b.Path("BAD:SYMB"));
+            Assert.That(onDisk, Is.Null, "the refused file was never written to the disk image");
+        }
+
+        [Test]
+        public async Task CheckBeforeWriting_ForACallerThatWritesItself_RefusesBit7_AndPassesPlainText()
+        {
+            // RetroCommander writes the content itself, then calls CarryPropertiesAsync; it checks first.
+            using NdfsDisk b = new NdfsDisk();
+            File.WriteAllBytes(Path.Combine(_folder, "BAD.SYMB"), new byte[] { 0x41, 0xC1 });
+            File.WriteAllText(Path.Combine(_folder, "BAD.SYMB.xat"), "{ \"" + NdfsPropertyBagKeys.Parity + "\": true }");
+            File.WriteAllBytes(Path.Combine(_folder, "GOOD.SYMB"), Plain);
+            File.WriteAllText(Path.Combine(_folder, "GOOD.SYMB.xat"), "{ \"" + NdfsPropertyBagKeys.Parity + "\": true }");
+            using LocalFolderFileSource folder = new LocalFolderFileSource(_folder, false);
+
+            FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => FileCopy.CheckParityCanBePutBackAsync(folder, "/BAD.SYMB", b.Source, b.Path("BAD:SYMB")));
+            Assert.That(error!.Error, Is.EqualTo(FileSourceError.InvalidValue));
+            Assert.That(await b.Source.GetEntryAsync(b.Path("BAD:SYMB")), Is.Null, "a check writes nothing");
+
+            await FileCopy.CheckParityCanBePutBackAsync(folder, "/GOOD.SYMB", b.Source, b.Path("GOOD:SYMB"));
         }
     }
 }

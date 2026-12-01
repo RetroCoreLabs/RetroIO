@@ -19,6 +19,12 @@ namespace RetroIO.Protocols.Tnfs.Server;
 /// TNFS protocol server background service.
 /// Coordinates multiple transports (UDP, TCP, etc.) and TNFS message handling.
 /// </summary>
+/// <remarks>
+/// SINTRAN text parity (the <c>ndfs.parity</c> side-file key) does not apply here: TNFS clients are
+/// 8-bit home computers (Atari, MSX and others through FujiNet), never a SINTRAN machine, so a file is
+/// served with the bytes the host holds. Only the COSMOS file server, whose clients are SINTRAN,
+/// puts the even-parity bit back (see FolderFileStore in RetroIO.Protocols.Xmsg.Ndfs).
+/// </remarks>
 public sealed class TnfsServerService : BackgroundService
 {
     private readonly IEnumerable<ITransport> _transports;

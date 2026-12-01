@@ -195,6 +195,68 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
         return new WriteBackStream(temp, this, sourcePath, mode == FileMode.Append);
     }
 
+    /// <summary>
+    /// Replaces the whole content of a file: the bytes are written to a new file beside it (the name
+    /// followed by <c>.tmp</c>), and only when that is complete is the old file replaced by it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A file source has no rename that replaces a file (<see cref="IFileSource.RenameAsync"/> refuses
+    /// when the new name is taken), so the replace is two calls: the old file is deleted, then the new
+    /// one is renamed to its name. Between the two a reader finds no file at all - never an empty or
+    /// half-written one, which the old open-with-Create-and-write could give. When the new content
+    /// cannot be written, the old file is untouched and the new file is taken away.
+    /// </para>
+    /// <para>
+    /// A source with its own one-step whole-file write (an Azure blob) is better served by its own
+    /// backend; this one only knows the general file-source calls.
+    /// </para>
+    /// </remarks>
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The file path.
+    /// </param>
+    /// <param name="content">
+    /// The new content of the file.
+    /// </param>
+    public void WriteWholeFile(ISecurityContext caller, string path, ReadOnlySpan<byte> content)
+    {
+        if (_readOnly)
+        {
+            throw new UnauthorizedAccessException("The source is read-only: " + ToSource(path) + " cannot be written.");
+        }
+
+        string target = ToSource(path);
+        string temporary = target + SideFile.TemporarySuffix;
+        try
+        {
+            using (MemoryStream bytes = new MemoryStream(content.ToArray(), false))
+            {
+                Run(_source.WriteAsync(temporary, bytes));
+            }
+        }
+        catch
+        {
+            // The old file is untouched; only the new one is taken away. The failure goes on.
+            if (Entry(temporary) != null)
+            {
+                Run(_source.DeleteAsync(temporary));
+            }
+
+            throw;
+        }
+
+        if (Entry(target) != null)
+        {
+            Run(_source.DeleteAsync(target));
+        }
+
+        Run(_source.RenameAsync(temporary, target));
+    }
+
     /// <inheritdoc/>
     public string GetFullPath(string path) => HostPathResolver.Resolve(path, _hostRoot);
 

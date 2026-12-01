@@ -161,7 +161,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <exception cref="FileSourceException">
         /// Thrown as for the copy without options, and with <see cref="FileSourceError.InvalidValue"/>
         /// when the side file asks for parity to be put back on a file that has a byte with bit 7
-        /// already set.
+        /// already set; that is found before anything is written to the target.
         /// </exception>
         public static async Task<FileCopyResult> CopyWithPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, FileCopyOptions options, CancellationToken cancellationToken = default)
         {
@@ -177,10 +177,24 @@ namespace RetroIO.Storage.Core.FileSources
             {
                 // The bytes may change on the way: write them as they are, then let the carry step
                 // change them and write once more, so the parity rule is written once, there.
-                Stream raw = await from.OpenReadAsync(fromPath, cancellationToken).ConfigureAwait(false);
-                await using (raw.ConfigureAwait(false))
+                if (AsksForParity(properties, toCaps))
                 {
-                    await to.WriteAsync(toPath, raw, null, cancellationToken).ConfigureAwait(false);
+                    // Parity is to be put back, so every byte must be 7-bit. That is checked here,
+                    // BEFORE anything is written to the target: a refused copy leaves the target
+                    // as it was (no new file, an old file of that name untouched). Until December
+                    // 2026 the check came in the carry step, after the bytes were already written.
+                    byte[] sourceBytes = await ReadAllAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
+                    ThrowWhenEightBit(sourceBytes, fromPath, toPath, toCaps);
+
+                    await to.WriteAsync(toPath, new MemoryStream(sourceBytes, false), null, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    Stream raw = await from.OpenReadAsync(fromPath, cancellationToken).ConfigureAwait(false);
+                    await using (raw.ConfigureAwait(false))
+                    {
+                        await to.WriteAsync(toPath, raw, null, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 return await CarryPropertiesAsync(from, fromPath, to, toPath, options, cancellationToken).ConfigureAwait(false);
@@ -389,6 +403,73 @@ namespace RetroIO.Storage.Core.FileSources
             List<string> allCarried = new List<string>(changed.Carried);
             allCarried.Add(toCaps.TextParityKey);
             return new FileCopyResult { Carried = allCarried, NotCarried = changed.NotCarried, ParityAdded = true };
+        }
+
+        /// <summary>
+        /// Checks, BEFORE anything is written, that a file can be copied onto a target that stores
+        /// text with parity: when the file's side file asks for the parity to be put back, every byte
+        /// must be 7-bit.
+        /// </summary>
+        /// <param name="from">
+        /// The source the file comes from.
+        /// </param>
+        /// <param name="fromPath">
+        /// The file's path there.
+        /// </param>
+        /// <param name="to">
+        /// The source the copy goes to.
+        /// </param>
+        /// <param name="toPath">
+        /// The path the copy is to have there, for the message.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the operation.
+        /// </param>
+        /// <returns>
+        /// A task that ends when the check is done.
+        /// </returns>
+        /// <remarks>
+        /// <see cref="CopyWithPropertiesAsync(IFileSource, string, IFileSource, string, FileCopyOptions, CancellationToken)"/>
+        /// does this itself. A caller that writes the content itself and then calls
+        /// <see cref="CarryPropertiesAsync(IFileSource, string, IFileSource, string, FileCopyOptions, CancellationToken)"/>
+        /// (RetroCommander) calls this first: the carry step only sees the file after it is written,
+        /// so a refusal there comes too late to keep the target as it was. Nothing is read when the
+        /// target has no parity key or the side file does not ask for parity.
+        /// </remarks>
+        /// <exception cref="FileSourceException">
+        /// Thrown with <see cref="FileSourceError.InvalidValue"/> when the side file asks for parity and
+        /// a byte already has bit 7 set; also when reading fails.
+        /// </exception>
+        public static async Task CheckParityCanBePutBackAsync(IFileSource from, string fromPath, IFileSource to, string toPath, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(from);
+            ArgumentNullException.ThrowIfNull(to);
+            FileSystemCapabilities toCaps = to.Describe().Properties;
+            if (toCaps.TextParityKey.Length == 0 || !Holds(toCaps))
+            {
+                return;
+            }
+
+            IReadOnlyDictionary<string, string>? properties = await ReadPropertiesAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
+            if (!AsksForParity(properties, toCaps))
+            {
+                return;
+            }
+
+            byte[] content = await ReadAllAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
+            ThrowWhenEightBit(content, fromPath, toPath, toCaps);
+        }
+
+        // Refuses bytes that already have bit 7 set when parity is to be put back on them.
+        private static void ThrowWhenEightBit(byte[] content, string fromPath, string toPath, FileSystemCapabilities toCaps)
+        {
+            int eightBit = TextParity.FirstEightBitByte(content);
+            if (eightBit >= 0)
+            {
+                throw new FileSourceException(FileSourceError.InvalidValue, toPath,
+                    "The side file of " + fromPath + " says " + toCaps.TextParityKey + " = true, but byte " + eightBit +
+                    " already has bit 7 set, so even parity cannot be put back. Nothing was written to " + toPath + ".");
+            }
         }
 
         // Whether this copy may take the parity off: asked for, out of a source that stores text

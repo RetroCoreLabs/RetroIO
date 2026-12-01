@@ -250,6 +250,107 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
             Assert.Equal("README.markdown", entry.Name.Name);
             Assert.Null(entry.Name.Type);
         }
+
+        // "HELLO" and CR as SINTRAN stores them, with even parity in bit 7, and as plain host text.
+        private static readonly byte[] PlainText = { 0x48, 0x45, 0x4C, 0x4C, 0x4F, 0x0D };
+        private static readonly byte[] SintranText = { 0x48, 0xC5, 0xCC, 0xCC, 0xCF, 0x8D };
+
+        /// <summary>
+        /// The new content of a .xat file while it is written (NAME.xat.tmp) is never listed and cannot
+        /// be named, like the .xat and .xat.bad files.
+        /// </summary>
+        [Fact]
+        public void XatWorkFile_IsNotListedAndCannotBeNamed()
+        {
+            File.WriteAllText(Path.Combine(_folder, "A.SYMB"), "x");
+            File.WriteAllText(Path.Combine(_folder, "A.SYMB.xat.tmp"), "{}");
+
+            FaFileInfo entry = Assert.Single(_store.ListFiles());
+            Assert.Equal("A", entry.Name.Name);
+            Assert.Equal(FaStoreStatus.BadName, _store.Open("A.SYMB.XAT:TMP", forWrite: false, out ushort _));
+        }
+
+        /// <summary>
+        /// A file whose .xat says <c>ndfs.parity</c> true is read by the SINTRAN client with even parity in
+        /// bit 7, block by block and at any offset.
+        /// </summary>
+        [Fact]
+        public void ParityFile_IsReadWithEvenParityInBit7()
+        {
+            File.WriteAllBytes(Path.Combine(_folder, "TEXT.SYMB"), PlainText);
+            File.WriteAllText(Path.Combine(_folder, "TEXT.SYMB.xat"), "{ \"ndfs.parity\": true }");
+
+            Assert.Equal(FaStoreStatus.Ok, _store.Open("TEXT:SYMB", forWrite: false, out ushort read));
+            byte[] whole = new byte[16];
+            Assert.Equal(FaStoreStatus.Ok, _store.Read(read, 0, whole, out int got));
+            Assert.Equal(SintranText, whole.AsSpan(0, got).ToArray());
+
+            byte[] part = new byte[2];
+            Assert.Equal(FaStoreStatus.Ok, _store.Read(read, 4, part, out int gotPart));
+            Assert.Equal(2, gotPart);
+            Assert.Equal(new byte[] { 0xCF, 0x8D }, part);
+            Assert.Equal(FaStoreStatus.Ok, _store.Close(read));
+        }
+
+        /// <summary>
+        /// Bytes written to a parity file have bit 7 taken off before they are stored, and the key stays.
+        /// </summary>
+        [Fact]
+        public void ParityFile_WrittenBytesAreStoredWithoutBit7_AndTheKeyStays()
+        {
+            File.WriteAllBytes(Path.Combine(_folder, "TEXT.SYMB"), PlainText);
+            File.WriteAllText(Path.Combine(_folder, "TEXT.SYMB.xat"), "{ \"ndfs.parity\": true }");
+
+            Assert.Equal(FaStoreStatus.Ok, _store.Open("TEXT:SYMB", forWrite: true, out ushort write));
+            Assert.Equal(FaStoreStatus.Ok, _store.Write(write, PlainText.Length, SintranText));
+            Assert.Equal(FaStoreStatus.Ok, _store.Close(write));
+
+            byte[] stored = File.ReadAllBytes(Path.Combine(_folder, "TEXT.SYMB"));
+            Assert.Equal(PlainText.Length * 2, stored.Length);
+            for (int i = 0; i < stored.Length; i++)
+            {
+                Assert.Equal(PlainText[i % PlainText.Length], stored[i]);
+            }
+
+            Assert.Contains("\"ndfs.parity\": true", File.ReadAllText(Path.Combine(_folder, "TEXT.SYMB.xat")));
+        }
+
+        /// <summary>
+        /// A new file whose bytes all have even parity at close is SINTRAN text: it is stored without the
+        /// bit and its .xat gets the key, as a copy off a SINTRAN pack would.
+        /// </summary>
+        [Fact]
+        public void NewFile_AllEvenParity_IsStoredWithoutBit7_AndGetsTheKey()
+        {
+            Assert.Equal(FaStoreStatus.Ok, _store.Open("NEW:SYMB", forWrite: true, out ushort write));
+            Assert.Equal(FaStoreStatus.Ok, _store.Write(write, 0, SintranText));
+            Assert.Equal(FaStoreStatus.Ok, _store.Close(write));
+
+            Assert.Equal(PlainText, File.ReadAllBytes(Path.Combine(_folder, "NEW.SYMB")));
+            Assert.Contains("\"ndfs.parity\": true", File.ReadAllText(Path.Combine(_folder, "NEW.SYMB.xat")));
+
+            // And the client reads it back as it wrote it.
+            Assert.Equal(FaStoreStatus.Ok, _store.Open("NEW:SYMB", forWrite: false, out ushort read));
+            byte[] back = new byte[SintranText.Length];
+            Assert.Equal(FaStoreStatus.Ok, _store.Read(read, 0, back, out int _));
+            Assert.Equal(SintranText, back);
+            Assert.Equal(FaStoreStatus.Ok, _store.Close(read));
+        }
+
+        /// <summary>
+        /// A new file with a byte of odd parity is not SINTRAN text: stored as written, no key.
+        /// </summary>
+        [Fact]
+        public void NewFile_WithAnOddByte_IsStoredAsWritten_WithoutTheKey()
+        {
+            byte[] mixed = { 0x48, 0x45, 0x01 };
+            Assert.Equal(FaStoreStatus.Ok, _store.Open("MIX:DATA", forWrite: true, out ushort write));
+            Assert.Equal(FaStoreStatus.Ok, _store.Write(write, 0, mixed));
+            Assert.Equal(FaStoreStatus.Ok, _store.Close(write));
+
+            Assert.Equal(mixed, File.ReadAllBytes(Path.Combine(_folder, "MIX.DATA")));
+            Assert.False(File.Exists(Path.Combine(_folder, "MIX.DATA.xat")));
+        }
     }
 
     /// <summary>

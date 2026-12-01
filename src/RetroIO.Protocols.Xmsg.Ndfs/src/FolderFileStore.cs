@@ -11,6 +11,7 @@ using System.IO;
 
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Core.FileSources;
 
 namespace RetroIO.Protocols.Xmsg.Ndfs
 {
@@ -176,9 +177,36 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// they are never how a file is asked for. Note also that a file number is 16-bit (4096 files
     /// per user as 16 object blocks of 256) - anything that narrows one to 8 bits is a bug.
     /// </para>
+    /// <para><b>SINTRAN text parity</b></para>
+    /// <para>
+    /// SINTRAN III keeps text with even parity in bit 7 of every byte. A host copy of such a file may
+    /// have that bit taken off, and then its .xat side file holds the SINTRAN parity key
+    /// (<see cref="FileSystemCapabilities.TextParityKey"/> of NDFS, <c>ndfs.parity</c>) as true. Every
+    /// client of this store is a SINTRAN machine, so for such a file the bit is put back on every byte
+    /// read (<see cref="TextParity.Add"/>) and taken off every byte written
+    /// (<see cref="TextParity.Strip"/>); the key stays. A file that is new (missing or empty when
+    /// opened for writing) and has no key gets the same test a copy off a SINTRAN pack gets
+    /// (<see cref="TextParity.IsEvenThroughout"/>): when every byte it holds at close has even parity,
+    /// the bit is taken off and the key is set to true. Otherwise its bytes stay as written.
+    /// </para>
+    /// <para>
+    /// A store whose storage declares the parity key itself (a SINTRAN disk image served through
+    /// its file source) already holds the bytes exactly as SINTRAN does, so nothing is added or taken
+    /// off there: doing it would put the parity on twice.
+    /// </para>
     /// </remarks>
     public sealed class FolderFileStore : IFaFileStore
     {
+        // The side-file key that says "this host copy is SINTRAN text with its even-parity bit 7 taken
+        // off". It is not named here: SINTRAN's own storage (NDFS) declares it, as
+        // FileSystemCapabilities.TextParityKey, and FileCopy writes it on a copy out of a SINTRAN pack.
+        // The driver's capabilities need no mounted image.
+        private static readonly string SintranParityKey = new RetroIO.Storage.Ndfs.Drivers.NdfsDriver().GetCapabilities().TextParityKey;
+
+        // The .xat files of a local folder served straight from disk (no backend) are read and written
+        // through the local backend, the same code every other local .xat goes through.
+        private static readonly LocalFileSystemBackend LocalSideFiles = new LocalFileSystemBackend();
+
         private readonly string _root;
 
         // Null for a local folder, which keeps the exact FileStream sharing it always had (a file being
@@ -518,9 +546,20 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 }
 
                 FileStream stream;
+                bool parity;
+                bool newFile;
                 try
                 {
+                    // A file that is missing or empty now is new: at close it gets the parity test.
+                    newFile = forWrite && (!HostFileExists(path!) || HostFileLength(path!) == 0);
+                    parity = KeepsTextWithoutParity(path!);
                     stream = OpenHostFile(path!, forWrite);
+                }
+                catch (ArgumentException)
+                {
+                    // The side file holds the parity key with a value that is not true or false: the
+                    // file cannot be served right either way, so the client is told it failed.
+                    return FaStoreStatus.IoError;
                 }
                 catch (UnauthorizedAccessException refused) when (RightsCheckingFileSystemBackend.TryGetRefusedOperation(refused, out FileOperation operation))
                 {
@@ -536,7 +575,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 }
 
                 handle = _counters.NextHandle++;
-                _open[handle] = new OpenFile(stream, forWrite, FileNumberFor(name!));
+                _open[handle] = new OpenFile(stream, forWrite, FileNumberFor(name!), path!, parity, newFile && !parity);
                 return FaStoreStatus.Ok;
             }
         }
@@ -559,8 +598,46 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                     return FaStoreStatus.NotOpen;
                 }
 
-                file!.Stream.Dispose();
                 _open.Remove(handle);
+                if (!file!.TestParityAtClose)
+                {
+                    file.Stream.Dispose();
+                    return FaStoreStatus.Ok;
+                }
+
+                // A new file: when every byte it now holds has even parity, it is SINTRAN text. The
+                // bit is taken off before the stream closes (a file source sends the file on close),
+                // and the side file says so once the file is there.
+                bool stripped;
+                try
+                {
+                    try
+                    {
+                        stripped = StripWhenEvenThroughout(file.Stream);
+                    }
+                    finally
+                    {
+                        file.Stream.Dispose();
+                    }
+
+                    if (stripped)
+                    {
+                        MarkKeptWithoutParity(file.Path);
+                    }
+                }
+                catch (UnauthorizedAccessException refused) when (RightsCheckingFileSystemBackend.TryGetRefusedOperation(refused, out FileOperation operation))
+                {
+                    return StatusFor(operation);
+                }
+                catch (IOException)
+                {
+                    return FaStoreStatus.IoError;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return FaStoreStatus.IoError;
+                }
+
                 return FaStoreStatus.Ok;
             }
         }
@@ -617,6 +694,13 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                     }
 
                     bytesRead = total;
+
+                    // SINTRAN text kept here without its parity bit: the SINTRAN client gets it back.
+                    if (file.Parity)
+                    {
+                        TextParity.Add(destination.Slice(0, total));
+                    }
+
                     return FaStoreStatus.Ok;
                 }
                 catch (IOException)
@@ -658,7 +742,28 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 try
                 {
                     file.Stream.Position = offset;
-                    file.Stream.Write(source);
+                    if (file.Parity)
+                    {
+                        // SINTRAN text kept here without its parity bit: the bit is taken off a copy
+                        // of the client's bytes before they are stored.
+                        byte[] rented = System.Buffers.ArrayPool<byte>.Shared.Rent(source.Length);
+                        try
+                        {
+                            Span<byte> plain = rented.AsSpan(0, source.Length);
+                            source.CopyTo(plain);
+                            TextParity.Strip(plain);
+                            file.Stream.Write(plain);
+                        }
+                        finally
+                        {
+                            System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+                        }
+                    }
+                    else
+                    {
+                        file.Stream.Write(source);
+                    }
+
                     file.Stream.Flush();
                     return FaStoreStatus.Ok;
                 }
@@ -781,7 +886,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             string hostName = name.Type == null ? name.Name : name.Name + "." + name.Type;
 
             // A client must not reach a metadata file by naming it, for example as NAME:XAT.
-            if (XatSidecar.IsXatName(hostName) || XatSidecar.IsDamagedXatName(hostName))
+            if (XatSidecar.IsHiddenName(hostName))
             {
                 return false;
             }
@@ -1016,10 +1121,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         {
             string fileName = Path.GetFileName(path);
 
-            // A .xat file holds the metadata of the file beside it, and a .xat.bad one is a damaged
-            // copy kept for a person to look at. Neither is a SINTRAN file, so neither is ever listed
+            // A .xat file holds the metadata of the file beside it, a .xat.bad one is a damaged copy kept for a
+            // person to look at, and a .xat.tmp one is the new content of a .xat file while it is written. None of them is a SINTRAN file, so none is ever listed
             // (Ronny, 2026-11-22: metadata files that do "not show in the listing").
-            if (XatSidecar.IsXatName(fileName) || XatSidecar.IsDamagedXatName(fileName))
+            if (XatSidecar.IsHiddenName(fileName))
             {
                 return null;
             }
@@ -1042,6 +1147,121 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             return new FaFileName(null, bare, type);
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the storage keeps text as SINTRAN does, with the parity bit in
+        /// the bytes: it declares the parity key itself (a SINTRAN disk image). Nothing is added or
+        /// taken off there.
+        /// </summary>
+        private bool StorageHoldsSintranBytes
+        {
+            get { return _backend != null && _backend.GetAttributeCapabilities().TextParityKey.Length > 0; }
+        }
+
+        /// <summary>
+        /// Tells whether a file is SINTRAN text kept here without its parity bit: its side file holds the
+        /// SINTRAN parity key as true.
+        /// </summary>
+        /// <param name="path">
+        /// The host path.
+        /// </param>
+        /// <returns>
+        /// True when the bit is to be put back on reads and taken off writes.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the key is there with a value that is not true or false.
+        /// </exception>
+        private bool KeepsTextWithoutParity(string path)
+        {
+            if (SintranParityKey.Length == 0 || StorageHoldsSintranBytes)
+            {
+                return false;
+            }
+
+            IDictionary<string, object>? properties = _backend == null
+                ? XatSidecar.Read(LocalSideFiles, _caller, path)
+                : _backend.GetObjectProperties(_caller, path);
+            return ExtendedAttributeValues.TryGetBool(properties, SintranParityKey, out bool value) && value;
+        }
+
+        /// <summary>
+        /// Sets the SINTRAN parity key to true in a file's side file, keeping every other property.
+        /// </summary>
+        /// <param name="path">
+        /// The host path.
+        /// </param>
+        private void MarkKeptWithoutParity(string path)
+        {
+            IDictionary<string, object>? old = _backend == null
+                ? XatSidecar.Read(LocalSideFiles, _caller, path)
+                : _backend.GetObjectProperties(_caller, path);
+            Dictionary<string, object> properties = old == null
+                ? new Dictionary<string, object>(StringComparer.Ordinal)
+                : new Dictionary<string, object>(old, StringComparer.Ordinal);
+            properties[SintranParityKey] = true;
+            if (_backend == null)
+            {
+                XatSidecar.Write(LocalSideFiles, _caller, path, properties);
+            }
+            else
+            {
+                _backend.SetObjectProperties(_caller, path, properties);
+            }
+        }
+
+        /// <summary>
+        /// Takes the parity bit off a new file's bytes when every byte has even parity, the rule a copy
+        /// off a SINTRAN pack uses (<see cref="TextParity.IsEvenThroughout"/>).
+        /// </summary>
+        /// <param name="stream">
+        /// The open file, readable and writable.
+        /// </param>
+        /// <returns>
+        /// True when the bit was taken off; false when the file is empty, or a byte has odd parity
+        /// (it is not SINTRAN text and stays as written).
+        /// </returns>
+        private bool StripWhenEvenThroughout(FileStream stream)
+        {
+            if (StorageHoldsSintranBytes || SintranParityKey.Length == 0)
+            {
+                return false;
+            }
+
+            long length = stream.Length;
+            if (length == 0 || length > Array.MaxLength)
+            {
+                return false;
+            }
+
+            byte[] bytes = new byte[length];
+            stream.Position = 0;
+            stream.ReadExactly(bytes);
+            if (!TextParity.IsEvenThroughout(bytes))
+            {
+                return false;
+            }
+
+            TextParity.Strip(bytes);
+            stream.Position = 0;
+            stream.Write(bytes);
+            stream.Flush();
+            return true;
+        }
+
+        /// <summary>
+        /// Reads a file's length.
+        /// </summary>
+        /// <param name="path">
+        /// The host path.
+        /// </param>
+        /// <returns>
+        /// The length in bytes.
+        /// </returns>
+        private long HostFileLength(string path)
+        {
+            GetHostInfo(path, out long length, out DateTime _);
+            return length;
         }
 
         /// <summary>
@@ -1104,12 +1324,41 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             /// <param name="fileNumber">
             /// The file's stable number.
             /// </param>
-            public OpenFile(FileStream stream, bool forWrite, ushort fileNumber)
+            /// <param name="path">
+            /// The host path.
+            /// </param>
+            /// <param name="parity">
+            /// Whether the file is SINTRAN text kept without its parity bit.
+            /// </param>
+            /// <param name="testParityAtClose">
+            /// Whether the file is new and gets the parity test when it is closed.
+            /// </param>
+            public OpenFile(FileStream stream, bool forWrite, ushort fileNumber, string path, bool parity, bool testParityAtClose)
             {
                 Stream = stream;
                 ForWrite = forWrite;
                 FileNumber = fileNumber;
+                Path = path;
+                Parity = parity;
+                TestParityAtClose = testParityAtClose;
             }
+
+            /// <summary>
+            /// Gets the host path.
+            /// </summary>
+            public string Path { get; }
+
+            /// <summary>
+            /// Gets a value indicating whether the file is SINTRAN text kept without its parity bit:
+            /// the bit is put back on reads and taken off writes.
+            /// </summary>
+            public bool Parity { get; }
+
+            /// <summary>
+            /// Gets a value indicating whether the file was new when opened for writing and gets the
+            /// parity test when it is closed.
+            /// </summary>
+            public bool TestParityAtClose { get; }
 
             /// <summary>
             /// Gets the underlying stream.

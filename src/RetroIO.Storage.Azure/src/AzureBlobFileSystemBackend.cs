@@ -491,6 +491,33 @@ public sealed class AzureBlobFileSystemBackend : IFileSystemBackend
     }
 
     /// <summary>
+    /// Replaces the whole content of a file with one blob upload that replaces the whole blob.
+    /// </summary>
+    /// <remarks>
+    /// A single upload of a block blob is one step in Azure: a reader gets the old blob until the new
+    /// one is complete, then the new one, never a half-written blob. The bytes go straight from memory,
+    /// with no temporary file. The old way (<see cref="OpenFile"/> with <see cref="FileMode.Create"/>)
+    /// wrote a temporary file and uploaded it when the stream closed, so a write that failed half way
+    /// still uploaded the half it had.
+    /// </remarks>
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    /// <param name="content">
+    /// The new content of the file.
+    /// </param>
+    public void WriteWholeFile(ISecurityContext caller, string path, ReadOnlySpan<byte> content)
+    {
+        BlobClient blobClient = _containerClient.GetBlobClient(NormalizePath(path));
+        using MemoryStream bytes = new MemoryStream(content.ToArray(), false);
+        blobClient.Upload(bytes, overwrite: true);
+    }
+
+    /// <summary>
     /// Get the full path (normalized)
     /// </summary>
     public string GetFullPath(string path)

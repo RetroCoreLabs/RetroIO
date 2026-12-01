@@ -354,7 +354,7 @@ public static class AcornAttributeStore
     /// The name of the directory entry.
     /// </param>
     /// <returns>
-    /// True when the name ends in <c>.xat</c> or <c>.xat.bad</c> (a damaged .xat file that was moved aside).
+    /// True when the name ends in <c>.xat</c>, <c>.xat.bad</c> (a damaged .xat file that was moved aside) or <c>.xat.tmp</c> (the new content of a .xat file while it is written).
     /// </returns>
     /// <remarks>
     /// The side file is kept out of sight because an Acorn name cannot hold a dot (the dot is a directory
@@ -362,7 +362,7 @@ public static class AcornAttributeStore
     /// </remarks>
     public static bool IsStoreName(string name)
     {
-        return XatSidecar.IsXatName(name) || XatSidecar.IsDamagedXatName(name);
+        return XatSidecar.IsHiddenName(name);
     }
 
     // Returns the bag of the object, or null when it has none.
