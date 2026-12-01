@@ -57,6 +57,15 @@ change from an anonymous session) answers **EACCES, 0x09, "Permission denied"**,
 return codes at the end of the TNFS protocol text. The protocol has no code of its own for a refused
 mount.
 
+## What a session is tied to
+
+After MOUNT, a session is tied to its session number and to the client's IP address. A request with
+the right number from another address is refused with EBADSESSION. The UDP port is not checked: the
+reference server tnfsd does not check it either, and FujiNet opens a new socket for each request, so
+its port can change. This means someone on the network who can fake a logged-in client's address can
+use that client's session. TNFS has nothing else to tie a session to, so keep a TNFS server with
+logins on a network you trust.
+
 ## Where it is set
 
 | Setting | `tnfs-config.json` | Start-up override | Management API |
