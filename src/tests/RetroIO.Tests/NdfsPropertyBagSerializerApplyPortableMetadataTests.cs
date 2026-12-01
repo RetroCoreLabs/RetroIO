@@ -122,6 +122,7 @@ namespace RetroIO.Tests
             NdfsPropertyBagKeys.PagesInFile,
             NdfsPropertyBagKeys.BytesInFile,
             NdfsPropertyBagKeys.ReservingUserDirectoryIndex,
+            NdfsPropertyBagKeys.ReservingUserName,
         };
 
         /// <summary>
@@ -143,6 +144,11 @@ namespace RetroIO.Tests
             NdfsPropertyBagKeys.DirectoryIndex,
             NdfsPropertyBagKeys.DefaultFileAccess,
             NdfsPropertyBagKeys.Friends,
+            NdfsPropertyBagKeys.FriendsOriginal,
+
+            // Parity is written by FileCopy into a side file, never by SerializeObjectEntry, and
+            // the disk keeps no such field: it says the host copy had bit 7 taken off.
+            NdfsPropertyBagKeys.Parity,
             NdfsPropertyBagKeys.AccessPermissionString,
             NdfsPropertyBagKeys.FileTypeString,
             NdfsPropertyBagKeys.IsVersioned,
@@ -237,6 +243,7 @@ namespace RetroIO.Tests
                 [NdfsPropertyBagKeys.PagesInFile] = 2015u,
                 [NdfsPropertyBagKeys.BytesInFile] = 2016u,
                 [NdfsPropertyBagKeys.ReservingUserDirectoryIndex] = 2017u,
+                [NdfsPropertyBagKeys.ReservingUserName] = "SENTINELRES",
             };
 
             // Sanity: this test must cover exactly the portable + structural key sets, no more,

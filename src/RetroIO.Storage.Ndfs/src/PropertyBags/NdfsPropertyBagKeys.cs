@@ -179,6 +179,32 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         public const string ReservingUserDirectoryIndex = Prefix + "reserving_user_directory";
 
         /// <summary>
+        /// The name of the last user that reserved the file: the user on this pack whose user index
+        /// is <see cref="UserIndexOfReservingUser"/>.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// A .xat file names users by name, never only by a number that depends on the order the
+        /// users were created (owner's decision, 2026-12-01); the numbers stay in
+        /// <see cref="UserIndexOfReservingUser"/> and <see cref="ReservingUserDirectoryIndex"/> as
+        /// they were on the pack.
+        /// </para>
+        /// <para>
+        /// The name is looked up by user index in the user list of the pack the file is read from.
+        /// Byte 32 (the main-directory index) is not used for the lookup: the pack does not record
+        /// which main-directory index SINTRAN gave it, so a reservation made by a user of another
+        /// main directory would be named after this pack's user with the same index. Empty when this
+        /// pack has no user with that index.
+        /// </para>
+        /// <para>
+        /// On import the name is read first and turned back into a user index on the target pack;
+        /// when it is missing, empty or not a user there, <see cref="UserIndexOfReservingUser"/> is
+        /// used, as in exports made before December 2026.
+        /// </para>
+        /// </remarks>
+        public const string ReservingUserName = Prefix + "reserving_user_name";
+
+        /// <summary>
         /// How many times the file is open right now, from bytes 36-37 of the entry.
         /// </summary>
         /// <remarks>
@@ -360,12 +386,28 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         // Friend list (stored as JSON array)
 
         /// <summary>
-        /// The user's friend list, flattened to a string.
+        /// The user's friend list by name, with each friend's rights in SINTRAN letters, for example
+        /// <c>GUEST=RWA,OPER=R</c>.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// The user entry holds eight friend slots of two bytes each at bytes 48-63. Only the slots
-        /// in use are written out, as <c>index:bits</c> pairs separated by commas, and reading the
+        /// The user entry holds eight friend slots of two bytes each at bytes 48-63: bit 15 in use,
+        /// bits 12-8 D C A W R, bits 7-0 the friend's user index. Only the slots in use are written,
+        /// as <c>NAME=LETTERS</c> separated by commas; the letters are R W A C D in that order, or
+        /// <c>N</c> for none (the letters of @SET-FRIEND-ACCESS, SINTRAN III Reference Manual
+        /// ND-60.128.5). The name is the friend's user name on the pack the entry was read from.
+        /// </para>
+        /// <para>
+        /// A .xat file names users by name, never only by a number that depends on the order users
+        /// were created (owner's decision, 2026-12-01). The numbers are kept in
+        /// <see cref="FriendsOriginal"/>. A friend whose user index has no user on the pack is
+        /// written with its index in place of the name (<c>12=RWA</c>).
+        /// </para>
+        /// <para>
+        /// Exports made before December 2026 hold <c>index:bits</c> pairs here instead (the form now
+        /// in <see cref="FriendsOriginal"/>); the import tells the two apart by the <c>=</c> and
+        /// still reads the old form. On import a name is turned back into the user index it has on
+        /// the target pack; a name that is not a user there fails the import by name. Reading the
         /// string back always yields eight slots with the unused ones cleared.
         /// </para>
         /// <para>
@@ -374,6 +416,19 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         /// </para>
         /// </remarks>
         public const string Friends = Prefix + "friends";
+
+        /// <summary>
+        /// The user's friend list as the numbers stored on the pack: <c>index:bits</c> pairs,
+        /// separated by commas, the form <see cref="Friends"/> held before December 2026.
+        /// </summary>
+        /// <remarks>
+        /// <c>index</c> is the friend's user index (bits 7-0 of the slot word) and <c>bits</c> the
+        /// whole 16-bit slot word in decimal: bit 15 in use, bits 12-8 D C A W R, bits 7-0 the index
+        /// again. Kept for completeness; the user index depends on the order users were created on
+        /// that pack, so it means nothing on another pack. <see cref="Friends"/>, by name, is what an
+        /// import reads first.
+        /// </remarks>
+        public const string FriendsOriginal = Prefix + "friends_original";
 
         // Computed/derived properties
 
@@ -421,6 +476,30 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         public const string VersionCount = Prefix + "version_count";
 
         /// <summary>
+        /// Whether the file is stored with even parity in bit 7 on SINTRAN, as a <c>bool</c>; on
+        /// the host the copy is kept without it.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// SINTRAN stores text with even parity in bit 7 of every byte: bit 7 is set when the low
+        /// seven bits hold an odd number of ones, so every byte has an even number of ones.
+        /// <c>true</c> means the host copy beside this .xat had that bit taken off when it was
+        /// copied out of an NDFS disk image, so a host program reads plain 7-bit text; a copy back
+        /// into an NDFS image puts the bit back on every byte. <c>false</c> or missing means the
+        /// bytes on the host are the bytes on the pack.
+        /// </para>
+        /// <para>
+        /// Written only by a copy-out that was asked to take the parity off (an option, off by
+        /// default, <c>FileCopyOptions.StripTextParity</c>). A file where not every byte has even
+        /// parity is never changed and gets no <c>true</c> here; the copy says so in its result. Not
+        /// a field of the object entry: SINTRAN keeps no such flag, the parity is in the bytes
+        /// themselves. The NDFS driver names this key as its
+        /// <c>FileSystemCapabilities.TextParityKey</c>.
+        /// </para>
+        /// </remarks>
+        public const string Parity = Prefix + "parity";
+
+        /// <summary>
         /// Checks if a property key is an NDFS-specific key.
         /// </summary>
         /// <param name="key">
@@ -455,8 +534,8 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
                 PagesInFile, BytesInFile, Holes,
                 UserFlags, EnterCount, Password, UserDateCreated,
                 LastDateEntered, PagesReserved, PagesUsed,
-                DirectoryIndex, DefaultFileAccess, Friends,
-                AccessPermissionString, FileTypeString, IsVersioned, VersionCount
+                DirectoryIndex, DefaultFileAccess, Friends, FriendsOriginal, ReservingUserName,
+                AccessPermissionString, FileTypeString, IsVersioned, VersionCount, Parity
             };
         }
     }

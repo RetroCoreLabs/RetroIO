@@ -33,6 +33,49 @@ namespace RetroIO.Storage.Core.FileSources
         /// Gets the path of the side file written beside the copy, or empty when none was.
         /// </summary>
         public string SideFilePath { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets whether bit 7 (even parity) was taken off every byte of the copy, on the way out
+        /// of a source with a <see cref="FileSystemCapabilities.TextParityKey"/>.
+        /// </summary>
+        public bool ParityStripped { get; init; }
+
+        /// <summary>
+        /// Gets whether bit 7 (even parity) was put back on every byte of the copy, on the way
+        /// into a source with a <see cref="FileSystemCapabilities.TextParityKey"/>.
+        /// </summary>
+        public bool ParityAdded { get; init; }
+
+        /// <summary>
+        /// Gets what the copy has to say about the parity, for the person who asked: for example
+        /// that a file was not stripped because not every byte has even parity. Empty when there is
+        /// nothing to say.
+        /// </summary>
+        public string ParityNote { get; init; } = string.Empty;
+    }
+
+    /// <summary>
+    /// Choices for a copy with properties.
+    /// </summary>
+    public sealed class FileCopyOptions
+    {
+        /// <summary>
+        /// Gets the options of a plain copy: nothing changed in the bytes.
+        /// </summary>
+        public static FileCopyOptions Default { get; } = new FileCopyOptions();
+
+        /// <summary>
+        /// Gets whether a copy off a source with a <see cref="FileSystemCapabilities.TextParityKey"/>
+        /// (an NDFS disk image) into a place that keeps a side file takes the even-parity bit 7 off
+        /// a text file. Off by default.
+        /// </summary>
+        /// <remarks>
+        /// Only a file where every byte has even parity is changed; the side file then holds the
+        /// source's parity key as <c>true</c>, and a copy back onto such a source puts the bit
+        /// back. A file where not every byte has even parity (a mixed or binary file) is copied as
+        /// it is, without the key, and <see cref="FileCopyResult.ParityNote"/> says so.
+        /// </remarks>
+        public bool StripTextParity { get; init; }
     }
 
     /// <summary>
@@ -86,14 +129,63 @@ namespace RetroIO.Storage.Core.FileSources
         /// cannot be read. A property refused by the target's check fails the copy after the file is
         /// written, with the reason, rather than leaving it without saying so.
         /// </exception>
-        public static async Task<FileCopyResult> CopyWithPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, CancellationToken cancellationToken = default)
+        public static Task<FileCopyResult> CopyWithPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, CancellationToken cancellationToken = default)
+        {
+            return CopyWithPropertiesAsync(from, fromPath, to, toPath, FileCopyOptions.Default, cancellationToken);
+        }
+
+        /// <summary>
+        /// Copies one file and its properties, with choices.
+        /// </summary>
+        /// <param name="from">
+        /// The source to copy from.
+        /// </param>
+        /// <param name="fromPath">
+        /// The file's path there.
+        /// </param>
+        /// <param name="to">
+        /// The source to copy to.
+        /// </param>
+        /// <param name="toPath">
+        /// The copy's path there.
+        /// </param>
+        /// <param name="options">
+        /// The choices, such as <see cref="FileCopyOptions.StripTextParity"/>.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the operation.
+        /// </param>
+        /// <returns>
+        /// What happened to the properties and the parity.
+        /// </returns>
+        /// <exception cref="FileSourceException">
+        /// Thrown as for the copy without options, and with <see cref="FileSourceError.InvalidValue"/>
+        /// when the side file asks for parity to be put back on a file that has a byte with bit 7
+        /// already set.
+        /// </exception>
+        public static async Task<FileCopyResult> CopyWithPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, FileCopyOptions options, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(from);
             ArgumentNullException.ThrowIfNull(to);
+            ArgumentNullException.ThrowIfNull(options);
             FileSystemCapabilities toCaps = to.Describe().Properties;
             IReadOnlyDictionary<string, string>? properties = Holds(toCaps)
                 ? await ReadPropertiesAsync(from, fromPath, cancellationToken).ConfigureAwait(false)
                 : null;
+
+            if (MayStrip(from.Describe().Properties, toCaps, options) || AsksForParity(properties, toCaps))
+            {
+                // The bytes may change on the way: write them as they are, then let the carry step
+                // change them and write once more, so the parity rule is written once, there.
+                Stream raw = await from.OpenReadAsync(fromPath, cancellationToken).ConfigureAwait(false);
+                await using (raw.ConfigureAwait(false))
+                {
+                    await to.WriteAsync(toPath, raw, null, cancellationToken).ConfigureAwait(false);
+                }
+
+                return await CarryPropertiesAsync(from, fromPath, to, toPath, options, cancellationToken).ConfigureAwait(false);
+            }
+
             Dictionary<string, string>? restore = properties == null ? null : WrittenBack(properties, toCaps);
 
             // Into a disk: the content and the properties a write puts back go in one write.
@@ -113,7 +205,7 @@ namespace RetroIO.Storage.Core.FileSources
 
         /// <summary>
         /// Carries a file's properties onto a copy that is already written, by the same rule as
-        /// <see cref="CopyWithPropertiesAsync"/>.
+        /// <see cref="CopyWithPropertiesAsync(IFileSource, string, IFileSource, string, CancellationToken)"/>.
         /// </summary>
         /// <param name="from">
         /// The source the file came from.
@@ -147,18 +239,95 @@ namespace RetroIO.Storage.Core.FileSources
         /// <exception cref="FileSourceException">
         /// Thrown when reading or setting a property fails, or a side file is there but cannot be read.
         /// </exception>
-        public static async Task<FileCopyResult> CarryPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, CancellationToken cancellationToken = default)
+        public static Task<FileCopyResult> CarryPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, CancellationToken cancellationToken = default)
+        {
+            return CarryPropertiesAsync(from, fromPath, to, toPath, FileCopyOptions.Default, cancellationToken);
+        }
+
+        /// <summary>
+        /// Carries a file's properties onto a copy that is already written, by the same rule as
+        /// <see cref="CopyWithPropertiesAsync(IFileSource, string, IFileSource, string, FileCopyOptions, CancellationToken)"/>,
+        /// with choices.
+        /// </summary>
+        /// <param name="from">
+        /// The source the file came from.
+        /// </param>
+        /// <param name="fromPath">
+        /// The file's path there.
+        /// </param>
+        /// <param name="to">
+        /// The source the copy is on.
+        /// </param>
+        /// <param name="toPath">
+        /// The path the copy is stored under there.
+        /// </param>
+        /// <param name="options">
+        /// The choices, such as <see cref="FileCopyOptions.StripTextParity"/>.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the operation.
+        /// </param>
+        /// <returns>
+        /// What happened to the properties and the parity.
+        /// </returns>
+        /// <remarks>
+        /// <para>
+        /// The parity rule, for a source that declares a <see cref="FileSystemCapabilities.TextParityKey"/>
+        /// (an NDFS disk image):
+        /// </para>
+        /// <list type="bullet">
+        ///   <item><description>Out of it into a place that keeps a side file, with
+        ///   <see cref="FileCopyOptions.StripTextParity"/>: when every byte of the copy has even
+        ///   parity, bit 7 is taken off every byte, the copy is written again, and the side file
+        ///   holds the key as <c>true</c>. Otherwise the copy is left as it is, the key is not
+        ///   written, and <see cref="FileCopyResult.ParityNote"/> says why.</description></item>
+        ///   <item><description>Into it, from a side file that holds the key as <c>true</c>: bit 7
+        ///   is set on every byte so that each has even parity, and the copy is written
+        ///   again.</description></item>
+        /// </list>
+        /// </remarks>
+        /// <exception cref="FileSourceException">
+        /// Thrown when reading or setting a property fails, or a side file is there but cannot be
+        /// read; with <see cref="FileSourceError.InvalidValue"/> when the side file asks for parity
+        /// on a copy that has a byte with bit 7 set (the copy is then left as the caller wrote it).
+        /// </exception>
+        public static async Task<FileCopyResult> CarryPropertiesAsync(IFileSource from, string fromPath, IFileSource to, string toPath, FileCopyOptions options, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(from);
             ArgumentNullException.ThrowIfNull(to);
+            ArgumentNullException.ThrowIfNull(options);
             FileSystemCapabilities fromCaps = from.Describe().Properties;
             FileSystemCapabilities toCaps = to.Describe().Properties;
 
             IReadOnlyDictionary<string, string>? properties = await ReadPropertiesAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
 
+            // Out of a disk that stores text with parity: take it off when asked and when every
+            // byte has it; the side file then says so.
+            bool stripped = false;
+            string parityNote = string.Empty;
+            if (MayStrip(fromCaps, toCaps, options))
+            {
+                byte[] bytes = await ReadAllAsync(to, toPath, cancellationToken).ConfigureAwait(false);
+                if (TextParity.IsEvenThroughout(bytes))
+                {
+                    TextParity.Strip(bytes);
+                    await to.WriteAsync(toPath, new MemoryStream(bytes, false), null, cancellationToken).ConfigureAwait(false);
+                    Dictionary<string, string> withParity = properties == null
+                        ? new Dictionary<string, string>(StringComparer.Ordinal)
+                        : new Dictionary<string, string>(properties, StringComparer.Ordinal);
+                    withParity[fromCaps.TextParityKey] = "true";
+                    properties = withParity;
+                    stripped = true;
+                }
+                else
+                {
+                    parityNote = "Not every byte of " + fromPath + " has even parity in bit 7, so it is not a SINTRAN text file: copied as it is, parity not taken off.";
+                }
+            }
+
             if (properties == null || properties.Count == 0)
             {
-                return new FileCopyResult();
+                return new FileCopyResult { ParityNote = parityNote };
             }
 
             List<string> carried = new List<string>();
@@ -167,7 +336,8 @@ namespace RetroIO.Storage.Core.FileSources
             {
                 // A place without properties keeps them all beside the copy, in the source's own
                 // kinds, so nothing is lost on the way back.
-                await SideFile.WriteAsync(to, toPath, properties, Holds(fromCaps) ? fromCaps : null, cancellationToken).ConfigureAwait(false);
+                FileSystemCapabilities? kinds = Holds(fromCaps) ? WithParityKind(fromCaps) : null;
+                await SideFile.WriteAsync(to, toPath, properties, kinds, cancellationToken).ConfigureAwait(false);
                 using IEnumerator<KeyValuePair<string, string>> all = properties.GetEnumerator();
                 while (all.MoveNext())
                 {
@@ -175,27 +345,113 @@ namespace RetroIO.Storage.Core.FileSources
                 }
 
                 SideFile.Split(toPath, out string folder, out string name);
-                return new FileCopyResult { Carried = carried, SideFilePath = SideFile.Join(folder, SideFile.NameFor(name)) };
+                return new FileCopyResult { Carried = carried, SideFilePath = SideFile.Join(folder, SideFile.NameFor(name)), ParityStripped = stripped, ParityNote = parityNote };
+            }
+
+            // Into a disk that stores text with parity, from a side file that says the host copy
+            // had it taken off: put it back. The key itself is used up here, not set on the disk.
+            bool addParity = AsksForParity(properties, toCaps);
+            if (addParity)
+            {
+                Dictionary<string, string> rest = new Dictionary<string, string>(properties, StringComparer.Ordinal);
+                rest.Remove(toCaps.TextParityKey);
+                properties = rest;
             }
 
             // The content is already written by the caller, so the properties a write puts back
             // need the file written once more, with them: the disk applies its own write rules.
             Dictionary<string, string> restore = WrittenBack(properties, toCaps);
-            if (restore.Count > 0)
+            if (restore.Count > 0 || addParity)
             {
-                byte[] written;
-                Stream back = await to.OpenReadAsync(toPath, cancellationToken).ConfigureAwait(false);
-                await using (back.ConfigureAwait(false))
+                byte[] written = await ReadAllAsync(to, toPath, cancellationToken).ConfigureAwait(false);
+                if (addParity)
                 {
-                    using MemoryStream copy = new MemoryStream();
-                    await back.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
-                    written = copy.ToArray();
+                    int eightBit = TextParity.FirstEightBitByte(written);
+                    if (eightBit >= 0)
+                    {
+                        throw new FileSourceException(FileSourceError.InvalidValue, toPath,
+                            "The side file of " + fromPath + " says " + toCaps.TextParityKey + " = true, but byte " + eightBit +
+                            " already has bit 7 set, so even parity cannot be put back. The copy on the disk is left without parity.");
+                    }
+
+                    TextParity.Add(written);
                 }
 
-                await to.WriteAsync(toPath, new MemoryStream(written, false), restore, cancellationToken).ConfigureAwait(false);
+                await to.WriteAsync(toPath, new MemoryStream(written, false), restore.Count > 0 ? restore : null, cancellationToken).ConfigureAwait(false);
             }
 
-            return await ChangeTheRestAsync(properties, restore, to, toPath, toCaps, cancellationToken).ConfigureAwait(false);
+            FileCopyResult changed = await ChangeTheRestAsync(properties, restore, to, toPath, toCaps, cancellationToken).ConfigureAwait(false);
+            if (!addParity)
+            {
+                return changed;
+            }
+
+            List<string> allCarried = new List<string>(changed.Carried);
+            allCarried.Add(toCaps.TextParityKey);
+            return new FileCopyResult { Carried = allCarried, NotCarried = changed.NotCarried, ParityAdded = true };
+        }
+
+        // Whether this copy may take the parity off: asked for, out of a source that stores text
+        // with parity, into a place that keeps a side file (so the key can say it was taken off).
+        private static bool MayStrip(FileSystemCapabilities fromCaps, FileSystemCapabilities toCaps, FileCopyOptions options)
+        {
+            return options.StripTextParity && fromCaps.TextParityKey.Length > 0 && !Holds(toCaps);
+        }
+
+        // Whether the properties (from a side file) ask for the parity to be put back on a target
+        // that stores text with parity.
+        private static bool AsksForParity(IReadOnlyDictionary<string, string>? properties, FileSystemCapabilities toCaps)
+        {
+            return properties != null
+                && toCaps.TextParityKey.Length > 0
+                && properties.TryGetValue(toCaps.TextParityKey, out string? value)
+                && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The source's descriptions with its parity key described as a yes/no, so a side file
+        // holds it as JSON true, not as the text "true".
+        private static FileSystemCapabilities WithParityKind(FileSystemCapabilities caps)
+        {
+            if (caps.TextParityKey.Length == 0 || caps.Describe(caps.TextParityKey) != null)
+            {
+                return caps;
+            }
+
+            List<OptionDescription> descriptions = new List<OptionDescription>(caps.PropertyDescriptions.Count + 1);
+            for (int i = 0; i < caps.PropertyDescriptions.Count; i++)
+            {
+                descriptions.Add(caps.PropertyDescriptions[i]);
+            }
+
+            descriptions.Add(new OptionDescription
+            {
+                Id = caps.TextParityKey,
+                Label = "Parity",
+                Description = "The file is stored with even parity in bit 7 on the disk; the host copy is kept without it.",
+                Kind = OptionKind.Flag,
+                CanChange = false,
+            });
+
+            return new FileSystemCapabilities
+            {
+                SupportsExtendedAttributes = caps.SupportsExtendedAttributes,
+                SupportedPropertyKeys = caps.SupportedPropertyKeys,
+                WritablePropertyKeys = caps.WritablePropertyKeys,
+                PropertyDescriptions = descriptions,
+                TextParityKey = caps.TextParityKey,
+            };
+        }
+
+        // The whole content of a file.
+        private static async Task<byte[]> ReadAllAsync(IFileSource source, string path, CancellationToken cancellationToken)
+        {
+            Stream back = await source.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
+            await using (back.ConfigureAwait(false))
+            {
+                using MemoryStream copy = new MemoryStream();
+                await back.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+                return copy.ToArray();
+            }
         }
 
         // From a source that holds properties, the keys it names; from one that does not, its side file.

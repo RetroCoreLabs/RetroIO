@@ -55,6 +55,27 @@ namespace RetroIO.Storage.Core
         public System.Collections.Generic.IReadOnlyList<OptionDescription> PropertyDescriptions { get; set; } = System.Array.Empty<OptionDescription>();
 
         /// <summary>
+        /// Gets or sets the side-file key that says a file is kept on this source with even parity
+        /// in bit 7 of every byte, and on a host without it; empty when the source has no such
+        /// rule.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// For NDFS (SINTRAN III) this is <c>ndfs.parity</c>: SINTRAN stores text with even parity
+        /// in bit 7. <see cref="FileSources.FileCopy"/> uses it: a copy off this source with
+        /// <see cref="FileSources.FileCopyOptions.StripTextParity"/> takes the bit off a file whose
+        /// every byte has even parity and writes this key as <c>true</c> in the side file; a copy
+        /// onto this source of a file whose side file holds this key as <c>true</c> puts the bit
+        /// back.
+        /// </para>
+        /// <para>
+        /// It is not one of <see cref="SupportedPropertyKeys"/>: the disk keeps no such flag, the
+        /// parity is in the bytes. No format is named in the copy code; the source declares it here.
+        /// </para>
+        /// </remarks>
+        public string TextParityKey { get; set; } = string.Empty;
+
+        /// <summary>
         /// Gives the description of one property key.
         /// </summary>
         /// <param name="propertyKey">

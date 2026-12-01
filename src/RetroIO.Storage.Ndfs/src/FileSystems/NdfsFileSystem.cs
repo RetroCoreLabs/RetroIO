@@ -4034,7 +4034,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // Serialize NDFS metadata to property bag
             if (propertyBag != null)
             {
-                PropertyBags.NdfsPropertyBagSerializer.SerializeObjectEntry(obj, propertyBag);
+                PropertyBags.NdfsPropertyBagSerializer.SerializeObjectEntry(obj, propertyBag, _userFile.GetUsers());
                 AddSparseHoles(obj, propertyBag);
             }
 
@@ -4152,7 +4152,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 return null;
 
             var propertyBag = new Dictionary<string, object>();
-            PropertyBags.NdfsPropertyBagSerializer.SerializeObjectEntry(obj, propertyBag);
+            PropertyBags.NdfsPropertyBagSerializer.SerializeObjectEntry(obj, propertyBag, _userFile.GetUsers());
             AddSparseHoles(obj, propertyBag);
             return propertyBag;
         }

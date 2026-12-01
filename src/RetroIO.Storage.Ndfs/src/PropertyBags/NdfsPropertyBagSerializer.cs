@@ -20,7 +20,7 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
     public static class NdfsPropertyBagSerializer
     {
         /// <summary>
-        /// The keys <see cref="SerializeObjectEntry"/> writes for every file, plus
+        /// The keys <see cref="SerializeObjectEntry(ObjectEntry, IDictionary{string, object}, IReadOnlyList{UserEntry})"/> writes for every file, plus
         /// <see cref="NdfsPropertyBagKeys.Holes"/>, which the file system adds for a file with data.
         /// </summary>
         public static readonly string[] FileKeys =
@@ -31,6 +31,7 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             NdfsPropertyBagKeys.IsVersioned, NdfsPropertyBagKeys.AccessBits, NdfsPropertyBagKeys.AccessPermissionString,
             NdfsPropertyBagKeys.FileTypeFlags, NdfsPropertyBagKeys.FileTypeString,
             NdfsPropertyBagKeys.DeviceNumber, NdfsPropertyBagKeys.UserIndexOfReservingUser,
+            NdfsPropertyBagKeys.ReservingUserName,
             NdfsPropertyBagKeys.ReservingUserDirectoryIndex,
             NdfsPropertyBagKeys.CurrentOpenCount, NdfsPropertyBagKeys.TotalOpenCount,
             NdfsPropertyBagKeys.DateCreated, NdfsPropertyBagKeys.LastDateOpenedForRead,
@@ -61,6 +62,7 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             new OptionDescription { Id = NdfsPropertyBagKeys.ReservingUserDirectoryIndex, Label = "Reserved by (directory)", Description = "The main directory index of the user that last reserved the file (byte 32).", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.DeviceNumber, Label = "Device number", Description = "The device a peripheral file stands for.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.UserIndexOfReservingUser, Label = "Reserved by", Description = "The user index of the user that last reserved the file (byte 33).", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.ReservingUserName, Label = "Reserved by (name)", Description = "The name of the user on this pack whose user index is the one that last reserved the file; empty when the pack has no such user.", Kind = OptionKind.Text, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.CurrentOpenCount, Label = "Open now", Description = "How many times the file was open when the pack was last used.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.TotalOpenCount, Label = "Times opened", Description = "How many times the file has been opened in all.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.DateCreated, Label = "Created", Description = "When the file was created. Empty when the disk holds no date. Stored as a packed ND date word, kept as it is in a .xat file.", Kind = OptionKind.Date, CanChange = false },
@@ -115,6 +117,25 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         /// </param>
         public static void SerializeObjectEntry(ObjectEntry entry, IDictionary<string, object> propertyBag)
         {
+            SerializeObjectEntry(entry, propertyBag, null);
+        }
+
+        /// <summary>
+        /// Populates a property bag with NDFS metadata from an ObjectEntry, and names the users it
+        /// refers to by number from the pack's user list.
+        /// </summary>
+        /// <param name="entry">
+        /// Object entry to serialize
+        /// </param>
+        /// <param name="propertyBag">
+        /// Property bag to populate
+        /// </param>
+        /// <param name="users">
+        /// The user list of the pack the entry was read from, or null when it is not at hand; then
+        /// <see cref="NdfsPropertyBagKeys.ReservingUserName"/> is not written.
+        /// </param>
+        public static void SerializeObjectEntry(ObjectEntry entry, IDictionary<string, object> propertyBag, IReadOnlyList<UserEntry>? users)
+        {
             if (entry == null || propertyBag == null)
                 return;
 
@@ -152,6 +173,14 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             propertyBag[NdfsPropertyBagKeys.DeviceNumber] = entry.DeviceNumber;
             propertyBag[NdfsPropertyBagKeys.UserIndexOfReservingUser] = entry.UserIndexOfReservingUser;
 
+            // The reserving user by name (owner's decision 2026-12-01: a .xat names users by name,
+            // the number stays beside it). Looked up by user index only; see the key's remarks for
+            // why byte 32 is not part of the lookup.
+            if (users != null)
+            {
+                propertyBag[NdfsPropertyBagKeys.ReservingUserName] = NameOf(users, (int)entry.UserIndexOfReservingUser) ?? string.Empty;
+            }
+
             // Open tracking
             propertyBag[NdfsPropertyBagKeys.CurrentOpenCount] = entry.CurrentOpenCount;
             propertyBag[NdfsPropertyBagKeys.TotalOpenCount] = entry.TotalOpenCount;
@@ -177,6 +206,26 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         /// </param>
         public static void DeserializeObjectEntry(IDictionary<string, object> propertyBag, ObjectEntry entry)
         {
+            DeserializeObjectEntry(propertyBag, entry, null);
+        }
+
+        /// <summary>
+        /// Restores NDFS metadata from a property bag into an ObjectEntry, turning the user names
+        /// back into the user indexes they have on the target pack.
+        /// </summary>
+        /// <param name="propertyBag">
+        /// Property bag containing metadata
+        /// </param>
+        /// <param name="entry">
+        /// Object entry to populate
+        /// </param>
+        /// <param name="users">
+        /// The user list of the target pack, or null. A name is read first; when it is missing, empty
+        /// or not a user in this list, the number beside it is used, as in exports made before
+        /// December 2026.
+        /// </param>
+        public static void DeserializeObjectEntry(IDictionary<string, object> propertyBag, ObjectEntry entry, IReadOnlyList<UserEntry>? users)
+        {
             if (propertyBag == null || entry == null)
                 return;
 
@@ -197,7 +246,11 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             if (propertyBag.TryGetValue(NdfsPropertyBagKeys.UserName, out var userName))
                 entry.UserName = userName?.ToString() ?? string.Empty;
 
-            if (propertyBag.TryGetValue(NdfsPropertyBagKeys.UserIndex, out var userIdx))
+            // The owner: the name first, the number only when the name is not a user here.
+            int ownerByName = IndexOfName(users, entry.UserName);
+            if (ownerByName >= 0)
+                entry.UserIndex = ownerByName;
+            else if (propertyBag.TryGetValue(NdfsPropertyBagKeys.UserIndex, out var userIdx))
                 entry.UserIndex = Convert.ToInt32(userIdx);
 
             // Versioning
@@ -229,7 +282,13 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             if (propertyBag.TryGetValue(NdfsPropertyBagKeys.DeviceNumber, out var deviceNum))
                 entry.DeviceNumber = Convert.ToUInt32(deviceNum);
 
-            if (propertyBag.TryGetValue(NdfsPropertyBagKeys.UserIndexOfReservingUser, out var resUser))
+            // The reserving user: the name first, the number only when the name is not a user here.
+            int reservingByName = propertyBag.TryGetValue(NdfsPropertyBagKeys.ReservingUserName, out var resName)
+                ? IndexOfName(users, resName?.ToString())
+                : -1;
+            if (reservingByName >= 0)
+                entry.UserIndexOfReservingUser = (uint)reservingByName;
+            else if (propertyBag.TryGetValue(NdfsPropertyBagKeys.UserIndexOfReservingUser, out var resUser))
                 entry.UserIndexOfReservingUser = Convert.ToUInt32(resUser);
 
             // Open tracking
@@ -257,9 +316,131 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
                 entry.BytesInFile = Convert.ToUInt64(bytes);
         }
 
+        // The name of the user with this user index in the list, or null when there is none.
+        private static string? NameOf(IReadOnlyList<UserEntry>? users, int userIndex)
+        {
+            if (users == null)
+                return null;
+
+            for (int i = 0; i < users.Count; i++)
+            {
+                if (users[i] != null && users[i].UserIndex == userIndex)
+                    return users[i].UserName;
+            }
+
+            return null;
+        }
+
+        // The user index of the user with this name in the list (case-blind, as SINTRAN matches
+        // user names), or -1 when the list is null, the name empty or not a user there.
+        private static int IndexOfName(IReadOnlyList<UserEntry>? users, string? name)
+        {
+            if (users == null || string.IsNullOrEmpty(name))
+                return -1;
+
+            for (int i = 0; i < users.Count; i++)
+            {
+                if (users[i] != null && string.Equals(users[i].UserName, name, StringComparison.OrdinalIgnoreCase))
+                    return users[i].UserIndex;
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Writes the friend list by name: <c>NAME=LETTERS,...</c>, the form of
+        /// <see cref="NdfsPropertyBagKeys.Friends"/>. A friend whose index has no user in
+        /// <paramref name="users"/> is written with its index in place of the name.
+        /// </summary>
+        private static string SerializeFriendListByName(UserFriend[] friends, IReadOnlyList<UserEntry>? users)
+        {
+            if (friends == null || friends.Length == 0)
+                return string.Empty;
+
+            var sb = new StringBuilder();
+            bool first = true;
+
+            for (int i = 0; i < friends.Length; i++)
+            {
+                if (friends[i].EntryUsed)
+                {
+                    if (!first) sb.Append(',');
+                    string? name = NameOf(users, friends[i].FriendUserIndex);
+                    if (name != null)
+                        sb.Append(name);
+                    else
+                        sb.Append(friends[i].FriendUserIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    sb.Append('=');
+                    // Bits 12-8 are R W A C D, the same order as a file access tier (SintranAccessForm).
+                    sb.Append(SintranAccessForm.FormatAccessRights(friends[i].Bits >> 8));
+                    first = false;
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Reads the friend list by name (<c>NAME=LETTERS,...</c>) into eight slots, turning each
+        /// name into the user index it has in <paramref name="users"/>.
+        /// </summary>
+        /// <exception cref="InvalidDataException">
+        /// Thrown for a friend name that is not a user in <paramref name="users"/> and is not a
+        /// number, or for bad letters.
+        /// </exception>
+        private static UserFriend[] DeserializeFriendListByName(string friendsData, IReadOnlyList<UserEntry>? users)
+        {
+            var friends = new UserFriend[8];
+            for (int i = 0; i < 8; i++)
+                friends[i] = new UserFriend();
+
+            var pairs = friendsData.Split(',');
+            int friendIdx = 0;
+
+            for (int i = 0; i < pairs.Length && friendIdx < 8; i++)
+            {
+                string pair = pairs[i].Trim();
+                if (pair.Length == 0)
+                    continue;
+
+                int eq = pair.IndexOf('=');
+                if (eq <= 0)
+                    throw new InvalidDataException($"Friend '{pair}' in {NdfsPropertyBagKeys.Friends} is not NAME=LETTERS");
+
+                string name = pair.Substring(0, eq);
+                byte rights;
+                try
+                {
+                    rights = SintranAccessForm.ParseAccessRights(pair.Substring(eq + 1));
+                }
+                catch (ArgumentException e)
+                {
+                    throw new InvalidDataException($"Friend '{pair}' in {NdfsPropertyBagKeys.Friends}: {e.Message}", e);
+                }
+
+                // A name that is a user on this pack wins; a number is the index a friend had when
+                // no user on the exporting pack had it (see SerializeFriendListByName).
+                int index = IndexOfName(users, name);
+                if (index < 0 && !int.TryParse(name, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out index))
+                    throw new InvalidDataException($"Friend '{name}' in {NdfsPropertyBagKeys.Friends} is not a user on this pack");
+
+                if (index < 0 || index > 0xFF)
+                    throw new InvalidDataException($"Friend '{name}' in {NdfsPropertyBagKeys.Friends} has user index {index}, outside 0-255");
+
+                var friend = new UserFriend();
+                friend.SetFriend((byte)index, rights);
+                friends[friendIdx] = friend;
+                friendIdx++;
+            }
+
+            return friends;
+        }
+
         /// <summary>
         /// Serializes UserEntry friend list to JSON-like string.
         /// Format: "userId:permissions,userId:permissions,..."
+        /// Since December 2026 this is the form of <see cref="NdfsPropertyBagKeys.FriendsOriginal"/>,
+        /// and of <see cref="NdfsPropertyBagKeys.Friends"/> in older exports.
         /// </summary>
         private static string SerializeFriendList(UserFriend[] friends)
         {
@@ -331,6 +512,25 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         /// </summary>
         public static void SerializeUserEntry(UserEntry entry, IDictionary<string, object> propertyBag)
         {
+            SerializeUserEntry(entry, propertyBag, null);
+        }
+
+        /// <summary>
+        /// Populates property bag with UserEntry metadata, naming each friend from the pack's user
+        /// list.
+        /// </summary>
+        /// <param name="entry">
+        /// The user entry.
+        /// </param>
+        /// <param name="propertyBag">
+        /// Property bag to populate.
+        /// </param>
+        /// <param name="users">
+        /// The user list of the pack the entry was read from, or null; a friend with no user in it
+        /// is written with its index in place of the name.
+        /// </param>
+        public static void SerializeUserEntry(UserEntry entry, IDictionary<string, object> propertyBag, IReadOnlyList<UserEntry>? users)
+        {
             if (entry == null || propertyBag == null)
                 return;
 
@@ -345,13 +545,38 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             propertyBag[NdfsPropertyBagKeys.PagesUsed] = entry.PagesUsed;
             propertyBag[NdfsPropertyBagKeys.DirectoryIndex] = entry.DirectoryIndex;
             propertyBag[NdfsPropertyBagKeys.DefaultFileAccess] = entry.DefaultFileAccess;
-            propertyBag[NdfsPropertyBagKeys.Friends] = SerializeFriendList(entry.Friends);
+            // Friends by name (owner's decision 2026-12-01); the stored numbers kept beside them.
+            propertyBag[NdfsPropertyBagKeys.Friends] = SerializeFriendListByName(entry.Friends, users);
+            propertyBag[NdfsPropertyBagKeys.FriendsOriginal] = SerializeFriendList(entry.Friends);
         }
 
         /// <summary>
         /// Restores UserEntry from property bag.
         /// </summary>
         public static void DeserializeUserEntry(IDictionary<string, object> propertyBag, UserEntry entry)
+        {
+            DeserializeUserEntry(propertyBag, entry, null);
+        }
+
+        /// <summary>
+        /// Restores UserEntry from property bag, turning friend names into the user indexes they
+        /// have on the target pack.
+        /// </summary>
+        /// <param name="propertyBag">
+        /// Property bag containing metadata.
+        /// </param>
+        /// <param name="entry">
+        /// The user entry to fill.
+        /// </param>
+        /// <param name="users">
+        /// The user list of the target pack, or null. <see cref="NdfsPropertyBagKeys.Friends"/> is
+        /// read by name when it holds <c>NAME=LETTERS</c>; an export made before December 2026
+        /// holds <c>index:bits</c> there and is read by number.
+        /// </param>
+        /// <exception cref="InvalidDataException">
+        /// Thrown when a friend name is not a user in <paramref name="users"/>.
+        /// </exception>
+        public static void DeserializeUserEntry(IDictionary<string, object> propertyBag, UserEntry entry, IReadOnlyList<UserEntry>? users)
         {
             if (propertyBag == null || entry == null)
                 return;
@@ -391,8 +616,17 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
 
             if (propertyBag.TryGetValue(NdfsPropertyBagKeys.Friends, out var friends))
             {
+                // Names first: the new form has '='. The old form (index:bits) never does, so an
+                // export made before December 2026 is still read by number.
                 var friendsStr = friends?.ToString() ?? string.Empty;
-                entry.Friends = DeserializeFriendList(friendsStr);
+                entry.Friends = friendsStr.IndexOf('=') >= 0
+                    ? DeserializeFriendListByName(friendsStr, users)
+                    : DeserializeFriendList(friendsStr);
+            }
+            else if (propertyBag.TryGetValue(NdfsPropertyBagKeys.FriendsOriginal, out var original))
+            {
+                // No list by name: the stored numbers.
+                entry.Friends = DeserializeFriendList(original?.ToString() ?? string.Empty);
             }
         }
 

@@ -360,6 +360,8 @@ namespace RetroIO.Storage.Ndfs.Drivers
                 SupportedPropertyKeys = (string[])PropertyBags.NdfsPropertyBagSerializer.FileKeys.Clone(),
                 WritablePropertyKeys = (string[])PropertyBags.NdfsPropertyBagSerializer.PortableKeys.Clone(),
                 PropertyDescriptions = PropertyBags.NdfsPropertyBagSerializer.FileDescriptions,
+                // SINTRAN keeps text with even parity in bit 7; a copy can take it off and put it back.
+                TextParityKey = PropertyBags.NdfsPropertyBagKeys.Parity,
             };
         }
 
