@@ -77,6 +77,34 @@ public static class AcornAttributeStore
     }
 
     /// <summary>
+    /// Reads the access byte of a folder, or, when none is stored, the configured folder access when an
+    /// administrator has set it, else <see cref="DefaultFolderAccess"/>.
+    /// </summary>
+    /// <param name="fileSystem">
+    /// The file system the folder is stored on.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="unixPath">
+    /// The host path of the folder.
+    /// </param>
+    /// <param name="configuration">
+    /// The file server settings.
+    /// </param>
+    /// <returns>
+    /// The access byte in the stored layout.
+    /// </returns>
+    public static byte ReadFolderAccess(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath, Configuration.FileServerConfiguration configuration)
+    {
+        IDictionary<string, object>? bag = LoadBag(fileSystem, caller, unixPath);
+        if (bag != null && TryGetNumber(bag, AcornProperties.Access, out long stored))
+            return (byte)(stored & 0xFF);
+
+        return configuration.DefaultDirPermIsSet ? configuration.DefaultDirPerm : DefaultFolderAccess;
+    }
+
+    /// <summary>
     /// Reads the load address, execution address, length and access byte of an object. The length is the size of the file.
     /// </summary>
     /// <param name="fileSystem">

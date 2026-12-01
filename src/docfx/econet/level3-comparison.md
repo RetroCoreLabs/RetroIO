@@ -30,7 +30,7 @@ what Level 3 lacks is listed on [RetroSrv extensions](retrosrv-extensions.md).
 
 | What | Level 3 (source) | RetroIO |
 |---|---|---|
-| A folder not made through the Econet file server | Every folder is made by Level 3 (Uade0E MAKDIR), so it has a size, given back when it is deleted (Uade13 MPGTSZ) and grown when full (Uade0EA CHZSZE), and at most 255 entries (Uade02 MAXDIR) | Left out of the space rules on purpose (Ronny, 2026-12-01): no stored size, its delete gives nothing back and it is not grown. Examine shows access 30h as for a Level 3 folder. With more than 255 entries Econet lists the first 255 in sorted order and a new entry is B3 "Dir. full" (BUGS.md) |
+| A folder not made through the Econet file server | Every folder is made by Level 3 (Uade0E MAKDIR), so it has a size, given back when it is deleted (Uade13 MPGTSZ) and grown when full (Uade0EA CHZSZE), and at most 255 entries (Uade02 MAXDIR) | Left out of the space rules on purpose (Ronny, 2026-12-01): no stored size, its delete gives nothing back and it is not grown. It shows locked as a Level 3 folder: access 30h in Examine, DL/ in `*CAT`, 04h in function 18 (the stored layout); the folder access setting wins only when an administrator has set it. With more than 255 entries Econet lists the first 255 in sorted order and a new entry is B3 "Dir. full" (BUGS.md) |
 | Save over an old file: its access | The old file's access is kept (Uade0EA RETAIN) | The default file access is written (BUGS.md) |
 | Function 11 replies | First reply: data port and buffer size; final reply byte 2 left unset (Uade19 PBYTES) | First reply: return code only; final reply byte 2 is 0 (BUGS.md) |
 | Function 12 with 2 | The space the file holds, RTFSZE (Uade19 CPRDAR) | The file's length (BUGS.md) |

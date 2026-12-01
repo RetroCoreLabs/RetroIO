@@ -85,7 +85,8 @@ public sealed class ExamineCommandHandler
                 entryBuffer.AsSpan(entryOffset, 27),
                 unixPath,
                 names[i],
-                defaultPerm);
+                defaultPerm,
+                _context.Configuration);
 
             // With the MdfsFunctions flag set, the three bytes after the date hold the owner
             // (main account, then bits 8 to 10 of the number moved down by 3, then 0 for the auxiliary account).
@@ -119,7 +120,6 @@ public sealed class ExamineCommandHandler
         List<byte> entries = new List<byte>();
         int examined = 0;
         byte defaultFilePerm = _context.Configuration.DefaultFilePerm;
-        byte defaultDirPerm = _context.Configuration.DefaultDirPerm;
 
         for (int i = start; i < names.Count && examined < count; i++)
         {
@@ -127,8 +127,12 @@ public sealed class ExamineCommandHandler
             string fullPath = _context.FileSystem.CombinePath(unixPath, name);
             bool isDirectory = _context.FileSystem.IsDirectory(session.Caller, fullPath);
 
-            byte perm = isDirectory ? defaultDirPerm : defaultFilePerm;
-            if (!isDirectory && !AcornAttributeStore.TryReadAttributes(_context.FileSystem, session.Caller, fullPath, out _, out _, out _, out perm))
+            // A folder shows its stored access; with none, the configured folder access once an
+            // administrator has set it, else locked as Level 3 MAKDIR (Uade0E) stores every folder.
+            byte perm = defaultFilePerm;
+            if (isDirectory)
+                perm = AcornAttributeStore.ReadFolderAccess(_context.FileSystem, session.Caller, fullPath, _context.Configuration);
+            else if (!AcornAttributeStore.TryReadAttributes(_context.FileSystem, session.Caller, fullPath, out _, out _, out _, out perm))
                 perm = defaultFilePerm;
 
             // The owner test is the effective owner test, so a system user counts as the owner.

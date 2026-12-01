@@ -148,6 +148,12 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
         byte access = context.Configuration.DefaultFilePerm;
         byte day = 0;
         byte monthYear = 0;
+        // A folder gives its stored access; with none, the configured folder access once an
+        // administrator has set it, else locked as Level 3 MAKDIR (Uade0E) stores every folder. Like a
+        // file's, it is sent in the stored layout (see FileServerConfiguration.FlagAcornDir).
+        if (isDir)
+            access = AcornAttributeStore.ReadFolderAccess(context.FileSystem, session.Caller, unixPath, context.Configuration);
+
         if (isFile)
         {
             AcornAttributeStore.TryReadAttributes(context.FileSystem, session.Caller, unixPath, out load, out exec, out length, out access);

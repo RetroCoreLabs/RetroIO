@@ -112,9 +112,29 @@ public sealed class FileServerConfiguration
     /// Gets or sets the access byte for directories. The default is 0x13.
     /// </summary>
     /// <remarks>
-    /// Owner write, owner read and other read (0x02 | 0x01 | 0x10) for a new configuration.
+    /// Owner write, owner read and other read (0x02 | 0x01 | 0x10) for a new configuration. A folder
+    /// with no stored access is shown with this byte only once it has been set (by the settings file
+    /// or by the remote management call); until then it is shown locked, as Level 3 MAKDIR (Uade0E)
+    /// stores every folder (<see cref="DefaultDirPermIsSet"/>).
     /// </remarks>
-    public byte DefaultDirPerm { get; set; } = 0x13;
+    public byte DefaultDirPerm
+    {
+        get => _defaultDirPerm;
+        set
+        {
+            _defaultDirPerm = value;
+            DefaultDirPermIsSet = true;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether <see cref="DefaultDirPerm"/> has been set. While it has not, a folder with no
+    /// stored access is shown locked (access 30h), as on Level 3.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool DefaultDirPermIsSet { get; private set; }
+
+    private byte _defaultDirPerm = 0x13;
     /// <summary>
     /// Gets or sets the file name length value reported in the configuration reply. The default is 10.
     /// </summary>

@@ -261,9 +261,11 @@ public sealed class FileServerConfigurationFlagTests
     [Test]
     public void Examine_AcornDirSet_HidesTheImpliedAccessLettersOfADirectory()
     {
-        // The default directory access is owner write, owner read, other read (0x13). With AcornDir set and
+        // The directory access set by an administrator is owner write, owner read, other read (0x13). With AcornDir set and
         // other write clear, the server clears those three bits before it builds the letters, so the directory shows D/.
+        // Until it is set, a folder with no stored access is locked as on Level 3 (Level3OutsideFolderTests).
         _harness.FileSystem.AddDirectory("/econet-root/0RetroFS/USER/SUBDIR");
+        _harness.Configuration.DefaultDirPerm = 0x13;
         SetFlags(FileServerConfiguration.FlagMdfsFunctions | FileServerConfiguration.FlagAcornDir);
         _harness.LoginAsSyst();
 
@@ -274,10 +276,26 @@ public sealed class FileServerConfigurationFlagTests
     public void Examine_AcornDirClear_ShowsTheRealAccessLettersOfADirectory()
     {
         _harness.FileSystem.AddDirectory("/econet-root/0RetroFS/USER/SUBDIR");
+        _harness.Configuration.DefaultDirPerm = 0x13;
         SetFlags(FileServerConfiguration.FlagMdfsFunctions);
         _harness.LoginAsSyst();
 
         Assert.That(ExamineLine("SUBDIR"), Is.EqualTo("SUBDIR      DWR/R "));
+    }
+
+    [Test]
+    public void Examine_AFolderWithNoStoredAccess_IsLocked_WhenNoFolderAccessIsSet()
+    {
+        // Level 3 MAKDIR (Uade0E) stores TYPDIR+LOCKED for every folder, so a folder made outside the
+        // Econet file server shows DL/ in the text listing, with AcornDir set or clear.
+        _harness.FileSystem.AddDirectory("/econet-root/0RetroFS/USER/SUBDIR");
+        SetFlags(FileServerConfiguration.FlagMdfsFunctions | FileServerConfiguration.FlagAcornDir);
+        _harness.LoginAsSyst();
+
+        Assert.That(ExamineLine("SUBDIR"), Is.EqualTo("SUBDIR       DL/  "));
+
+        SetFlags(FileServerConfiguration.FlagMdfsFunctions);
+        Assert.That(ExamineLine("SUBDIR"), Is.EqualTo("SUBDIR       DL/  "));
     }
 
     [Test]

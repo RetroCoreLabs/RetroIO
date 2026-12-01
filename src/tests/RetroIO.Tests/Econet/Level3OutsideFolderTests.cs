@@ -67,6 +67,34 @@ public sealed class Level3OutsideFolderTests
         Assert.That(reply[4 + 27 + 18], Is.EqualTo(FileServerReply.ToExamineAccess(AcornAttributeStore.DefaultAccess, false)), "file: the file default");
     }
 
+    [Test]
+    public void AFolderMadeOutside_IsLockedInFunction18_InTheStoredLayoutAFileGetsThere()
+    {
+        // Function 18 command 4 (type, access, owner) sends the access byte in the layout this server
+        // stores it, as it does for a file: locked is 04h, which Examine sends as 30h with the folder bit.
+        _harness.FileSystem.AddDirectory(UserDirectory + "/T");
+        _harness.LoginAsUser();
+
+        byte[] reply = _harness.Send(FileServerOpcodes.GetObjectInfo, [4, (byte)'T', 13]).Payload;
+
+        Assert.That(reply[1], Is.EqualTo(0));
+        Assert.That(reply[2], Is.EqualTo(2), "a folder");
+        Assert.That(reply[3], Is.EqualTo((byte)EconetAccess.Locked));
+        Assert.That(FileServerReply.ToExamineAccess(reply[3], true), Is.EqualTo(0x30));
+    }
+
+    [Test]
+    public void AFolderAccessSetByAnAdministrator_WinsOverTheLevel3Default()
+    {
+        _harness.FileSystem.AddDirectory(UserDirectory + "/T");
+        _harness.FileSystem.AddDirectory(UserDirectory + "/T/OUT");
+        _harness.Configuration.DefaultDirPerm = 0x13;
+        _harness.LoginAsUser();
+
+        Assert.That(Examine("T", 0, 1)[4 + 18], Is.EqualTo(FileServerReply.ToExamineAccess(0x13, true)));
+        Assert.That(_harness.Send(FileServerOpcodes.GetObjectInfo, [4, (byte)'T', 13]).Payload[3], Is.EqualTo(0x13));
+    }
+
     private void FolderWithEntries(int count)
     {
         _harness.FileSystem.AddDirectory(UserDirectory + "/BIG");

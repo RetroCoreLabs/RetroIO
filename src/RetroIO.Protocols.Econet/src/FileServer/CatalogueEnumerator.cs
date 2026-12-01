@@ -146,7 +146,8 @@ internal static class CatalogueEnumerator
         Span<byte> destination,
         string unixDirectory,
         string name,
-        byte defaultPerm)
+        byte defaultPerm,
+        Configuration.FileServerConfiguration configuration)
     {
         string fullPath = fileSystem.CombinePath(unixDirectory, name);
         bool isDirectory = fileSystem.IsDirectory(caller, fullPath);
@@ -156,10 +157,11 @@ internal static class CatalogueEnumerator
         byte perm = defaultPerm;
 
         // A folder shows its stored access; one with none, such as a folder made outside the Econet
-        // file server, shows what Level 3 stores for every folder (MAKDIR in Uade0E: TYPDIR+LOCKED,
+        // file server, shows the configured folder access once an administrator has set it, else what
+        // Level 3 stores for every folder (MAKDIR in Uade0E: TYPDIR+LOCKED,
         // measured on 1.25 as access 30h).
         if (isDirectory)
-            perm = AcornAttributeStore.ReadFolderAccess(fileSystem, caller, fullPath);
+            perm = AcornAttributeStore.ReadFolderAccess(fileSystem, caller, fullPath, configuration);
         else
         {
             RetroIO.Server.Core.FileSystem.BackendFileInfo? info = fileSystem.GetFileInfo(caller, fullPath);
