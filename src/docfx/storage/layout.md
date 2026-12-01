@@ -40,6 +40,9 @@ The root is read when the server starts. A change is used after a restart.
 | COSMOS file server | PACK-ONE is the shared layout: `(BOB)FILE` is `users/BOB/cosmos/FILE`. Its users are the shared user store's users, with their passwords. The pseudo-user `(SHARED)` is the caller's own `users/<USER>/shared`: `(SHARED)LETTER:SYMB` written by BOB is `users/BOB/shared/LETTER.SYMB`. A real user called SHARED cannot be reached there. The other packs (`Packs`) are unchanged. |
 | Management file browser | Shows the root. |
 
+Names made in `shared` and `public` (and every folder below them) must keep one rule, so all three
+servers can show them: see [Names that every protocol can use](name-rules.md).
+
 ## The old settings still work
 
 Each server's own folder setting is kept and **wins** where it is given:

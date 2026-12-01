@@ -87,7 +87,7 @@ internal static class CatalogueEnumerator
             return;
         }
 
-        byte[] ascii = Encoding.ASCII.GetBytes(tail);
+        byte[] ascii = Encoding.ASCII.GetBytes(Common.AcornPath.StoredToAcornName(tail));
         ascii.AsSpan(0, Math.Min(10, ascii.Length)).CopyTo(destination);
     }
 
@@ -152,7 +152,7 @@ internal static class CatalogueEnumerator
                 perm = defaultPerm;
         }
 
-        FileServerReply.WriteCatalogEntry(destination, name, isDirectory, length, perm);
+        FileServerReply.WriteCatalogEntry(destination, Common.AcornPath.StoredToAcornName(name), isDirectory, length, perm);
         if (!isDirectory)
         {
             destination[10] = (byte)load;

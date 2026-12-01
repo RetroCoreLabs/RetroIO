@@ -344,9 +344,61 @@ public static class AcornPath
         if (path.StartsWith(':'))
             path = path.Substring(1);
 
-        path = path.Replace('.', '/');
+        // The dot separates folders on an Acorn; a "/" inside an Acorn name is the dot of a stored name, as
+        // in NAME/TYPE for NAME.TYPE (the name rule for the folders every protocol sees, docfx
+        // storage/name-rules.md; the same spelling Acorn's own filing systems use for a host dot).
+        path = SwapDotAndSlash(path);
         path = path.Replace('£', '#');
         return path.Trim('/');
+    }
+
+    /// <summary>
+    /// Turns a stored name into the name an Acorn sees: a dot in it, as in <c>NAME.TYPE</c>, is shown as
+    /// <c>/</c> (<c>NAME/TYPE</c>), because the dot separates folders on an Acorn.
+    /// </summary>
+    /// <param name="storedName">
+    /// One name as the storage holds it, with no folder.
+    /// </param>
+    /// <returns>
+    /// The name as the Acorn sees it.
+    /// </returns>
+    public static string StoredToAcornName(string storedName)
+    {
+        return storedName.Replace('.', '/');
+    }
+
+    /// <summary>
+    /// Turns a stored path relative to a disc (folders split by <c>/</c> or <c>\</c>, a dot inside a name)
+    /// into the Acorn form (folders split by <c>.</c>, the dot inside a name shown as <c>/</c>).
+    /// </summary>
+    /// <param name="relative">
+    /// The stored path relative to the disc root.
+    /// </param>
+    /// <returns>
+    /// The Acorn path relative to <c>$</c>.
+    /// </returns>
+    public static string StoredRelativeToAcorn(string relative)
+    {
+        return SwapDotAndSlash(relative.Replace('\\', '/'));
+    }
+
+    // Swaps every "." and "/" in one pass.
+    private static string SwapDotAndSlash(string path)
+    {
+        char[] chars = path.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] == '.')
+            {
+                chars[i] = '/';
+            }
+            else if (chars[i] == '/')
+            {
+                chars[i] = '.';
+            }
+        }
+
+        return new string(chars);
     }
 
     /// <summary>

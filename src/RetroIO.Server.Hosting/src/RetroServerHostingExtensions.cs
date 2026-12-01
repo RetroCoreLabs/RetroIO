@@ -194,9 +194,11 @@ public static class RetroServerHostingExtensions
             // The rights check sits in front of the storage, so it is the one place rights are checked.
             services.AddSingleton<IFileSystemBackend>(sp => slot.FillWith(
                 new RightsCheckingFileSystemBackend(
-                    new AzureBlobFileSystemBackend(
-                        azureOptions,
-                        sp.GetRequiredService<ILogger<AzureBlobFileSystemBackend>>()),
+                    WithNameRule(
+                        new AzureBlobFileSystemBackend(
+                            azureOptions,
+                            sp.GetRequiredService<ILogger<AzureBlobFileSystemBackend>>()),
+                        sp.GetRequiredService<StorageFolderSettings>()),
                     sp.GetRequiredService<StorageFolderSettings>(),
                     FriendsOf(sp))));
         }
@@ -208,7 +210,7 @@ public static class RetroServerHostingExtensions
             // The rights check sits in front of the storage, so it is the one place rights are checked.
             services.AddSingleton<IFileSystemBackend>(sp => slot.FillWith(
                 new RightsCheckingFileSystemBackend(
-                    ActivatorUtilities.CreateInstance<LocalFileSystemBackend>(sp),
+                    WithNameRule(ActivatorUtilities.CreateInstance<LocalFileSystemBackend>(sp), sp.GetRequiredService<StorageFolderSettings>()),
                     sp.GetRequiredService<StorageFolderSettings>(),
                     FriendsOf(sp))));
         }
@@ -235,6 +237,23 @@ public static class RetroServerHostingExtensions
         return idp == null ? null : new RetroIdpFileFriendDirectory(idp);
     }
 
+    /// <summary>
+    /// Puts the name rule (docfx storage/name-rules.md) in front of a storage that uses the shared layout,
+    /// behind the rights check: a name made in public or users/USER/shared must keep the rule.
+    /// </summary>
+    /// <param name="storage">
+    /// The storage.
+    /// </param>
+    /// <param name="settings">
+    /// The storage's folder settings; the rule is used only when they set a root.
+    /// </param>
+    /// <returns>
+    /// The storage with the name rule in front, or the storage itself when no root is set.
+    /// </returns>
+    public static IFileSystemBackend WithNameRule(IFileSystemBackend storage, StorageFolderSettings settings)
+    {
+        return settings.UsesLayout() ? new NameRuleFileSystemBackend(storage, settings.Root!) : storage;
+    }
     /// <summary>
     /// Reads the folder settings of the shared storage from the <c>FileSystem:Folders</c> keys.
     /// </summary>

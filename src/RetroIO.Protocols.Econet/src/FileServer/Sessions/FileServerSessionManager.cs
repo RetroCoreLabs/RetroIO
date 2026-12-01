@@ -695,7 +695,7 @@ public sealed class FileServerSessionManager
         if (string.IsNullOrEmpty(relative))
             return discRootAcorn;
 
-        string acornTail = relative.Replace('/', '.').Replace('\\', '.');
+        string acornTail = AcornPath.StoredRelativeToAcorn(relative);
         return AcornPath.CombineAcorn(discRootAcorn, acornTail);
     }
 }

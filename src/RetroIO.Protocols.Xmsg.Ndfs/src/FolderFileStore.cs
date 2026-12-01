@@ -452,6 +452,11 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 {
                     return StatusFor(operation);
                 }
+                catch (StorageNameRuleException)
+                {
+                    // A name in a folder every protocol sees that breaks the name rule (docfx storage/name-rules.md).
+                    return FaStoreStatus.BadName;
+                }
                 catch (IOException)
                 {
                     return FaStoreStatus.IoError;
@@ -564,6 +569,11 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 catch (UnauthorizedAccessException refused) when (RightsCheckingFileSystemBackend.TryGetRefusedOperation(refused, out FileOperation operation))
                 {
                     return StatusFor(operation);
+                }
+                catch (StorageNameRuleException)
+                {
+                    // A name in a folder every protocol sees that breaks the name rule (docfx storage/name-rules.md).
+                    return FaStoreStatus.BadName;
                 }
                 catch (IOException)
                 {

@@ -85,9 +85,5 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    `DiskSpaceTests`, 2026-11-30). No disk made by SunOS is tested for it yet; test one when a
    SunOS image is on this computer.
 
-5. **Storage layout: waiting on Ronny's answers** (layout built 2026-12-01, see docfx storage/layout.md).
-   - Whether each user's `shared` folder is shown inside Econet and COSMOS, and under what name.
-   - Where the files of the old shared Econet `USER` folder go (the move leaves them).
-   - Whether Econet servers with their own discs (`Discs`) also get one home per user.
-   - Renaming a user: keep owners by name and add a rename step that updates owners and folders.
-   - The name rule for shared and public files (proposal in docfx storage/name-rules.md, not built).
+5. **Storage layout: renaming a user** (layout built 2026-12-01, see docfx storage/layout.md). Keep
+   owners by name and add a rename step that updates owners and folders (Ronny, 2026-12-01).

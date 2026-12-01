@@ -122,6 +122,12 @@ public sealed class FileServerCommandHandler
                 // The rights check in front of the storage refused the call: the Acorn answer is 0xBD.
                 response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));
             }
+            catch (RetroIO.Storage.Core.StorageNameRuleException)
+            {
+                // A name in a folder every protocol sees that breaks the name rule (docfx storage/name-rules.md):
+                // Level 3's 0xCC "Bad file name" (DRERRA).
+                response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.BadPath, "Bad file name"));
+            }
             catch (System.IO.IOException ex) when (FileServerErrors.IsDiscFull(ex))
             {
                 // The storage is out of room: Level 3's MPERRB 0xC6 "Disc full" (Uade01, ERRTAB).

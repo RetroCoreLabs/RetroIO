@@ -331,6 +331,12 @@ public class FileCommandHandler
             _ = EmitFileEventAsync(session, SecurityEventType.FileOpen, path, false, "File not found");
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
         }
+        catch (RetroIO.Storage.Core.StorageNameRuleException ex)
+        {
+            // A name in a folder every protocol sees that breaks the name rule (docfx storage/name-rules.md).
+            _logger.LogDebug("OPEN: Name refused: {Reason}", ex.Message);
+            return TnfsMessage.CreateResponse(request, ex.TooLong ? TnfsReturnCode.ENAMETOOLONG : TnfsReturnCode.EINVAL);
+        }
         catch (UnauthorizedAccessException)
         {
             _logger.LogDebug("OPEN: Access denied: {Path}", fullPath);
@@ -921,6 +927,12 @@ public class FileCommandHandler
             _logger.LogDebug("RENAME: Source not found: {Path}", fullSourcePath);
             _ = EmitFileEventAsync(session, SecurityEventType.FileRename, $"{sourcePath} -> {destPath}", false, "Source not found");
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.ENOENT);
+        }
+        catch (RetroIO.Storage.Core.StorageNameRuleException ex)
+        {
+            // A name in a folder every protocol sees that breaks the name rule (docfx storage/name-rules.md).
+            _logger.LogDebug("RENAME: Name refused: {Reason}", ex.Message);
+            return TnfsMessage.CreateResponse(request, ex.TooLong ? TnfsReturnCode.ENAMETOOLONG : TnfsReturnCode.EINVAL);
         }
         catch (UnauthorizedAccessException)
         {

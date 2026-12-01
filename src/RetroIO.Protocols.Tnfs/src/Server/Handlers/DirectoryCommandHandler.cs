@@ -457,6 +457,12 @@ public sealed class DirectoryCommandHandler
             _logger.LogDebug("MKDIR: Success - {Path}", fullPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS);
         }
+        catch (RetroIO.Storage.Core.StorageNameRuleException ex)
+        {
+            // A name in a folder every protocol sees that breaks the name rule (docfx storage/name-rules.md).
+            _logger.LogDebug("MKDIR: Name refused: {Reason}", ex.Message);
+            return TnfsMessage.CreateResponse(request, ex.TooLong ? TnfsReturnCode.ENAMETOOLONG : TnfsReturnCode.EINVAL);
+        }
         catch (IOException ex) when (ex.Message.Contains("already exists"))
         {
             _logger.LogDebug("MKDIR: Directory already exists: {Path}", fullPath);

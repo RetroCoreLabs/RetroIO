@@ -226,6 +226,58 @@ public sealed class StorageLayoutTests
         Assert.That(fs.FileExists(SystemSecurityContext.Instance, Root + "/users/USER/shared/LETTER.SYMB"), Is.True);
     }
 
+    /// <summary>
+    /// The name rule for the folders every protocol sees (docfx storage/name-rules.md, accepted by Ronny on
+    /// 2026-12-01): the examples of the page, the case rule, and the place it applies.
+    /// </summary>
+    [TestCase("LETTER.SYMB", true)]
+    [TestCase("GAME.ATR", true)]
+    [TestCase("README", true)]
+    [TestCase("MY_FILE-2", true)]
+    [TestCase("ELITE-128K.TAP", true)]
+    [TestCase("ELITE-128KB.TAP", false)]
+    [TestCase("MY FILE.TXT", false)]
+    [TestCase("DATA.BASIC", false)]
+    [TestCase("A.B.C", false)]
+    [TestCase("GAME.ATR.xat", true)]
+    public void NameRule_TheExamplesOfThePage(string name, bool allowed)
+    {
+        Assert.That(SharedNameRule.IsAllowed(name, out _, out _), Is.EqualTo(allowed));
+    }
+
+    [Test]
+    public void NameRule_IsKeptInSharedAndPublic_ByEveryServer()
+    {
+        MockFileSystemBackend fs = new MockFileSystemBackend();
+        fs.AddDirectory(Root);
+        fs.AddDirectory(Root + "/public");
+        fs.AddDirectory(Root + "/users");
+        fs.AddDirectory(Root + "/users/USER");
+        fs.AddDirectory(Root + "/users/USER/shared");
+        fs.AddDirectory(Root + "/users/USER/econet");
+        NameRuleFileSystemBackend storage = new NameRuleFileSystemBackend(fs, Root);
+        ISecurityContext user = new UserSecurityContext("USER", "USER");
+
+        storage.WriteWholeFile(user, Root + "/public/GAME.ATR", new byte[] { 1 });
+        StorageNameRuleException? tooLong = Assert.Throws<StorageNameRuleException>(() => storage.WriteWholeFile(user, Root + "/public/ELITE-128KB.TAP", new byte[] { 1 }));
+        Assert.That(tooLong!.TooLong, Is.True);
+        Assert.Throws<StorageNameRuleException>(() => storage.CreateDirectory(user, Root + "/users/USER/shared/MY DIR"));
+        Assert.Throws<StorageNameRuleException>(() => storage.WriteWholeFile(user, Root + "/public/game.atr", new byte[] { 1 }), "differs only in case");
+        Assert.Throws<StorageNameRuleException>(() => storage.MoveFile(user, Root + "/public/GAME.ATR", Root + "/public/DATA.BASIC"));
+        storage.WriteWholeFile(user, Root + "/users/USER/econet/ANY LONG NAME.TEXT", new byte[] { 1 });
+        Assert.That(fs.FileExists(SystemSecurityContext.Instance, Root + "/users/USER/econet/ANY LONG NAME.TEXT"), Is.True, "a protocol's own area keeps its own rules");
+
+        // COSMOS: a name the rule refuses is the file server's bad name.
+        FaUserFolders cosmos = XmsgFileServerStore.OverSharedLayout(storage, Root, name => true);
+        IFaFileStore? shared = cosmos.ForUser("SHARED", user);
+        Assert.That(shared!.Create("LONGERNAME1:SYMB", out _), Is.EqualTo(FaStoreStatus.BadName));
+        Assert.That(shared.Create("LETTER:SYMB", out _), Is.EqualTo(FaStoreStatus.Ok));
+
+        // Econet: the stored dot is shown as "/", and NAME/TYPE reaches NAME.TYPE.
+        Assert.That(RetroIO.Protocols.Econet.Common.AcornPath.AcornFullToUnixRelative("$.public.GAME/ATR"), Is.EqualTo("public/GAME.ATR"));
+        Assert.That(RetroIO.Protocols.Econet.Common.AcornPath.StoredToAcornName("GAME.ATR"), Is.EqualTo("GAME/ATR"));
+    }
+
     private static string? TargetOf(TnfsFolderView view, string name)
     {
         for (int i = 0; i < view.Count; i++)

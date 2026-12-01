@@ -89,6 +89,6 @@ public sealed class CatHeaderOperation : IFileServerOperation
 
         DiscEntry? disc = context.Discs.GetByIndex(session.CurrentDisc);
         string discName = disc?.AcornName ?? context.DiscName;
-        return FileServerReply.CatHeader(tail, 'O', discName);
+        return FileServerReply.CatHeader(tail == "$" ? tail : Common.AcornPath.StoredToAcornName(tail), 'O', discName);
     }
 }

@@ -133,7 +133,7 @@ public sealed class ExamineCommandHandler
 
             // The owner test is the effective owner test, so a system user counts as the owner.
             bool isOwner = ObjectOwnership.IsEffectiveOwner(session, ObjectOwnership.GetOwner(_context, session.Caller, fullPath));
-            entries.AddRange(Encoding.ASCII.GetBytes(FormatTextEntry(name, isDirectory, perm, _context.Configuration, isOwner)));
+            entries.AddRange(Encoding.ASCII.GetBytes(FormatTextEntry(RetroIO.Protocols.Econet.Common.AcornPath.StoredToAcornName(name), isDirectory, perm, _context.Configuration, isOwner)));
             entries.Add(0);
             examined++;
         }
