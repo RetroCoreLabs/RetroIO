@@ -133,7 +133,7 @@ public sealed class XatWorkFileAndPackParityTests
         Directory.Delete(cache, true);
 
         byte[] content = { 1, 2, 3, 4, 5 };
-        await Task.Run(() => backend.WriteWholeFile(SystemSecurityContext.Instance, "/A.DATA.xat", content));
+        await Task.Run(() => ((IFileSystemBackend)backend).WriteWholeFile(SystemSecurityContext.Instance, "/A.DATA.xat", content));
 
         Assert.That(server.Puts, Is.EqualTo(1), "one upload");
         Assert.That(server.LastBody, Is.EqualTo(content));
