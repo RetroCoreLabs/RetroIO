@@ -79,8 +79,3 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      read/write, security); archive search (md5, id, pack name, image name, product, size, kind)
      and mount by md5; rights view AND change per file or folder (Ronny chose this). Every setting
      carries a plain-words description. Tell RetroServer the commit and package version for each.
-
-4. **FFS free and total space: no SunOS-made disk tested.** The space (fs_cstotal and fs_dsize) is
-   built and tested on a big-endian FFS made by NetBSD (the NetBSD 9.3 sparc miniroot,
-   `DiskSpaceTests`, 2026-11-30). No disk made by SunOS is tested for it yet; test one when a
-   SunOS image is on this computer.

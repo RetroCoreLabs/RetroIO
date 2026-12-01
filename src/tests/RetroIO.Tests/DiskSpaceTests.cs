@@ -223,6 +223,53 @@ namespace RetroIO.Tests
             }
         }
 
+        // A real FFS disk made by SunOS: the Sun-2 SunOS 3.2 disk. It starts with a Sun disk label
+        // (magic DABEh at byte 508; 7 heads, 17 sectors), and partition a starts at cylinder 0, so its
+        // superblock is at byte 8192. The expected numbers are read here from those raw bytes, big
+        // endian: magic 00011954h at 1372, fs_dsize at 40, fs_fsize at 52, fs_frag at 56, and
+        // fs_cstotal (cs_ndir, cs_nbfree, cs_nifree, cs_nffree) at 192. On this disk that is
+        // fs_dsize 7452, fs_fsize 1024, fs_frag 8, cs_nbfree 187 and cs_nffree 36; fs_ntrak 7,
+        // fs_nsect 17 and fs_ncyl 134 at 164, 168 and 176 match the label, which places the fields.
+        [Test]
+        public void ARealSunOsFfsDisk_GivesItsSuperblockSpace()
+        {
+            string path = TestData.FromVariable(TestData.TestImagesVariable, "bsd/my-sun2-s3.2-disk.img");
+            if (!File.Exists(path))
+            {
+                Assert.Ignore("Test image not found: " + path);
+            }
+
+            byte[] label = new byte[512];
+            byte[] sb = new byte[1376];
+            using (FileStream raw = File.OpenRead(path))
+            {
+                raw.ReadExactly(label);
+                raw.Position = 8192;
+                raw.ReadExactly(sb);
+            }
+
+            Assert.That((label[508] << 8) | label[509], Is.EqualTo(0xDABE), "Sun disk label");
+            Assert.That(BigEndian(sb, 1372), Is.EqualTo(0x00011954L), "FFS magic");
+            long dsize = BigEndian(sb, 40);
+            long fsize = BigEndian(sb, 52);
+            long frag = BigEndian(sb, 56);
+            long nbfree = BigEndian(sb, 196);
+            long nffree = BigEndian(sb, 204);
+
+            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            factory.Register(new FfsDriverProvider());
+            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true);
+            FileSourceDescription d = source.Describe();
+            Assert.That(d.TotalBytes, Is.EqualTo(dsize * fsize), "fs_dsize x fs_fsize");
+            Assert.That(d.FreeBytes, Is.EqualTo(((nbfree * frag) + nffree) * fsize), "(cs_nbfree x fs_frag + cs_nffree) x fs_fsize");
+        }
+
+        // A 32-bit big-endian number from a byte array.
+        private static long BigEndian(byte[] bytes, int at)
+        {
+            return ((long)bytes[at] << 24) | ((long)bytes[at + 1] << 16) | ((long)bytes[at + 2] << 8) | bytes[at + 3];
+        }
+
         private static DriverFileSource Open(IBlankImageProvider provider, string layout)
         {
             byte[] image = provider.CreateBlank(layout, new Dictionary<string, string>());

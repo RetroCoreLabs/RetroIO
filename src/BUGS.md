@@ -94,6 +94,8 @@ The GitHub `build` workflow and the C client test are both fixed (see below).
 
 ## Fixed
 
+- 2026-12-01: FFS free and total space checked on a disk made by SunOS (PLAN item 4). The Sun-2 SunOS 3.2 disk (`test-images/bsd/my-sun2-s3.2-disk.img`, partition a of its Sun label) gives fs_dsize x fs_fsize and (cs_nbfree x fs_frag + cs_nffree) x fs_fsize, read in the test from the superblock bytes at byte 8192. The code was already right; no change. Test: `DiskSpaceTests.ARealSunOsFfsDisk_GivesItsSuperblockSpace`
+
 - 2026-12-01: a headerless DragonDOS disk of 40 tracks on two sides (368640 bytes, the size of 80 tracks on one side) was read as one side, so its directory was looked for at sector 360 instead of 720 and the disk did not mount as DragonDOS. The disk says which it is: DSKINIT writes the tracks and sectors per track into the map sector of track 20 (ddos12.asm BuildBAM, bytes FCh to FFh). `DragonDskDriver` now reads a headerless file of that size as two sides only when sector 720 holds a map sector naming 40 tracks of 36 sectors and sector 360 holds none. Tests: `DragonContainerTests.Dsk_Headerless40TracksTwoSides_IsReadAsTheDragonDosMapSectorSays` (failed first) and `Dsk_Headerless80TracksOneSide_StaysOneSide`
 
 - 2026-12-01: Econet save or create over a file that is already there gave the file the configured default access and sent that in the final reply. Level 3 1.33 keeps the old entry's access (RETAIN in Uade0EA, "KEEP OLD ACCESS FIELD") and sends it in the final reply (DRPRES returns it in ARGG; SAVE label 70 in Uade16). Both now do that; a new file still gets the configured default access. A host file with no stored access keeps the access the server reads for it. Tests: `Level3SaveOverTests` (the save-over cases failed first)
