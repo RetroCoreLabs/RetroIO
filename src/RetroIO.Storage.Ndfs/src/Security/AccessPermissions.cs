@@ -8,20 +8,35 @@
 namespace RetroIO.Storage.Ndfs.Security
 {
     /// <summary>
-    /// Represents parsed access permissions from NDFS AccessBits.
-    /// AccessBits structure (15 bits total):
-    /// - Bits 14-9: Public access permissions (6 bits)
-    /// - Bits 8-3: Friend access permissions (6 bits)
-    /// - Bits 2-0: Own access permissions (3 bits) [Note: Only 3 bits in practice]
+    /// Represents parsed access permissions from NDFS AccessBits (object entry bytes 26-27).
+    /// AccessBits structure (15 bits used, three tiers of 5 bits):
+    /// - Bits 14-10: Public access permissions (5 bits)
+    /// - Bits 9-5: Friend access permissions (5 bits)
+    /// - Bits 4-0: Own access permissions (5 bits)
+    /// - Bit 15: not used
     ///
-    /// Permission bits (per level):
-    /// - Bit 5: Delete
-    /// - Bit 4: Execute/Common
-    /// - Bit 3: Append
-    /// - Bit 2: Write
-    /// - Bit 1: Read
-    /// - Bit 0: List/Directory
+    /// Permission bits (per tier), the letters of @SET-FILE-ACCESS (ND-60.128.5):
+    /// - Bit 4: D, directory (create, delete, change access, new version)
+    /// - Bit 3: C, common (open by more than one user at once)
+    /// - Bit 2: A, append
+    /// - Bit 1: W, write
+    /// - Bit 0: R, read
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The 5/5/5 split is settled in NDInsight (SINTRAN/Filesystem/on-disk-format/object-entry.md,
+    /// section 4.2) from ND's own worked example in ND-30.003.007 (System Supervisor): the access word
+    /// <c>002377</c> octal (0x04FF) of a :SYMB file decodes as own RWACD, friend RWA, public R, which are
+    /// ND's stated system defaults. <see cref="SintranAccessForm"/> and <c>RetroIO.Storage.Core.FileRights</c>
+    /// use the same layout. The letter-to-bit order within a tier is inferred from the NDFS reader,
+    /// which round-trips real access words; the manual gives the letters but not the bit positions.
+    /// </para>
+    /// <para>
+    /// Until December 2026 this class read the word as public bits 14-9, friend bits 8-3 (six bits each)
+    /// and own bits 4-0, with the letters delete/list/execute/append/write/read. That layout overlapped
+    /// the own and friend tiers and gave wrong answers for any word with friend or public bits set.
+    /// </para>
+    /// </remarks>
     public class AccessPermissions
     {
         /// <summary>
@@ -30,17 +45,17 @@ namespace RetroIO.Storage.Ndfs.Security
         public ushort AccessBits { get; set; }
 
         /// <summary>
-        /// Owner permissions (bits 2-0, but typically 5 bits in extended format).
+        /// Owner permissions (bits 4-0).
         /// </summary>
         public byte OwnPermissions { get; private set; }
 
         /// <summary>
-        /// Friend permissions (bits 8-3).
+        /// Friend permissions (bits 9-5).
         /// </summary>
         public byte FriendPermissions { get; private set; }
 
         /// <summary>
-        /// Public permissions (bits 14-9).
+        /// Public permissions (bits 14-10).
         /// </summary>
         public byte PublicPermissions { get; private set; }
 
@@ -72,33 +87,33 @@ namespace RetroIO.Storage.Ndfs.Security
         /// Owner permissions (5 bits)
         /// </param>
         /// <param name="friendPerms">
-        /// Friend permissions (6 bits)
+        /// Friend permissions (5 bits)
         /// </param>
         /// <param name="publicPerms">
-        /// Public permissions (6 bits)
+        /// Public permissions (5 bits)
         /// </param>
         public AccessPermissions(byte ownPerms, byte friendPerms, byte publicPerms)
         {
             OwnPermissions = (byte)(ownPerms & 0x1F);
-            FriendPermissions = (byte)(friendPerms & 0x3F);
-            PublicPermissions = (byte)(publicPerms & 0x3F);
+            FriendPermissions = (byte)(friendPerms & 0x1F);
+            PublicPermissions = (byte)(publicPerms & 0x1F);
             BuildBits();
         }
 
         /// <summary>
         /// Parses AccessBits into separate permission levels.
-        /// Format: PPPPPPFFFFFFOOOOO (P=Public, F=Friend, O=Own)
+        /// Format: -PPPPPFFFFFOOOOO (bit 15 unused, P=Public, F=Friend, O=Own)
         /// </summary>
         private void ParseBits()
         {
-            // Bits 14-9: Public (6 bits)
-            PublicPermissions = (byte)((AccessBits >> 9) & 0x3F);
+            // Bits 14-10: Public (5 bits)
+            PublicPermissions = (byte)((AccessBits >> SintranAccessForm.PublicShift) & 0x1F);
 
-            // Bits 8-3: Friend (6 bits)
-            FriendPermissions = (byte)((AccessBits >> 3) & 0x3F);
+            // Bits 9-5: Friend (5 bits)
+            FriendPermissions = (byte)((AccessBits >> SintranAccessForm.FriendShift) & 0x1F);
 
-            // Bits 2-0: Own (5 bits, but only using 3 in standard format)
-            OwnPermissions = (byte)(AccessBits & 0x1F);
+            // Bits 4-0: Own (5 bits)
+            OwnPermissions = (byte)((AccessBits >> SintranAccessForm.OwnShift) & 0x1F);
         }
 
         /// <summary>
@@ -107,9 +122,9 @@ namespace RetroIO.Storage.Ndfs.Security
         private void BuildBits()
         {
             AccessBits = 0;
-            AccessBits |= (ushort)((PublicPermissions & 0x3F) << 9);
-            AccessBits |= (ushort)((FriendPermissions & 0x3F) << 3);
-            AccessBits |= (ushort)(OwnPermissions & 0x1F);
+            AccessBits |= (ushort)((PublicPermissions & 0x1F) << SintranAccessForm.PublicShift);
+            AccessBits |= (ushort)((FriendPermissions & 0x1F) << SintranAccessForm.FriendShift);
+            AccessBits |= (ushort)((OwnPermissions & 0x1F) << SintranAccessForm.OwnShift);
         }
 
         /// <summary>
@@ -119,7 +134,7 @@ namespace RetroIO.Storage.Ndfs.Security
         /// Access level (Own/Friend/Public)
         /// </param>
         /// <param name="permissionBit">
-        /// Permission bit to check (0-5)
+        /// Permission bit to check (0-4: R, W, A, C, D)
         /// </param>
         /// <returns>
         /// True if permission is granted
@@ -138,34 +153,38 @@ namespace RetroIO.Storage.Ndfs.Security
         }
 
         /// <summary>
-        /// Checks Read permission.
+        /// Checks Read permission (R, bit 0).
         /// </summary>
-        public bool CanRead(FileAccessType accessType) => HasPermission(accessType, 1);
+        public bool CanRead(FileAccessType accessType) => HasPermission(accessType, 0);
 
         /// <summary>
-        /// Checks Write permission.
+        /// Checks Write permission (W, bit 1).
         /// </summary>
-        public bool CanWrite(FileAccessType accessType) => HasPermission(accessType, 2);
+        public bool CanWrite(FileAccessType accessType) => HasPermission(accessType, 1);
 
         /// <summary>
-        /// Checks Append permission.
+        /// Checks Append permission (A, bit 2).
         /// </summary>
-        public bool CanAppend(FileAccessType accessType) => HasPermission(accessType, 3);
+        public bool CanAppend(FileAccessType accessType) => HasPermission(accessType, 2);
 
         /// <summary>
-        /// Checks Execute/Common permission.
+        /// Checks Common permission (C, bit 3). SINTRAN has no execute right; this name is kept from
+        /// the older layout, where the same letter was called execute/common.
         /// </summary>
-        public bool CanExecute(FileAccessType accessType) => HasPermission(accessType, 4);
+        public bool CanExecute(FileAccessType accessType) => HasPermission(accessType, 3);
 
         /// <summary>
-        /// Checks Delete permission.
+        /// Checks Delete permission: the directory right (D, bit 4), which covers create, delete,
+        /// change access and new version (@SET-FILE-ACCESS rule 2, ND-60.128.5).
         /// </summary>
-        public bool CanDelete(FileAccessType accessType) => HasPermission(accessType, 5);
+        public bool CanDelete(FileAccessType accessType) => HasPermission(accessType, 4);
 
         /// <summary>
-        /// Checks List/Directory permission.
+        /// Checks the directory right (D, bit 4). SINTRAN's access word has no list right; the older
+        /// layout read a list bit at bit 0, which is the read right. Mapping list to D is an inference
+        /// from the letter's name ("directory"), not measured on SINTRAN.
         /// </summary>
-        public bool CanList(FileAccessType accessType) => HasPermission(accessType, 0);
+        public bool CanList(FileAccessType accessType) => HasPermission(accessType, 4);
 
         /// <summary>
         /// Sets permission bit for specific access level.
@@ -203,21 +222,21 @@ namespace RetroIO.Storage.Ndfs.Security
 
         /// <summary>
         /// Gets permission string for specific access type.
-        /// Format: "DLXAWR" (Delete, List, eXecute, Append, Write, Read)
+        /// Format: "RWACD" (Read, Write, Append, Common, Directory), a hyphen for each right not given.
         /// </summary>
         public string GetPermissionString(FileAccessType accessType)
         {
-            return $"{(CanDelete(accessType) ? 'D' : '-')}" +
-                   $"{(CanList(accessType) ? 'L' : '-')}" +
-                   $"{(CanExecute(accessType) ? 'X' : '-')}" +
-                   $"{(CanAppend(accessType) ? 'A' : '-')}" +
-                   $"{(CanWrite(accessType) ? 'W' : '-')}" +
-                   $"{(CanRead(accessType) ? 'R' : '-')}";
+            return $"{(HasPermission(accessType, 0) ? 'R' : '-')}" +
+                   $"{(HasPermission(accessType, 1) ? 'W' : '-')}" +
+                   $"{(HasPermission(accessType, 2) ? 'A' : '-')}" +
+                   $"{(HasPermission(accessType, 3) ? 'C' : '-')}" +
+                   $"{(HasPermission(accessType, 4) ? 'D' : '-')}";
         }
 
         /// <summary>
         /// Gets full permission string showing all three tiers.
-        /// Format: "Own:DLXAWR Friend:DLXAWR Public:DLXAWR"
+        /// Format: "Own:RWACD Friend:RWACD Public:RWACD". The .xat key <c>ndfs.access_string</c> uses
+        /// SINTRAN's own form instead (<see cref="SintranAccessForm.FormatAccessTriple"/>).
         /// </summary>
         public override string ToString()
         {
@@ -227,7 +246,8 @@ namespace RetroIO.Storage.Ndfs.Security
         }
 
         /// <summary>
-        /// Creates default permissions (0x4FF - owner full, friends read/write, public read).
+        /// Creates default permissions (0x4FF = 002377 octal - own RWACD, friend RWA, public R, the
+        /// SINTRAN system default and ND's worked example in ND-30.003.007).
         /// </summary>
         public static AccessPermissions Default()
         {

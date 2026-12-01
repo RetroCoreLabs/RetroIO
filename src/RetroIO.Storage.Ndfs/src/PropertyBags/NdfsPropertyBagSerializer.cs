@@ -29,8 +29,9 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             NdfsPropertyBagKeys.Type, NdfsPropertyBagKeys.UserName, NdfsPropertyBagKeys.UserIndex,
             NdfsPropertyBagKeys.ObjectEntryNextVersion, NdfsPropertyBagKeys.ObjectEntryPrevVersion,
             NdfsPropertyBagKeys.IsVersioned, NdfsPropertyBagKeys.AccessBits, NdfsPropertyBagKeys.AccessPermissionString,
-            NdfsPropertyBagKeys.FileTypeFlags, NdfsPropertyBagKeys.FileTypeString, NdfsPropertyBagKeys.FileType,
+            NdfsPropertyBagKeys.FileTypeFlags, NdfsPropertyBagKeys.FileTypeString,
             NdfsPropertyBagKeys.DeviceNumber, NdfsPropertyBagKeys.UserIndexOfReservingUser,
+            NdfsPropertyBagKeys.ReservingUserDirectoryIndex,
             NdfsPropertyBagKeys.CurrentOpenCount, NdfsPropertyBagKeys.TotalOpenCount,
             NdfsPropertyBagKeys.DateCreated, NdfsPropertyBagKeys.LastDateOpenedForRead,
             NdfsPropertyBagKeys.LastDateOpenedForWrite, NdfsPropertyBagKeys.PagesInFile,
@@ -57,9 +58,9 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             new OptionDescription { Id = NdfsPropertyBagKeys.AccessPermissionString, ReadableFormOf = NdfsPropertyBagKeys.AccessBits, Label = "Access", Description = "Who may do what, as SINTRAN writes it: PUBLIC,FRIEND,OWN, each N (none) or letters R read, W write, A append, C common, D directory (@SET-FILE-ACCESS, SINTRAN III Reference Manual ND-60.128.5). An empty field keeps that group.", Kind = OptionKind.Text, CanChange = true, Hint = "N,N,RWACD", FormCheck = CheckAccessTriple },
             new OptionDescription { Id = NdfsPropertyBagKeys.FileTypeFlags, Label = "File kind flags", Description = "The file kind word: 1 terminal, 2 peripheral, 4 spooling, 8 indexed, 16 contiguous, 32 allocated, 64 magnetic tape, 128 library.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.FileTypeString, Label = "File kind", Description = "The file kind flags in words.", Kind = OptionKind.Text, CanChange = false },
-            new OptionDescription { Id = NdfsPropertyBagKeys.FileType, Label = "Type code", Description = "The old numeric type code: 0 DATA, 1 PROG, 2 SYMB, 3 TEXT.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.ReservingUserDirectoryIndex, Label = "Reserved by (directory)", Description = "The main directory index of the user that last reserved the file (byte 32).", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.DeviceNumber, Label = "Device number", Description = "The device a peripheral file stands for.", Kind = OptionKind.Number, CanChange = false },
-            new OptionDescription { Id = NdfsPropertyBagKeys.UserIndexOfReservingUser, Label = "Reserved by", Description = "The index of the user that has the file reserved.", Kind = OptionKind.Number, CanChange = false },
+            new OptionDescription { Id = NdfsPropertyBagKeys.UserIndexOfReservingUser, Label = "Reserved by", Description = "The user index of the user that last reserved the file (byte 33).", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.CurrentOpenCount, Label = "Open now", Description = "How many times the file was open when the pack was last used.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.TotalOpenCount, Label = "Times opened", Description = "How many times the file has been opened in all.", Kind = OptionKind.Number, CanChange = false },
             new OptionDescription { Id = NdfsPropertyBagKeys.DateCreated, Label = "Created", Description = "When the file was created. Empty when the disk holds no date. Stored as a packed ND date word, kept as it is in a .xat file.", Kind = OptionKind.Date, CanChange = false },
@@ -135,13 +136,17 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
 
             // Access control
             propertyBag[NdfsPropertyBagKeys.AccessBits] = entry.AccessBits;
-            var permissions = new AccessPermissions((ushort)entry.AccessBits);
-            propertyBag[NdfsPropertyBagKeys.AccessPermissionString] = permissions.ToString();
+            // SINTRAN's own PUBLIC,FRIEND,OWN form, as the descriptor of this key says and as
+            // NdfsDriver.PropertyText shows it; ApplyAccessTriple reads it back. Until December 2026 this
+            // was AccessPermissions.ToString() under a wrong six-bit layout ("Own:DLXAWR ...").
+            propertyBag[NdfsPropertyBagKeys.AccessPermissionString] = SintranAccessForm.FormatAccessTriple((ushort)entry.AccessBits);
 
             // File type
             propertyBag[NdfsPropertyBagKeys.FileTypeFlags] = (ushort)entry.FileTypeFlags;
             propertyBag[NdfsPropertyBagKeys.FileTypeString] = entry.FileTypeFlags.ToLongString();
-            propertyBag[NdfsPropertyBagKeys.FileType] = entry.FileType;
+            // Byte 32 under its real name. ObjectEntry.FileType reads the same byte under a wrong name;
+            // ReservingUserDirectoryIndex is the field FromBytes fills for it.
+            propertyBag[NdfsPropertyBagKeys.ReservingUserDirectoryIndex] = entry.ReservingUserDirectoryIndex;
 
             // Device and reservation
             propertyBag[NdfsPropertyBagKeys.DeviceNumber] = entry.DeviceNumber;
@@ -210,8 +215,15 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             if (propertyBag.TryGetValue(NdfsPropertyBagKeys.FileTypeFlags, out var fileTypeFlags))
                 entry.FileTypeFlags = (FileTypes)Convert.ToUInt16(fileTypeFlags);
 
-            if (propertyBag.TryGetValue(NdfsPropertyBagKeys.FileType, out var fileType))
-                entry.FileType = Convert.ToInt32(fileType);
+            // Byte 32, the reserving user's main-directory index. Exports made before December 2026
+            // hold it under the old wrong key ndfs.file_type. ObjectEntry.ToBytes writes byte 32 from
+            // FileType, so both fields get the value.
+            if (propertyBag.TryGetValue(NdfsPropertyBagKeys.ReservingUserDirectoryIndex, out var resDir)
+                || propertyBag.TryGetValue(NdfsPropertyBagKeys.FileType, out resDir))
+            {
+                entry.ReservingUserDirectoryIndex = Convert.ToUInt32(resDir);
+                entry.FileType = Convert.ToInt32(resDir);
+            }
 
             // Device and reservation
             if (propertyBag.TryGetValue(NdfsPropertyBagKeys.DeviceNumber, out var deviceNum))

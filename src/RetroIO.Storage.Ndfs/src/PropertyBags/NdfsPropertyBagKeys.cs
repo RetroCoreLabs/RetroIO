@@ -60,7 +60,8 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         /// <remarks>
         /// This is the text after the colon in a SINTRAN file name, such as <c>DATA</c> or
         /// <c>SYMB</c>. An empty type is preserved as empty and is never defaulted. It is distinct
-        /// from <see cref="FileType"/>, which is a numeric code.
+        /// from <see cref="FileTypeFlags"/>, the file kind bits. (The key <see cref="FileType"/> is an
+        /// old, wrong name for byte 32, which is not a type.)
         /// </remarks>
         public const string Type = Prefix + "type";
 
@@ -107,21 +108,16 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         /// </summary>
         /// <remarks>
         /// <para>
-        /// The word holds three tiers. Public access is bits 14-9 and friend access is bits 8-3;
-        /// both are read with a six-bit mask and neither is in doubt.
+        /// The word holds three tiers of five bits: own access is bits 4-0, friend access bits 9-5,
+        /// public access bits 14-10; bit 15 is not used. Settled in NDInsight
+        /// (SINTRAN/Filesystem/on-disk-format/object-entry.md, section 4.2) from ND's worked example in
+        /// ND-30.003.007: the word <c>002377</c> octal decodes as own RWACD, friend RWA, public R.
         /// </para>
         /// <para>
-        /// The width of the owner's own tier is UNKNOWN. <c>AccessPermissions.ParseBits</c> extracts
-        /// it as <c>AccessBits AND 0x1F</c>, which is five bits and therefore overlaps bits 3 and 4
-        /// of the friend tier, while the comment beside that line says bits 2-0 and the constructor
-        /// documents it as five bits. Three of the file's own statements disagree, so the safe
-        /// reading is that bits 2-0 are certainly owner bits and bits 3-4 are contested. Do not rely
-        /// on the upper two without checking against a real pack.
-        /// </para>
-        /// <para>
-        /// Within a tier the bits are, from high to low: bit 5 delete, bit 4 execute or common, bit 3
-        /// append, bit 2 write, bit 1 read, bit 0 list. See
-        /// <see cref="AccessPermissionString"/> for the readable rendering of the same word.
+        /// Within a tier the bits are R read 1, W write 2, A append 4, C common 8, D directory 16 (the
+        /// letter-to-bit order is inferred from the NDFS reader). This text used to give a six-bit
+        /// layout (public 14-9, friend 8-3) taken from an older <c>AccessPermissions</c>; that was wrong.
+        /// See <see cref="AccessPermissionString"/> for the readable rendering of the same word.
         /// </para>
         /// <para>
         /// This is one of the few keys that is safe to reapply to a fresh write, and
@@ -154,15 +150,33 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         public const string DeviceNumber = Prefix + "device_number";
 
         /// <summary>
-        /// The index of the user that has the file reserved.
+        /// The user index of the last user that reserved the file, byte 33 of the entry.
         /// </summary>
         /// <remarks>
-        /// Read from byte 34 of the entry, the same byte the parser uses for
-        /// <see cref="UserIndex"/>, so the two always come back equal. Whether the on-disk field
-        /// genuinely shares that byte, or whether the parser reads the wrong offset here, is UNKNOWN
-        /// - not determined from the code.
+        /// <para>
+        /// Bytes 32-33 are one word, the LAST RESERVING USER: byte 32 the main-directory index
+        /// (<see cref="ReservingUserDirectoryIndex"/>), byte 33 the user index (this key). Sources:
+        /// ND-860228-2 Monitor Calls appendix C, ND-30.003.007 System Supervisor appendix F.6 and its
+        /// annotated @DUMP-OBJECT-ENTRY; NDInsight SINTRAN/Filesystem/on-disk-format/object-entry.md
+        /// section 4.4. It is a record of the last reservation, not a live lock.
+        /// </para>
+        /// <para>
+        /// The object entry parser read byte 34 (the owner) here until July 2026, so this key and
+        /// <see cref="UserIndex"/> came back equal in exports made before then. This text said byte 34
+        /// until December 2026, after the parser was already fixed.
+        /// </para>
         /// </remarks>
         public const string UserIndexOfReservingUser = Prefix + "reserving_user";
+
+        /// <summary>
+        /// The main-directory index of the last user that reserved the file, byte 32 of the entry.
+        /// </summary>
+        /// <remarks>
+        /// The high half of the LAST RESERVING USER word; see <see cref="UserIndexOfReservingUser"/>.
+        /// Exports made before December 2026 carry this byte under the wrong name
+        /// <see cref="FileType"/>; the serializer still reads that key when this one is missing.
+        /// </remarks>
+        public const string ReservingUserDirectoryIndex = Prefix + "reserving_user_directory";
 
         /// <summary>
         /// How many times the file is open right now, from bytes 36-37 of the entry.
@@ -223,13 +237,17 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         public const string BytesInFile = Prefix + "bytes_in_file";
 
         /// <summary>
-        /// The numeric file type code at byte 32 of the entry.
+        /// The old, wrong name for byte 32 of the entry. Read only, from exports made before
+        /// December 2026; never written.
         /// </summary>
         /// <remarks>
-        /// The codes the entry class names are 0 for <c>DATA</c>, 1 for <c>PROG</c>, 2 for
-        /// <c>SYMB</c> and 3 for <c>TEXT</c>; any other value is rendered as <c>TYPE</c> followed by
-        /// the number. This is the legacy numeric field and is separate from both the
-        /// <see cref="Type"/> text and the <see cref="FileTypeFlags"/> bits.
+        /// Byte 32 is not a file type code: it is the main-directory index of the last reserving user
+        /// (NDInsight SINTRAN/Filesystem/on-disk-format/object-entry.md section 4.4, from
+        /// ND-860228-2 appendix C and ND-30.003.007 appendix F.6). The entry class named the codes
+        /// 0 DATA, 1 PROG, 2 SYMB, 3 TEXT, but no ND manual has a type code anywhere in the entry,
+        /// and byte 32 is 0 on all 293 entries of a real pack across PROG, SYMB, BPUN and DATA
+        /// files. The file's type is the <see cref="Type"/> text. The byte is now written as
+        /// <see cref="ReservingUserDirectoryIndex"/>.
         /// </remarks>
         public const string FileType = Prefix + "file_type";
 
@@ -363,10 +381,11 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         /// The readable rendering of <see cref="AccessBits"/>.
         /// </summary>
         /// <remarks>
-        /// Written as <c>Own:DLXAWR Friend:DLXAWR Public:DLXAWR</c>, where each letter stands for
-        /// delete, list, execute, append, write or read, and a hyphen replaces any letter whose bit
-        /// is clear. Derived on export for readability; <see cref="AccessBits"/> is what is read
-        /// back.
+        /// Written in SINTRAN's own form <c>PUBLIC,FRIEND,OWN</c>, each field N (none) or the letters
+        /// R W A C D, for example <c>R,RWA,RWACD</c> for 0x04FF (<c>SintranAccessForm.FormatAccessTriple</c>).
+        /// Derived on export for readability; <see cref="AccessBits"/> is what is read back. Exports
+        /// made before December 2026 hold <c>Own:DLXAWR Friend:DLXAWR Public:DLXAWR</c> instead, from
+        /// a wrong six-bit layout.
         /// </remarks>
         public const string AccessPermissionString = Prefix + "access_string";
 
@@ -430,10 +449,10 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
             {
                 Header, ObjectIndex, ObjectName, Type, UserName, UserIndex,
                 ObjectEntryNextVersion, ObjectEntryPrevVersion, AccessBits,
-                FileTypeFlags, DeviceNumber, UserIndexOfReservingUser,
+                FileTypeFlags, DeviceNumber, UserIndexOfReservingUser, ReservingUserDirectoryIndex,
                 CurrentOpenCount, TotalOpenCount, DateCreated,
                 LastDateOpenedForRead, LastDateOpenedForWrite,
-                PagesInFile, BytesInFile, FileType, Holes,
+                PagesInFile, BytesInFile, Holes,
                 UserFlags, EnterCount, Password, UserDateCreated,
                 LastDateEntered, PagesReserved, PagesUsed,
                 DirectoryIndex, DefaultFileAccess, Friends,

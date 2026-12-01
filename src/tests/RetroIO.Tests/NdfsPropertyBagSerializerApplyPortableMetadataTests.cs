@@ -121,7 +121,7 @@ namespace RetroIO.Tests
             NdfsPropertyBagKeys.TotalOpenCount,
             NdfsPropertyBagKeys.PagesInFile,
             NdfsPropertyBagKeys.BytesInFile,
-            NdfsPropertyBagKeys.FileType,
+            NdfsPropertyBagKeys.ReservingUserDirectoryIndex,
         };
 
         /// <summary>
@@ -208,7 +208,8 @@ namespace RetroIO.Tests
                 LastDateOpenedForWrite = 1013u,
                 PagesInFile = 1014u,
                 BytesInFile = 1015u,
-                FileType = 1016
+                FileType = 1016,
+                ReservingUserDirectoryIndex = 1017u
             };
 
             // A property bag with EVERY ObjectEntry-mapped key set to a value different from the
@@ -235,7 +236,7 @@ namespace RetroIO.Tests
                 [NdfsPropertyBagKeys.LastDateOpenedForWrite] = 2014u,
                 [NdfsPropertyBagKeys.PagesInFile] = 2015u,
                 [NdfsPropertyBagKeys.BytesInFile] = 2016u,
-                [NdfsPropertyBagKeys.FileType] = 2017,
+                [NdfsPropertyBagKeys.ReservingUserDirectoryIndex] = 2017u,
             };
 
             // Sanity: this test must cover exactly the portable + structural key sets, no more,
@@ -268,6 +269,7 @@ namespace RetroIO.Tests
             Assert.That(entry.PagesInFile, Is.EqualTo(1014u), "PagesInFile must not be touched");
             Assert.That(entry.BytesInFile, Is.EqualTo(1015u), "BytesInFile must not be touched");
             Assert.That(entry.FileType, Is.EqualTo(1016), "FileType must not be touched");
+            Assert.That(entry.ReservingUserDirectoryIndex, Is.EqualTo(1017u), "ReservingUserDirectoryIndex must not be touched");
         }
 
         private static bool Contains(string[] array, string value)

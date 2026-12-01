@@ -116,11 +116,11 @@ namespace RetroIO.Tests
                 // File type
                 NdfsPropertyBagKeys.FileTypeFlags,
                 NdfsPropertyBagKeys.FileTypeString,
-                NdfsPropertyBagKeys.FileType,
 
                 // Device and tracking
                 NdfsPropertyBagKeys.DeviceNumber,
                 NdfsPropertyBagKeys.UserIndexOfReservingUser,
+                NdfsPropertyBagKeys.ReservingUserDirectoryIndex,
                 NdfsPropertyBagKeys.CurrentOpenCount,
                 NdfsPropertyBagKeys.TotalOpenCount,
 
@@ -351,11 +351,10 @@ namespace RetroIO.Tests
                     TestContext.Out.WriteLine($"  {permStr}");
                     TestContext.Out.WriteLine("");
 
-                    // Verify permission string format
+                    // Verify permission string format: SINTRAN's own PUBLIC,FRIEND,OWN form, the form the
+                    // key's descriptor states and ApplyAccessTriple reads back.
                     Assert.That(permStr, Is.Not.Null, "Permission string should not be null");
-                    Assert.That(permStr, Does.Contain("Own:"), "Should contain Own permissions");
-                    Assert.That(permStr, Does.Contain("Friend:"), "Should contain Friend permissions");
-                    Assert.That(permStr, Does.Contain("Public:"), "Should contain Public permissions");
+                    Assert.That(permStr, Is.EqualTo(SintranAccessForm.FormatAccessTriple((ushort)accessBits)), "Should be PUBLIC,FRIEND,OWN");
 
                     filesWithPermissions++;
                 }

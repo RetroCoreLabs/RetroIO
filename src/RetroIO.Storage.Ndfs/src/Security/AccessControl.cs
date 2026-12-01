@@ -176,7 +176,7 @@ namespace RetroIO.Storage.Ndfs.Security
 
         /// <summary>
         /// Creates default file permissions.
-        /// Default: 0x4FF (owner full access, friends read/write, public read)
+        /// Default: 0x4FF (own RWACD, friend RWA, public R)
         /// </summary>
         public static AccessPermissions CreateDefaultPermissions()
         {
@@ -188,7 +188,7 @@ namespace RetroIO.Storage.Ndfs.Security
         /// </summary>
         public static AccessPermissions CreateOwnerOnlyPermissions()
         {
-            // Owner: Full (0x3F), Friend: None (0x00), Public: None (0x00)
+            // Owner: Full (0x1F = RWACD), Friend: None (0x00), Public: None (0x00)
             return new AccessPermissions(0x1F, 0x00, 0x00);
         }
 
@@ -197,8 +197,9 @@ namespace RetroIO.Storage.Ndfs.Security
         /// </summary>
         public static AccessPermissions CreateReadOnlyPermissions()
         {
-            // Owner: Full (0x3F), Friend: Read (0x02), Public: Read (0x02)
-            return new AccessPermissions(0x1F, 0x02, 0x02);
+            // Owner: Full (0x1F = RWACD), Friend: Read (0x01 = R), Public: Read (0x01 = R).
+            // Under the older six-bit layout read was bit 1, so this used 0x02, which is W under 5/5/5.
+            return new AccessPermissions(0x1F, 0x01, 0x01);
         }
 
         /// <summary>
