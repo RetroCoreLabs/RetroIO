@@ -7,6 +7,7 @@
 
 using Microsoft.AspNetCore.Mvc;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Econet.FileServer;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Server;
 
@@ -33,6 +34,11 @@ public class EconetController : ControllerBase
     private readonly EconetServerStatistics? _statistics;
 
     /// <summary>
+    /// The file server, absent when this process does not run the Econet server.
+    /// </summary>
+    private readonly FileServerContext? _fileServer;
+
+    /// <summary>
     /// Creates the controller.
     /// </summary>
     /// <param name="logger">
@@ -47,15 +53,75 @@ public class EconetController : ControllerBase
     /// <param name="statistics">
     /// The Econet server counters, or null when this process does not run the Econet server.
     /// </param>
+    /// <param name="fileServer">
+    /// The Econet file server, or null when this process does not run the Econet server.
+    /// </param>
     public EconetController(ILogger<EconetController> logger,
                             FileServerSessionManager? sessionManager = null,
                             IEconetActivityLog? activityLog = null,
-                            EconetServerStatistics? statistics = null)
+                            EconetServerStatistics? statistics = null,
+                            FileServerContext? fileServer = null)
     {
         _logger = logger;
         _sessionManager = sessionManager;
         _activityLog = activityLog;
         _statistics = statistics;
+        _fileServer = fileServer;
+    }
+
+    /// <summary>
+    /// Logs an Econet station, or every station of a user, off the file server.
+    /// </summary>
+    /// <remarks>
+    /// The same routine as the BBC commands *FLOG and *LOGOFF (<see cref="EconetLogOff"/>): open
+    /// files are closed and the session ends, as after *BYE. Give a station (net.station, or a bare
+    /// station number for network 0) or a user name, not both.
+    /// </remarks>
+    /// <param name="request">
+    /// The station or the user.
+    /// </param>
+    /// <returns>
+    /// How many stations were logged off; 400 when neither or both are given or the station cannot
+    /// be read; 503 when no Econet server runs in this process.
+    /// </returns>
+    [HttpPost("sessions/logoff")]
+    public ActionResult<ApiResponse<EconetLogOffResponse>> LogOff([FromBody] EconetLogOffRequest request)
+    {
+        if (_fileServer == null)
+            return StatusCode(503, ApiResponse<EconetLogOffResponse>.Fail("The Econet file server is not running."));
+
+        bool hasStation = !string.IsNullOrWhiteSpace(request?.Station);
+        bool hasUser = !string.IsNullOrWhiteSpace(request?.Username);
+        if (hasStation == hasUser)
+            return BadRequest(ApiResponse<EconetLogOffResponse>.Fail("Give either a station (such as 1.100) or a user name."));
+
+        int count;
+        if (hasStation)
+        {
+            if (!TryParseStation(request!.Station!.Trim(), out byte net, out byte station))
+                return BadRequest(ApiResponse<EconetLogOffResponse>.Fail("The station must be net.station, such as 1.100, or a station number."));
+
+            count = EconetLogOff.LogOffStation(_fileServer, net, station);
+        }
+        else
+        {
+            count = EconetLogOff.LogOffUser(_fileServer, request!.Username!);
+        }
+
+        _logger.LogInformation("Econet log-off from the management API: {Target}, {Count} station(s)", hasStation ? request!.Station : request!.Username, count);
+        return Ok(ApiResponse<EconetLogOffResponse>.Ok(new EconetLogOffResponse { LoggedOff = count }));
+    }
+
+    // net.station, or a bare station number for network 0, as *FLOG reads it.
+    private static bool TryParseStation(string text, out byte net, out byte station)
+    {
+        net = 0;
+        station = 0;
+        int dot = text.IndexOf('.');
+        if (dot >= 0)
+            return byte.TryParse(text.AsSpan(0, dot), out net) && byte.TryParse(text.AsSpan(dot + 1), out station);
+
+        return byte.TryParse(text, out station);
     }
 
     /// <summary>

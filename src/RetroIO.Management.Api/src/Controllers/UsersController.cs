@@ -118,6 +118,7 @@ public class UsersController : ControllerBase
             SetEconetFields(newUser, request.EconetFreeSpace ?? EconetUserDirectory.DefaultFreeSpace, request.EconetLowPrivilege ?? false);
             if (request.EconetLocked == true)
                 newUser.Metadata[EconetMetadataKeys.Locked] = "true";
+            SetEconetPlaces(newUser, request.EconetHome, request.EconetLibrary, request.EconetHomeDisc, request.EconetDiscs);
 
             await _idp.CreateUserAsync(newUser);
             await _idp.SetPasswordAsync(userId, request.Password);
@@ -207,6 +208,7 @@ public class UsersController : ControllerBase
                 SetEconetFields(user, request.EconetFreeSpace ?? ReadEconetFreeSpace(user), request.EconetLowPrivilege ?? ReadEconetLowPrivilege(user));
             if (request.EconetLocked.HasValue)
                 user.Metadata[EconetMetadataKeys.Locked] = request.EconetLocked.Value ? "true" : "false";
+            SetEconetPlaces(user, request.EconetHome, request.EconetLibrary, request.EconetHomeDisc, request.EconetDiscs);
             if (request.DialUpAddress != null)
             {
                 if (request.DialUpAddress.Length > 0 && !IsDottedIpv4(request.DialUpAddress))
@@ -573,6 +575,7 @@ public class UsersController : ControllerBase
             }
         }
 
+        EconetUserProfile econet = EconetUserProfile.FromRetroUser(user);
         return new UserDto
         {
             UserId = user.UserId.ToString(),
@@ -599,8 +602,38 @@ public class UsersController : ControllerBase
             EconetFreeSpace = ReadEconetFreeSpace(user),
             EconetLowPrivilege = ReadEconetLowPrivilege(user),
             EconetLocked = user.Metadata.TryGetValue(EconetMetadataKeys.Locked, out string? locked)
-                && string.Equals(locked, "true", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(locked, "true", StringComparison.OrdinalIgnoreCase),
+            EconetHome = econet.Home,
+            EconetLibrary = econet.Lib,
+            EconetHomeDisc = econet.HomeDisc,
+            EconetDiscs = econet.DiscMask,
         };
+    }
+
+    // The Econet home folder, library, home disc and discs are kept in the user's metadata under the
+    // keys the file server reads at login (EconetMetadataKeys), the same values *SETHOME, *SETLIB and
+    // *DISCMASK change, in the same form: Acorn paths as text, numbers in decimal. Null leaves a
+    // value as it is; an empty folder removes the stored one, so the login default applies.
+    private static void SetEconetPlaces(RetroUser user, string? home, string? library, byte? homeDisc, ushort? discs)
+    {
+        SetOrClear(user, EconetMetadataKeys.Home, home);
+        SetOrClear(user, EconetMetadataKeys.Lib, library);
+        if (homeDisc.HasValue)
+            user.Metadata[EconetMetadataKeys.HomeDisc] = homeDisc.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (discs.HasValue)
+            user.Metadata[EconetMetadataKeys.DiscMask] = discs.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static void SetOrClear(RetroUser user, string key, string? value)
+    {
+        if (value == null)
+            return;
+
+        string trimmed = value.Trim();
+        if (trimmed.Length == 0)
+            user.Metadata.Remove(key);
+        else
+            user.Metadata[key] = trimmed;
     }
 
     // The Econet file server keeps a user's free space and low privilege in the user's metadata,
