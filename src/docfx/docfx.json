@@ -23,7 +23,7 @@
   "build": {
     "content": [
       { "files": [ "api/**.yml", "api/index.md" ] },
-      { "files": [ "*.md", "toc.yml", "packages/toc.yml", "packages/index.md", "xmsg/*.md", "xmsg/toc.yml", "econet/*.md", "econet/toc.yml", "tnfs/*.md", "tnfs/toc.yml" ] },
+      { "files": [ "*.md", "toc.yml", "packages/toc.yml", "packages/index.md", "xmsg/*.md", "xmsg/toc.yml", "econet/*.md", "econet/toc.yml", "tnfs/*.md", "tnfs/toc.yml", "storage/*.md", "storage/toc.yml" ] },
       {
         "files": [
           "RetroIO.*/README.md",
