@@ -467,6 +467,12 @@ public sealed class ManagementApiClient : IDisposable
     /// for every address). TNFS sends its password as plain text, so a TNFS login is checked only
     /// against that separate password, never the main one; a user without one cannot log in over TNFS
     /// by name. The TNFS password is never sent back: the reply says only TnfsPasswordSet.
+    /// The Econet places can be set too: EconetHome (the folder the user starts in after an Econet
+    /// login, an Acorn path such as $.ALICE), EconetLibrary (the folder searched for a program run
+    /// by name, such as $.Library), EconetHomeDisc (the number of the disc the home folder is on)
+    /// and EconetDiscs (the discs the user may see, one bit per disc number: 1 is only disc 0, 65535
+    /// all discs). They are the same stored values the BBC commands *SETHOME, *SETLIB and *DISCMASK
+    /// change, read at the user's next Econet login; an empty folder goes back to the default.
     /// </remarks>
     /// <param name="request">
     /// User to create.
@@ -515,6 +521,12 @@ public sealed class ManagementApiClient : IDisposable
     /// ClearTnfsPassword removes it (not both at once); TnfsAllowedAddresses replaces the address ranges
     /// the user may log in to TNFS from (CIDR, an empty list for every address). The TNFS server reads
     /// them at the user's next TNFS login. The TNFS password is never sent back.
+    /// The Econet places can be set too: EconetHome (the folder the user starts in after an Econet
+    /// login, an Acorn path such as $.ALICE), EconetLibrary (the folder searched for a program run
+    /// by name, such as $.Library), EconetHomeDisc (the number of the disc the home folder is on)
+    /// and EconetDiscs (the discs the user may see, one bit per disc number: 1 is only disc 0, 65535
+    /// all discs). They are the same stored values the BBC commands *SETHOME, *SETLIB and *DISCMASK
+    /// change, read at the user's next Econet login; an empty folder goes back to the default.
     /// </remarks>
     /// <param name="userId">
     /// Identifier of the user.
@@ -661,6 +673,28 @@ public sealed class ManagementApiClient : IDisposable
     /// </returns>
     public Task<ApiResponse<EconetSessionsResponse>?> GetEconetSessionsAsync() =>
         GetAsync<EconetSessionsResponse>("get Econet sessions", "/api/v1/econet/sessions");
+
+    /// <summary>
+    /// Logs an Econet station, or every station where a user is logged on, off the Econet file
+    /// server.
+    /// </summary>
+    /// <remarks>
+    /// The station is ended as if its user had typed *BYE on the BBC Micro: its open files are
+    /// closed and its session ends. The BBC is not told; its next request is answered "Who are
+    /// you?" and the user must log in again. It is the same action as the BBC commands *FLOG and
+    /// *LOGOFF a system user can type. Give either a station, written net.station such as 1.100,
+    /// or a user name, not both. The list of who is logged on comes from
+    /// <see cref="GetEconetSessionsAsync"/>.
+    /// </remarks>
+    /// <param name="request">
+    /// The station (net.station) or the user name to log off.
+    /// </param>
+    /// <returns>
+    /// The number of stations logged off (0 when the station or user was not logged on), or null
+    /// on failure, including when neither or both are given or the Econet server is not running.
+    /// </returns>
+    public Task<ApiResponse<EconetLogOffResponse>?> LogOffEconetAsync(EconetLogOffRequest request) =>
+        PostAsync<EconetLogOffRequest, EconetLogOffResponse>("log off Econet station", "/api/v1/econet/sessions/logoff", request);
 
     // ============================ XMSG Ethernet hub ============================
 
@@ -1392,10 +1426,12 @@ public sealed class ManagementApiClient : IDisposable
     /// Updates the Econet settings.
     /// </summary>
     /// <remarks>
-    /// Fields left null keep their value. Among them is the command dialect: <c>Level3</c> (the
-    /// default) answers *PRIV, user free space and a few error numbers as Acorn's Level 3 file server;
-    /// <c>PiEconetBridge</c> answers them as the Pi Econet Bridge file server. It takes effect when
-    /// the server starts.
+    /// Fields left null keep their value. A change takes effect when the server starts.
+    /// RemoteManagement switches on Econet function 60h, remote management from a BBC Micro: when
+    /// on, a logged-on Econet system user can read the server version, look up a user, read and
+    /// change the server's file settings, shut the Econet file server down and log stations off
+    /// from a BBC. It is off by default; Acorn's Level 3 file server has no such function, and when
+    /// off the server answers it as Level 3 answers a function it does not have.
     /// </remarks>
     /// <param name="request">
     /// Fields to update.

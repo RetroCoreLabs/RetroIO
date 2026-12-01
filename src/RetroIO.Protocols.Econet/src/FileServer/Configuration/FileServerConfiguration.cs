@@ -121,16 +121,15 @@ public sealed class FileServerConfiguration
     public byte FilenameLength { get; set; } = 10;
 
     /// <summary>
-    /// Gets or sets which file server this one copies where Acorn's Level 3 file server and the
-    /// Pi Econet Bridge file server answer differently. The default is <see cref="FileServerDialect.Level3"/>.
+    /// Gets or sets whether function 0x60, remote management, is answered. The default is false.
     /// </summary>
     /// <remarks>
-    /// Plain words for a settings screen: "Econet command dialect. Level 3 answers *PRIV, free space
-    /// and a few error numbers as Acorn's Level 3 file server. Pi Econet Bridge answers them as the
-    /// file server in the Pi Econet Bridge: *PRIV takes U, + and -, *PRIV L locks the user out, and
-    /// free space is not counted." Read on every request, so a change takes effect at once.
+    /// RetroSrv extension: Level 3 has no function 0x60. When false the server answers it as Level 3
+    /// answers a function it does not have (0x85). When true a logged-on system user may use every
+    /// sub-code (see <see cref="Handlers.ExtensionsOperationHandler"/>); everyone else is refused.
+    /// Read on every request, so a change takes effect at once.
     /// </remarks>
-    public FileServerDialect Dialect { get; set; } = FileServerDialect.Level3;
+    public bool RemoteManagement { get; set; }
 
     /// <summary>
     /// Delay before SAVE close reply (ms). About 20 ms suits Beeb clients.
@@ -210,7 +209,7 @@ public sealed class FileServerConfiguration
     /// False when byte 4 is present and outside MinFilenameLength to MaxFilenameLength; nothing is changed then. Otherwise true.
     /// </returns>
     /// <remarks>
-    /// PiBridge call 0x12 for the layout and the file name length check.
+    /// Function 0x60 sub-code 18 (remote management) uses this for the layout and the file name length check.
     /// The permission bytes are read where the configuration reply puts them, so a client that reads the parameters and writes them back keeps the permissions.
     /// </remarks>
     public bool ApplyConfigBytes(ReadOnlySpan<byte> data)

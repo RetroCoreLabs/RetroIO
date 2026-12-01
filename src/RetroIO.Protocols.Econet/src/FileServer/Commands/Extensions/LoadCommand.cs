@@ -14,6 +14,13 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <summary>
 /// <c>*LOAD</c> — resolves a file and returns its load metadata for the ROM to fetch.
 /// </summary>
+/// <remarks>
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. A Level 3 client loads with function 2 itself;
+/// this answers the command when it reaches the server. It shares no admin-tool setting. It behaves
+/// as the public Pi Econet Bridge user manual describes, so users of that system find it familiar.
+/// </para>
+/// </remarks>
 public sealed class LoadCommand : IOsCliCommand
 {
     /// <summary>
@@ -38,6 +45,11 @@ public sealed class LoadCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
 
     /// <summary>
     /// Checks that the file named by the argument exists and returns the load reply for the ROM to fetch

@@ -15,6 +15,14 @@ namespace RetroIO.Protocols.Econet.FileServer.Handlers;
 /// <summary>
 /// SJ file server operations 0x40 / 0x41 — compatibility stubs (protocol analysis §6.3).
 /// </summary>
+/// <remarks>
+/// RetroSrv extension: Level 3 has no such function (its function table, FNTAB in Uade15 of the 1.33
+/// source, ends at 34). These are the account and system information calls of SJ Research's MDFS
+/// file servers, answered with fixed values so a client that asks gets a reply. They are only
+/// answered when the server setting MdfsFunctions is on, and share no admin-tool setting. They
+/// behave as the public Pi Econet Bridge user manual describes, so users of that system find them
+/// familiar.
+/// </remarks>
 public sealed class SjOpcodeHandler
 {
     private readonly FileServerContext _context;

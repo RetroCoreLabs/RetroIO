@@ -44,6 +44,11 @@ public sealed class RemUserCommand : IOsCliCommand
     public bool RequiresSystem => true;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Removes the user named by the argument.
     /// </summary>
     /// <param name="call">

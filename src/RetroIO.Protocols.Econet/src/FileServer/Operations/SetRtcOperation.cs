@@ -42,6 +42,11 @@ public sealed class SetRtcOperation : IFileServerOperation
     public bool RequiresSystem => true;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Sets the server clock from the parameters: minute, hour, day, month, then the year as 1900 plus
     /// the fifth byte shifted right by one, and an optional second.
     /// </summary>

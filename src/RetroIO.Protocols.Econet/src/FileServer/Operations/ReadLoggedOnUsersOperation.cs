@@ -42,6 +42,11 @@ public sealed class ReadLoggedOnUsersOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Returns the logged-on users, starting at the index in the first parameter byte (default 0), up
     /// to the count in the second (default 8).
     /// </summary>

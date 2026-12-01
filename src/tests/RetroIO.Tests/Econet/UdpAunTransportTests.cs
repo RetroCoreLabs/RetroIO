@@ -176,7 +176,7 @@ public sealed class UdpAunTransportTests
     [Test]
     public async Task GetObjectInfo_Cmd6_WireCwdZero_ReturnsNotFound()
     {
-        // Reference behaviour:
+        // Expected behaviour:
         //  - request byte 3 is turned from a wire mask into a handle; 0 stays 0.
         //  - that wire byte replaces the session's current handle -> 0.
         //  - get object info reads relative-to = request byte 3 == 0.

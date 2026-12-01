@@ -44,6 +44,11 @@ public sealed class SetRandomAccessInfoOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Sets the pointer (byte 1 is 0) or the extent (byte 1 is 1) of the channel named by byte 0 to
     /// the 3-byte value in bytes 2 to 4.
     /// </summary>
@@ -85,7 +90,7 @@ public sealed class SetRandomAccessInfoOperation : IFileServerOperation
     private static byte[] SetPointer(OpenFileHandle open, long pointer)
     {
         // The size RDSTAR compares with is RTFSZE, the space the file holds (open.Space); with no space
-        // counted (reading only, or the Pi Econet Bridge dialect) it is the file's length.
+        // counted (reading only) it is the file's length.
         long size = open.Space != null ? open.Space.Size : open.Stream.Length;
         if (pointer >= size)
         {

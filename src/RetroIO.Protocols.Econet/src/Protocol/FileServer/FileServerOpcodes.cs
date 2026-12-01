@@ -145,9 +145,10 @@ public static class FileServerOpcodes
     /// </summary>
     public const byte ReadClientId = 0x20;
     /// <summary>
-    /// Opcode 0x60, a PiBridge extension.
+    /// Opcode 0x60, remote management: a RetroSrv extension, off unless the server setting
+    /// RemoteManagement is on.
     /// </summary>
-    public const byte PiBridge = 0x60;
+    public const byte RemoteManagement = 0x60;
     /// <summary>
     /// Opcode 0x40, an SJ operation.
     /// </summary>

@@ -58,6 +58,11 @@ public sealed class ByeCommand : IOsCliCommand
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Logs the calling station out through <c>FileServerLogout.Execute</c>, using the client net and
     /// station of the request.
     /// </summary>

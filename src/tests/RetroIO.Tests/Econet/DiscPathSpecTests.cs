@@ -11,7 +11,7 @@ using RetroIO.Protocols.Econet.Common;
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// Locks the ':'-prefixed (disc-qualified) Acorn path rules against the reference behaviour.
+/// Locks the ':'-prefixed (disc-qualified) Acorn path rules against the expected behaviour.
 /// </summary>
 /// <remarks>
 /// REGRESSION GUARD. Found live in BeebEm on 2026-07-17: "*DIR :" was accepted and set the CSD to

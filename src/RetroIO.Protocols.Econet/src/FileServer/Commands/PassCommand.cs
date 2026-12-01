@@ -48,6 +48,11 @@ public sealed class PassCommand : IOsCliCommand
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Changes the caller's own password. The argument is the old password then the new one;
     /// <c>""</c> stands for an empty password.
     /// </summary>

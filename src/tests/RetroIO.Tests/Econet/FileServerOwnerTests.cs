@@ -27,7 +27,7 @@ using RetroIO.Storage.Core;
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// The owner kept for each object in its property bag, checked against the reference behaviour.
+/// The owner kept for each object in its property bag, checked against the expected behaviour.
 /// </summary>
 [TestFixture]
 [Category("Unit")]

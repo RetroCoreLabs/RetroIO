@@ -47,6 +47,11 @@ public sealed class GetBytesOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Reads up to one bulk chunk from an open channel and queues an outbound transfer: the data packet
     /// on the URD data port, then the completion reply on the reply port.
     /// </summary>

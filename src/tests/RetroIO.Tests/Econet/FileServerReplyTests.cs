@@ -19,12 +19,12 @@ public sealed class FileServerReplyTests
     [Test]
     public void Version_IncludesStatusBytesAndCrTerminatedString()
     {
-        byte[] reply = FileServerReply.Version("3 RetroFS Econet FS 1.0");
+        byte[] reply = FileServerReply.Version("3 RetroSrv 1.0");
 
         Assert.That(reply[0], Is.EqualTo(0));
         Assert.That(reply[1], Is.EqualTo(0));
         Assert.That(reply[^1], Is.EqualTo(FileServerReply.CarriageReturn));
-        Assert.That(Encoding.ASCII.GetString(reply, 2, reply.Length - 3), Is.EqualTo("3 RetroFS Econet FS 1.0"));
+        Assert.That(Encoding.ASCII.GetString(reply, 2, reply.Length - 3), Is.EqualTo("3 RetroSrv 1.0"));
     }
 
     [Test]

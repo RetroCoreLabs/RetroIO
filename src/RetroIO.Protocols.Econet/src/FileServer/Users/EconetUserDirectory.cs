@@ -283,7 +283,7 @@ public sealed class EconetUserDirectory
     /// System is <see cref="RetroIO.Identity.RetroUser.IsAdmin"/>, low privilege the
     /// <c>econet.lowPrivilege</c> metadata, and the lock (login refused) the <c>econet.locked</c>
     /// metadata. Level 3 has no lock, so its <c>*PRIV</c> passes null and leaves the lock as it is;
-    /// the Pi Econet Bridge letters set or clear it. Saved at once; a live session keeps its
+    /// the admin tool sets it. Saved at once; a live session keeps its
     /// privilege until the user's next login.
     /// </remarks>
     /// <param name="userId">

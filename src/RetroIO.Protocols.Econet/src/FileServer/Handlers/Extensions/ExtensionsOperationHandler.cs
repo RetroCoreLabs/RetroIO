@@ -16,10 +16,31 @@ using RetroIO.Protocols.Econet.Server;
 namespace RetroIO.Protocols.Econet.FileServer.Handlers;
 
 /// <summary>
-/// PiBridge FS operation 0x60 (protocol extensions).
+/// Function 0x60, remote management: a system user reads and changes the file server from a BBC.
 /// </summary>
-public sealed class PiBridgeCommandHandler
+/// <remarks>
+/// <para>
+/// RetroSrv extension: Level 3 has no such function (its function table, FNTAB in Uade15 of the 1.33
+/// source, ends at 34). It lets a system user read the server's version, look up a user, read and
+/// set the server's parameters, shut the file server down and log stations off. It is off unless
+/// the server setting RemoteManagement is on (econet-config.json, --Econet:RemoteManagement, or the
+/// admin tool's Econet settings); when off, the dispatcher answers 0x85 as Level 3 does for a
+/// function it does not have. It behaves as the public Pi Econet Bridge user manual describes, so
+/// users of that system, and its BBC program for these calls, find it familiar.
+/// </para>
+/// <para>
+/// Every sub-code needs a logged-on system user, 0 to 15 included: 0xBF "Who are you?" without a
+/// session, 0xBA "Insufficient privilege" for any other user (Level 3's CHKPRV answer). Sub-code 20
+/// logs off through <see cref="EconetLogOff"/>, the routine <c>*FLOG</c> and the admin tool use.
+/// </para>
+/// </remarks>
+public sealed class ExtensionsOperationHandler
 {
+    /// <summary>
+    /// The version text sub-code 0 answers.
+    /// </summary>
+    public const string VersionText = "RetroSrv 1.0";
+
     private readonly FileServerContext _context;
 
     /// <summary>
@@ -28,13 +49,13 @@ public sealed class PiBridgeCommandHandler
     /// <param name="context">
     /// The shared file server context.
     /// </param>
-    public PiBridgeCommandHandler(FileServerContext context)
+    public ExtensionsOperationHandler(FileServerContext context)
     {
         _context = context;
     }
 
     /// <summary>
-    /// Runs the PiBridge sub-operation selected by the first parameter byte. Sub-operations 16 to 31 need an administrator session.
+    /// Runs the sub-code selected by the first parameter byte, for a logged-on system user.
     /// </summary>
     /// <param name="request">
     /// The inbound message.
@@ -50,14 +71,20 @@ public sealed class PiBridgeCommandHandler
         byte arg = fsRequest.Parameters.Length > 0 ? fsRequest.Parameters[0] : (byte)0;
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
 
-        if (arg is >= 16 and <= 31 && (session == null || !session.IsAdmin))
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientAccess, "Insufficient access"));
+        if (session == null)
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
+
+        if (!session.IsAdmin)
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientPrivilege, "Insufficient privilege"));
 
         switch (arg)
         {
             case 0:
-                return Reply(request, fsRequest.ReplyPort, FileServerReply.Version("RetroFS Econet Bridge 1.0"));
+                return Reply(request, fsRequest.ReplyPort, FileServerReply.Version(VersionText));
             case 1:
+                // "Shut down the computer the bridge runs on." A file server running inside RetroServer
+                // must never switch off the machine it runs on, and stopping the server is the admin
+                // tool's job, so this answers success and does nothing.
                 return Reply(request, fsRequest.ReplyPort, FileServerReply.Success());
             case 16:
                 return HandleUserLookup(request, fsRequest);
@@ -73,25 +100,12 @@ public sealed class PiBridgeCommandHandler
                 // then logs off every station.
                 string shutdownText = "Fileserver at " + _context.ServerNet + "." + _context.ServerStation + " shutting down";
                 EconetMessage shutdownReply = Reply(request, fsRequest.ReplyPort, FileServerReply.Version(shutdownText));
-                LogOffAllStations();
+                EconetLogOff.LogOffAll(_context);
                 return shutdownReply;
             case 20:
                 return HandleForceLogoff(request, fsRequest);
             default:
                 return Reply(request, fsRequest.ReplyPort, FileServerReply.Success());
-        }
-    }
-
-    private void LogOffAllStations()
-    {
-        FileServerSession[] active = _context.Sessions.GetActiveSessions();
-        for (int i = 0; i < active.Length; i++)
-        {
-            byte net = active[i].ClientNet;
-            byte station = active[i].ClientStation;
-            _context.Handles.CloseAllForStation(net, station);
-            _context.BulkTransfers.ReleaseStation(net, station);
-            _context.Sessions.Logout(net, station);
         }
     }
 
@@ -139,7 +153,7 @@ public sealed class PiBridgeCommandHandler
             return 0;
 
         string username = AcornPath.ReadCrTerminatedString(fsRequest.Parameters.Slice(2));
-        return _context.Sessions.LogoutByUsername(username, _context.Handles, _context.BulkTransfers);
+        return EconetLogOff.LogOffUser(_context, username);
     }
 
     private int LogoffByUserIndex(FileServerRequest fsRequest)
@@ -148,7 +162,7 @@ public sealed class PiBridgeCommandHandler
             return 0;
 
         ushort userIndex = (ushort)(fsRequest.Parameters[2] | (fsRequest.Parameters[3] << 8));
-        return _context.Sessions.LogoutByUserIndex(userIndex, _context.Handles, _context.BulkTransfers);
+        return EconetLogOff.LogOffUserIndex(_context, userIndex);
     }
 
     private int LogoffByStation(FileServerRequest fsRequest)
@@ -156,15 +170,7 @@ public sealed class PiBridgeCommandHandler
         if (fsRequest.Parameters.Length < 4)
             return 0;
 
-        byte net = fsRequest.Parameters[2];
-        byte station = fsRequest.Parameters[3];
-        if (!_context.Sessions.IsLoggedIn(net, station))
-            return 0;
-
-        _context.Handles.CloseAllForStation(net, station);
-        _context.BulkTransfers.ReleaseStation(net, station);
-        _context.Sessions.Logout(net, station);
-        return 1;
+        return EconetLogOff.LogOffStation(_context, fsRequest.Parameters[2], fsRequest.Parameters[3]);
     }
 
     private static EconetMessage Reply(EconetMessage request, byte replyPort, byte[] payload)

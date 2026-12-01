@@ -14,7 +14,7 @@ using RetroIO.Protocols.Econet.Protocol.FileServer;
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// Byte-for-byte parity checks for miscellaneous file-server opcodes against the reference behaviour.
+/// Byte-for-byte parity checks for miscellaneous file-server opcodes against the expected behaviour.
 /// </summary>
 [TestFixture]
 [Category("Unit")]

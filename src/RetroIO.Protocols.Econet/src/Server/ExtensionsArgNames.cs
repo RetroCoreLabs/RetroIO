@@ -8,12 +8,12 @@
 namespace RetroIO.Protocols.Econet.Server;
 
 /// <summary>
-/// PiBridge FS op 0x60 argument names.
+/// Names of the sub-codes of function 0x60, remote management (a RetroSrv extension).
 /// </summary>
-public static class PiBridgeArgNames
+public static class ExtensionsArgNames
 {
     /// <summary>
-    /// Gets the name of a PiBridge argument.
+    /// Gets the name of a function 0x60 sub-code.
     /// </summary>
     /// <param name="arg">
     /// The argument byte.

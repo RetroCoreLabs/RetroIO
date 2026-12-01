@@ -14,8 +14,11 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*FSLIST</c> — reports the server version string.
 /// </summary>
 /// <remarks>
-/// A RetroFS extra with no reference equivalent, so it is matched by full name only (no
-/// abbreviation) to avoid inventing an abbreviation the reference never defined.
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. It shows the server's version text, the same
+/// text as the version setting of the Econet server in the admin tool. It is matched by full name
+/// only, with no abbreviation.
+/// </para>
 /// </remarks>
 public sealed class FsListCommand : IOsCliCommand
 {
@@ -54,6 +57,11 @@ public sealed class FsListCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
 
     /// <summary>
     /// Reports the server version string.

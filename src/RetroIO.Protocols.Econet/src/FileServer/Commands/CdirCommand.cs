@@ -6,7 +6,6 @@
 //
 
 using RetroIO.Protocols.Econet.Common;
-using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
@@ -21,12 +20,11 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <remarks>
 /// <para><b>Previously missing from OSCLI.</b></para>
 /// The CreateDir file-server operation (fsop 0x1B) already existed, but there was no <c>*CDIR</c>
-/// command, so a client that sends the command as OSCLI text — which the reference server expects,
-/// since it handles <c>*CDIR</c> in its own OSCLI dispatch and does the make-directory there — fell
-/// through to the unknown-command reply and failed. This adds the command, doing the work directly
-/// and returning success, matching the reference.
+/// command, so a client that sends the command as OSCLI text — which Level 3 handles in its own
+/// command table (CDIR in Uade17A) — fell through to the unknown-command reply and failed. This
+/// adds the command, doing the work directly and returning success.
 ///
-/// The directory is created relative to the session's current directory, as the reference does.
+/// The directory is created relative to the session's current directory.
 /// </remarks>
 public sealed class CdirCommand : IOsCliCommand
 {
@@ -52,6 +50,11 @@ public sealed class CdirCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
 
     /// <summary>
     /// Creates a directory at the path named by the argument, resolved through the session's path
@@ -85,22 +88,17 @@ public sealed class CdirCommand : IOsCliCommand
 
         // The maker's space: *CDIR asks for 2 blocks (CDIR in Uade17A), MAKDIR takes them and FORMAT
         // keeps 512 bytes (see FolderSpace); 0x5C "Insufficient space" when they do not fit, and no
-        // folder is made. The Pi Econet Bridge dialect counts no space.
-        bool countSpace = call.Context.Configuration.Dialect == FileServerDialect.Level3;
-        int folderSize = 0;
-        if (countSpace && !FolderSpace.TryTakeForNewFolder(call.Context.Users, call.Session!.RetroUserId, FolderSpace.CdirBlocks, out folderSize))
+        // folder is made.
+        if (!FolderSpace.TryTakeForNewFolder(call.Context.Users, call.Session!.RetroUserId, FolderSpace.CdirBlocks, out int folderSize))
             return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
 
         // The new folder's entry goes into its parent, which may have to grow (RETAIN and CHZSZE in
         // Uade0EA); when that fails MAKDIR frees the new folder's space (DELB) and no folder is made.
-        if (countSpace)
+        byte roomError = FolderSpace.MakeRoomForEntry(call.Context, call.Session!.Caller, Handlers.PreserveFile.FolderOf(unixPath), call.Session!.RetroUserId);
+        if (roomError != 0)
         {
-            byte roomError = FolderSpace.MakeRoomForEntry(call.Context, call.Session!.Caller, Handlers.PreserveFile.FolderOf(unixPath), call.Session!.RetroUserId);
-            if (roomError != 0)
-            {
-                call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, folderSize);
-                return FileServerReply.Error(roomError, FolderSpace.ErrorText(roomError));
-            }
+            call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, folderSize);
+            return FileServerReply.Error(roomError, FolderSpace.ErrorText(roomError));
         }
 
         // Owner or public by the path typed: from $ even the owner's own folder is public, and public may not create.
@@ -108,7 +106,7 @@ public sealed class CdirCommand : IOsCliCommand
         {
             call.Context.FileSystem.CreateDirectory(PathResolver.CallerFor(call.Session!, dirname), unixPath);
         }
-        catch (Exception) when (countSpace)
+        catch (Exception)
         {
             // Not made: the space goes back before the error goes on (DRCRDR frees it when the new
             // folder cannot be loaded, DELB in Uade0EA).
@@ -119,8 +117,7 @@ public sealed class CdirCommand : IOsCliCommand
         // A new directory is owned by the user who made it, and is locked as Level 3 makes it (MAKDIR
         // in Uade0E stores TYPDIR+LOCKED; measured on 1.25 as access 30h).
         ObjectOwnership.SetOwnerOfNewFolder(call.Context, call.Session!, unixPath);
-        if (countSpace)
-            AcornAttributeStore.WriteFolderSize(call.Context.FileSystem, call.Session!.Caller, unixPath, folderSize);
+        AcornAttributeStore.WriteFolderSize(call.Context.FileSystem, call.Session!.Caller, unixPath, folderSize);
 
         return FileServerReply.Success();
     }

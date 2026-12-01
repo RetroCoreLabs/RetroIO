@@ -15,6 +15,12 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*CAT</c> (and its alias <c>*.</c>) — catalogues a directory.
 /// </summary>
 /// <remarks>
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. It shows a folder's catalogue, as Level 3
+/// clients do with function 3 (Examine). It shares no admin-tool setting. It behaves as the public
+/// Pi Econet Bridge user manual describes, so users of that system find it familiar.
+/// </para>
+/// <para>
 /// The server does not produce the listing itself. It answers with the Examine return code and the
 /// path, which redirects the NFS/ANFS ROM to re-issue the request as an Examine (fsop 0x03); the
 /// ROM then formats the catalogue. So this command is a redirect, not a directory read.
@@ -22,6 +28,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// Registered TWICE — once as "CAT" (minimum 2, so "*CA." works) and once as "." (minimum 1), which
 /// is how "*." is a synonym for "*CAT". One class, two registrations, because the two names select
 /// identical behaviour.
+/// </para>
 /// </remarks>
 public sealed class CatCommand : IOsCliCommand
 {
@@ -66,6 +73,11 @@ public sealed class CatCommand : IOsCliCommand
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
+
+    /// <summary>
     /// Answers with the Examine return code and the path, so the ROM re-issues the request as an
     /// Examine. No directory is read here.
     /// </summary>
@@ -77,9 +89,8 @@ public sealed class CatCommand : IOsCliCommand
     /// </returns>
     /// <remarks>
     /// A bare "*CAT" sends a literal "." as the path, meaning "the current directory". This is a
-    /// known, DELIBERATE divergence carried over unchanged from the dispatch arm this replaces: the
-    /// reference sends an empty path instead, so its bare-*CAT reply is 3 bytes (03 00 0D) where
-    /// ours is 4 (03 00 2E 0D). It is benign — the ROM's follow-up Examine resolves "." to the CSD
+    /// DELIBERATE choice carried over unchanged from the dispatch arm this replaces: an empty path
+    /// would give a 3-byte reply (03 00 0D) where ours is 4 (03 00 2E 0D). It is benign — the ROM's follow-up Examine resolves "." to the CSD
     /// either way, which is why *CAT is live-verified working — and it is preserved here on purpose
     /// so this refactor changes no bytes on the wire. See the ignored divergence spec in
     /// OsCliParityTests. Fix it separately, with a BeebEm re-test, not as a side effect of a move.

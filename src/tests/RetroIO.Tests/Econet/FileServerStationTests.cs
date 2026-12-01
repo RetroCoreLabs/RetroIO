@@ -20,7 +20,7 @@ namespace RetroIO.Tests.Econet;
 
 /// <summary>
 /// The station number of the file server itself.
-/// PiBridge call 19 answers "Fileserver at net.stn shutting down" and then logs every station off.
+/// Function 0x60 sub-code 19 answers "Fileserver at net.stn shutting down" and then logs every station off.
 /// An AUN datagram has no station field: it
 /// holds ptype, port, ctrl, pad and the 32-bit seq, then the data.
 /// </summary>
@@ -58,12 +58,13 @@ public sealed class FileServerStationTests
     }
 
     [Test]
-    public void PiBridgeShutDown_NamesTheConfiguredNetAndStation()
+    public void RemoteManagementShutDown_NamesTheConfiguredNetAndStation()
     {
         EconetFsTestHarness harness = new EconetFsTestHarness(5, 200);
+        harness.Configuration.RemoteManagement = true;
         harness.LoginAsSyst();
 
-        byte[] reply = harness.Send(FileServerOpcodes.PiBridge, [19]).Payload;
+        byte[] reply = harness.Send(FileServerOpcodes.RemoteManagement, [19]).Payload;
 
         // The reply: two zero bytes, then the text. The text ends with a carriage return.
         Assert.That(reply[0], Is.EqualTo(0));
@@ -72,39 +73,42 @@ public sealed class FileServerStationTests
     }
 
     [Test]
-    public void PiBridgeShutDown_UsesTheDefaultAddressWhenNoneIsConfigured()
+    public void RemoteManagementShutDown_UsesTheDefaultAddressWhenNoneIsConfigured()
     {
         EconetFsTestHarness harness = new EconetFsTestHarness();
+        harness.Configuration.RemoteManagement = true;
         harness.LoginAsSyst();
 
-        byte[] reply = harness.Send(FileServerOpcodes.PiBridge, [19]).Payload;
+        byte[] reply = harness.Send(FileServerOpcodes.RemoteManagement, [19]).Payload;
 
         Assert.That(Encoding.ASCII.GetString(reply, 2, reply.Length - 2), Is.EqualTo("Fileserver at 1.254 shutting down\r"));
     }
 
     [Test]
-    public void PiBridgeShutDown_LogsEveryStationOff()
+    public void RemoteManagementShutDown_LogsEveryStationOff()
     {
         // Shut down logs off every active station, not only the caller.
         EconetFsTestHarness harness = new EconetFsTestHarness();
+        harness.Configuration.RemoteManagement = true;
         harness.LoginAsSyst();
         Assert.That(harness.Sessions.GetActiveSessionCount(), Is.EqualTo(1));
 
-        harness.Send(FileServerOpcodes.PiBridge, [19]);
+        harness.Send(FileServerOpcodes.RemoteManagement, [19]);
 
         Assert.That(harness.Sessions.GetActiveSessionCount(), Is.EqualTo(0));
     }
 
     [Test]
-    public void PiBridgeShutDown_NeedsAnAdministrator()
+    public void RemoteManagementShutDown_NeedsAnAdministrator()
     {
-        // Arguments 16 to 31 need the SYST privilege.
+        // Every sub-code needs the SYST privilege.
         EconetFsTestHarness harness = new EconetFsTestHarness();
+        harness.Configuration.RemoteManagement = true;
         harness.LoginAsUser();
 
-        byte[] reply = harness.Send(FileServerOpcodes.PiBridge, [19]).Payload;
+        byte[] reply = harness.Send(FileServerOpcodes.RemoteManagement, [19]).Payload;
 
-        Assert.That(reply[1], Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(reply[1], Is.EqualTo(FileServerErrors.InsufficientPrivilege));
         Assert.That(harness.Sessions.GetActiveSessionCount(), Is.EqualTo(1));
     }
 }

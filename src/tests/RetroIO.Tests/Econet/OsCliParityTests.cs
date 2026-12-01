@@ -185,7 +185,7 @@ public sealed class OsCliParityTests
     }
 
     // =============================================================================================
-    // KNOWN DIVERGENCES — each test below encodes the VERIFIED reference behaviour and is [Ignore]d
+    // KNOWN DIVERGENCES — each test below encodes the VERIFIED expected behaviour and is [Ignore]d
     // because RetroFS does not currently implement it. Do NOT weaken these to make them pass;
     // remove the [Ignore] when the production code is fixed.
     // =============================================================================================

@@ -40,6 +40,11 @@ public sealed class ReadClientIdOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Returns the caller's own username.
     /// </summary>
     /// <param name="call">

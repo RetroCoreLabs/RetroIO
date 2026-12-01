@@ -17,7 +17,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*DIR</c> (and <c>*DIR^</c>) — changes the current selected directory.
 /// </summary>
 /// <remarks>
-/// Returns the reference's directory-changed return code (0x07) with the CSD handle. Registered
+/// Returns the directory-changed return code (0x07) with the CSD handle. Registered
 /// twice: once as "DIR" (minimum 3), and once as "DIR^" (minimum 4), the parent shortcut, which
 /// behaves as <c>*DIR ^</c>. The two names do not overlap, so their relative order is free.
 /// </remarks>
@@ -25,6 +25,7 @@ public sealed class DirCommand : IOsCliCommand
 {
     private readonly string _name;
     private readonly int _minimumAbbreviation;
+    private readonly CommandOrigin _origin;
     private readonly string? _forcedArgument;
 
     /// <summary>
@@ -39,10 +40,14 @@ public sealed class DirCommand : IOsCliCommand
     /// <param name="forcedArgument">
     /// Null for "DIR" (use the typed argument); "^" for "DIR^", which always means the parent.
     /// </param>
-    public DirCommand(string name, int minimumAbbreviation, string? forcedArgument)
+    /// <param name="origin">
+    /// Level 3 when this spelling is in Level 3's command table, otherwise Extension.
+    /// </param>
+    public DirCommand(string name, int minimumAbbreviation, string? forcedArgument, CommandOrigin origin = CommandOrigin.Level3)
     {
         _name = name;
         _minimumAbbreviation = minimumAbbreviation;
+        _origin = origin;
         _forcedArgument = forcedArgument;
     }
 
@@ -67,6 +72,12 @@ public sealed class DirCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets the origin given to the constructor: <see cref="CommandOrigin.Level3"/> for a spelling in
+    /// Level 3's command table, <see cref="CommandOrigin.Extension"/> for a RetroSrv extension spelling.
+    /// </summary>
+    public CommandOrigin Origin => _origin;
 
     /// <summary>
     /// Changes the session's current directory. An empty or <c>.</c> argument selects the home

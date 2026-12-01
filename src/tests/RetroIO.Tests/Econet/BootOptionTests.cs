@@ -11,7 +11,7 @@ using RetroIO.Protocols.Econet.Protocol.FileServer;
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// Validates SetBootOpt (fsop 0x16) against the reference behaviour:
+/// Validates SetBootOpt (fsop 0x16) against the expected behaviour:
 /// updates the live session, persists to the user record (survives re-login), and rejects options > 7.
 /// This is the server side of the SHIFT-BREAK / !BOOT autoboot handshake (the boot option is reported
 /// back in the login reply so the NFS ROM can LOAD/RUN/EXEC !BOOT).

@@ -174,8 +174,8 @@ public sealed class Level3UserCommandsTests
         _harness.LoginAsSyst();
 
         AssertError(_harness.HandleOsCli("PRIV USER X\r"), 0x8C, "Bad privilege letter");
-        AssertError(_harness.HandleOsCli("PRIV USER U\r"), 0x8C, "Bad privilege letter");
-        AssertError(_harness.HandleOsCli("PRIV USER -S\r"), 0x8C, "Bad privilege letter");
+        // U, +S, +L, -S and -L are RetroSrv extension letters (Level3PrivAndExtensionTests).
+        AssertError(_harness.HandleOsCli("PRIV USER N\r"), 0x8C, "Bad privilege letter");
     }
 
     [Test]

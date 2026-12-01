@@ -87,7 +87,7 @@ internal static class PreserveFile
     /// The host path of the file.
     /// </param>
     /// <param name="spaceUser">
-    /// The user whose space is counted, or null when no space is counted (the Pi Econet Bridge dialect).
+    /// The user whose space is counted, or null when no space is counted.
     /// </param>
     /// <returns>
     /// 0 when done; otherwise the error of the folder's growth (0xB3 or 0x5C), and the work file and

@@ -16,6 +16,8 @@ Updated 2026-11-30: the lock, the error numbers, `*NEWUSER`, `*REMUSER`, `*PRIV`
 space now work as in Level 3 and are listed under "Same". Updated 2026-12-01: what files open for
 update, new folders and copies take of a user's space, and a full disc during a save. Later the same
 day: functions 11 and 13, a save over an old file, the function 27 size limits and a folder that grows.
+Later still on 2026-12-01: the `Dialect` setting is gone; Level 3 wins wherever it has a rule, and
+what Level 3 lacks is listed on [RetroSrv extensions](retrosrv-extensions.md).
 
 ## Missing in RetroIO
 
@@ -34,9 +36,10 @@ day: functions 11 and 13, a save over an old file, the function 27 size limits a
 | Function 12 with 2 | The space the file holds, RTFSZE (Uade19 CPRDAR) | The file's length (BUGS.md) |
 | `*REMUSER` | Clears the password file entry | Removes the user from the shared user store, so from every protocol, not only Econet |
 | Users at once | 80 (Uade01 Maxuse) | 256 sessions (`FileServer/Sessions/FileServerSessionManager.cs`) |
-| Extra commands | Not in Level 3's table | CAT, ., EX, LOAD, SAVE, COPY, CREATE, BUILD, FSLIST, SETLIB, SETHOME, SETPASS, FLOG, LOGOFF, DISCMASK, IAM, LOGIN, LOGON, DIR^ (`FileServer/Dispatch/OsCliCommandTable.cs`) |
+| Extra commands | Not in Level 3's command table (COMTAB, Uade17) | RetroSrv extensions: CAT, ., EX, LOAD, SAVE, COPY, CREATE, BUILD, FSLIST, SETLIB, SETHOME, SETPASS, FLOG, LOGOFF, DISCMASK, DISKMASK, IAM, LOGIN, LOGON, DIR^, and the `*PRIV` letters U, +, - (`FileServer/Commands/Extensions`, registered after the Level 3 commands in `FileServer/Dispatch/OsCliCommandTable.cs`) |
+| Extra functions | Level 3's function table (FNTAB) ends at 34; a higher number is 85 (COERRA) | RetroSrv extensions: 0x40 and 0x41 with the MdfsFunctions flag; 0x60 (remote management) only with the setting `RemoteManagement`, otherwise 85 as Level 3 (`FileServer/Handlers/Extensions`) |
 | Password and name length | Password at most 6, user id 10 (group.user 21) (Uade02 MAXPW, MAXID) | Checked for `*NEWUSER` names only; passwords not checked |
-| Free space reply | 3-byte count | 8 bytes by default (free + size), 3-byte form by setting (`FileServer/Handlers/FreeSpaceCommandHandler.cs`) |
+| Free space reply | 3-byte count | 8 bytes by default (free + size), a RetroSrv extension; the 3-byte form by setting (`FileServer/Handlers/FreeSpaceCommandHandler.cs`) |
 
 ## Same
 
@@ -50,7 +53,7 @@ day: functions 11 and 13, a save over an old file, the function 27 size limits a
 | A folder with entries refuses delete with B4 "Dir. not empty" (DELCHK) | `FileIoCommandHandler.cs` |
 | `*NEWUSER name`: system only, empty password, B1 "Already a user", AC "Bad user name", no home folder (Uade17A NEWUSE, Uade0F ATNWUS) | `FileServer/Commands/NewUserCommand.cs` |
 | `*REMUSER name`: system only, BC "User not known" (Uade17A REMUSE, Uade0F ATDLUS) | `FileServer/Commands/RemUserCommand.cs` |
-| `*PRIV name S` system, `L` low privilege, no letter normal, other letters 8C (Uade17A STPRIV, Uade0F ATSPRV) | `FileServer/Commands/PrivCommand.cs` |
+| `*PRIV name S` system, `L` low privilege, no letter normal, other letters 8C (Uade17A STPRIV, Uade0F ATSPRV); the extension letters U, +S, -S, +L, -L keep those meanings | `FileServer/Commands/PrivCommand.cs` |
 | Low privilege: `*PASS` and the boot option answer BA "Insufficient privilege" (SETPW, CPSOPT) | `PassCommand.cs`, `FileServer/Operations/SetBootOptOperation.cs` |
 | A system-only command or function answers BA "Insufficient privilege" (Uade0FA CHKPRV) | `OsCliCommandHandler.cs`, `FileServer/Handlers/FsOpCommandHandler.cs` |
 | Per-user free space, 4 bytes, default 263,172 (04 04 04 00, ATNWUS and Form00); save refused with 5C "Insufficient space" (Uade10 MPCRSP); function 30 reads it, function 31 sets it for a system user, BC "User not known" for an unknown name (Uade18 RDFREE/WRFREE, Uade0FA ATWRIT and FDUSID); also in the management API | `FileServer/Users/EconetUserDirectory.cs`, `FreeSpaceCommandHandler.cs`, `SetUserFreeSpaceOperation.cs` |
@@ -63,7 +66,7 @@ day: functions 11 and 13, a save over an old file, the function 27 size limits a
 | Function 11: written at the pointer or the offset given, the pointer moved past the data, final reply return code 0 and the 3-byte count, the file's directory entry not touched; no bytes gets the final reply at once (Uade19 PBYTES, Rman03 RDSUBO, Rman04 RDPBTS) | `FileServer/Operations/PutBytesOperation.cs`, `FileServer/Handlers/BulkTransferHandler.cs` |
 | Function 13: byte 1 0 sets the pointer, 1 the extent, other values 6D "F.S. Error 6D"; bytes 2-4 the value. A pointer past the end of a file open for update grows it to the pointer; the extent sets the length, C1 on a file open for reading (Uade19 CPSTAR, Rman02 RDSTAR, Rman02A RDCHSZ) | `FileServer/Operations/SetRandomAccessInfoOperation.cs` |
 | A save, a create and `*COPY` over an old file keep the old one until the data is in, then replace it and give its length back (Uade16 SAVE, Uade0EA RETAIN, Uade20A OBJCLR); an open that may create replaces it at once, taking 1024 (Uade18 FIND, FICRFL) | `FileServer/Handlers/PreserveFile.cs`, `FileIoCommandHandler.cs`, `FileServer/Commands/CopyCommand.cs` |
-| Function 27 with 0 or more than 26 blocks: 41 "F.S. Error 41" (Uade17A CDIRFN), in the Level 3 dialect | `FileIoCommandHandler.cs` |
+| Function 27 with 0 or more than 26 blocks: 41 "F.S. Error 41" (Uade17A CDIRFN) | `FileIoCommandHandler.cs` |
 | A full folder grows by its whole blocks plus one, cut to its last entry, charged to the user who adds the entry (save, create, open, `*CDIR`, function 27, rename, copy); B3 "Dir. full" past 0x1A00 bytes (Uade0EA RETAIN and CHZSZE, Uade0E FORMAT, Uade02 MAXDIR) | `FileServer/Users/FolderSpace.cs` |
 | Error numbers and texts: BB "Wrong password", BC "User not known", BF "Who are you?", FE "Bad Command", DE "Channel", C3 "Entry locked", C0 "Too many open files", 85 for an unknown function, B0, B1, B4, B5, B7, BA, C1, C6, AC, 8C, 5C (Uade01, Uade20A ERRTAB) | `Protocol/FileServer/FileServerErrors.cs` |
 | Five open files per station (8 handles, 1-3 for folders) | `FileServer/Handles/FileServerHandleManager.cs`; Level 3 Rman01 GETHND |
@@ -71,12 +74,10 @@ day: functions 11 and 13, a save over an old file, the function 27 size limits a
 | Date counted from 1981 | `Common/AcornPath.cs`; Level 3 Baseyr |
 | Login returns URD, CSD and library handles and the boot option | `FileServer/Commands/LoginCommand.cs` |
 
-Not in Level 3, but kept as a second dialect: the `U` letter of `*PRIV`, a `+` or `-` before a
-`*PRIV` letter, `*PRIV name L` locking the account, a fixed answer to function 30 with no free space
-counted, and error A8 "Bad directory"/"Bad library" from `*SETHOME`/`*SETLIB`. They come from the
-Pi Econet Bridge file server, which RetroIO followed until 2026-11-30. The default answers as Level 3
-(D6 "Not found" or BE "Not a directory" for the folder errors); the server setting `Dialect` set to
-`PiEconetBridge` gives the old answers. See [Econet file server dialects](server-dialects.md). The
-account lock can also be set through the management API (`EconetLocked`) in either dialect.
+Until 2026-12-01 a setting called `Dialect` could bring back the answers RetroIO gave when it followed
+the Pi Econet Bridge file server (`*PRIV name L` locking the account, a fixed answer to function 30,
+no space counted, A8 from `*SETHOME`/`*SETLIB`). That setting is gone: Level 3 answers everywhere it
+has a rule. The account lock is set only in the management API (`EconetLocked`). See
+[RetroSrv extensions](retrosrv-extensions.md).
 
 Not compared: Filestore-only commands (FSFORMAT, FSMODE and others, built only for the Filestore).

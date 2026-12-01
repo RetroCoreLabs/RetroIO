@@ -135,7 +135,7 @@ public sealed class AunFileServerClientTests
 
         byte[] data = _client.ReadFile("HELLO");
 
-        Assert.That(Encoding.ASCII.GetString(data), Does.Contain("Hello from RetroFS Econet"));
+        Assert.That(Encoding.ASCII.GetString(data), Does.Contain("Hello from RetroSrv"));
     }
 
     [Test]
@@ -270,7 +270,7 @@ public sealed class EconetFileSourceTests
         using (System.IO.Stream s = await source.OpenReadAsync("/HELLO"))
         using (System.IO.StreamReader r = new System.IO.StreamReader(s, Encoding.ASCII))
         {
-            Assert.That(await r.ReadToEndAsync(), Does.Contain("Hello from RetroFS Econet"));
+            Assert.That(await r.ReadToEndAsync(), Does.Contain("Hello from RetroSrv"));
         }
 
         Assert.That((await source.GetEntryAsync("/hello"))!.Name, Is.EqualTo("HELLO").IgnoreCase, "Acorn names match without regard to case");

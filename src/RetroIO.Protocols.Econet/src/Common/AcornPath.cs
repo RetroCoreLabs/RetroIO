@@ -214,8 +214,8 @@ public static class AcornPath
     /// </summary>
     /// <remarks>
     /// <para><b>Rules</b></para>
-    /// The reference behaviour this reproduces:
-    ///  - A disc name is 1 to 16 characters, so it can never be empty. A bare <c>":"</c> names nothing
+    /// The rules:
+    ///  - A disc name is 1 to 16 characters (Level 3's DNAMLN), so it can never be empty. A bare <c>":"</c> names nothing
     ///    and is rejected as "no disc"; it never resolves to a directory.
     ///  - The disc name must be followed by a dot or end-of-string, else it is a format error.
     ///  - <c>":DISC"</c> with nothing after it becomes <c>"$"</c>, the disc root.

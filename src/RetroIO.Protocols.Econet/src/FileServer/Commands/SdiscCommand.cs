@@ -40,6 +40,11 @@ public sealed class SdiscCommand : IOsCliCommand
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Selects the disc named by the argument for the session.
     /// </summary>
     /// <param name="call">

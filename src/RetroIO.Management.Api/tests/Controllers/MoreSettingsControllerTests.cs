@@ -95,14 +95,25 @@ public class MoreSettingsControllerTests
         Assert.That(econet.Discs[1].MountRef, Is.EqualTo("work-volume"));
         Assert.That(econet.Discs[1].ReadOnly, Is.True);
 
-        // The command dialect: Level 3 unless set, written as the server reads it.
-        Assert.That(econet.Dialect.ToString(), Is.EqualTo("Level3"));
-        controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { Dialect = "piEconetBridge" });
-        Assert.That(ProtocolConfigurationLoader.LoadEconetConfiguration(_data, Empty()).Dialect.ToString(), Is.EqualTo("PiEconetBridge"));
-
         // Clearing the disc list writes "no list", which is one folder per disc again.
         controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { Discs = new List<EconetDiscDto>() });
         Assert.That(ProtocolConfigurationLoader.LoadEconetConfiguration(_data, Empty()).Discs, Is.Null);
+    }
+
+    /// <summary>
+    /// An econet-config.json written before 2026-12-01 still has the retired Dialect key: it loads,
+    /// the key is ignored, and one line says so.
+    /// </summary>
+    [Test]
+    public void Econet_AnOldFileWithDialect_StillLoads()
+    {
+        string path = Path.Combine(_data, ProtocolConfigurationLoader.EconetConfigurationFileName);
+        string json = "{ \"Enabled\": true, \"UdpPort\": 32799, \"Dialect\": \"PiEconetBridge\" }";
+        File.WriteAllText(path, json);
+
+        Assert.That(ProtocolConfigurationLoader.LoadEconetConfiguration(_data, Empty()).UdpPort, Is.EqualTo(32799));
+        Assert.That(ProtocolConfigurationLoader.NoteRetiredEconetDialect(json, path), Is.True);
+        Assert.That(ProtocolConfigurationLoader.NoteRetiredEconetDialect("{ \"Enabled\": true }", path), Is.False);
     }
 
     /// <summary>
@@ -116,8 +127,6 @@ public class MoreSettingsControllerTests
         Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { WireProfile = "Fast" }).Result,
             Is.InstanceOf<BadRequestObjectResult>());
         Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { AunStationOctetIndex = 4 }).Result,
-            Is.InstanceOf<BadRequestObjectResult>());
-        Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { Dialect = "Level4" }).Result,
             Is.InstanceOf<BadRequestObjectResult>());
         Assert.That(controller.UpdateEconetSettings(new UpdateEconetSettingsRequest
         {

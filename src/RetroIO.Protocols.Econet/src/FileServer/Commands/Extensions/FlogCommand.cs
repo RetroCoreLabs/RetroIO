@@ -16,12 +16,19 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*FLOG</c> / <c>*LOGOFF</c> — a System user force-logs-off another station or user.
 /// </summary>
 /// <remarks>
-/// Reference behaviour: System-only. The argument is EITHER a station
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. A system user logs another station or user off.
+/// It uses the same log-off routine as the admin tool's Econet log-off action. It behaves as the
+/// public Pi Econet Bridge user manual describes, so users of that system find it familiar.
+/// </para>
+/// <para>
+/// System-only. The argument is EITHER a station
 /// (<c>net.stn</c>, or a bare <c>stn</c> which defaults net to 0) OR a username. A malformed station is
 /// <c>0xFF "Bad station specification"</c>; an unknown username is <c>0xFF "Unknown user"</c>. Every
 /// matching active session gets a silent <c>*BYE</c> (handles closed, bulk transfers released, session
 /// dropped); the command always replies OK. Registered under two spellings: <c>FLOG</c> (min 3) and
 /// <c>LOGOFF</c> (min 5).
+/// </para>
 /// <para>
 /// Divergence: a bare station number matches net 0; a station on a non-zero Econet net must
 /// be given as <c>net.stn</c>.
@@ -71,6 +78,11 @@ public sealed class FlogCommand : IOsCliCommand
     public bool RequiresSystem => true;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
+
+    /// <summary>
     /// Logs off every session that matches the argument: a station (<c>net.stn</c>, or a bare <c>stn</c>
     /// on net 0) or a username. Each match has its handles closed, its bulk transfers released and its
     /// session dropped.
@@ -97,7 +109,7 @@ public sealed class FlogCommand : IOsCliCommand
             if (!TryParseStation(argument, out byte targetNet, out byte targetStation))
                 return FileServerReply.Error(FileServerErrors.Unsupported, "Bad station specification");
 
-            LogOffStation(context, targetNet, targetStation);
+            EconetLogOff.LogOffStation(context, targetNet, targetStation);
             return FileServerReply.Success();
         }
 
@@ -105,13 +117,7 @@ public sealed class FlogCommand : IOsCliCommand
         if (!context.Users.UserExists(argument))
             return FileServerReply.Error(FileServerErrors.Unsupported, "Unknown user");
 
-        FileServerSession[] active = context.Sessions.GetActiveSessions();
-        for (int i = 0; i < active.Length; i++)
-        {
-            if (string.Equals(active[i].Username?.Trim(), argument, StringComparison.OrdinalIgnoreCase))
-                LogOffStation(context, active[i].ClientNet, active[i].ClientStation);
-        }
-
+        EconetLogOff.LogOffUser(context, argument);
         return FileServerReply.Success();
     }
 
@@ -132,16 +138,5 @@ public sealed class FlogCommand : IOsCliCommand
         }
 
         return byte.TryParse(argument, out targetStation);
-    }
-
-    /// <summary>
-    /// Silent <c>*BYE</c> for one station: close its handles, release its bulk transfers, drop the
-    /// session — the same teardown <see cref="LoginCommand"/> does on an implicit re-login.
-    /// </summary>
-    private static void LogOffStation(FileServerContext context, byte targetNet, byte targetStation)
-    {
-        context.Handles.CloseAllForStation(targetNet, targetStation);
-        context.BulkTransfers.ReleaseStation(targetNet, targetStation);
-        context.Sessions.Logout(targetNet, targetStation);
     }
 }

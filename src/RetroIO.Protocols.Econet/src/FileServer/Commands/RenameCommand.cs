@@ -45,6 +45,11 @@ public sealed class RenameCommand : IOsCliCommand
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Renames or moves a file or directory. The argument is the old name then the new name, both
     /// resolved for the caller's session.
     /// </summary>

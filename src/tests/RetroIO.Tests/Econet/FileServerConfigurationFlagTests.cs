@@ -369,25 +369,27 @@ public sealed class FileServerConfigurationFlagTests
     }
 
     [Test]
-    public void PiBridgeCall_MdfsFunctionsClear_IsRefusedAsUnsupportedToo()
+    public void RemoteManagementCall_MdfsFunctionsClear_IsDecidedByItsOwnSetting()
     {
-        // Every fsop from 64 up is tested, and the PiBridge calls (fsop 0x60) come after that test.
+        // Fsop 0x60 is decided by the RemoteManagement setting, before the MdfsFunctions test of
+        // every other fsop from 64 up.
         SetFlags(0x80);
+        _harness.Configuration.RemoteManagement = true;
         _harness.LoginAsSyst();
 
-        byte[] reply = _harness.Send(FileServerOpcodes.PiBridge, [17]).Payload;
+        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [17]).Payload;
 
-        Assert.That(reply[1], Is.EqualTo(FileServerErrors.Unsupported));
-        Assert.That(Encoding.ASCII.GetString(reply, 2, reply.Length - 3), Is.EqualTo("Unsupported"));
+        Assert.That(reply[1], Is.EqualTo(0));
     }
 
     [Test]
-    public void PiBridgeCall_MdfsFunctionsSet_IsAnswered()
+    public void RemoteManagementCall_MdfsFunctionsSet_IsAnswered()
     {
         SetFlags(0x82);
+        _harness.Configuration.RemoteManagement = true;
         _harness.LoginAsSyst();
 
-        byte[] reply = _harness.Send(FileServerOpcodes.PiBridge, [17]).Payload;
+        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [17]).Payload;
 
         Assert.That(reply[1], Is.EqualTo(0));
     }

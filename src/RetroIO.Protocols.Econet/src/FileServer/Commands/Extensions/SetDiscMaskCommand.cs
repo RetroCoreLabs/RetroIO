@@ -17,13 +17,21 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*DISCMASK</c> (a.k.a. <c>*DISKMASK</c>) — a System user sets which discs a user can see.
 /// </summary>
 /// <remarks>
-/// Reference behaviour: System-only, abbreviation 5. Argument is
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. A system user sets which discs a user may see.
+/// It changes the same stored value as the user's EconetDiscs setting in the admin tool
+/// (econet.discMask). It behaves as the public Pi Econet Bridge user manual describes, so users of
+/// that system find it familiar.
+/// </para>
+/// <para>
+/// System-only, abbreviation 5. Argument is
 /// <c>username discs</c> where <c>discs</c> is <c>ALL</c> (0xFFFF), <c>NONE</c> (0x0000),
 /// or up to four hex digits. Fewer than two tokens is <c>0xFF "Bad parameters"</c>; an unknown user is
 /// <c>0xFF "Unknown user"</c>; a value that leaves the mask unchanged (including an unparseable one) is
 /// <c>0xFF "Bad parameter or mask unchanged"</c>. Otherwise the new mask is persisted and takes effect
 /// at the user's next login (read back by <see cref="EconetUserProfile.DiscMask"/> /
 /// <c>DiscCatalog.IsDiscVisible</c>). Persist-only — the live session is untouched.
+/// </para>
 /// </remarks>
 public sealed class SetDiscMaskCommand : IOsCliCommand
 {
@@ -60,6 +68,11 @@ public sealed class SetDiscMaskCommand : IOsCliCommand
     /// everyone else with "Insufficient access".
     /// </summary>
     public bool RequiresSystem => true;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
 
     /// <summary>
     /// Sets which discs a named user can see, from the argument <c>username discs</c>, where

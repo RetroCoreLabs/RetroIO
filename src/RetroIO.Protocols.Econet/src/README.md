@@ -2,6 +2,8 @@
 
 Acorn **Level-3 Econet file server** over **AUN (Acorn Universal Networking)** for RetroFS.
 
+**Aim.** The file server aims to answer as Acorn's Level 3 file server 1.33 does: where the Level 3 source has a rule, that rule wins. Commands and functions Level 3 does not have are RetroSrv extensions, kept apart in `FileServer/Commands/Extensions` and `FileServer/Handlers/Extensions`, each marked with its origin (`CommandOrigin`). See the docs pages "RetroIO Econet file server compared with Acorn's Level 3 file server" and "RetroSrv extensions".
+
 This library implements the file-server application protocol used by BBC Micro, Master, and RISC OS machines when they talk to an Econet file server on **Econet port `0x99`**. Traffic arrives over **UDP AUN** (default port **32768**), not over a physical Econet bus.
 
 The on-disk **disc layout** keeps one host folder per disc (`0{DiscName}` directories). **User accounts** use **RetroIDP** (shared with TNFS), not a separate `Passwords` file. This is **not** a port of another file server and **not** a drop-in replacement for one.
@@ -64,7 +66,7 @@ rather than links because a relative link across repositories would 404 on GitHu
 ### Recently implemented (AUN / Level-3)
 
 - Opcodes `0x04`–`0x20` via `MiscOpcodeHandler` (cat header, byte/block I/O, object info, logged-on users, time/RTC, EOF, user info/env, client ID, …)
-- PiBridge `0x60` (`PiBridgeCommandHandler`) — version, config read/write, force logoff, server logout
+- Remote management `0x60` (`ExtensionsOperationHandler`, a RetroSrv extension, off unless `RemoteManagement` is on) — version, config read/write, force logoff, server logout
 - SJ ops `0x40`/`0x41` (success stubs)
 - OSCLI: `*SAVE`, `*DELETE`, `*INFO`, `*EX`, `*CREATE`/`*BUILD`, `*ACCESS` (ack), `*REN`, `*FSLIST`, `*SDISC`
 - Acorn attribute read/write through the shared property bag (`AcornAttributeStore`)
@@ -365,7 +367,7 @@ Sessions are keyed by **`(ClientNet, ClientStation)`**, not username. One sessio
 
 ```
 {econet-root}/
-  0{DiscName}/           # e.g. 0RetroFS/
+  0{DiscName}/           # e.g. 0RetroSrv/
     USER/                # default home directory after login
 ```
 
@@ -379,8 +381,8 @@ User accounts live in **RetroIDP** (`Documents/RetroFS/idp/users.json`), not und
 | `*LOGIN` / `*LOGON` | Login | same | **Yes** | |
 | `*BYE` | Logout | `OsCliCommandHandler` / `FileIoCommandHandler` opcode `0x17` | **Yes** | |
 | `*CAT` | Catalogue | `OsCliCommandHandler` → examine prelude; opcode `0x03` | **Yes** | OSCLI returns examine trigger, not full cat |
-| `*DIR dir` | Change directory | `OsCliCommandHandler.HandleChangeDir` | **Yes** | Returns `0x07` + CSD handle; updates unix + Acorn CSD path (supports `^` parent). matches the reference behaviour |
-| `*LIB dir` | Set library | `OsCliCommandHandler.HandleChangeLib` | **Yes** | Returns `0x09` + library handle; updates library path. Matches the reference behaviour |
+| `*DIR dir` | Change directory | `OsCliCommandHandler.HandleChangeDir` | **Yes** | Returns `0x07` + CSD handle; updates unix + Acorn CSD path (supports `^` parent) |
+| `*LIB dir` | Set library | `OsCliCommandHandler.HandleChangeLib` | **Yes** | Returns `0x09` + library handle; updates library path |
 | `*LOAD file` | Load file | `OsCliCommandHandler.HandleLoadOsCli` (prelude); `FileIoCommandHandler` `0x02`/`0x05` (data) | **Yes** | FS load opcode carries real load/exec/access/date; ACK-paced bulk burst |
 | `*SAVE file` | Save file | `FileIoCommandHandler` `0x01`/`0x1d` | **Yes** | FS save opcode + bulk; 21-byte FS3 close packet |
 | `*RUN` | Run program | `FileIoCommandHandler` `0x05` | **Yes** | Load-as with library search |
@@ -392,7 +394,7 @@ User accounts live in **RetroIDP** (`Documents/RetroFS/idp/users.json`), not und
 | `*EX` | Ex directory | `OsCliCommandHandler` → `Examine` (`0x03`) | **Yes** | Redirects to examine opcode |
 | `*OPT` | Options | — | **No** | |
 | `*BOOT` | Boot option | `MiscOpcodeHandler` `SetBootOpt` (`0x16`) | **Yes** | Persisted to user record; `BootOpt` returned at login |
-| `*FSLIST` / version | Server version | `FileServerCommandHandler` opcode `0x19` | **Yes** | Default string: `3 RetroFS Econet FS 1.0` |
+| `*FSLIST` / version | Server version | `FileServerCommandHandler` opcode `0x19` | **Yes** | Default string: `3 RetroSrv 1.0` |
 
 ### Level-3 opcode summary
 
@@ -426,7 +428,7 @@ User accounts live in **RetroIDP** (`Documents/RetroFS/idp/users.json`), not und
 | `0x1D` | Create file | `FileIoCommandHandler` | **Yes** (5-byte create close) |
 | `0x1F` | Set user free space | `MiscOpcodeHandler` | **Stub** (SYST success) |
 | `0x20` | Read client ID | `MiscOpcodeHandler` | **Yes** |
-| `0x60` | PiBridge | — | **No** (rejected: opcode `≥ 64`) |
+| `0x60` | Remote management (RetroSrv extension) | `ExtensionsOperationHandler` | **Yes**, when the setting `RemoteManagement` is on; otherwise `0x85` as Level 3 |
 | `≥ 0x40` | SJ extensions | — | **No** |
 
 ### Load / save bulk flow
@@ -479,7 +481,7 @@ User accounts live in **RetroIDP** (`Documents/RetroFS/idp/users.json`), not und
 
 Acorn `*I AM` passes a **10-character space-padded** username and password (`AcornPath.PadUsername` / `PadPassword`). Trailing spaces are stripped from the password before verification.
 
-| Field | RetroFS | Reference behaviour |
+| Field | RetroSrv | Acorn clients |
 |-------|---------|------------------|
 | **Username** | **Case-insensitive** — RetroIDP `Username` (`AcornPath.UsernamesEqual`). | Case-insensitive. |
 | **Password** | **Case-sensitive** — Argon2id verifies exact bytes after trim. `secret` ≠ `SECRET`. | Case-insensitive. |
@@ -492,7 +494,7 @@ Acorn `*I AM` passes a **10-character space-padded** username and password (`Aco
 | `*I AM ADMIN retroadmin` | OK (username case-insensitive) |
 | `*I AM admin RETROADMIN` | **Fails** (password case) |
 
-Passwords are intentionally stricter than the reference behaviour for RetroIDP security. Usernames match what clients expect.
+Passwords are intentionally stricter than the clients expect, for RetroIDP security. Usernames match what clients expect.
 
 ### Authorization
 
@@ -534,7 +536,7 @@ Written/read from the RetroFS data directory:
 | Setting | Default | Meaning |
 |---------|---------|---------|
 | `RootDirectory` | `.../RetroFS/econet-root` | File server root |
-| `DiscName` | `RetroFS` | Creates/scans `0RetroFS` |
+| `DiscName` | `RetroSrv` | Creates/scans `0RetroSrv` (Level 3 allows 16 characters) |
 | `VersionString` | `null` → built-in default | `*FSLIST` / opcode `0x19` |
 | `UdpPort` | `32768` | AUN UDP listen port |
 | `Net` | `1` | Econet network for clients + server identity |
@@ -547,7 +549,7 @@ Example:
 ```json
 {
   "RootDirectory": "Documents\\RetroFS\\econet-root",
-  "DiscName": "RetroFS",
+  "DiscName": "RetroSrv",
   "VersionString": null,
   "UdpPort": 32768,
   "Net": 1,
@@ -678,11 +680,11 @@ For load/save, the DFS client uses FS opcodes + bulk ports after login — not p
 | IP → station mapping | **Done** | `AunAddressMapperTests` | Last octet default |
 | FS login | **Done** | `FileServerCommandHandlerTests`, `OsCliCommandHandler` | |
 | Catalogue / examine | **Done** | `ExamineCommandHandler`, tests | |
-| Directory navigation | **Done** | `DirectoryNavigationTests` | `*DIR`/`*LIB` return `0x07`/`0x09` + handle; matches the reference behaviour |
+| Directory navigation | **Done** | `DirectoryNavigationTests` | `*DIR`/`*LIB` return `0x07`/`0x09` + handle |
 | Load (bulk) | **Done** | `BulkLoadTests`, `LoadHello…` | Real load/exec/access/date metadata; ACK-paced burst |
 | Save (bulk) | **Done** | `BulkSaveReplyTests`, `BulkSaveUdpTests` | UDP round-trip; 5-byte create close + 21-byte FS3 close |
 | Run / library search | **Done** | `RunAndInfoTests` | `*RUN` (`0x05`) falls back to library |
-| Object info (`0x12`) | **Done** | `RunAndInfoTests`, `OsCliIamCatTests` | Cmds 1–6 field ordering matches the reference behaviour |
+| Object info (`0x12`) | **Done** | `RunAndInfoTests`, `OsCliIamCatTests` | Cmds 1–6 field ordering as Level 3 |
 | Delete / mkdir | **Implemented** | `FileIoCommandHandler` | No dedicated tests |
 | Open / close | **Implemented** | `FileIoCommandHandler`, `FileServerHandleManager` | |
 | Rename | **Implemented** | `OsCliCommandHandler.HandleRename` | |
@@ -697,7 +699,7 @@ For load/save, the DFS client uses FS opcodes + bulk ports after login — not p
 | Emulator interop | **Not tested** | — | UDP unit tests only |
 | Outbound retry | **Missing** | — | |
 | AUN Immediate | **Missing** | Not dispatched | |
-| PiBridge op `0x60` | **Missing** | Rejected `≥64` | |
+| Remote management `0x60` | **Done** | `ExtensionsOperationHandler` | Off unless `RemoteManagement` is on |
 | Unit tests | **25 tests** | `src/tests/RetroIO.Tests/Econet/` | |
 
 ---

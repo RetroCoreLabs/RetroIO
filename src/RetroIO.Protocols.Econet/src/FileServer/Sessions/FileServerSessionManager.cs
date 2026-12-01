@@ -195,9 +195,9 @@ public sealed class FileServerSessionManager
 
             // A valid password on a LOCKED account is refused with the "Wrong password" number 0xBB
             // and the text "Account locked", checked AFTER the password, so a wrong password still
-            // reads "Wrong password". Level 3 has no locked account; this is the Pi Econet Bridge
-            // file server's "Locked - User cannot log in" flag. It is set by *PRIV name L in that
-            // dialect, or through the management API (EconetLocked) in either dialect.
+            // reads "Wrong password". RetroSrv extension: Level 3 has no locked account. The lock is
+            // set in the admin tool (the user's EconetLocked setting); it works as the "Locked - User
+            // cannot log in" flag the public Pi Econet Bridge user manual describes.
             if (profile.IsLocked)
             {
                 errorCode = FileServerErrors.WrongPassword;
@@ -224,7 +224,7 @@ public sealed class FileServerSessionManager
             // The storage's home folder pattern wins when the user's folder is there.
             homeUnix = PatternHome(caller, disc, discPath, profile.Username.TrimEnd()) ?? homeUnix;
 
-            string discAcorn = disc?.AcornName ?? "RetroFS";
+            string discAcorn = disc?.AcornName ?? "RetroSrv";
             string discRootAcorn = $":{discAcorn}.$";
             string acornHome = BuildAcornPath(discRootAcorn, discPath, homeUnix);
             string libUnix = homeUnix;

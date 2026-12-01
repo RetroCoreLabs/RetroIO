@@ -85,8 +85,8 @@ public static class EconetFileServerExtensions
 
         services.AddSingleton<FileServerHandleManager>();
         services.AddSingleton<BulkTransferManager>();
-        // The dialect comes from the options (econet-config Dialect); every other setting keeps its default.
-        services.AddSingleton(new FileServerConfiguration { Dialect = options.Dialect });
+        // RemoteManagement comes from the options (econet-config RemoteManagement); every other setting keeps its default.
+        services.AddSingleton(new FileServerConfiguration { RemoteManagement = options.RemoteManagement });
         services.AddSingleton<FileServerClock>();
 
         services.AddSingleton(sp =>
@@ -198,9 +198,9 @@ public sealed class EconetFileServerOptions
     /// </summary>
     public string RootDirectory { get; set; } = "/tmp/econet-root";
     /// <summary>
-    /// Gets or sets the name of the default disc. The default is RetroFS.
+    /// Gets or sets the name of the default disc. The default is RetroSrv (Level 3 allows 16 characters, DNAMLN).
     /// </summary>
-    public string DiscName { get; set; } = "RetroFS";
+    public string DiscName { get; set; } = "RetroSrv";
     /// <summary>
     /// Gets or sets the version text the server reports, or null to use the default version text.
     /// </summary>
@@ -215,7 +215,7 @@ public sealed class EconetFileServerOptions
     public byte Net { get; set; } = 1;
     /// <summary>
     /// Gets or sets the station number of the server. The default is 254.
-    /// The server reports its own address, Net and this station, in the text of the PiBridge shut down reply.
+    /// The server reports its own address, Net and this station, in the text of the shut down reply of function 0x60 sub-code 19.
     /// An AUN datagram has no station field (it holds the packet type, the port,
     /// the control byte, a pad byte and the sequence number), so the station is not written into any UDP datagram;
     /// the address a client sends to is the IP address of the host, not this number.
@@ -237,11 +237,10 @@ public sealed class EconetFileServerOptions
     public WireProfile DefaultWireProfile { get; set; } = WireProfile.LaterFS;
 
     /// <summary>
-    /// Gets or sets which file server this one copies where Acorn's Level 3 file server and the Pi
-    /// Econet Bridge file server answer differently. The default is <see cref="FileServerDialect.Level3"/>.
+    /// Gets or sets whether function 0x60, remote management, is answered. The default is false.
     /// A composition root sets this from econet-config.
     /// </summary>
-    public FileServerDialect Dialect { get; set; } = FileServerDialect.Level3;
+    public bool RemoteManagement { get; set; }
 
     /// <summary>
     /// Optional per-machine wire-profile overrides (net, station → profile). An exact match wins over

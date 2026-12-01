@@ -307,7 +307,7 @@ public sealed class PathResolver
     private string GetDiscRootAcorn(FileServerSession session)
     {
         DiscEntry? disc = _discs.GetByIndex(session.CurrentDisc);
-        string name = disc?.AcornName ?? "RetroFS";
+        string name = disc?.AcornName ?? "RetroSrv";
         return $":{name}.$";
     }
 

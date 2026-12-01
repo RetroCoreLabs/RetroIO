@@ -19,19 +19,24 @@ namespace RetroIO.Protocols.Econet.FileServer;
 /// <summary>
 /// Handles Level-3 file server operations on Econet port 0x99.
 /// </summary>
+/// <remarks>
+/// The file server aims to answer as Acorn's Level 3 file server 1.33 does: where the Level 3
+/// source has a rule, that rule wins. Commands and functions Level 3 does not have are RetroSrv
+/// extensions, kept in the Extensions folders and marked with <see cref="Dispatch.CommandOrigin"/>.
+/// </remarks>
 public sealed class FileServerCommandHandler
 {
     /// <summary>
     /// The version text the server reports when none is configured.
     /// </summary>
-    public const string DefaultVersionString = "3 RetroFS Econet FS 1.0";
+    public const string DefaultVersionString = "3 RetroSrv 1.0";
 
     private readonly FileServerContext _context;
     private readonly OsCliCommandHandler _osCli;
     private readonly ExamineCommandHandler _examine;
     private readonly FsOpCommandHandler _fsOp;
     private readonly FileIoCommandHandler _fileIo;
-    private readonly PiBridgeCommandHandler _piBridge;
+    private readonly ExtensionsOperationHandler _extensions;
     private readonly SjOpcodeHandler _sj;
     private readonly FreeSpaceCommandHandler _freeSpace;
     private readonly ILogger<FileServerCommandHandler> _logger;
@@ -53,7 +58,7 @@ public sealed class FileServerCommandHandler
         _examine = new ExamineCommandHandler(context);
         _fsOp = new FsOpCommandHandler(context);
         _fileIo = new FileIoCommandHandler(context);
-        _piBridge = new PiBridgeCommandHandler(context);
+        _extensions = new ExtensionsOperationHandler(context);
         _sj = new SjOpcodeHandler(context);
         _freeSpace = new FreeSpaceCommandHandler(context);
     }
@@ -86,15 +91,20 @@ public sealed class FileServerCommandHandler
 
         EconetMessage? response;
 
-        // With the MdfsFunctions flag clear every operation from 64 up, the PiBridge calls
-        // included, is answered with error 0xFF "Unsupported" before anything else is looked at.
-        if (fsRequest.Opcode >= 64 && !_context.Configuration.MdfsFunctions)
+        // Function 0x60, remote management (a RetroSrv extension), is decided by its own setting
+        // before anything else. Off (the default), it is a function Level 3 does not have: Level 3
+        // checks the function code against FCMAX before the login and answers COERRA 0x85 (Uade15).
+        if (fsRequest.Opcode == FileServerOpcodes.RemoteManagement)
+        {
+            response = _context.Configuration.RemoteManagement
+                ? _extensions.Handle(request, fsRequest)
+                : BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InvalidFunction, "F.S. Error 85"));
+        }
+        // With the MdfsFunctions flag clear every other operation from 64 up is answered with
+        // error 0xFF "Unsupported" before anything else is looked at.
+        else if (fsRequest.Opcode >= 64 && !_context.Configuration.MdfsFunctions)
             response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Unsupported, "Unsupported"));
-        else if (fsRequest.Opcode == FileServerOpcodes.PiBridge)
-            response = _piBridge.Handle(request, fsRequest);
-        else if (fsRequest.Opcode >= 64 &&
-                 fsRequest.Opcode != FileServerOpcodes.PiBridge &&
-                 !FileServerOpcodes.IsSjOpcode(fsRequest.Opcode))
+        else if (fsRequest.Opcode >= 64 && !FileServerOpcodes.IsSjOpcode(fsRequest.Opcode))
             response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Unsupported, "Unsupported"));
         else if (!FileServerOpcodes.IsAllowedWithoutLogin(fsRequest.Opcode) &&
                  !_context.Sessions.IsLoggedIn(request.ClientNet, request.ClientStation))

@@ -43,12 +43,16 @@ public sealed class GetRandomAccessInfoOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Returns the cursor (function 0) or the file length (function 1 or 2) of the channel named by
     /// the first parameter byte, cut to 24 bits. Any other function value returns 0.
     /// </summary>
     /// <remarks>
-    /// The reference server handles only functions 0, 1 and 2 and sends the three data
-    /// bytes unset for any other value; this operation sends zeros for those.
+    /// Only functions 0, 1 and 2 have a meaning; this operation sends zeros for any other value.
     /// </remarks>
     /// <param name="call">
     /// Everything the operation needs: the request, the decoded header, the session, and services.

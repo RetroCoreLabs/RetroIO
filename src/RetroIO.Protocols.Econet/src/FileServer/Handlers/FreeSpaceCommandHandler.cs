@@ -7,7 +7,6 @@
 
 using System.IO;
 using RetroIO.Protocols.Econet.Common;
-using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Discs;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.Aun;
@@ -59,16 +58,11 @@ public sealed class FreeSpaceCommandHandler
 
     // Function 30, read a user's free space: Level 3 RDFREE (Uade18). Any logged-in user may ask; the
     // argument is the user name ended by CR, and the reply is the 4 bytes of free space, low byte first.
-    // In the Pi Econet Bridge dialect the answer is the fixed one RetroIO gave before 2026-11-30: that
-    // bridge's manual says "READFREE will return something, but it will be erroneous".
     private EconetMessage HandleUserFreeSpace(EconetMessage request, FileServerRequest fsRequest)
     {
         FileServerSession? session = _context.Sessions.GetSession(request.ClientNet, request.ClientStation);
         if (session == null)
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.WhoAreYou, FileServerErrors.WhoAreYouText));
-
-        if (_context.Configuration.Dialect == FileServerDialect.PiEconetBridge)
-            return Reply(request, fsRequest.ReplyPort, FileServerReply.UserFreeSpaceFixed());
 
         string name = fsRequest.Parameters.Length > 0
             ? AcornPath.ReadCrTerminatedString(fsRequest.Parameters).Trim()
@@ -109,6 +103,10 @@ public sealed class FreeSpaceCommandHandler
             extent = UnknownSpaceSectors;
         }
 
+        // Level 3 CPSPAC sends the 3-byte free count. The 8-byte form (free and size) is a RetroSrv
+        // extension that later clients read; it shares the reply format setting (WireProfile) of the
+        // admin tool, and behaves as the public Pi Econet Bridge user manual describes, so users of
+        // that system find it familiar.
         // Wire-format divergence (task 0.4): the later FS returns free + total-extent (8 bytes); the
         // 1983 AUG returned ONLY the 3-byte free-block count. Default (LaterFS) keeps the verified
         // 8-byte frame; a client pinned to Classic1983 gets the 5-byte free-only frame.

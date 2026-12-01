@@ -128,6 +128,12 @@ public interface IOsCliCommand
     bool RequiresSystem { get; }
 
     /// <summary>
+    /// Where the command comes from: <see cref="CommandOrigin.Level3"/> when Level 3's command
+    /// table has it, <see cref="CommandOrigin.Extension"/> for a RetroSrv extension.
+    /// </summary>
+    CommandOrigin Origin { get; }
+
+    /// <summary>
     /// Performs the command and returns the reply payload bytes.
     /// </summary>
     /// <param name="call">

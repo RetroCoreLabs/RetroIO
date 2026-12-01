@@ -16,7 +16,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*LIB</c> — changes the library directory.
 /// </summary>
 /// <remarks>
-/// Returns the reference's library-changed return code (0x09) with the library handle, so the ROM
+/// Returns the library-changed return code (0x09) with the library handle, so the ROM
 /// updates its cached library.
 /// </remarks>
 public sealed class LibCommand : IOsCliCommand
@@ -43,6 +43,11 @@ public sealed class LibCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
 
     /// <summary>
     /// Changes the session's library directory, resolved against the current library path. An empty

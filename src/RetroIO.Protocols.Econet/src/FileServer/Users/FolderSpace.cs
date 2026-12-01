@@ -5,7 +5,6 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
-using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Storage.Core;
@@ -139,9 +138,6 @@ public static class FolderSpace
     /// </returns>
     public static byte MakeRoomForEntry(FileServerContext context, ISecurityContext caller, string folderPath, Guid userId)
     {
-        if (context.Configuration.Dialect != FileServerDialect.Level3)
-            return 0;
-
         // A folder not made through this file server has no stored size, so its growth cannot be
         // worked out (BUGS.md).
         int size = AcornAttributeStore.ReadFolderSize(context.FileSystem, caller, folderPath);

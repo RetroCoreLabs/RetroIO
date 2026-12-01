@@ -89,7 +89,7 @@ public sealed class ExamineCommandHandler
 
             // With the MdfsFunctions flag set, the three bytes after the date hold the owner
             // (main account, then bits 8 to 10 of the number moved down by 3, then 0 for the auxiliary account).
-            // With the flag clear the reference puts an internal number there, which this server does not have (bytes stay 0).
+            // With the flag clear an internal number goes there, which this server does not have (bytes stay 0).
             if (_context.Configuration.MdfsFunctions)
             {
                 ushort owner = ObjectOwnership.GetOwner(_context, session.Caller, _context.FileSystem.CombinePath(unixPath, names[i]));

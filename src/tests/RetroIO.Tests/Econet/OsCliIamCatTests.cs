@@ -265,7 +265,7 @@ public sealed class OsCliIamCatTests
     [Test]
     public void GetObjectInfo_Cmd1_WireCwdZero_ReturnsNotFound()
     {
-        // Reference behaviour: a wire CWD handle of 0 replaces the session's
+        // Expected behaviour: a wire CWD handle of 0 replaces the session's
         // current handle and then path lookup rejects it because
         // handle slot 0 is never an open handle ("no directory"). For commands 1-5
         // that is returned as the 3-byte soft not-found [0,0,0], NOT a

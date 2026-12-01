@@ -48,6 +48,11 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Returns metadata for the object named in the request, in the form chosen by the info command
     /// byte.
     /// </summary>
@@ -77,6 +82,10 @@ public sealed class GetObjectInfoOperation : IFileServerOperation
         if (!GetObjectInfoRequestParser.TryParse(fsRequest, out byte command, out ReadOnlySpan<byte> pathBytes))
             return FileServerReply.Error(FileServerErrors.BadPath, "Bad file name");
 
+        // Level 3 CPINFO (Uade17) takes arguments 1 to 6 and refuses 0 or more than 6 (INFERA).
+        // RetroSrv extensions: 0x40, an MDFS call that needs the MdfsFunctions flag, and 96, a
+        // further form of the object's information. They behave as the public Pi Econet Bridge user
+        // manual describes, so users of that system find them familiar.
         // Command 0x40 is an MDFS call and needs the MdfsFunctions flag.
         if (command == 0x40 && !context.Configuration.MdfsFunctions)
             return FileServerReply.Error(FileServerErrors.Unsupported, "MDFS Unsupported");

@@ -6,7 +6,6 @@
 //
 
 using RetroIO.Protocols.Econet.Common;
-using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
@@ -21,11 +20,6 @@ namespace RetroIO.Protocols.Econet.FileServer.Operations;
 /// arguments are 4 bytes of free space, low byte first, then the user name ended by CR. The value is
 /// stored in the shared user store (metadata <c>econet.freeSpace</c>) and a save that does not fit is
 /// refused with 0x5C "Insufficient space".
-/// <para>
-/// In the Pi Econet Bridge dialect (<see cref="FileServerConfiguration.Dialect"/>) it answers success
-/// and stores nothing, as that bridge's manual says: "SETFREE will appear to complete but achieve
-/// nothing". RetroIO did the same before 2026-11-30.
-/// </para>
 /// </remarks>
 public sealed class SetUserFreeSpaceOperation : IFileServerOperation
 {
@@ -47,6 +41,11 @@ public sealed class SetUserFreeSpaceOperation : IFileServerOperation
     public bool RequiresSystem => true;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Stores the free space for the named user.
     /// </summary>
     /// <param name="call">
@@ -54,13 +53,9 @@ public sealed class SetUserFreeSpaceOperation : IFileServerOperation
     /// </param>
     /// <returns>
     /// Success; 0xFE "Bad Command" when the arguments are too short; or 0xBC "User not known".
-    /// Always success in the Pi Econet Bridge dialect.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
-        if (call.Context.Configuration.Dialect == FileServerDialect.PiEconetBridge)
-            return FileServerReply.Success();
-
         ReadOnlySpan<byte> p = call.FsRequest.Parameters;
         if (p.Length < 5)
             return FileServerReply.Error(FileServerErrors.BadCommand, FileServerErrors.BadCommandText);

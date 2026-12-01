@@ -27,7 +27,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>0xD6 "Not found"</c>.
 /// </para>
 /// <para><b>Ownership divergence (deliberate).</b></para>
-/// The reference gates this on "caller owns the object, or owns the parent with write, or is system".
+/// Access is meant to need "caller owns the object, or owns the parent with write, or is system".
 /// RetroFS has no per-object MDFS owner model (see the <c>isOwner = true</c> note in
 /// <c>HandleGetObjectInfo</c>), so the gate collapses to "a logged-in session may set access on any
 /// object it can resolve" — the dispatcher already enforces the login via <see cref="RequiresLogin"/>.
@@ -58,6 +58,11 @@ public sealed class AccessCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the command is in Level 3's command table (COMTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
 
     /// <summary>
     /// Sets the access byte of the object named in the argument from the permission string that

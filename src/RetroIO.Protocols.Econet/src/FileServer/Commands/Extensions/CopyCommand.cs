@@ -7,7 +7,6 @@
 
 using System;
 using System.IO;
-using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Users;
@@ -20,11 +19,17 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*COPY</c> — copies a file server-side.
 /// </summary>
 /// <remarks>
-/// <para><b>Previously missing.</b></para>
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. It copies one file to a new name on the server.
+/// The copy is charged to the copying user's free space, the same value as the user's Econet free
+/// space in the admin tool. It behaves as the public Pi Econet Bridge user manual describes, so
+/// users of that system find it familiar.
+/// </para>
+/// <para>
 /// Copies a single source file to a destination, both resolved relative to the current directory.
-/// The reference also supports wildcard multi-file copies; this covers the common single-file case a
-/// filer uses. Copy is done through the filesystem backend, so it works on any backend (local or
+/// Wildcard copies of many files are not supported. Copy is done through the filesystem backend, so it works on any backend (local or
 /// blob), not just the local disk.
+/// </para>
 /// </remarks>
 public sealed class CopyCommand : IOsCliCommand
 {
@@ -50,6 +55,11 @@ public sealed class CopyCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
 
     /// <summary>
     /// Copies one source file to a destination. The argument is the source name then the destination
@@ -89,8 +99,7 @@ public sealed class CopyCommand : IOsCliCommand
         // from the user who saves (MPCRSP in Uade10). This copy is charged the same way to the user
         // who copies, whoever owns the source: 0x5C "Insufficient space" when it does not fit, checked
         // before a file copied over gives its length back, as for a save.
-        bool countSpace = call.Context.Configuration.Dialect == FileServerDialect.Level3;
-        if (countSpace && !call.Context.Users.TryTakeSpace(call.Session!.RetroUserId, data.Length))
+        if (!call.Context.Users.TryTakeSpace(call.Session!.RetroUserId, data.Length))
             return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
 
         // Written like a save: the data goes to a work file and only then takes the name (PRESERVE at
@@ -99,12 +108,11 @@ public sealed class CopyCommand : IOsCliCommand
         // space goes back (SAVE label 90). An old file's length goes back when it is replaced (OBJCLR).
         string workPath = Handlers.PreserveFile.WorkPathOf(destPath);
         WriteAll(call.Context, call.Session!.Caller, workPath, data);
-        byte preserveError = Handlers.PreserveFile.Preserve(call.Context, call.Session!.Caller, workPath, destPath, countSpace ? call.Session!.RetroUserId : null);
+        byte preserveError = Handlers.PreserveFile.Preserve(call.Context, call.Session!.Caller, workPath, destPath, call.Session!.RetroUserId);
         if (preserveError != 0)
         {
             call.Context.FileSystem.DeleteFile(call.Session!.Caller, workPath);
-            if (countSpace)
-                call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, data.Length);
+            call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, data.Length);
 
             return FileServerReply.Error(preserveError, FolderSpace.ErrorText(preserveError));
         }

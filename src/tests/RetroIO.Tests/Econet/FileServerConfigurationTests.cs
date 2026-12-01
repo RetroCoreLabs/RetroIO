@@ -15,7 +15,7 @@ namespace RetroIO.Tests.Econet;
 
 /// <summary>
 /// The file server configuration flags and their wire form, checked against the reference
-/// behaviour (the PiBridge calls 0x11 and 0x12 and the new-configuration defaults).
+/// behaviour (function 0x60 sub-codes 0x11 and 0x12 and the new-configuration defaults).
 /// </summary>
 [TestFixture]
 [Category("Unit")]
@@ -48,29 +48,31 @@ public sealed class FileServerConfigurationTests
     }
 
     [Test]
-    public void PiBridgeGetParameters_ReplyIsFourParameterBytesThenTheFilenameLength()
+    public void RemoteManagementGetParameters_ReplyIsFourParameterBytesThenTheFilenameLength()
     {
         // data[0..3] = the 32-bit params value, low byte first, data[4] = filename length.
         // The 32-bit value holds the flags in bits 0 to 7, the default file permission in bits 16 to 23
         // and the default directory permission in bits 24 to 31.
+        _harness.Configuration.RemoteManagement = true;
         _harness.LoginAsSyst();
         _harness.Configuration.ConfigBits = 0x82;
         _harness.Configuration.DefaultFilePerm = 0x03;
         _harness.Configuration.DefaultDirPerm = 0x13;
         _harness.Configuration.FilenameLength = 10;
 
-        byte[] reply = _harness.Send(FileServerOpcodes.PiBridge, [17]).Payload;
+        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [17]).Payload;
 
         Assert.That(reply, Is.EqualTo(new byte[] { 0, 0, 0x82, 0x00, 0x03, 0x13, 10 }));
     }
 
     [Test]
-    public void PiBridgeSetParameters_ReadsFourParameterBytesThenTheFilenameLength()
+    public void RemoteManagementSetParameters_ReadsFourParameterBytesThenTheFilenameLength()
     {
         // params = data[6] + data[7] << 8 + data[8] << 16 + data[9] << 24, filename length = data[10].
+        _harness.Configuration.RemoteManagement = true;
         _harness.LoginAsSyst();
 
-        byte[] reply = _harness.Send(FileServerOpcodes.PiBridge, [18, 0x56, 0x00, 0x23, 0x31, 20]).Payload;
+        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [18, 0x56, 0x00, 0x23, 0x31, 20]).Payload;
 
         Assert.That(reply[1], Is.EqualTo(0), "return code OK");
         Assert.That(_harness.Configuration.ConfigBits, Is.EqualTo(0x56));
@@ -81,12 +83,13 @@ public sealed class FileServerConfigurationTests
 
     [TestCase((byte)9)]
     [TestCase((byte)80)]
-    public void PiBridgeSetParameters_RefusesAFilenameLengthOutsideTenToSeventyNine(byte filenameLength)
+    public void RemoteManagementSetParameters_RefusesAFilenameLengthOutsideTenToSeventyNine(byte filenameLength)
     {
         // fnlength < 10 or > 79 answers error 0xFF "Bad filename length" and changes nothing.
+        _harness.Configuration.RemoteManagement = true;
         _harness.LoginAsSyst();
 
-        byte[] reply = _harness.Send(FileServerOpcodes.PiBridge, [18, 0x01, 0x00, 0x23, 0x31, filenameLength]).Payload;
+        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [18, 0x01, 0x00, 0x23, 0x31, filenameLength]).Payload;
 
         Assert.That(reply[1], Is.EqualTo(0xFF));
         Assert.That(Encoding.ASCII.GetString(reply, 2, reply.Length - 3), Is.EqualTo("Bad filename length"));
@@ -95,13 +98,14 @@ public sealed class FileServerConfigurationTests
     }
 
     [Test]
-    public void PiBridgeGetParameters_NeedsAnAdministrator()
+    public void RemoteManagementGetParameters_NeedsAnAdministrator()
     {
+        _harness.Configuration.RemoteManagement = true;
         _harness.LoginAsUser();
 
-        byte[] reply = _harness.Send(FileServerOpcodes.PiBridge, [17]).Payload;
+        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [17]).Payload;
 
-        Assert.That(reply[1], Is.EqualTo(FileServerErrors.InsufficientAccess));
+        Assert.That(reply[1], Is.EqualTo(FileServerErrors.InsufficientPrivilege));
     }
 
     [Test]

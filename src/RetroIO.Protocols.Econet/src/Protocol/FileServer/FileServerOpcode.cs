@@ -153,7 +153,8 @@ public enum FileServerOpcode : byte
     /// </summary>
     SjOperationReply = 0x41,
     /// <summary>
-    /// Operation 0x60, a PiBridge extension.
+    /// Operation 0x60, remote management: a RetroSrv extension, off unless the server setting
+    /// RemoteManagement is on.
     /// </summary>
-    PiBridge = 0x60,
+    RemoteManagement = 0x60,
 }

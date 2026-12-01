@@ -47,6 +47,11 @@ public sealed class PutBytesOperation : IFileServerOperationWithFollowUp
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Registers an inbound bulk transfer that writes the client's data into an open, writable channel.
     /// </summary>
     /// <remarks>

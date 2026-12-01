@@ -68,19 +68,18 @@ public static class FileServerErrors
     public const byte NotADirectory = 0xBE;
 
     /// <summary>
-    /// Error 0xA8, "Bad directory": the Pi Econet Bridge dialect's answer when *SETHOME names a
-    /// folder that is missing or is a file. Not a Level 3 number.
+    /// Error 0xA8, "Bad directory". Not a Level 3 number.
     /// </summary>
     /// <remarks>
-    /// RetroIO sent it for *SETHOME and *SETLIB until 2026-11-30, following the file server of the
-    /// Pi Econet Bridge, which has those commands (Level 3 has neither). Its public manual does not
-    /// list error numbers, so the number rests on RetroIO's earlier behaviour only.
+    /// RetroIO sent it for *SETHOME and *SETLIB until 2026-11-30. Since 2026-12-01 those commands
+    /// answer Level 3's 0xD6 "Not found" or 0xBE "Not a directory", and the server no longer sends
+    /// it; the number is kept so error names still read it.
     /// </remarks>
     public const byte BadDirectory = 0xA8;
 
     /// <summary>
-    /// Error 0xA8, "Bad library": the same number as <see cref="BadDirectory"/>, sent by *SETLIB
-    /// in the Pi Econet Bridge dialect.
+    /// Error 0xA8, "Bad library": the same number as <see cref="BadDirectory"/>, which *SETLIB sent
+    /// until 2026-11-30. Not sent by the server any more.
     /// </summary>
     public const byte BadLibrary = 0xA8;
 

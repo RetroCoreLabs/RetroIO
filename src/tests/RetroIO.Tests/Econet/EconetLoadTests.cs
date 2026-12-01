@@ -141,7 +141,7 @@ public sealed class EconetLoadTests
             }
 
             byte[] data = client.LoadFile("HELLO");
-            if (!Encoding.ASCII.GetString(data).Contains("Hello from RetroFS Econet", StringComparison.Ordinal))
+            if (!Encoding.ASCII.GetString(data).Contains("Hello from RetroSrv", StringComparison.Ordinal))
             {
                 return "round " + round + ": HELLO came back wrong (" + data.Length + " bytes)";
             }

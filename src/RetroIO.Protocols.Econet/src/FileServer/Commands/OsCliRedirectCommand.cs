@@ -25,6 +25,7 @@ public sealed class OsCliRedirectCommand : IOsCliCommand
 {
     private readonly string _name;
     private readonly int _minimumAbbreviation;
+    private readonly CommandOrigin _origin;
     private readonly byte _redirectOpcode;
 
     /// <summary>
@@ -39,10 +40,14 @@ public sealed class OsCliRedirectCommand : IOsCliCommand
     /// <param name="redirectOpcode">
     /// The file-server operation return code the reply carries.
     /// </param>
-    public OsCliRedirectCommand(string name, int minimumAbbreviation, byte redirectOpcode)
+    /// <param name="origin">
+    /// Level 3 when this spelling is in Level 3's command table, otherwise Extension.
+    /// </param>
+    public OsCliRedirectCommand(string name, int minimumAbbreviation, byte redirectOpcode, CommandOrigin origin = CommandOrigin.Level3)
     {
         _name = name;
         _minimumAbbreviation = minimumAbbreviation;
+        _origin = origin;
         _redirectOpcode = redirectOpcode;
     }
 
@@ -67,6 +72,12 @@ public sealed class OsCliRedirectCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets the origin given to the constructor: <see cref="CommandOrigin.Level3"/> for a spelling in
+    /// Level 3's command table, <see cref="CommandOrigin.Extension"/> for a RetroSrv extension spelling.
+    /// </summary>
+    public CommandOrigin Origin => _origin;
 
     /// <summary>
     /// Answers with the operation byte given to the constructor as the return code, followed by the

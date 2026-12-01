@@ -15,7 +15,7 @@ namespace RetroIO.Tests.Econet;
 /// <summary>
 /// Validates DNFS-style <c>*DIR</c> / <c>*LIB</c> directory navigation over OSCLI (fsop 0x00).
 /// Reply return codes and the resulting <c>read-user-environment</c> leaf names are matched against
-/// the reference behaviour (*DIR returns 0x07, *LIB returns 0x09, plus the new handle).
+/// the expected behaviour (*DIR returns 0x07, *LIB returns 0x09, plus the new handle).
 /// </summary>
 [TestFixture]
 [Category("Unit")]

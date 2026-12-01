@@ -47,6 +47,43 @@ public class EconetStatisticsResponse
 }
 
 /// <summary>
+/// A request to log an Econet station or user off the file server.
+/// </summary>
+/// <remarks>
+/// Give either <see cref="Station"/> or <see cref="Username"/>. The station or stations are logged
+/// off as if they had typed *BYE: their open files are closed and their session ends. The BBC is
+/// not told; its next request is answered "Who are you?". This is the same routine the BBC
+/// commands *FLOG and *LOGOFF use.
+/// </remarks>
+public class EconetLogOffRequest
+{
+    /// <summary>
+    /// Gets or sets the station to log off, as net.station (for example 1.100), or a bare station
+    /// number for network 0; null when a user is given instead.
+    /// </summary>
+    [System.ComponentModel.Description("The Econet station to log off, written net.station such as 1.100 (a bare number means network 0). Leave empty when giving a user name instead.")]
+    public string? Station { get; set; }
+    /// <summary>
+    /// Gets or sets the user to log off from every station where that user is logged on; null when
+    /// a station is given instead.
+    /// </summary>
+    [System.ComponentModel.Description("The user name to log off from every Econet station where that user is logged on. Leave empty when giving a station instead.")]
+    public string? Username { get; set; }
+}
+
+/// <summary>
+/// The answer to an Econet log-off request.
+/// </summary>
+public class EconetLogOffResponse
+{
+    /// <summary>
+    /// Gets or sets how many stations were logged off; 0 when none matched.
+    /// </summary>
+    [System.ComponentModel.Description("How many Econet stations were logged off. 0 means the station or user was not logged on.")]
+    public int LoggedOff { get; set; }
+}
+
+/// <summary>
 /// A list of Econet sessions.
 /// </summary>
 public class EconetSessionsResponse
@@ -157,10 +194,10 @@ public class EconetSettingsDto
     /// </summary>
     public string? VersionString { get; set; }
     /// <summary>
-    /// Gets or sets the command dialect: <c>Level3</c> or <c>PiEconetBridge</c>.
+    /// Gets or sets whether remote management from a BBC (Econet function 60h) is on.
     /// </summary>
-    [System.ComponentModel.Description("Econet command dialect. Level3 (the default) answers *PRIV, user free space and a few error numbers as Acorn's Level 3 file server. PiEconetBridge answers them as the file server in the Pi Econet Bridge: *PRIV takes U and a + or - in front of S and L, *PRIV name L locks the user out instead of giving low privilege, and free space is not counted.")]
-    public string Dialect { get; set; } = "Level3";
+    [System.ComponentModel.Description("Remote management from a BBC Micro (Econet function 60h). Off by default. When on, a logged-on Econet system user can, from a BBC on the network, read the server version, look up a user, read and change the server's file settings, shut the Econet file server down and log stations off. Acorn's Level 3 file server has no such function; it is a RetroSrv extension. When off, the server answers it as Level 3 answers a function it does not have.")]
+    public bool RemoteManagement { get; set; }
 }
 
 /// <summary>
@@ -217,10 +254,10 @@ public class UpdateEconetSettingsRequest
     /// </summary>
     public string? VersionString { get; set; }
     /// <summary>
-    /// Gets or sets the command dialect (<c>Level3</c> or <c>PiEconetBridge</c>), or null to keep it.
+    /// Gets or sets whether remote management from a BBC (Econet function 60h) is on, or null to keep it.
     /// </summary>
-    [System.ComponentModel.Description("Econet command dialect: Level3 or PiEconetBridge. Empty keeps the current value.")]
-    public string? Dialect { get; set; }
+    [System.ComponentModel.Description("Remote management from a BBC Micro (Econet function 60h). Off by default. When on, a logged-on Econet system user can, from a BBC on the network, read the server version, look up a user, read and change the server's file settings, shut the Econet file server down and log stations off. Acorn's Level 3 file server has no such function; it is a RetroSrv extension. When off, the server answers it as Level 3 answers a function it does not have. Empty keeps the current value.")]
+    public bool? RemoteManagement { get; set; }
 }
 
 /// <summary>

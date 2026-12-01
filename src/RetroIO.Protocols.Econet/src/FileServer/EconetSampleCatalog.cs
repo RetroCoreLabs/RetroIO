@@ -24,9 +24,9 @@ public static class EconetSampleCatalog
 
     private static readonly (string Name, string Content)[] Files =
     [
-        ("HELLO", "Hello from RetroFS Econet!\r\nThis file lives in :RetroFS.$.USER.\r\n"),
-        ("README", "RetroFS sample catalogue.\r\n*CAT should list HELLO, README and BASIC.\r\n"),
-        ("BASIC", "10 PRINT \"Econet catalogue OK\"\r\n20 PRINT \"HELLO from RetroFS\"\r\n30 END\r\n"),
+        ("HELLO", "Hello from RetroSrv!\r\nThis file lives in :RetroSrv.$.USER.\r\n"),
+        ("README", "RetroSrv sample catalogue.\r\n*CAT should list HELLO, README and BASIC.\r\n"),
+        ("BASIC", "10 PRINT \"Econet catalogue OK\"\r\n20 PRINT \"HELLO from RetroSrv\"\r\n30 END\r\n"),
     ];
 
     /// <summary>

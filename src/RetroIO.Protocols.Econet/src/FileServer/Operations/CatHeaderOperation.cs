@@ -42,6 +42,11 @@ public sealed class CatHeaderOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Returns the catalogue header for the directory named in the parameters, or for the current
     /// directory when there are no parameters.
     /// </summary>

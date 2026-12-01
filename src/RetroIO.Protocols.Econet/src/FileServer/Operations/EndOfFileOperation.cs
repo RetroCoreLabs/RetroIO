@@ -41,6 +41,11 @@ public sealed class EndOfFileOperation : IFileServerOperation
     public bool RequiresSystem => false;
 
     /// <summary>
+    /// Gets <see cref="CommandOrigin.Level3"/>: the function is in Level 3's function table (FNTAB).
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Level3;
+
+    /// <summary>
     /// Reports whether the cursor of the channel named by the first parameter byte is at or past the
     /// end of the file, and stores that in the handle's end-of-file flag.
     /// </summary>

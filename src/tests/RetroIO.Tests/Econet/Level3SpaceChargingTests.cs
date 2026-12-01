@@ -325,23 +325,6 @@ public sealed class Level3SpaceChargingTests
     }
 
     [Test]
-    public void InThePiEconetBridgeDialect_FoldersAndOpensTakeNothing()
-    {
-        // Set and read in the Level 3 dialect; the Pi Econet Bridge one stores and reports no space.
-        UserWithSpace(100);
-        uint before = ReadSpace("USER");
-        _harness.Configuration.Dialect = FileServerDialect.PiEconetBridge;
-
-        Assert.That(_harness.HandleOsCli("CDIR D\r").Payload[1], Is.EqualTo(0));
-        byte handle = OpenForUpdate("NEW", mustExist: false);
-        Assert.That(PutByte(handle, 1).Payload[1], Is.EqualTo(0));
-        Close(handle);
-
-        _harness.Configuration.Dialect = FileServerDialect.Level3;
-        Assert.That(ReadSpace("USER"), Is.EqualTo(before));
-    }
-
-    [Test]
     public void ASaveBiggerThanTheDisc_IsC6_AtTheStart()
     {
         // MPCRSP takes the whole length from the disc before the first reply: MPERRB 0xC6.

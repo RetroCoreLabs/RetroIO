@@ -121,7 +121,7 @@ public sealed class LoginByeUdpServerTests
         monitor.Mark();
 
         byte[] data = _client.LoadFile("HELLO");
-        Assert.That(Encoding.ASCII.GetString(data), Does.Contain("Hello from RetroFS Econet"));
+        Assert.That(Encoding.ASCII.GetString(data), Does.Contain("Hello from RetroSrv"));
 
         EconetActivityAssertions.AssertOneNewTransfer(
             monitor,

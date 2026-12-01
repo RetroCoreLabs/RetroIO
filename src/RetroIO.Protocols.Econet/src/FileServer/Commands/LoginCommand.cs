@@ -34,6 +34,7 @@ public sealed class LoginCommand : IOsCliCommand
 {
     private readonly string _name;
     private readonly int _minimumAbbreviation;
+    private readonly CommandOrigin _origin;
 
     /// <summary>
     /// Creates the command under one login spelling.
@@ -44,10 +45,14 @@ public sealed class LoginCommand : IOsCliCommand
     /// <param name="minimumAbbreviation">
     /// The spelling's minimum abbreviation length.
     /// </param>
-    public LoginCommand(string name, int minimumAbbreviation)
+    /// <param name="origin">
+    /// Level 3 when this spelling is in Level 3's command table, otherwise Extension.
+    /// </param>
+    public LoginCommand(string name, int minimumAbbreviation, CommandOrigin origin = CommandOrigin.Level3)
     {
         _name = name;
         _minimumAbbreviation = minimumAbbreviation;
+        _origin = origin;
     }
 
     /// <summary>
@@ -71,6 +76,12 @@ public sealed class LoginCommand : IOsCliCommand
     /// Gets <c>false</c>: no system privilege is needed to log in.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets the origin given to the constructor: <see cref="CommandOrigin.Level3"/> for a spelling in
+    /// Level 3's command table, <see cref="CommandOrigin.Extension"/> for a RetroSrv extension spelling.
+    /// </summary>
+    public CommandOrigin Origin => _origin;
 
     /// <summary>
     /// Parses the username and password from the full command text and logs the station in. A station

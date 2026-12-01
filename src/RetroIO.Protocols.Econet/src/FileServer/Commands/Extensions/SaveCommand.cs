@@ -15,6 +15,13 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <summary>
 /// <c>*SAVE</c> — resolves the target and returns save metadata for the ROM to push the data.
 /// </summary>
+/// <remarks>
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. A Level 3 client saves with function 1 itself;
+/// this answers the command when it reaches the server. It shares no admin-tool setting. It behaves
+/// as the public Pi Econet Bridge user manual describes, so users of that system find it familiar.
+/// </para>
+/// </remarks>
 public sealed class SaveCommand : IOsCliCommand
 {
     /// <summary>
@@ -39,6 +46,11 @@ public sealed class SaveCommand : IOsCliCommand
     /// Gets <c>false</c>: the command is not limited to system-privileged users.
     /// </summary>
     public bool RequiresSystem => false;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
 
     /// <summary>
     /// Resolves the target file and returns the save reply for the ROM to send the data. The argument

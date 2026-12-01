@@ -28,9 +28,9 @@ public sealed class EconetServerConfiguration
     /// </summary>
     public string RootDirectory { get; set; } = string.Empty;
     /// <summary>
-    /// Gets or sets the disc name. The default is RetroFS.
+    /// Gets or sets the disc name. The default is RetroSrv (Level 3 allows 16 characters, DNAMLN).
     /// </summary>
-    public string DiscName { get; set; } = "RetroFS";
+    public string DiscName { get; set; } = "RetroSrv";
     /// <summary>
     /// Gets or sets the version string of the server, or null for none.
     /// </summary>
@@ -64,11 +64,15 @@ public sealed class EconetServerConfiguration
     public WireProfile WireProfile { get; set; } = WireProfile.LaterFS;
 
     /// <summary>
-    /// Which file server the Econet file server copies where Acorn's Level 3 file server and the Pi
-    /// Econet Bridge file server answer differently (*PRIV letters, user free space, the *SETHOME and
-    /// *SETLIB error number). The default is <see cref="FileServerDialect.Level3"/>.
+    /// Gets or sets whether function 0x60, remote management, is answered. The default is false.
     /// </summary>
-    public FileServerDialect Dialect { get; set; } = FileServerDialect.Level3;
+    /// <remarks>
+    /// RetroSrv extension: Acorn's Level 3 file server has no function 0x60. When on, a logged-on
+    /// system user can read the version, look up a user, read and change the server's file
+    /// settings, shut the file server down and log stations off from a BBC. When off, the server
+    /// answers it as Level 3 answers a function it does not have.
+    /// </remarks>
+    public bool RemoteManagement { get; set; }
 
     /// <summary>
     /// Optional per-machine wire-profile overrides. Pin a single old client to
@@ -107,7 +111,7 @@ public sealed class EconetServerConfiguration
     /// Creates the default configuration.
     /// </summary>
     /// <remarks>
-    /// The root directory is the folder econet-root inside the RetroFS data folder. The disc name is RetroFS, the network is 1, the station is 254, the UDP port is 32768 and UDP is enabled.
+    /// The root directory is the folder econet-root inside the RetroFS data folder. The disc name is RetroSrv, the network is 1, the station is 254, the UDP port is 32768 and UDP is enabled.
     /// </remarks>
     /// <returns>
     /// A new configuration with the default values.
@@ -117,7 +121,7 @@ public sealed class EconetServerConfiguration
         return new EconetServerConfiguration
         {
             RootDirectory = Path.Combine(PathHelper.GetRetroFSPath(), "econet-root"),
-            DiscName = "RetroFS",
+            DiscName = "RetroSrv",
             UdpPort = 32768,
             Net = 1,
             Station = 254,
@@ -138,12 +142,12 @@ public sealed class EconetDiscConfiguration
     public int Index { get; set; }
 
     /// <summary>
-    /// The Acorn disc name shown to the BBC (e.g. "RetroFS").
+    /// The Acorn disc name shown to the BBC (e.g. "RetroSrv").
     /// </summary>
-    public string AcornName { get; set; } = "RetroFS";
+    public string AcornName { get; set; } = "RetroSrv";
 
     /// <summary>
-    /// The on-root directory name for this disc (e.g. "0RetroFS"). When null it is synthesised as
+    /// The on-root directory name for this disc (e.g. "0RetroSrv"). When null it is synthesised as
     /// <c>Index + AcornName</c>, matching the existing disc-directory convention.
     /// </summary>
     public string? DirName { get; set; }

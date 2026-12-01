@@ -7,7 +7,6 @@
 
 using RetroIO.Protocols.Econet.Common;
 using RetroIO.Protocols.Econet.FileServer.Bulk;
-using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Paths;
@@ -225,11 +224,7 @@ public sealed class FileIoCommandHandler
         // and answers MPERRN 0x5C "Insufficient space" when it does not fit. That check comes before
         // OBJCLR gives back the space of a file saved over, which happens only after PRESERVE at the
         // end (SAVE in Uade16), so the old file does not help the new one fit.
-
-        // The Pi Econet Bridge dialect keeps no per-user space (its manual: "One function not
-        // implemented is user quotas"), so nothing is taken or given back there.
-        bool countSpace = _context.Configuration.Dialect == FileServerDialect.Level3;
-        if (countSpace && !_context.Users.TryTakeSpace(session.RetroUserId, length < 0 ? 0 : length))
+        if (!_context.Users.TryTakeSpace(session.RetroUserId, length < 0 ? 0 : length))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
 
         // The disc's room: after the user's space, MPCRSP takes the whole length from the disc's free
@@ -239,13 +234,12 @@ public sealed class FileIoCommandHandler
         // charged on that answer (MPSETF in Uade11A updates the user only when MPCRSP succeeds).
         if (length > 0 && TryGetFolderFreeSpace(caller, unixPath, out long discFree) && length > discFree)
         {
-            if (countSpace)
-                _context.Users.GiveBackSpace(session.RetroUserId, length);
+            _context.Users.GiveBackSpace(session.RetroUserId, length);
 
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.DiscFull, "Disc full"));
         }
 
-        Guid? spaceUser = countSpace ? session.RetroUserId : null;
+        Guid? spaceUser = session.RetroUserId;
         if (length <= 0)
         {
             // No data: SAVE goes straight to PRESERVE (label 70), so the empty file takes its name now.
@@ -389,7 +383,7 @@ public sealed class FileIoCommandHandler
         // The user's space for a file open for update (Level 3 RANDTB RTFSZE, see RandomAccessSpace).
         // A file the open makes is FICRFL (Uade18): MAPMAN.CREATESPACE of FIFLSZ, 0x400 bytes, taken
         // from the user's space, 0x5C "Insufficient space" when it does not fit. A file that is there
-        // holds its length. Reading only, or the Pi Econet Bridge dialect, counts nothing.
+        // holds its length. Reading only counts nothing.
         // An open for update that need not find the file always makes a new one (FIND in Uade18 calls
         // FICRFL whenever both request bytes are 0), and its PRESERVE puts it in the folder at once,
         // so an old file of that name is replaced here and OBJCLR gives its length back to the user
@@ -397,7 +391,7 @@ public sealed class FileIoCommandHandler
         RandomAccessSpace? space = null;
         bool madeByTheOpen = false;
         long replacedLength = 0;
-        if (!readOnly && _context.Configuration.Dialect == FileServerDialect.Level3)
+        if (!readOnly)
         {
             bool exists = _context.FileSystem.FileExists(caller, unixPath);
             if (mustExist && exists)
@@ -507,8 +501,7 @@ public sealed class FileIoCommandHandler
             // space goes back to the user who deletes, whoever made the file.
             long length = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
             _context.FileSystem.DeleteFile(caller, unixPath);
-            if (_context.Configuration.Dialect == FileServerDialect.Level3)
-                _context.Users.GiveBackSpace(session.RetroUserId, length);
+            _context.Users.GiveBackSpace(session.RetroUserId, length);
         }
         else if (_context.FileSystem.DirectoryExists(caller, unixPath))
         {
@@ -520,8 +513,7 @@ public sealed class FileIoCommandHandler
             // folder's size goes back to the user who deletes (JUSING passes the call's user info).
             int folderSize = AcornAttributeStore.ReadFolderSize(_context.FileSystem, caller, unixPath);
             _context.FileSystem.DeleteDirectory(caller, unixPath);
-            if (_context.Configuration.Dialect == FileServerDialect.Level3)
-                _context.Users.GiveBackSpace(session.RetroUserId, folderSize);
+            _context.Users.GiveBackSpace(session.RetroUserId, folderSize);
         }
         else
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
@@ -551,18 +543,16 @@ public sealed class FileIoCommandHandler
 
         // The first byte is the number of blocks. CDIRFN (Uade17A) refuses 0 ("zero is a silly
         // number") and 27 or more (CMPIM (:MSB:MAXDIR)+1) with DRERRP 0x41, before anything is made;
-        // ERRTAB has no text for it, so LOOKER (Uade20) sends "F.S. Error 41". Only in the Level 3
-        // dialect: the Pi Econet Bridge one makes the folder whatever the size, as RetroIO did before.
+        // ERRTAB has no text for it, so LOOKER (Uade20) sends "F.S. Error 41".
         int blocks = fsRequest.Parameters.Length > 0 ? fsRequest.Parameters[0] : 0;
-        bool level3 = _context.Configuration.Dialect == FileServerDialect.Level3;
-        if (level3 && !FolderSpace.IsLevel3Size(blocks))
+        if (!FolderSpace.IsLevel3Size(blocks))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.CdirTooBig, "F.S. Error 41"));
 
         // The maker's space: MAKDIR takes the blocks and FORMAT keeps the formatted size (see
         // FolderSpace), 0x5C "Insufficient space" when they do not fit. Then the new folder's entry
         // goes into its parent, which may have to grow (RETAIN, CHZSZE); when that fails MAKDIR frees
-        // the new folder's space (DELB). The Pi Econet Bridge dialect counts no space.
-        bool countSpace = !existed && level3;
+        // the new folder's space (DELB). A folder that was there already takes nothing.
+        bool countSpace = !existed;
         int folderSize = 0;
         if (countSpace && !FolderSpace.TryTakeForNewFolder(_context.Users, session.RetroUserId, blocks, out folderSize))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));

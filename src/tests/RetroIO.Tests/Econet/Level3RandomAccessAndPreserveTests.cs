@@ -420,16 +420,6 @@ public sealed class Level3RandomAccessAndPreserveTests
         Assert.That(ReadSpace(), Is.EqualTo(5000u));
     }
 
-    [Test]
-    public void Function27_OfSize0_InThePiEconetBridgeDialect_StillMakesTheFolder()
-    {
-        _harness.LoginAsUser();
-        _harness.Configuration.Dialect = FileServerDialect.PiEconetBridge;
-
-        Assert.That(_harness.Send(FileServerOpcodes.CreateDir, [0, (byte)'A', 0x0D]).Payload[1], Is.EqualTo(0));
-        Assert.That(_harness.FileSystem.DirectoryExists(SystemSecurityContext.Instance, UserDirectory + "/A"), Is.True);
-    }
-
     // ---- A folder that grows, RETAIN, CHZSZE and FORMAT ----
 
     private void CdirWithEighteenEntries()

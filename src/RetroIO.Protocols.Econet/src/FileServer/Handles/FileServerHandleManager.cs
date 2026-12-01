@@ -61,7 +61,7 @@ public sealed class OpenFileHandle
     public byte ClientStation { get; init; }
     /// <summary>
     /// Gets or sets the user space the file holds while it is open for update (Level 3 RTFSZE), or
-    /// null when the file is open for reading only or no space is counted (the Pi Econet Bridge dialect).
+    /// null when the file is open for reading only.
     /// </summary>
     public RandomAccessSpace? Space { get; set; }
 

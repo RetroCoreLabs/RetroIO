@@ -2,6 +2,9 @@
 
 ## What it is
 
+**Aim.** The file server aims to answer as Acorn's Level 3 file server 1.33 does: where the Level 3 source has a rule, that rule wins. Commands and functions Level 3 does not have are RetroSrv extensions, kept apart in `src/FileServer/Commands/Extensions` and `src/FileServer/Handlers/Extensions`, each marked with its origin (`CommandOrigin`). See the docs pages "RetroIO Econet file server compared with Acorn's Level 3 file server" and "RetroSrv extensions".
+
+
 **Acorn Econet over AUN** — a complete Level-3 file server, plus the client side. AUN carries Econet over
 UDP, so a BBC Micro, a Master or an emulator with the NFS/ANFS ROM can log in with `*I AM`, catalogue a
 directory, load and save files, and be told the time.
@@ -149,7 +152,7 @@ than a switch that grows, and adding an operation does not edit a giant method.
 | `0x1A` / `0x1E` / `0x1F` | Free space | Disc free space, the user stub, and setting a quota (System-only) |
 | `0x20` | `ReadClientId` | The caller's own username, raw ASCII, `0x0D`-terminated, **no status bytes** |
 | `0x40` / `0x41` | SJ opcodes | Compatibility stubs |
-| `0x60` | PiBridge | PiBridge protocol extensions |
+| `0x60` | Remote management | RetroSrv extension, off unless the setting `RemoteManagement` is on |
 
 ## Bulk transfers
 

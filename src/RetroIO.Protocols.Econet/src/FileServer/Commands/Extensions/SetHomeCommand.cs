@@ -7,7 +7,6 @@
 
 using System;
 using RetroIO.Protocols.Econet.Common;
-using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Users;
@@ -19,19 +18,27 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*SETHOME</c> — permanently sets a user's home (URD) directory (takes effect at their next login).
 /// </summary>
 /// <remarks>
-/// Reference behaviour: this is a System-only command. It accepts <c>*SETHOME dir</c> (the System user's own home) or
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. A system user stores a user's home folder, used
+/// from the next login. It changes the same stored value as the user's EconetHome setting in the
+/// admin tool (econet.home). It behaves as the public Pi Econet Bridge user manual describes, so
+/// users of that system find it familiar.
+/// </para>
+/// <para>
+/// This is a System-only command. It accepts <c>*SETHOME dir</c> (the System user's own home) or
 /// <c>*SETHOME user dir</c> (another user's); an unknown user is <c>0xFF "No such
 /// user"</c> and a missing directory token is <c>0xFF "Bad parameters"</c>. <c>%</c> clears the home
 /// (reverting to the disc-layout default). A directory that does not resolve to an existing directory
-/// is <c>0xD6 "Not found"</c>, or <c>0xBE "Not a directory"</c> for a file.
+/// is <c>0xD6 "Not found"</c>, or <c>0xBE "Not a directory"</c> for a file, Level 3's numbers for
+/// those cases.
+/// </para>
 /// <para>
 /// The System gate is enforced centrally by the dispatcher (<see cref="RequiresSystem"/>), so a
-/// non-System caller gets <c>0xBD "Insufficient access"</c> — a deliberate divergence from
-/// the reference behaviour, where the command is simply not recognised for a non-System user.
+/// non-System caller gets Level 3's answer for a system-only command.
 /// </para>
 /// <para>
 /// This is PERSIST-ONLY (writes <c>econet.home</c>, does not touch the live session); the new
-/// home takes effect at the target user's next login. Divergence: RetroFS does not update the target's
+/// home takes effect at the target user's next login. RetroSrv does not update the target's
 /// home DISC here, so a cross-disc home set for another user relies on that user's existing home disc.
 /// </para>
 /// </remarks>
@@ -60,6 +67,11 @@ public sealed class SetHomeCommand : IOsCliCommand
     /// everyone else with "Insufficient access".
     /// </summary>
     public bool RequiresSystem => true;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
 
     /// <summary>
     /// Stores a user's home directory for their next login. The argument is <c>dir</c> for the caller
@@ -105,17 +117,11 @@ public sealed class SetHomeCommand : IOsCliCommand
         string acorn = AcornDirectoryNavigation.Resolve(call.Session!.AcornHomePath, dir);
         // Level 3 has no *SETHOME; its numbers for a missing name and a file are DRERRC 0xD6 "Not
         // found" and DRERRD 0xBE "Not a directory" (Uade01, ERRTAB in Uade20A).
-        // The Pi Econet Bridge dialect answers 0xA8 "Bad directory" for both, the number RetroIO sent
-        // before 2026-11-30 when it followed that bridge's file server, which has this command.
-        bool pi = call.Context.Configuration.Dialect == FileServerDialect.PiEconetBridge;
         if (!call.Context.Paths.TryResolve(call.Session!, acorn, out string unixPath, out _, out _))
-            return pi ? FileServerReply.Error(FileServerErrors.BadDirectory, "Bad directory") : FileServerReply.Error(FileServerErrors.NotFound, "Not found");
+            return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
 
         if (!call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath))
         {
-            if (pi)
-                return FileServerReply.Error(FileServerErrors.BadDirectory, "Bad directory");
-
             return call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath)
                 ? FileServerReply.Error(FileServerErrors.NotADirectory, "Not a directory")
                 : FileServerReply.Error(FileServerErrors.NotFound, "Not found");

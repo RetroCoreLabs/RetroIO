@@ -109,20 +109,6 @@ public static class FileServerReply
         [0, 0, (byte)freeSpace, (byte)(freeSpace >> 8), (byte)(freeSpace >> 16), (byte)(freeSpace >> 24)];
 
     /// <summary>
-    /// The fixed reply to function 30 in the Pi Econet Bridge dialect: 00 00 then 00 00 00 10.
-    /// </summary>
-    /// <remarks>
-    /// These are the exact bytes RetroIO sent before 2026-11-30, when its comment called them a fixed
-    /// 16 MB matching the reference server, which also answers a constant. Read as 4 bytes low byte
-    /// first, as Level 3 does, they are 0x10000000 = 268,435,456 bytes. The Pi Econet Bridge manual
-    /// says only that this answer "will be erroneous", so the bytes are kept as they were.
-    /// </remarks>
-    /// <returns>
-    /// The reply payload.
-    /// </returns>
-    public static byte[] UserFreeSpaceFixed() => [0, 0, 0, 0, 0, 0x10];
-
-    /// <summary>
     /// Builds an error reply.
     /// </summary>
     /// <param name="errorCode">

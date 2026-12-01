@@ -14,18 +14,16 @@ namespace RetroIO.Protocols.Econet.FileServer.Dispatch;
 /// The composition root for OSCLI commands: builds the ordered registry.
 /// </summary>
 /// <remarks>
-/// <para><b>The list is ordered, and the order is behaviour</b></para>
+/// <para><b>Level 3 first, then the RetroSrv extensions</b></para>
+/// The commands of Level 3's command table (COMTAB in Uade17 of the 1.33 source: DELETE, INFO, DIR,
+/// SDISC, CDIR, ACCESS, PASS, I AM, BYE, NEWUSER, PRIV, LIB, REMUSER, RENAME) are registered first,
+/// in that table's order. <see cref="RegisterExtensions"/> then adds the commands Level 3 lacks
+/// (the classes in <c>FileServer/Commands/Extensions</c>, and extra spellings of Level 3 commands).
+/// <para><b>The list is ordered, and the order could be behaviour</b></para>
 /// Resolution is first-match-wins, so a command registered earlier beats a later one whenever both
-/// accept the same typed text. Add new commands at the position matching the server's historical
-/// try-order, not merely at the end.
-/// <para><b>Migration in progress</b></para>
-/// Commands are being moved out of the
-/// <see cref="RetroIO.Protocols.Econet.FileServer.Handlers.OsCliCommandHandler"/> if/else chain one
-/// at a time, strictly top-down in that chain's original order. That discipline is what makes the
-/// half-migrated state safe: the dispatcher consults this registry first and the remaining chain
-/// second, so a registry holding a prefix of the original order, followed by the chain holding the
-/// rest in order, reconstructs the original order exactly at every intermediate step. Migrating out
-/// of order would break that invariant and could silently change which command a text selects.
+/// accept the same typed text. With the minimum abbreviations below no typed text is accepted by
+/// two commands, so the order picks nothing today; OsCliCommandOrderTests lists every abbreviation
+/// against the order used before 2026-12-01 to prove it. A new command must keep that true.
 /// <para><b>Minimum abbreviations are not free choices</b></para>
 /// They decide which command an abbreviation picks, and must match the established values:
 ///  - <c>I AM</c> 2, <c>IAM</c> 3, <c>LOGIN</c> 4, <c>LOGON</c> 5.
@@ -39,31 +37,81 @@ namespace RetroIO.Protocols.Econet.FileServer.Dispatch;
 public static class OsCliCommandTable
 {
     /// <summary>
-    /// Builds the registry in dispatch order.
+    /// Builds the registry: the Level 3 commands, then the RetroSrv extensions.
     /// </summary>
     /// <param name="context">
     /// Server context handed to every command that needs it.
     /// </param>
     /// <returns>
-    /// A registry populated in the server's historical command try-order.
+    /// The populated registry.
     /// </returns>
     public static OsCliCommandRegistry Build(FileServerContext context)
     {
         OsCliCommandRegistry registry = new OsCliCommandRegistry();
 
-        // --- Order below mirrors the original dispatch chain, top-down. ---
+        // --- Level 3, in the order of its command table (COMTAB, Uade17). ---
 
-        // Login — the only commands that run without a session. Tried first, as the chain did.
-        // One registration per spelling, each with its own minimum abbreviation.
+        // Redirects: the reply carries a file-server return code so the ROM re-issues the request.
+        registry.Register(new OsCliRedirectCommand("DELETE", 3, FileServerOpcodes.Delete));
+        registry.Register(new OsCliRedirectCommand("INFO", 1, FileServerOpcodes.GetObjectInfo));
+
+        // Directory selection.
+        registry.Register(new DirCommand("DIR", 3, forcedArgument: null));
+
+        // Disc selection.
+        registry.Register(new SdiscCommand());
+
+        // Make directory.
+        registry.Register(new CdirCommand());
+
+        // Access permissions.
+        registry.Register(new AccessCommand());
+
+        // Change own password. Its argument is redacted from all logs.
+        registry.Register(new PassCommand());
+
+        // Login, the only command that runs without a session.
         registry.Register(new LoginCommand("I AM", 2));
-        registry.Register(new LoginCommand("IAM", 3));
-        registry.Register(new LoginCommand("LOGIN", 4));
-        registry.Register(new LoginCommand("LOGON", 5));
 
-        // Logout. Full name only (minimum == length), exactly as the chain accepted it.
+        // Logout. Full name only (minimum == length).
         registry.Register(new ByeCommand(context));
 
-        // Catalogue, and its "*." synonym. "CAT" first, matching the historical try-order.
+        // SYST adds a user (Level 3 NEWUSE, Uade17A).
+        registry.Register(new NewUserCommand());
+
+        // SYST sets a user's privilege: S system, L low privilege, nothing normal (Level 3 STPRIV). Min 4.
+        registry.Register(new PrivCommand());
+
+        // Library selection.
+        registry.Register(new LibCommand());
+
+        // SYST removes a user (Level 3 REMUSE, Uade17A).
+        registry.Register(new RemUserCommand());
+
+        // Rename / move.
+        registry.Register(new RenameCommand());
+
+        RegisterExtensions(registry, context);
+        return registry;
+    }
+
+    /// <summary>
+    /// Adds the RetroSrv extensions: commands and spellings Level 3's command table does not have.
+    /// </summary>
+    /// <param name="registry">
+    /// The registry, already holding the Level 3 commands.
+    /// </param>
+    /// <param name="context">
+    /// Server context handed to every command that needs it.
+    /// </param>
+    private static void RegisterExtensions(OsCliCommandRegistry registry, FileServerContext context)
+    {
+        // Other login spellings.
+        registry.Register(new LoginCommand("IAM", 3, CommandOrigin.Extension));
+        registry.Register(new LoginCommand("LOGIN", 4, CommandOrigin.Extension));
+        registry.Register(new LoginCommand("LOGON", 5, CommandOrigin.Extension));
+
+        // Catalogue, and its "*." synonym.
         registry.Register(new CatCommand("CAT", 2));
         registry.Register(new CatCommand(".", 1));
 
@@ -71,69 +119,37 @@ public static class OsCliCommandTable
         registry.Register(new LoadCommand());
         registry.Register(new SaveCommand());
 
-        // Make directory. Previously missing from OSCLI though the CreateDir operation existed.
-        registry.Register(new CdirCommand());
+        // Redirects to Level 3 functions under names Level 3's command table does not have.
+        registry.Register(new OsCliRedirectCommand("EX", 2, FileServerOpcodes.Examine, CommandOrigin.Extension));
+        registry.Register(new OsCliRedirectCommand("CREATE", 6, FileServerOpcodes.CreateFile, CommandOrigin.Extension));
+        registry.Register(new OsCliRedirectCommand("BUILD", 5, FileServerOpcodes.CreateFile, CommandOrigin.Extension));
 
-        // Redirects: the reply carries a file-server return code so the ROM re-issues the request.
-        registry.Register(new OsCliRedirectCommand("DELETE", 3, FileServerOpcodes.Delete));
-        registry.Register(new OsCliRedirectCommand("INFO", 1, FileServerOpcodes.GetObjectInfo));
-        registry.Register(new OsCliRedirectCommand("EX", 2, FileServerOpcodes.Examine));
-        registry.Register(new OsCliRedirectCommand("CREATE", 6, FileServerOpcodes.CreateFile));
-        registry.Register(new OsCliRedirectCommand("BUILD", 5, FileServerOpcodes.CreateFile));
-
-        // Access permissions (currently a success-only stub — see AccessCommand).
-        registry.Register(new AccessCommand());
-
-        // Change own password (previously missing). Its argument is redacted from all logs.
-        registry.Register(new PassCommand());
-
-        // Rename / move.
-        registry.Register(new RenameCommand());
-
-        // Server version list (RetroFS extra).
+        // Server version list.
         registry.Register(new FsListCommand(context));
 
-        // Directory and library selection.
-        registry.Register(new LibCommand());
-        registry.Register(new DirCommand("DIR", 3, forcedArgument: null));
-        registry.Register(new DirCommand("DIR^", 4, forcedArgument: "^"));
+        // The parent directory.
+        registry.Register(new DirCommand("DIR^", 4, forcedArgument: "^", CommandOrigin.Extension));
 
-        // Disc selection.
-        registry.Register(new SdiscCommand());
-
-        // Server-side single-file copy (previously missing).
+        // Server-side single-file copy.
         registry.Register(new CopyCommand());
 
-        // Persist a user's home/library preference (takes effect at next login). Both need >=4 chars
-        // ("SETL"/"SETH"), so they neither collide with each other nor with any earlier command's
-        // abbreviation — order here is not behaviour. SETLIB is self-service (System only to set another
-        // user); SETHOME is System-only (RequiresSystem, gated centrally).
+        // Store a user's home/library (takes effect at next login). Both need at least 4 characters
+        // ("SETL"/"SETH"). SETLIB is self-service (System only to set another user); SETHOME is
+        // System-only.
         registry.Register(new SetLibCommand());
         registry.Register(new SetHomeCommand());
 
-        // SYST resets another user's password (no old-password check). Min 4 ("SETP") — distinct from
-        // SETLIB ("SETL") / SETHOME ("SETH"). Its password argument is redacted by EconetLogRedaction.
+        // SYST resets another user's password (no old-password check). Min 4 ("SETP"). Its password
+        // argument is redacted by EconetLogRedaction.
         registry.Register(new SetPassCommand());
 
         // SYST force-log-off, by station (net.stn / bare stn) or username. Two spellings: FLOG (min 3),
-        // LOGOFF (min 5). System-gated centrally by the dispatcher (RequiresSystem).
+        // LOGOFF (min 5).
         registry.Register(new FlogCommand("FLOG", 3));
         registry.Register(new FlogCommand("LOGOFF", 5));
 
-        // SYST set a user's visible-disc bitmap (persist-only, effect at next login). Both spellings min 5.
+        // SYST sets the discs a user may see (effect at next login). Both spellings min 5.
         registry.Register(new SetDiscMaskCommand("DISCMASK"));
         registry.Register(new SetDiscMaskCommand("DISKMASK"));
-
-        // SYST set a user's privilege: S system, L low privilege, nothing normal (Level 3 STPRIV). Min 4.
-        registry.Register(new PrivCommand());
-
-        // SYST add and remove users, as Level 3 NEWUSE and REMUSE (Uade17A).
-        registry.Register(new NewUserCommand());
-        registry.Register(new RemUserCommand());
-
-        // Login ("I AM") stays ahead of the registry in OsCliCommandHandler for now because it is
-        // the only command that runs without a session; it moves once RequiresLogin is wired through.
-
-        return registry;
     }
 }

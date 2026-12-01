@@ -42,10 +42,10 @@ public static class EconetMetadataKeys
     /// login is refused with 0xBB "Account locked".
     /// </summary>
     /// <remarks>
-    /// Level 3 has no such lock. It is the "Locked - User cannot log in" flag of the Pi Econet
-    /// Bridge file server, set there with <c>*PRIV name L</c>; here that letter sets it when the
-    /// server's dialect is <see cref="Configuration.FileServerDialect.PiEconetBridge"/>. In either
-    /// dialect it can be set through the management API (the user's EconetLocked field).
+    /// RetroSrv extension: Level 3 has no such lock. It is set through the management API (the
+    /// user's EconetLocked field), and works as the "Locked - User cannot log in" flag the public Pi
+    /// Econet Bridge user manual describes. <c>*PRIV name L</c> does not set it: L is Level 3's low
+    /// privilege.
     /// </remarks>
     public const string Locked = "econet.locked";
 

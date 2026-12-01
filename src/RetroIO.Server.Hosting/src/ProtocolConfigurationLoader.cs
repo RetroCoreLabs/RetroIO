@@ -172,6 +172,7 @@ public static class ProtocolConfigurationLoader
                 string json = File.ReadAllText(configPath);
                 config = JsonSerializer.Deserialize<EconetServerConfiguration>(json) ?? EconetServerConfiguration.GetDefault();
                 KeepOldSwitch(json, configPath, config, c => c.Enabled = true, "Econet");
+                NoteRetiredEconetDialect(json, configPath);
             }
             catch (Exception ex)
             {
@@ -737,6 +738,11 @@ public static class ProtocolConfigurationLoader
         string? udpPortOverride = configuration["Econet:UdpPort"];
         if (!string.IsNullOrEmpty(udpPortOverride) && int.TryParse(udpPortOverride, out int udpPort))
             config.UdpPort = udpPort;
+
+        // Function 0x60, remote management, for this run only (--Econet:RemoteManagement=true).
+        string? remoteManagement = configuration["Econet:RemoteManagement"];
+        if (!string.IsNullOrEmpty(remoteManagement) && bool.TryParse(remoteManagement, out bool isRemoteManagement))
+            config.RemoteManagement = isRemoteManagement;
     }
 
     /// <summary>
@@ -776,6 +782,40 @@ public static class ProtocolConfigurationLoader
         {
             Console.WriteLine($"{label}: could not write \"Enabled\": true into {configPath} ({ex.Message}); it stays on for this run");
         }
+    }
+
+    /// <summary>
+    /// Writes one console line when an econet-config.json still has the retired <c>Dialect</c> key.
+    /// </summary>
+    /// <remarks>
+    /// Until 2026-12-01 the Econet server could answer a few commands as the Pi Econet Bridge file
+    /// server did, chosen with <c>Dialect</c>. Ronny decided that day that the server follows Acorn's
+    /// Level 3 file server wherever Level 3 has a rule, so the choice is gone. An old file still
+    /// loads: the key is ignored (the JSON reader skips names it does not know) and this line says so.
+    /// The file is not rewritten.
+    /// </remarks>
+    /// <param name="json">
+    /// The file's text.
+    /// </param>
+    /// <param name="configPath">
+    /// The file.
+    /// </param>
+    /// <returns>
+    /// True when the key was there and the line was written.
+    /// </returns>
+    public static bool NoteRetiredEconetDialect(string json, string configPath)
+    {
+        using (JsonDocument document = JsonDocument.Parse(json))
+        {
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("Dialect", out _))
+            {
+                return false;
+            }
+        }
+
+        Console.WriteLine($"Econet: the \"Dialect\" setting in {configPath} is no longer used and is ignored; the server always answers as Acorn's Level 3 file server, with RetroSrv extensions on top");
+        return true;
     }
 
     private static void SaveConfiguration<T>(string configPath, T config, string label)

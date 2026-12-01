@@ -110,6 +110,12 @@ public interface IFileServerOperation
     bool RequiresSystem { get; }
 
     /// <summary>
+    /// Where the function comes from: <see cref="CommandOrigin.Level3"/> when Level 3's function
+    /// table (FNTAB, 0 to 34) has it, <see cref="CommandOrigin.Extension"/> for a RetroSrv extension.
+    /// </summary>
+    CommandOrigin Origin { get; }
+
+    /// <summary>
     /// Performs the operation and returns the reply payload bytes.
     /// </summary>
     /// <param name="call">

@@ -16,11 +16,18 @@ namespace RetroIO.Protocols.Econet.FileServer.Commands;
 /// <c>*SETPASS</c> — a System user sets ANOTHER user's password (no current-password check).
 /// </summary>
 /// <remarks>
-/// Reference behaviour: System-only, abbreviation 4. Argument is
+/// <para>
+/// RetroSrv extension: Level 3 has no such command. A system user sets another user's password. It
+/// changes the same password as the admin tool's password reset for that user. It behaves as the
+/// public Pi Econet Bridge user manual describes, so users of that system find it familiar.
+/// </para>
+/// <para>
+/// System-only, abbreviation 4. Argument is
 /// <c>username password</c>; missing either is <c>0xFF "Bad parameter"</c>; an unknown
 /// user is <c>0xFF "Unknown user"</c>. Unlike <c>*PASS</c> there is no old-password verification — this
 /// is the admin override used to reset a locked-out user. The empty marker <c>""</c> clears the password
 /// (only where the account permits an empty password, else <c>0xFF "Bad password"</c>).
+/// </para>
 /// <para>
 /// The password argument is masked from every log by <see cref="EconetLogRedaction"/>, so it
 /// is never logged in the clear.
@@ -51,6 +58,11 @@ public sealed class SetPassCommand : IOsCliCommand
     /// everyone else with "Insufficient access".
     /// </summary>
     public bool RequiresSystem => true;
+
+    /// <summary>
+    /// Gets <see cref="CommandOrigin.Extension"/>: a RetroSrv extension, not in Level 3's command table.
+    /// </summary>
+    public CommandOrigin Origin => CommandOrigin.Extension;
 
     /// <summary>
     /// Sets a named user's password without checking the old one. The argument is

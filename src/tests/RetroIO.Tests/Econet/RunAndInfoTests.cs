@@ -17,7 +17,7 @@ namespace RetroIO.Tests.Econet;
 
 /// <summary>
 /// Validates *RUN library search (fsop 0x05) and GetObjectInfo (fsop 0x12) command variants 2/4/5
-/// against the reference behaviour (load as command + get object info field ordering).
+/// against the expected behaviour (load as command + get object info field ordering).
 /// </summary>
 [TestFixture]
 [Category("Unit")]
