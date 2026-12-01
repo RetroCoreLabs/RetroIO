@@ -232,10 +232,27 @@ public static class EconetVfsDiscs
                 }
             }
 
-            folders.Add(disc.ResolveDirName(), own, volume);
+            // A disk image (provider ndfs, see ServedSources.Open) keeps its own native layout; a folder (native,
+            // tnfs, ftp, sftp) gets one home per user, users/USER/econet, as the storage layout does.
+            (string provider, _, _) = ResolveDiscMount(disc, registryMounts);
+            folders.Add(disc.ResolveDirName(), own, volume, IsImageProvider(provider));
         }
 
         return folders;
+    }
+
+    /// <summary>
+    /// Tells whether a disc provider opens a disk image rather than a folder.
+    /// </summary>
+    /// <param name="provider">
+    /// The disc's provider, as <see cref="ServedSources.Open"/> takes it.
+    /// </param>
+    /// <returns>
+    /// True for ndfs (a SINTRAN disk image); false for native, tnfs, ftp and sftp, which are folders.
+    /// </returns>
+    public static bool IsImageProvider(string provider)
+    {
+        return string.Equals(provider, "ndfs", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

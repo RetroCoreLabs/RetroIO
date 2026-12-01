@@ -220,19 +220,10 @@ public sealed class FileServerSessionManager
             // Each user has a home of its own on the disc: users/<USER>/econet (the storage's shared
             // layout), made at the first login. Before 2026-12-01 every user without a pattern or an
             // econet.home shared ONE folder, <disc>/USER, so each could read and change the others' files.
-            // The discs of econet-config.json Discs[] (a folder or a disc image each) keep the rule from
-            // before: a disc image keeps its own native layout, and nothing is made in it.
-            string homeUnix;
-            if (_discFolders == null)
-            {
-                homeUnix = OwnHome(discPath, profile.Username.TrimEnd()) ?? discPath;
-            }
-            else
-            {
-                homeUnix = _fileSystem.CombinePath(discPath, "USER");
-                if (!_fileSystem.DirectoryExists(caller, homeUnix))
-                    homeUnix = discPath;
-            }
+            // A disc of econet-config.json Discs[] that is a folder gets the same (Ronny, 2026-12-01); a disc
+            // image keeps its own native layout and the rule from before (its USER folder, or its root), and
+            // nothing is made in it.
+            string homeUnix = DefaultHome(caller, disc, discPath, profile.Username.TrimEnd());
 
             // The storage's home folder pattern wins when the user's folder is there.
             homeUnix = PatternHome(caller, disc, discPath, profile.Username.TrimEnd()) ?? homeUnix;
@@ -304,6 +295,39 @@ public sealed class FileServerSessionManager
 
         return StorageLayout.EnsureFolder(_fileSystem, discPath, relative);
     }
+
+    /// <summary>
+    /// The home a user gets on a disc before the home folder pattern and the user's own home are applied:
+    /// users/USER/econet on a folder, made when missing; on a disk image the disc's USER folder when it is
+    /// there, else the disc root, as before 2026-12-01.
+    /// </summary>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="disc">
+    /// The disc, or null when the server has no disc list.
+    /// </param>
+    /// <param name="discPath">
+    /// The disc's folder.
+    /// </param>
+    /// <param name="userName">
+    /// The user name.
+    /// </param>
+    /// <returns>
+    /// The home folder.
+    /// </returns>
+    private string DefaultHome(ISecurityContext caller, DiscEntry? disc, string discPath, string userName)
+    {
+        bool image = disc != null && _discFolders != null && _discFolders.IsImage(disc.DirectoryName);
+        if (!image)
+        {
+            return OwnHome(discPath, userName) ?? discPath;
+        }
+
+        string shared = _fileSystem.CombinePath(discPath, "USER");
+        return _fileSystem.DirectoryExists(caller, shared) ? shared : discPath;
+    }
+
 
     /// <summary>
     /// Finds a user's home folder on a disc from the storage's home folder pattern.
@@ -402,9 +426,7 @@ public sealed class FileServerSessionManager
             return false;
 
         string discPath = _fileSystem.CombinePath(_rootDirectory, disc.DirectoryName);
-        string homeUnix = _fileSystem.CombinePath(discPath, "USER");
-        if (!_fileSystem.DirectoryExists(session.Caller, homeUnix))
-            homeUnix = discPath;
+        string homeUnix = DefaultHome(session.Caller, disc, discPath, session.Username);
 
         // The storage's home folder pattern wins when the user's folder is on this disc.
         homeUnix = PatternHome(session.Caller, disc, discPath, session.Username) ?? homeUnix;

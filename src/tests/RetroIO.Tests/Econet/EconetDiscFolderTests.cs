@@ -31,14 +31,31 @@ public sealed class EconetDiscFolderTests
     private MockFileSystemBackend _fileSystem = null!;
     private DiscCatalog _discs = null!;
     private EconetUserDirectory _users = null!;
+    private IRetroIDP _idp = null!;
 
     [SetUp]
     public void SetUp()
     {
         _fileSystem = new MockFileSystemBackend();
         EconetSampleCatalogFixture.Seed(_fileSystem);
-        _users = EconetTestUsers.CreateDirectory(out IRetroIDP _);
+        _users = EconetTestUsers.CreateDirectory(out _idp);
         _discs = new DiscCatalog(_fileSystem, "/econet-root", "RetroFS");
+    }
+
+    // A user with no home of their own (no econet.home), so the disc's rule decides the home.
+    private void PlainUser(string name)
+    {
+        RetroUser user = new RetroUser
+        {
+            UserId = System.Guid.NewGuid(),
+            Username = name,
+            DisplayName = name,
+            IsActive = true,
+            AllowEconet = true,
+        };
+        user.Metadata[EconetMetadataKeys.AllowEmptyPassword] = "true";
+        user.Metadata[EconetMetadataKeys.DiscMask] = "65535";
+        _idp.CreateUserAsync(user).AsTask().GetAwaiter().GetResult();
     }
 
     private FileServerSession Login(EconetDiscFolders discFolders)
@@ -47,6 +64,31 @@ public sealed class EconetDiscFolderTests
         bool ok = sessions.TryLogin(1, 1, "USER", string.Empty, out FileServerSession? session, out _, out _);
         Assert.That(ok, Is.True, "login failed");
         return session!;
+    }
+
+    [Test]
+    public void FolderDisc_GivesEachUserTheirOwnHome_AndAnImageDiscKeepsItsLayout()
+    {
+        // Ronny, 2026-12-01: a disc of Discs that is a folder gets one home per user, as the layout does;
+        // a disc image keeps its own native layout (the USER folder of the disc, or the disc root).
+        string disc = _discs.GetDiscDirectoryPath(0);
+        string name = _discs.GetByIndex(0)!.DirectoryName;
+
+        EconetDiscFolders folder = new EconetDiscFolders();
+        folder.Add(name, new StorageFolderSettings(), null, false);
+        FileServerSessionManager sessions = new FileServerSessionManager(_fileSystem, _users, _discs, "/econet-root", null, folder);
+        PlainUser("ANNA");
+        PlainUser("BERT");
+        Assert.That(sessions.TryLogin(1, 1, "ANNA", string.Empty, out FileServerSession? user, out _, out _), Is.True);
+        Assert.That(sessions.TryLogin(1, 2, "BERT", string.Empty, out FileServerSession? syst, out _, out _), Is.True);
+        Assert.That(user!.HomeDirectoryUnix, Is.EqualTo(_fileSystem.CombinePath(disc, "users/ANNA/econet")));
+        Assert.That(syst!.HomeDirectoryUnix, Is.EqualTo(_fileSystem.CombinePath(disc, "users/BERT/econet")));
+
+        EconetDiscFolders image = new EconetDiscFolders();
+        image.Add(name, new StorageFolderSettings(), null, true);
+        FileServerSessionManager imageSessions = new FileServerSessionManager(_fileSystem, _users, _discs, "/econet-root", null, image);
+        Assert.That(imageSessions.TryLogin(1, 3, "ANNA", string.Empty, out FileServerSession? onImage, out _, out _), Is.True);
+        Assert.That(onImage!.HomeDirectoryUnix, Is.EqualTo(_fileSystem.CombinePath(disc, "USER")));
     }
 
     [Test]
@@ -97,6 +139,7 @@ public sealed class EconetDiscFolderTests
             new EconetDiscConfiguration { Index = 0, AcornName = "Own", Provider = "native", Uri = "x", Folders = new StorageFolderSettings { HomeFolderPattern = "own/{user}" } },
             new EconetDiscConfiguration { Index = 1, AcornName = "Vol", MountRef = "work" },
             new EconetDiscConfiguration { Index = 2, AcornName = "None", Provider = "native", Uri = "y" },
+            new EconetDiscConfiguration { Index = 3, AcornName = "Pack", Provider = "ndfs", Uri = "p.img" },
         };
         List<UnifiedMountEntry> mounts = new List<UnifiedMountEntry>
         {
@@ -108,6 +151,8 @@ public sealed class EconetDiscFolderTests
 
         Assert.That(folders.For("0Own")!.HomeFolderPattern, Is.EqualTo("own/{user}"));
         Assert.That(folders.For("1Vol")!.HomeFolderPattern, Is.EqualTo("vol/{user}"));
+        Assert.That(folders.IsImage("0Own"), Is.False, "a folder disc gets one home per user");
+        Assert.That(folders.IsImage("3Pack"), Is.True, "a disk image keeps its own layout");
         Assert.That(folders.For("2None"), Is.Null);
 
         // A save into the registry's objects is what the disc then uses.

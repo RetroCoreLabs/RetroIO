@@ -59,10 +59,13 @@ Before 2026-12-01, every Econet user without a home of their own (no `econet.hom
 pattern) got the **same** folder, `<disc>/USER`. Every such user could read and change the others'
 files. Now each user's home is `users/<USER>/econet` on the disc, made at the first login. This is
 true with and without `FileSystem:Root`. The user's own `econet.home` (`*SETHOME`) and the storage's
-home folder pattern still win, as before. The discs of `Discs` in `econet-config.json` keep the old
-rule, because a disc image keeps its own layout.
+home folder pattern still win, as before.
 
-The files already in `<disc>/USER` are not moved by the server. See [moving today's files](#moving-todays-files).
+The discs of `Discs` in `econet-config.json` follow the same rule when the disc is a folder (provider
+`native`, `tnfs`, `ftp` or `sftp`): each user gets `users/<USER>/econet` on that disc, at the first
+login and at `*SDISC`. A disc that is a disk image (provider `ndfs`) keeps its own native layout and
+the rule from before: the disc's `USER` folder when it has one, else the disc root. Nothing is made
+on a disk image.
 
 ## Rights are checked by default
 

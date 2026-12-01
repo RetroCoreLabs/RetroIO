@@ -38,9 +38,47 @@ public sealed class EconetDiscFolders
     /// </param>
     public void Add(string directoryName, StorageFolderSettings own, StorageFolderSettings? volume)
     {
+        Add(directoryName, own, volume, false);
+    }
+
+    /// <summary>
+    /// Adds a disc, saying whether it is a disk image.
+    /// </summary>
+    /// <param name="directoryName">
+    /// The disc's folder name under the Econet root.
+    /// </param>
+    /// <param name="own">
+    /// The disc's own settings object.
+    /// </param>
+    /// <param name="volume">
+    /// The settings object of the mounts.json volume the disc is made from, or null when it is not made from one.
+    /// </param>
+    /// <param name="isImage">
+    /// True when the disc is a disk image, which keeps its own native layout; false when it is a folder
+    /// (on this computer, on a TNFS server, over FTP or SFTP), which gets one home per user.
+    /// </param>
+    public void Add(string directoryName, StorageFolderSettings own, StorageFolderSettings? volume, bool isImage)
+    {
         lock (_sync)
         {
-            _byFolder[directoryName] = new Entry(own, volume);
+            _byFolder[directoryName] = new Entry(own, volume, isImage);
+        }
+    }
+
+    /// <summary>
+    /// Tells whether a disc is a disk image, which keeps its own native layout.
+    /// </summary>
+    /// <param name="directoryName">
+    /// The disc's folder name under the Econet root.
+    /// </param>
+    /// <returns>
+    /// True for a disk image; false for a folder, or a disc that is not known.
+    /// </returns>
+    public bool IsImage(string directoryName)
+    {
+        lock (_sync)
+        {
+            return _byFolder.TryGetValue(directoryName, out Entry? entry) && entry.IsImage;
         }
     }
 
@@ -72,5 +110,5 @@ public sealed class EconetDiscFolders
         return StorageFolderRegistry.HasAnySetting(entry.Volume) ? entry.Volume : null;
     }
 
-    private sealed record Entry(StorageFolderSettings Own, StorageFolderSettings? Volume);
+    private sealed record Entry(StorageFolderSettings Own, StorageFolderSettings? Volume, bool IsImage);
 }
