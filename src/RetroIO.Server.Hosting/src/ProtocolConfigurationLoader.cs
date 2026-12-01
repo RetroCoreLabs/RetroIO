@@ -700,6 +700,27 @@ public static class ProtocolConfigurationLoader
         string? tcpPortOverride = configuration["Tnfs:TcpPort"];
         if (!string.IsNullOrEmpty(tcpPortOverride) && int.TryParse(tcpPortOverride, out int tcpPort))
             config.TcpPort = tcpPort;
+
+        // Anonymous mounts on or off for this run only (--Tnfs:AllowAnonymous=false).
+        string? anonymous = configuration["Tnfs:AllowAnonymous"];
+        if (!string.IsNullOrEmpty(anonymous) && bool.TryParse(anonymous, out bool allowAnonymous))
+            config.AllowAnonymous = allowAnonymous;
+
+        // The allowed address ranges for this run only, comma separated
+        // (--Tnfs:AllowedAddresses=192.168.1.0/24,fd00::/8). A range that cannot be read stops the start,
+        // so a typing mistake never leaves the server open to every address.
+        string? ranges = configuration["Tnfs:AllowedAddresses"];
+        if (!string.IsNullOrEmpty(ranges))
+        {
+            List<string> list = new List<string>();
+            string[] parts = ranges.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (int i = 0; i < parts.Length; i++)
+                list.Add(parts[i]);
+            string? problem = RetroIO.Identity.AddressRanges.Check(list);
+            if (problem != null)
+                throw new InvalidOperationException("Tnfs:AllowedAddresses: " + problem);
+            config.AllowedAddresses = list;
+        }
     }
 
     private static void ApplyEconetOverrides(IConfiguration configuration, EconetServerConfiguration config)

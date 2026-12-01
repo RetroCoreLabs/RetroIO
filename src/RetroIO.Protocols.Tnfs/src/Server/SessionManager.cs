@@ -104,10 +104,13 @@ public sealed class SessionManager : IDisposable
     /// <param name="mountPath">
     /// The mount point in <paramref name="folders"/>; <c>/</c> for the top.
     /// </param>
+    /// <param name="readOnly">
+    /// True for an anonymous session, which may only list and read.
+    /// </param>
     /// <returns>
     /// The new session.
     /// </returns>
-    public TnfsSession CreateSession(IPAddress clientIP, string rootPath, Guid userId = default, string username = "UNKNOWN", bool isAdmin = false, ISecurityContext? caller = null, TnfsFolderView? folders = null, string mountPath = "/")
+    public TnfsSession CreateSession(IPAddress clientIP, string rootPath, Guid userId = default, string username = "UNKNOWN", bool isAdmin = false, ISecurityContext? caller = null, TnfsFolderView? folders = null, string mountPath = "/", bool readOnly = false)
     {
         // Check if we need to recycle a session from this IP
         var existingSessions = _sessions.Values
@@ -152,6 +155,7 @@ public sealed class SessionManager : IDisposable
             Caller = caller ?? TnfsSession.MakeCaller(userId, username, isAdmin, null),
             Folders = folders,
             MountPath = mountPath,
+            IsReadOnly = readOnly,
             CreatedAt = DateTime.UtcNow,
             LastContact = DateTime.UtcNow
         };

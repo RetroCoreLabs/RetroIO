@@ -462,7 +462,11 @@ public sealed class ManagementApiClient : IDisposable
     /// Besides the name, password and protocol switches, the request may set the Econet free space
     /// (bytes the user may save; empty gives 263,172), Econet low privilege (may not change the
     /// password or boot option) and Econet locked (the Econet file server refuses the login). The
-    /// reply's user carries all three.
+    /// reply's user carries all three. It may also set a TNFS password (TnfsPassword) and the address
+    /// ranges the user may log in to TNFS from (TnfsAllowedAddresses, CIDR such as 192.168.1.0/24, empty
+    /// for every address). TNFS sends its password as plain text, so a TNFS login is checked only
+    /// against that separate password, never the main one; a user without one cannot log in over TNFS
+    /// by name. The TNFS password is never sent back: the reply says only TnfsPasswordSet.
     /// </remarks>
     /// <param name="request">
     /// User to create.
@@ -507,7 +511,10 @@ public sealed class ManagementApiClient : IDisposable
     /// <remarks>
     /// Fields left null keep their value. This includes the Econet free space (bytes the user may still
     /// save), Econet low privilege and Econet locked (login refused); the Econet file server reads
-    /// them at the user's next login.
+    /// them at the user's next login. NewTnfsPassword sets the separate TNFS password and
+    /// ClearTnfsPassword removes it (not both at once); TnfsAllowedAddresses replaces the address ranges
+    /// the user may log in to TNFS from (CIDR, an empty list for every address). The TNFS server reads
+    /// them at the user's next TNFS login. The TNFS password is never sent back.
     /// </remarks>
     /// <param name="userId">
     /// Identifier of the user.
@@ -1340,6 +1347,11 @@ public sealed class ManagementApiClient : IDisposable
     /// <summary>
     /// Gets the TNFS settings.
     /// </summary>
+    /// <remarks>
+    /// Besides ports and limits, the reply holds AllowedAddresses (the address ranges clients may mount
+    /// from, empty for every address) and AllowAnonymous (whether a client with no user name may mount,
+    /// read-only).
+    /// </remarks>
     /// <returns>
     /// Settings envelope, or null on failure.
     /// </returns>
@@ -1349,6 +1361,14 @@ public sealed class ManagementApiClient : IDisposable
     /// <summary>
     /// Updates the TNFS settings.
     /// </summary>
+    /// <remarks>
+    /// Fields left null keep their value. AllowedAddresses is the list of address ranges (CIDR, IPv4 or
+    /// IPv6, such as 192.168.1.0/24) clients may mount from, an empty list for every address; a range
+    /// that cannot be read refuses the change. AllowAnonymous says whether a client may mount with no
+    /// user name, and such a client may only list and read. A UDP sender address can be faked on the
+    /// local network, so the ranges keep out the wider world but do not prove who a client is. The
+    /// TNFS server reads the settings when it starts.
+    /// </remarks>
     /// <param name="request">
     /// Fields to update.
     /// </param>

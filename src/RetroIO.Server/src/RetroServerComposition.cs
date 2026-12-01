@@ -89,6 +89,8 @@ public static class RetroServerComposition
                 o.MaxSessions = tnfsConfig.MaxSessions;
                 o.MaxSessionsPerIP = tnfsConfig.MaxSessionsPerIP;
                 o.SessionTimeoutSeconds = tnfsConfig.SessionTimeoutSeconds;
+                o.AllowedAddresses = tnfsConfig.AllowedAddresses;
+                o.AllowAnonymous = tnfsConfig.AllowAnonymous;
             });
 
             // Its metrics and log, for the management API (api/v1/telemetry).

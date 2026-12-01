@@ -50,6 +50,28 @@ namespace RetroIO.Identity
         public ushort? SintranPasswordWord { get; set; }
 
         /// <summary>
+        /// The Argon2id hash of the user's TNFS password, or null when the user has none.
+        /// </summary>
+        /// <remarks>
+        /// TNFS sends the user name and password as plain text, and no TNFS client can encrypt it, so a
+        /// TNFS login is checked against this password only, never against <see cref="PasswordHash"/>.
+        /// Anyone who can see the network traffic then learns only this password, not the main one.
+        /// A user without one cannot log in over TNFS by name. Set it with
+        /// <see cref="IRetroIDP.SetTnfsPasswordAsync"/> (decided by Ronny, 2026-12-01).
+        /// </remarks>
+        public string? TnfsPasswordHash { get; set; }
+
+        /// <summary>
+        /// The addresses this user may log in to TNFS from, as CIDR ranges such as
+        /// <c>192.168.1.0/24</c> or <c>fd00::/8</c>. Empty means every address.
+        /// </summary>
+        /// <remarks>
+        /// Checked by <see cref="AddressRanges.Contains"/>. A TNFS login from an address outside
+        /// every range is refused even with the right password.
+        /// </remarks>
+        public List<string> TnfsAllowedAddresses { get; set; } = new();
+
+        /// <summary>
         /// Member of these groups (list of group GUIDs)
         /// </summary>
         public List<Guid> Groups { get; set; } = new();

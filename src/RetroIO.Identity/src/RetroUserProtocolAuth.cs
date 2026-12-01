@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -81,6 +82,69 @@ public static class RetroUserProtocolAuth
             return ProtocolAuthResult.UnknownUser;
 
         ProtocolAuthResult result = await AuthenticateKnownUserAsync(idp, user, password, protocol, ct);
+        await idp.UpdateUserAsync(user, ct);
+        await idp.SaveAsync(ct);
+        return result;
+    }
+
+    /// <summary>
+    /// Checks a TNFS login: the user's own TNFS password and the addresses the user may log in from.
+    /// </summary>
+    /// <remarks>
+    /// TNFS sends the password as plain text, so it is checked against the user's TNFS password only,
+    /// never the main one (Ronny, 2026-12-01). The checks run in this order: the user exists, is active,
+    /// has a TNFS password, the password matches, TNFS is allowed, the address is in the user's ranges
+    /// (<see cref="RetroUser.TnfsAllowedAddresses"/>). A failure for a known user records a failed
+    /// login; a success records the login times. The user is saved in both cases.
+    /// </remarks>
+    /// <param name="idp">
+    /// The identity provider.
+    /// </param>
+    /// <param name="username">
+    /// The user name the client sent.
+    /// </param>
+    /// <param name="password">
+    /// The password the client sent.
+    /// </param>
+    /// <param name="clientAddress">
+    /// The client's address.
+    /// </param>
+    /// <param name="ct">
+    /// A token that cancels the calls to the provider.
+    /// </param>
+    /// <returns>
+    /// Success, or the first check that failed.
+    /// </returns>
+    public static async ValueTask<ProtocolAuthResult> AuthenticateTnfsAsync(
+        IRetroIDP idp,
+        string username,
+        string password,
+        IPAddress clientAddress,
+        CancellationToken ct = default)
+    {
+        RetroUser? user = await idp.GetUserByUsernameAsync(username, ct);
+        if (user == null)
+            return ProtocolAuthResult.UnknownUser;
+
+        ProtocolAuthResult result;
+        if (!user.IsActive)
+            result = ProtocolAuthResult.Inactive;
+        else if (string.IsNullOrEmpty(user.TnfsPasswordHash))
+            result = ProtocolAuthResult.NoProtocolPassword;
+        else if (!await idp.VerifyTnfsPasswordAsync(user.UserId, password, ct))
+            result = ProtocolAuthResult.WrongPassword;
+        else if (!CanUseProtocol(user, RetroFsProtocol.Tnfs))
+            result = ProtocolAuthResult.ProtocolNotAllowed;
+        else if (!AddressRanges.Contains(user.TnfsAllowedAddresses, clientAddress))
+            result = ProtocolAuthResult.AddressNotAllowed;
+        else
+            result = ProtocolAuthResult.Success;
+
+        if (result == ProtocolAuthResult.Success)
+            RecordSuccessfulLogin(user, RetroFsProtocol.Tnfs);
+        else
+            RecordFailedLogin(user);
+
         await idp.UpdateUserAsync(user, ct);
         await idp.SaveAsync(ct);
         return result;

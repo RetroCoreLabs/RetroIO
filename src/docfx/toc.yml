@@ -9,6 +9,9 @@
 - name: Econet
   href: econet/
   topicHref: econet/level3-beebem-setup.md
+- name: TNFS
+  href: tnfs/
+  topicHref: tnfs/logins.md
 - name: Packages and guides
   href: packages/
   topicHref: packages/index.md

@@ -213,9 +213,11 @@ public class TnfsAuthenticationTests
     }
 
     [Test]
-    public void Test_Mount_UsernameWithoutPassword_AllowsAnonymous()
+    public void Test_Mount_UsernameWithoutPassword_IsRefused()
     {
-        // Arrange
+        // Until 2026-12-01 a user name with no password was let in as anonymous. Now a login by name
+        // must match the user's own TNFS password, so a name with no password is refused (EACCES)
+        // without asking the user store.
         _handler!.OnAuthenticationRequest += (request) =>
         {
             Assert.Fail("Authentication handler should not be called when password is missing");
@@ -224,16 +226,10 @@ public class TnfsAuthenticationTests
 
         var mountRequest = CreateMountRequest("username", "");  // Username but no password
 
-        // Act
         var response = _handler.HandleMount(mountRequest);
 
-        // Assert
-        Assert.That(response.Header.Status, Is.EqualTo((byte)TnfsReturnCode.SUCCESS));
-
-        // Verify anonymous session
-        var session = _sessionManager!.FindSession(response.Header.SessionId);
-        Assert.That(session, Is.Not.Null);
-        Assert.That(session!.IsAuthenticated, Is.False);
+        Assert.That(response.Header.Status, Is.EqualTo((byte)TnfsReturnCode.EACCES));
+        Assert.That(response.Header.SessionId, Is.EqualTo(0));
     }
 
     [Test]

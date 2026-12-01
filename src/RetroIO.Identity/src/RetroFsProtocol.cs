@@ -51,4 +51,12 @@ public enum ProtocolAuthResult : byte
     /// The user is not allowed to use the requested protocol.
     /// </summary>
     ProtocolNotAllowed = 4,
+    /// <summary>
+    /// The user has no password for this protocol. A TNFS login needs the user's own TNFS password.
+    /// </summary>
+    NoProtocolPassword = 5,
+    /// <summary>
+    /// The client's address is outside the ranges the user may log in from.
+    /// </summary>
+    AddressNotAllowed = 6,
 }

@@ -90,6 +90,8 @@ public class SettingsController : ControllerBase
             if (request.MaxSessions.HasValue) settings.MaxSessions = request.MaxSessions.Value;
             if (request.MaxSessionsPerIP.HasValue) settings.MaxSessionsPerIP = request.MaxSessionsPerIP.Value;
             if (request.RootPath != null) settings.RootPath = request.RootPath;
+            if (request.AllowedAddresses != null) settings.AllowedAddresses = request.AllowedAddresses;
+            if (request.AllowAnonymous.HasValue) settings.AllowAnonymous = request.AllowAnonymous.Value;
 
             string? problem = CheckTnfsSettings(settings);
             if (problem != null)
@@ -233,6 +235,8 @@ public class SettingsController : ControllerBase
             MaxSessionsPerIP = config.MaxSessionsPerIP,
             SessionTimeoutSeconds = config.SessionTimeoutSeconds,
             RootPath = config.RootDirectory,
+            AllowedAddresses = new List<string>(config.AllowedAddresses),
+            AllowAnonymous = config.AllowAnonymous,
         };
     }
 
@@ -255,6 +259,8 @@ public class SettingsController : ControllerBase
         config.MaxSessionsPerIP = settings.MaxSessionsPerIP;
         config.SessionTimeoutSeconds = settings.SessionTimeoutSeconds;
         config.RootDirectory = settings.RootPath;
+        config.AllowedAddresses = new List<string>(settings.AllowedAddresses);
+        config.AllowAnonymous = settings.AllowAnonymous;
         ProtocolConfigurationLoader.SaveSettingsFile(_dataPath, ProtocolConfigurationLoader.TnfsConfigurationFileName, config);
     }
 
@@ -287,6 +293,12 @@ public class SettingsController : ControllerBase
         if (string.IsNullOrWhiteSpace(settings.RootPath))
         {
             return "The root folder is needed.";
+        }
+
+        string? ranges = RetroIO.Identity.AddressRanges.Check(settings.AllowedAddresses);
+        if (ranges != null)
+        {
+            return ranges;
         }
 
         return null;

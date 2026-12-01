@@ -95,6 +95,8 @@ public static class ServerHostingBanners
         ConsoleBox.LabelValue("  UDP Port:        ", config.UdpPort);
         ConsoleBox.LabelValue("  TCP Enabled:     ", config.EnableTcp ? "Yes" : "No");
         ConsoleBox.LabelValue("  TCP Port:        ", config.TcpPort);
+        ConsoleBox.LabelValue("  Allowed From:    ", config.AllowedAddresses.Count == 0 ? "every address" : string.Join(", ", config.AllowedAddresses));
+        ConsoleBox.LabelValue("  Anonymous:       ", config.AllowAnonymous ? "Yes, read-only" : "No");
         ConsoleBox.Bottom();
         Console.WriteLine();
     }

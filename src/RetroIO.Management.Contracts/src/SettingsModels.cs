@@ -52,6 +52,16 @@ public class TnfsSettingsDto
     /// Gets or sets the root folder that is served.
     /// </summary>
     public string RootPath { get; set; } = string.Empty;
+    /// <summary>
+    /// Gets or sets the address ranges clients may mount from, in CIDR form. Empty means every address.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses TNFS clients may connect from, written like firewall rules: 192.168.1.0/24 for a whole local network, 10.0.0.5/32 for one machine, fd00::/8 for IPv6. Empty lets every address in. A client outside them is refused, with or without a user name. On the local network a UDP sender address can be faked, so this keeps the wider world out but does not prove who a client is.")]
+    public List<string> AllowedAddresses { get; set; } = new();
+    /// <summary>
+    /// Gets or sets whether a client may mount with no user name. Such a client may only list and read.
+    /// </summary>
+    [System.ComponentModel.Description("Whether a TNFS client may connect without a user name. Such a client may only list folders and read files; saving, deleting, renaming and making or removing folders are refused. Turn it off to let in only users with a TNFS password.")]
+    public bool AllowAnonymous { get; set; }
 }
 
 /// <summary>
@@ -99,6 +109,17 @@ public class UpdateTnfsSettingsRequest
     /// Gets or sets the new root folder, or null to keep the current one.
     /// </summary>
     public string? RootPath { get; set; }
+    /// <summary>
+    /// Gets or sets the new allowed address ranges in CIDR form, or null to keep them. An empty list
+    /// allows every address.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses TNFS clients may connect from, written like firewall rules: 192.168.1.0/24, 10.0.0.5/32, fd00::/8. An empty list lets every address in; leave it out to keep the current list. A range that cannot be read refuses the whole change. On the local network a UDP sender address can be faked.")]
+    public List<string>? AllowedAddresses { get; set; }
+    /// <summary>
+    /// Gets or sets whether a client may mount with no user name (read-only), or null to keep it.
+    /// </summary>
+    [System.ComponentModel.Description("Whether a TNFS client may connect without a user name, to list and read only. Leave it out to keep the current value.")]
+    public bool? AllowAnonymous { get; set; }
 }
 
 /// <summary>

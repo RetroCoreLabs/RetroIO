@@ -77,11 +77,17 @@ public class TnfsIntegrationTests
 
                 // Handlers
                 services.AddSingleton<SessionCommandHandler>(sp =>
-                    new SessionCommandHandler(
+                {
+                    SessionCommandHandler mount = new SessionCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         sp.GetRequiredService<ILogger<SessionCommandHandler>>(),
                         TEST_ROOT,
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSystemBackend>());
+                    // Since 2026-12-01 a mount with no user name is read-only; these tests write, so
+                    // they log in by name and this stand-in user store lets them in.
+                    mount.OnAuthenticationRequest += request => TnfsAuthenticationResponse.Success(Guid.NewGuid(), request.Username);
+                    return mount;
+                });
 
                 services.AddSingleton<DirectoryCommandHandler>(sp =>
                     new DirectoryCommandHandler(
@@ -162,7 +168,9 @@ public class TnfsIntegrationTests
             0x00,        // Sequence = 0
             TnfsConstants.TNFS_MOUNT,  // Command = MOUNT
             0x01, 0x00,  // Protocol version
-            0x2F, 0x00   // "/" + null terminator
+            0x2F, 0x00,  // "/" + null terminator
+            (byte)'t', (byte)'e', (byte)'s', (byte)'t', (byte)'e', (byte)'r', 0x00,  // user "tester"
+            (byte)'w', (byte)'o', (byte)'r', (byte)'d', 0x00                       // password "word"
         };
 
         await _client!.SendAsync(mountRequest, mountRequest.Length);

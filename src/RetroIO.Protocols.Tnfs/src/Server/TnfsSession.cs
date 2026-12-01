@@ -68,6 +68,12 @@ public sealed class TnfsSession
     public string MountPath { get; init; } = "/";
 
     /// <summary>
+    /// True for an anonymous session (no user name at MOUNT): it may list and read, and every write,
+    /// create, rename, delete and folder change is refused with EACCES (Ronny, 2026-12-01).
+    /// </summary>
+    public bool IsReadOnly { get; init; }
+
+    /// <summary>
     /// Makes the context that says who is asking, for a mounted user or for no user.
     /// </summary>
     /// <param name="userId">

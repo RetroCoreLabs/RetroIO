@@ -68,6 +68,24 @@ public sealed class TnfsServerConfiguration
     public int SessionTimeoutSeconds { get; set; } = 600;
 
     /// <summary>
+    /// Gets or sets the address ranges clients may mount from, written like firewall rules in CIDR form,
+    /// IPv4 or IPv6: <c>192.168.1.0/24</c>, <c>10.0.0.5/32</c>, <c>fd00::/8</c>. Empty (the default)
+    /// allows every address. A mount from outside them gets EACCES. Added 2026-12-01.
+    /// </summary>
+    /// <remarks>
+    /// On the local network a UDP sender address can be faked, so this keeps out the wider world but
+    /// does not prove who a client is.
+    /// </remarks>
+    public List<string> AllowedAddresses { get; set; } = new List<string>();
+
+    /// <summary>
+    /// Gets or sets whether a client may mount with no user name. An anonymous session may list and
+    /// read only; writing, creating, renaming, deleting and making or removing folders get EACCES.
+    /// The default is true. Added 2026-12-01; before then an anonymous session could also write.
+    /// </summary>
+    public bool AllowAnonymous { get; set; } = true;
+
+    /// <summary>
     /// Creates the default configuration.
     /// </summary>
     /// <remarks>

@@ -71,11 +71,17 @@ public sealed class EconetVfsTnfsDiscTests
                         maxSessionsPerIP: 50));
 
                 services.AddSingleton<SessionCommandHandler>(sp =>
-                    new SessionCommandHandler(
+                {
+                    SessionCommandHandler mount = new SessionCommandHandler(
                         sp.GetRequiredService<SessionManager>(),
                         sp.GetRequiredService<ILogger<SessionCommandHandler>>(),
                         _tnfsRoot,
-                        sp.GetRequiredService<IFileSystemBackend>()));
+                        sp.GetRequiredService<IFileSystemBackend>());
+                    // Since 2026-12-01 a mount with no user name is read-only; the writable disc logs in
+                    // by name (the tester in its tnfs:// address), and this stand-in user store lets it in.
+                    mount.OnAuthenticationRequest += request => TnfsAuthenticationResponse.Success(Guid.NewGuid(), request.Username);
+                    return mount;
+                });
 
                 services.AddSingleton<DirectoryCommandHandler>(sp =>
                     new DirectoryCommandHandler(
@@ -164,7 +170,7 @@ public sealed class EconetVfsTnfsDiscTests
                 new EconetDiscConfiguration
                 {
                     Index = 0, AcornName = "NET", Provider = "tnfs",
-                    Uri = $"tnfs://127.0.0.1:{TcpPort}/", ReadOnly = false,
+                    Uri = $"tnfs://tester:word@127.0.0.1:{TcpPort}/", ReadOnly = false,
                 },
             },
         };

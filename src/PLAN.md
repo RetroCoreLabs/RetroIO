@@ -80,18 +80,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      and mount by md5; rights view AND change per file or folder (Ronny chose this). Every setting
      carries a plain-words description. Tell RetroServer the commit and package version for each.
 
-   **3b. Safer TNFS logins (low priority).** TNFS sends the user name and password as plain text
-   in the mount request over UDP, and later requests are tied to the login only by a session
-   number anyone on the network can see. To think through and propose: a way that stays usable
-   by FujiNet and Spectranet (which send the plain mount request) while making the password
-   useless to someone listening, for example a one-time or per-client token set up out of band,
-   limiting a login to the client address it came from, or a protected tunnel in front.
-   Proposed (2026-11-30, research only): a token per device used as the password (limited to a
-   folder, read-only if wanted, revocable), plus binding a session to the client's port, a reply
-   cache on the sequence number, and no anonymous fallback when a name and password are given
-   but no login checker is set; a WireGuard tunnel documented for use over the internet. First
-   measure whether FujiNet and Spectranet keep one UDP port for a whole session.
-
 4. **FFS free and total space: no SunOS-made disk tested.** The space (fs_cstotal and fs_dsize) is
    built and tested on a big-endian FFS made by NetBSD (the NetBSD 9.3 sparc miniroot,
    `DiskSpaceTests`, 2026-11-30). No disk made by SunOS is tested for it yet; test one when a

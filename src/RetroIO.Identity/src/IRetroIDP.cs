@@ -161,6 +161,47 @@ namespace RetroIO.Identity
         /// </summary>
         ValueTask<bool> VerifyPasswordAsync(string username, string password, CancellationToken ct = default);
 
+        /// <summary>
+        /// Sets or clears the user's TNFS password (<see cref="RetroUser.TnfsPasswordHash"/>), kept apart
+        /// from the main password because TNFS sends it as plain text.
+        /// </summary>
+        /// <remarks>
+        /// A store that does not keep TNFS passwords throws, so a missing store is seen at once and a
+        /// TNFS login is never quietly checked some other way.
+        /// </remarks>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="password">
+        /// The new TNFS password, or null to clear it. A user with none cannot log in over TNFS by name.
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels waiting for the store.
+        /// </param>
+        /// <returns>
+        /// True when the user exists and the change was made. False when no user has that identifier.
+        /// </returns>
+        ValueTask<bool> SetTnfsPasswordAsync(Guid userId, string? password, CancellationToken ct = default) =>
+            throw new NotSupportedException("This user store does not keep TNFS passwords.");
+
+        /// <summary>
+        /// Checks a password against the user's TNFS password only. The main password is never tried.
+        /// </summary>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="password">
+        /// The password the TNFS client sent.
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels waiting for the store.
+        /// </param>
+        /// <returns>
+        /// True when the user has a TNFS password and it matches. False otherwise.
+        /// </returns>
+        ValueTask<bool> VerifyTnfsPasswordAsync(Guid userId, string password, CancellationToken ct = default) =>
+            throw new NotSupportedException("This user store does not keep TNFS passwords.");
+
         // ====================================================================
         // GROUP MANAGEMENT
         // ====================================================================

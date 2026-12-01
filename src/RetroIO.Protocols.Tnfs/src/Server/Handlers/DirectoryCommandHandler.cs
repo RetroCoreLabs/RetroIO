@@ -422,6 +422,13 @@ public sealed class DirectoryCommandHandler
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EBADSESSION);
         }
 
+        // An anonymous session is read-only: refused with the spec's "Permission denied" (EACCES, 0x09).
+        if (session.IsReadOnly)
+        {
+            _logger.LogWarning("MKDIR: refused, the anonymous session 0x{SessionId:X4} is read-only", session.SessionId);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
         // Parse request: path\0
         string path = EndianHelper.ReadNullTerminatedString(request.Data.Span);
 
@@ -488,6 +495,13 @@ public sealed class DirectoryCommandHandler
             _logger.LogWarning("RMDIR: Invalid session 0x{SessionId:X4}",
                 request.Header.SessionId);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EBADSESSION);
+        }
+
+        // An anonymous session is read-only: refused with the spec's "Permission denied" (EACCES, 0x09).
+        if (session.IsReadOnly)
+        {
+            _logger.LogWarning("RMDIR: refused, the anonymous session 0x{SessionId:X4} is read-only", session.SessionId);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
         // Parse request: path\0

@@ -6,6 +6,7 @@
 //
 
 using Microsoft.Extensions.Logging;
+using RetroIO.Identity;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Server.Core.FileSystem;
@@ -28,10 +29,26 @@ public sealed class SessionCommandHandler
     private readonly StorageFolderSettings? _folders;
 
     /// <summary>
-    /// Authentication event - raised when MOUNT includes credentials
-    /// If no handler is registered, anonymous access is allowed
+    /// Authentication event - raised when MOUNT includes a user name and a password.
+    /// If no handler is registered there is no user store, and every mount is treated as anonymous.
     /// </summary>
     public event TnfsAuthenticateEventHandler? OnAuthenticationRequest;
+
+    /// <summary>
+    /// Gets or sets the address ranges (CIDR, such as <c>192.168.1.0/24</c>) clients may mount from.
+    /// Empty allows every address. A mount from outside them, named or anonymous, gets EACCES.
+    /// </summary>
+    /// <remarks>
+    /// This is a filter, not a proof of who the client is: on the local network a UDP sender address
+    /// can be faked.
+    /// </remarks>
+    public IReadOnlyList<string> AllowedAddresses { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Gets or sets whether a client may mount with no user name. Such a session is read-only: it may
+    /// list and read, and every change is refused with EACCES. The default is true.
+    /// </summary>
+    public bool AllowAnonymous { get; set; } = true;
 
     /// <summary>
     /// Creates the handler.
@@ -111,62 +128,72 @@ public sealed class SessionCommandHandler
             mountPoint = "/";  // Default to root
         }
 
+        // The server's address ranges come first, for named and anonymous mounts alike. TNFS has no
+        // code for "not from here"; the spec's "Permission denied" (EACCES, 0x09) is the closest.
+        if (!AddressRanges.Contains(AllowedAddresses, request.ClientIP))
+        {
+            _logger.LogWarning("MOUNT request from {IP} refused: the address is outside the server's allowed ranges", request.ClientIP);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
         // Determine user identity via authentication event
         Guid userId = Guid.Empty;  // UNKNOWN by default
         string authenticatedUsername = "UNKNOWN";
         bool isAdmin = false;
         string[]? groups = null;
+        bool readOnly = false;
 
-        // If credentials provided, attempt authentication via event
-        if (!string.IsNullOrEmpty(username) && !string.IsNullOrEmpty(password))
+        if (!string.IsNullOrEmpty(username) && OnAuthenticationRequest != null)
         {
-            // Raise authentication event if handler is registered
-            if (OnAuthenticationRequest != null)
+            // A login by name. It is checked by the user store against the user's own TNFS password
+            // (never the main one, since TNFS sends it as plain text) and the user's address ranges.
+            // A name with no password is refused: it cannot match any TNFS password.
+            if (string.IsNullOrEmpty(password))
             {
-                var authRequest = new TnfsAuthenticationRequest
-                {
-                    Username = username,
-                    Password = password,
-                    ClientIP = request.ClientIP.ToString(),
-                    MountPoint = mountPoint
-                };
+                _logger.LogWarning("MOUNT request from {IP}: user '{User}' sent no password", request.ClientIP, username);
+                return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+            }
 
-                var authResponse = OnAuthenticationRequest(authRequest);
+            var authRequest = new TnfsAuthenticationRequest
+            {
+                Username = username,
+                Password = password,
+                ClientIP = request.ClientIP.ToString(),
+                ClientAddress = request.ClientIP,
+                MountPoint = mountPoint
+            };
 
-                if (authResponse.IsAuthenticated)
-                {
-                    userId = authResponse.UserId;
-                    authenticatedUsername = authResponse.Username;
-                    isAdmin = authResponse.IsAdmin;
-                    groups = authResponse.Groups;
-                    _logger.LogInformation("MOUNT request from {IP}: mountPoint='{MountPoint}', user='{User}' authenticated as {UserId}",
-                        request.ClientIP, mountPoint, username, userId);
-                }
-                else
-                {
-                    _logger.LogWarning("MOUNT request from {IP}: Authentication failed for user '{User}': {Error}",
-                        request.ClientIP, username, authResponse.ErrorMessage ?? "Unknown error");
-                    return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
-                }
+            var authResponse = OnAuthenticationRequest(authRequest);
+
+            if (authResponse.IsAuthenticated)
+            {
+                userId = authResponse.UserId;
+                authenticatedUsername = authResponse.Username;
+                isAdmin = authResponse.IsAdmin;
+                groups = authResponse.Groups;
+                _logger.LogInformation("MOUNT request from {IP}: mountPoint='{MountPoint}', user='{User}' authenticated as {UserId}",
+                    request.ClientIP, mountPoint, username, userId);
             }
             else
             {
-                // No authentication handler registered - allow anonymous
-                _logger.LogInformation("MOUNT request from {IP}: mountPoint='{MountPoint}', user='{User}' (no auth handler - allowing anonymous)",
-                    request.ClientIP, mountPoint, username);
+                _logger.LogWarning("MOUNT request from {IP}: Authentication failed for user '{User}': {Error}",
+                    request.ClientIP, username, authResponse.ErrorMessage ?? "Unknown error");
+                return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
             }
-        }
-        else if (!string.IsNullOrEmpty(username))
-        {
-            // Username without password - log and allow anonymous
-            _logger.LogInformation("MOUNT request from {IP}: mountPoint='{MountPoint}', user='{User}' (no password - allowing anonymous)",
-                request.ClientIP, mountPoint, username);
         }
         else
         {
-            // No credentials - anonymous access
-            _logger.LogInformation("MOUNT request from {IP}: mountPoint='{MountPoint}' (anonymous)",
-                request.ClientIP, mountPoint);
+            // Anonymous: no user name, or a server with no user store, where no name can be checked.
+            // Allowed only when the server says so, and then read-only.
+            if (!AllowAnonymous)
+            {
+                _logger.LogWarning("MOUNT request from {IP} refused: anonymous mounts are switched off", request.ClientIP);
+                return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+            }
+
+            readOnly = true;
+            _logger.LogInformation("MOUNT request from {IP}: mountPoint='{MountPoint}' (anonymous, read-only{NameNote})",
+                request.ClientIP, mountPoint, string.IsNullOrEmpty(username) ? string.Empty : ", no user store to check '" + username + "'");
         }
 
         // Who is asking: made once here, used for the checks below and kept by the session. A client
@@ -183,7 +210,7 @@ public sealed class SessionCommandHandler
         TnfsFolderView? view = TnfsFolderView.Build(_folders, _fileSystem, _rootDirectory, folderUser);
         if (view != null)
         {
-            return MountWithFolders(request, mountPoint, view, userId, authenticatedUsername, isAdmin, caller);
+            return MountWithFolders(request, mountPoint, view, userId, authenticatedUsername, isAdmin, caller, readOnly);
         }
 
         // Construct full root path for session
@@ -209,7 +236,7 @@ public sealed class SessionCommandHandler
         TnfsSession session;
         try
         {
-            session = _sessionManager.CreateSession(request.ClientIP, sessionRoot, userId, authenticatedUsername, isAdmin, caller);
+            session = _sessionManager.CreateSession(request.ClientIP, sessionRoot, userId, authenticatedUsername, isAdmin, caller, null, "/", readOnly);
         }
         catch (TnfsSessionLimitException ex)
         {
@@ -263,10 +290,13 @@ public sealed class SessionCommandHandler
     /// <param name="caller">
     /// Who is asking.
     /// </param>
+    /// <param name="readOnly">
+    /// True for an anonymous session, which may only list and read.
+    /// </param>
     /// <returns>
     /// The MOUNT reply.
     /// </returns>
-    private TnfsMessage MountWithFolders(TnfsMessage request, string mountPoint, TnfsFolderView view, Guid userId, string username, bool isAdmin, ISecurityContext caller)
+    private TnfsMessage MountWithFolders(TnfsMessage request, string mountPoint, TnfsFolderView view, Guid userId, string username, bool isAdmin, ISecurityContext caller, bool readOnly)
     {
         TnfsPathKind kind = view.Resolve(_fileSystem, mountPoint, out string mountFull);
         if (kind == TnfsPathKind.Denied)
@@ -284,7 +314,7 @@ public sealed class SessionCommandHandler
         TnfsSession session;
         try
         {
-            session = _sessionManager.CreateSession(request.ClientIP, _rootDirectory, userId, username, isAdmin, caller, view, "/" + mountPoint.Replace('\\', '/').Trim('/'));
+            session = _sessionManager.CreateSession(request.ClientIP, _rootDirectory, userId, username, isAdmin, caller, view, "/" + mountPoint.Replace('\\', '/').Trim('/'), readOnly);
         }
         catch (TnfsSessionLimitException ex)
         {

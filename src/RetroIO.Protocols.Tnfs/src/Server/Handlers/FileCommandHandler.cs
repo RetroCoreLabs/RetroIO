@@ -251,6 +251,16 @@ public class FileCommandHandler
         ushort mode = EndianHelper.ReadUInt16(data.Slice(2));
         string path = EndianHelper.ReadNullTerminatedString(data.Slice(4));
 
+        // An anonymous session is read-only: an open for writing, or one that may create or empty a
+        // file, is refused with the spec's "Permission denied" (EACCES, 0x09).
+        if (session.IsReadOnly
+            && ((flags & TnfsConstants.TNFS_O_WRONLY) != 0
+                || (flags & (TnfsConstants.TNFS_O_CREAT | TnfsConstants.TNFS_O_TRUNC | TnfsConstants.TNFS_O_EXCL | TnfsConstants.TNFS_O_APPEND)) != 0))
+        {
+            _logger.LogWarning("OPEN: refused, the anonymous session 0x{SessionId:X4} is read-only (flags 0x{Flags:X4})", session.SessionId, flags);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
         if (string.IsNullOrEmpty(path))
         {
             _logger.LogWarning("OPEN: Empty path");
@@ -456,6 +466,13 @@ public class FileCommandHandler
             _logger.LogWarning("WRITE: Invalid session 0x{SessionId:X4}",
                 request.Header.SessionId);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EBADSESSION);
+        }
+
+        // An anonymous session is read-only: refused with the spec's "Permission denied" (EACCES, 0x09).
+        if (session.IsReadOnly)
+        {
+            _logger.LogWarning("WRITE: refused, the anonymous session 0x{SessionId:X4} is read-only", session.SessionId);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
         // Parse request: fd(1) + size(2) + data
@@ -717,6 +734,13 @@ public class FileCommandHandler
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EBADSESSION);
         }
 
+        // An anonymous session is read-only: refused with the spec's "Permission denied" (EACCES, 0x09).
+        if (session.IsReadOnly)
+        {
+            _logger.LogWarning("UNLINK: refused, the anonymous session 0x{SessionId:X4} is read-only", session.SessionId);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
+        }
+
         // Parse request: path\0
         string path = EndianHelper.ReadNullTerminatedString(request.Data.Span);
 
@@ -801,6 +825,13 @@ public class FileCommandHandler
             _logger.LogWarning("RENAME: Invalid session 0x{SessionId:X4}",
                 request.Header.SessionId);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EBADSESSION);
+        }
+
+        // An anonymous session is read-only: refused with the spec's "Permission denied" (EACCES, 0x09).
+        if (session.IsReadOnly)
+        {
+            _logger.LogWarning("RENAME: refused, the anonymous session 0x{SessionId:X4} is read-only", session.SessionId);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EACCES);
         }
 
         // Parse request: source\0dest\0

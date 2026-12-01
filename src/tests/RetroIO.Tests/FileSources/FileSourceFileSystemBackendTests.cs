@@ -59,7 +59,14 @@ namespace RetroIO.Tests.FileSources
                 {
                     services.AddSingleton<IFileSystemBackend>(backend);
                     services.AddSingleton<SessionManager>(sp => new SessionManager(sp.GetRequiredService<ILogger<SessionManager>>(), TimeSpan.FromMinutes(10), maxSessionsPerIP: 50));
-                    services.AddSingleton<SessionCommandHandler>(sp => new SessionCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<SessionCommandHandler>>(), _root, sp.GetRequiredService<IFileSystemBackend>()));
+                    services.AddSingleton<SessionCommandHandler>(sp =>
+                    {
+                        SessionCommandHandler mount = new SessionCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<SessionCommandHandler>>(), _root, sp.GetRequiredService<IFileSystemBackend>());
+                        // Since 2026-12-01 a mount with no user name is read-only; this test writes, so it
+                        // logs in by name and this stand-in user store lets it in.
+                        mount.OnAuthenticationRequest += request => TnfsAuthenticationResponse.Success(Guid.NewGuid(), request.Username);
+                        return mount;
+                    });
                     services.AddSingleton<DirectoryCommandHandler>(sp => new DirectoryCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<DirectoryCommandHandler>>(), sp.GetRequiredService<IFileSystemBackend>()));
                     services.AddSingleton<FileCommandHandler>(sp => new FileCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<FileCommandHandler>>(), sp.GetRequiredService<IFileSystemBackend>()));
                     services.AddSingleton<ITransport>(sp => new TcpTransport(Port, sp.GetRequiredService<ILogger<TcpTransport>>()));
@@ -134,6 +141,8 @@ namespace RetroIO.Tests.FileSources
             {
                 { ConnectionSettings.HostId, "127.0.0.1" },
                 { ConnectionSettings.PortId, Port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                { ConnectionSettings.UserId, "tester" },
+                { ConnectionSettings.PasswordId, "word" },
             };
             Stopwatch clock = Stopwatch.StartNew();
             while (true)

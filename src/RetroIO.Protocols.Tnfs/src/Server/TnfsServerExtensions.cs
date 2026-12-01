@@ -54,7 +54,12 @@ public static class TnfsServerExtensions
                 options.RootDirectory,
                 sp.GetRequiredService<IFileSystemBackend>(),
                 // The folders and the default user set for the storage; none registered keeps today's behaviour.
-                sp.GetService<StorageFolderSettings>()));
+                sp.GetService<StorageFolderSettings>())
+            {
+                // Who may mount at all, and whether a mount with no user name is let in (read-only).
+                AllowedAddresses = options.AllowedAddresses.ToArray(),
+                AllowAnonymous = options.AllowAnonymous,
+            });
 
         services.AddSingleton<DirectoryCommandHandler>(sp =>
             new DirectoryCommandHandler(
@@ -100,27 +105,7 @@ public static class TnfsServerExtensions
             // Wire up authentication event if RetroIDP is available
             if (authProvider != null)
             {
-                sessionHandler.OnAuthenticationRequest += (request) =>
-                {
-                    // Call RetroIDP synchronously (AuthenticateAsync is async but we need sync delegate)
-                    // Using GetAwaiter().GetResult() is safe here as RetroIDP uses ValueTask
-                    AuthenticationResult result = authProvider.AuthenticateAsync(request.Username, request.Password).GetAwaiter().GetResult();
-
-                    if (result.IsSuccess && result.User != null)
-                    {
-                        // The groups go with the user, so the storage is told who is asking in full.
-                        List<Guid> groupIds = result.User.Groups;
-                        string[] groups = new string[groupIds.Count];
-                        for (int g = 0; g < groups.Length; g++)
-                        {
-                            groups[g] = groupIds[g].ToString("D");
-                        }
-
-                        return TnfsAuthenticationResponse.Success(result.User.UserId, result.User.Username, result.User.IsAdmin, groups);
-                    }
-
-                    return TnfsAuthenticationResponse.Failed(result.ErrorMessage ?? "Authentication failed");
-                };
+                UseUserStore(sessionHandler, authProvider);
             }
 
             return new TnfsServerService(
@@ -136,6 +121,44 @@ public static class TnfsServerExtensions
         });
 
         return services;
+    }
+
+    /// <summary>
+    /// Makes a mount handler check logins by name against the user store: the user's own TNFS password
+    /// (never the main one, since TNFS sends it as plain text), TNFS being allowed for the user, and the
+    /// user's allowed address ranges.
+    /// </summary>
+    /// <param name="sessionHandler">
+    /// The mount handler.
+    /// </param>
+    /// <param name="authProvider">
+    /// The user store's login checks.
+    /// </param>
+    public static void UseUserStore(SessionCommandHandler sessionHandler, RetroIDPAuthenticationProvider authProvider)
+    {
+        sessionHandler.OnAuthenticationRequest += (request) =>
+        {
+            // Call RetroIDP synchronously (AuthenticateTnfsAsync is async but we need sync delegate)
+            // Using GetAwaiter().GetResult() is safe here as RetroIDP uses ValueTask.
+            // Since 2026-12-01 this checks the user's own TNFS password and allowed addresses,
+            // never the main password: TNFS sends the password as plain text.
+            AuthenticationResult result = authProvider.AuthenticateTnfsAsync(request.Username, request.Password, request.ClientAddress).GetAwaiter().GetResult();
+
+            if (result.IsSuccess && result.User != null)
+            {
+                // The groups go with the user, so the storage is told who is asking in full.
+                List<Guid> groupIds = result.User.Groups;
+                string[] groups = new string[groupIds.Count];
+                for (int g = 0; g < groups.Length; g++)
+                {
+                    groups[g] = groupIds[g].ToString("D");
+                }
+
+                return TnfsAuthenticationResponse.Success(result.User.UserId, result.User.Username, result.User.IsAdmin, groups);
+            }
+
+            return TnfsAuthenticationResponse.Failed(result.ErrorMessage ?? "Authentication failed");
+        };
     }
 }
 
@@ -188,4 +211,17 @@ public class TnfsServerOptions
     /// Gets or sets how long a session may be idle before it is dropped, in seconds (default: 600, SESSION_TIMEOUT).
     /// </summary>
     public int SessionTimeoutSeconds { get; set; } = Protocol.TnfsConstants.SESSION_TIMEOUT;
+
+    /// <summary>
+    /// Gets or sets the address ranges (CIDR, IPv4 or IPv6, such as <c>192.168.1.0/24</c>) clients may
+    /// mount from. Empty (the default) allows every address. On the local network a UDP sender
+    /// address can be faked, so this is a filter, not a proof of who the client is.
+    /// </summary>
+    public List<string> AllowedAddresses { get; set; } = new List<string>();
+
+    /// <summary>
+    /// Gets or sets whether a client may mount with no user name. Such a session may only list and
+    /// read. The default is true.
+    /// </summary>
+    public bool AllowAnonymous { get; set; } = true;
 }

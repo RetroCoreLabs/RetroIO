@@ -594,6 +594,87 @@ namespace RetroIO.Identity
             return await VerifyPasswordAsync(user.UserId, password, ct);
         }
 
+        /// <summary>
+        /// Hashes the user's TNFS password with Argon2id and stores it, or clears it.
+        /// </summary>
+        /// <remarks>
+        /// Stored the same way as the main password, in <see cref="RetroUser.TnfsPasswordHash"/>. No
+        /// SINTRAN word is kept for it: only TNFS reads this password. The change is held in memory
+        /// until SaveAsync is called.
+        /// </remarks>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="password">
+        /// The new TNFS password, or null to clear it.
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels waiting for the internal lock.
+        /// </param>
+        /// <returns>
+        /// True when the user exists and the change was made. False when no user has that identifier.
+        /// </returns>
+        /// <exception cref="System.ArgumentException">
+        /// Thrown when <paramref name="password"/> is empty or only white space. Use null to clear it.
+        /// </exception>
+        public async ValueTask<bool> SetTnfsPasswordAsync(Guid userId, string? password, CancellationToken ct = default)
+        {
+            if (password != null && string.IsNullOrWhiteSpace(password))
+                throw new ArgumentException("A TNFS password cannot be empty; use null to clear it.", nameof(password));
+
+            await _lock.WaitAsync(ct);
+            try
+            {
+                if (!_users.TryGetValue(userId, out RetroUser? user))
+                    return false;
+
+                user.TnfsPasswordHash = password == null ? null : Argon2idPasswordHasher.Hash(password);
+                return true;
+            }
+            finally
+            {
+                Interlocked.Increment(ref _usersVersion);
+                _lock.Release();
+            }
+        }
+
+        /// <summary>
+        /// Checks a password against the user's TNFS password only.
+        /// </summary>
+        /// <param name="userId">
+        /// The identifier of the user.
+        /// </param>
+        /// <param name="password">
+        /// The password to check.
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels waiting for the internal lock.
+        /// </param>
+        /// <returns>
+        /// True when the user has a TNFS password and it matches. False when the password is empty, the
+        /// user is unknown, the user has no TNFS password, or it does not match.
+        /// </returns>
+        public async ValueTask<bool> VerifyTnfsPasswordAsync(Guid userId, string password, CancellationToken ct = default)
+        {
+            if (string.IsNullOrEmpty(password)) return false;
+
+            await _lock.WaitAsync(ct);
+            try
+            {
+                if (!_users.TryGetValue(userId, out RetroUser? user))
+                    return false;
+
+                if (string.IsNullOrWhiteSpace(user.TnfsPasswordHash))
+                    return false;
+
+                return Argon2idPasswordHasher.Verify(password, user.TnfsPasswordHash, out _);
+            }
+            finally
+            {
+                _lock.Release();
+            }
+        }
+
         // ====================================================================
         // GROUP MANAGEMENT
         // ====================================================================

@@ -90,6 +90,12 @@ public class UsersController : ControllerBase
                 return BadRequest(ApiResponse<UserDto>.Fail("DialUpAddress must be an IPv4 address such as 10.42.0.20, or empty to use the pool.", "INVALID_FORMAT"));
             }
 
+            string? rangeProblem = AddressRanges.Check(request.TnfsAllowedAddresses);
+            if (rangeProblem != null)
+            {
+                return BadRequest(ApiResponse<UserDto>.Fail("TnfsAllowedAddresses: " + rangeProblem, "INVALID_FORMAT"));
+            }
+
             var userId = Guid.NewGuid();
             var newUser = new RetroUser
             {
@@ -106,6 +112,7 @@ public class UsersController : ControllerBase
                 AllowEconet = request.AllowEconet ?? false,
                 AllowDialUp = request.AllowDialUp ?? false,
                 DialUpAddress = string.IsNullOrEmpty(request.DialUpAddress) ? null : request.DialUpAddress,
+                TnfsAllowedAddresses = request.TnfsAllowedAddresses != null ? new List<string>(request.TnfsAllowedAddresses) : new List<string>(),
                 CreatedAt = DateTime.UtcNow
             };
             SetEconetFields(newUser, request.EconetFreeSpace ?? EconetUserDirectory.DefaultFreeSpace, request.EconetLowPrivilege ?? false);
@@ -114,6 +121,11 @@ public class UsersController : ControllerBase
 
             await _idp.CreateUserAsync(newUser);
             await _idp.SetPasswordAsync(userId, request.Password);
+            if (!string.IsNullOrEmpty(request.TnfsPassword))
+            {
+                // Kept apart from the main password: TNFS sends it as plain text.
+                await _idp.SetTnfsPasswordAsync(userId, request.TnfsPassword);
+            }
 
             // Through the identity store, so the group's own member list is kept in step with the user's.
             for (int i = 0; i < groupIds.Count; i++)
@@ -202,6 +214,19 @@ public class UsersController : ControllerBase
                 user.DialUpAddress = request.DialUpAddress.Length == 0 ? null : request.DialUpAddress;
             }
 
+            if (request.TnfsAllowedAddresses != null)
+            {
+                string? rangeProblem = AddressRanges.Check(request.TnfsAllowedAddresses);
+                if (rangeProblem != null)
+                    return BadRequest(ApiResponse<UserDto>.Fail("TnfsAllowedAddresses: " + rangeProblem, "INVALID_FORMAT"));
+                user.TnfsAllowedAddresses = new List<string>(request.TnfsAllowedAddresses);
+            }
+
+            if (request.ClearTnfsPassword == true && request.NewTnfsPassword != null)
+                return BadRequest(ApiResponse<UserDto>.Fail("Send either a new TNFS password or ClearTnfsPassword, not both.", "INVALID_FORMAT"));
+            if (request.NewTnfsPassword != null && string.IsNullOrWhiteSpace(request.NewTnfsPassword))
+                return BadRequest(ApiResponse<UserDto>.Fail("A TNFS password cannot be empty; use ClearTnfsPassword to remove it.", "INVALID_FORMAT"));
+
             RetroGroup[] allGroups = await _idp.ListGroupsAsync();
             List<Guid> wanted = new List<Guid>();
             if (request.GroupIds != null)
@@ -214,6 +239,12 @@ public class UsersController : ControllerBase
             }
 
             await _idp.UpdateUserAsync(user);
+
+            // The TNFS password is hashed by the store, like the main password, after the other fields.
+            if (request.NewTnfsPassword != null)
+                await _idp.SetTnfsPasswordAsync(guid, request.NewTnfsPassword);
+            else if (request.ClearTnfsPassword == true)
+                await _idp.SetTnfsPasswordAsync(guid, null);
 
             if (request.GroupIds != null)
             {
@@ -551,6 +582,8 @@ public class UsersController : ControllerBase
             IsActive = user.IsActive,
             IsAdmin = user.IsAdmin,
             AllowTnfs = user.EffectiveAllowTnfs,
+            TnfsPasswordSet = !string.IsNullOrEmpty(user.TnfsPasswordHash),
+            TnfsAllowedAddresses = new List<string>(user.TnfsAllowedAddresses),
             AllowEconet = user.EffectiveAllowEconet,
             AllowDialUp = user.EffectiveAllowDialUp,
             DialUpAddress = user.DialUpAddress,

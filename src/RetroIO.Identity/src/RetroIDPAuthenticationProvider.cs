@@ -37,6 +37,11 @@ namespace RetroIO.Identity
         /// Authenticate user with username and password
         /// Returns authenticated user or null if authentication failed
         /// </summary>
+        /// <remarks>
+        /// This checks the MAIN password, with the TNFS permission. The TNFS server no longer calls it:
+        /// since 2026-12-01 a TNFS login uses <see cref="AuthenticateTnfsAsync"/>, which checks the
+        /// user's own TNFS password.
+        /// </remarks>
         public async ValueTask<AuthenticationResult> AuthenticateAsync(
             string username, string password, CancellationToken ct = default)
         {
@@ -54,6 +59,48 @@ namespace RetroIO.Identity
                     (await _idp.GetUserByUsernameAsync(username, ct))!),
                 ProtocolAuthResult.Inactive => AuthenticationResult.Failed("Account is disabled"),
                 ProtocolAuthResult.ProtocolNotAllowed => AuthenticationResult.Failed("TNFS access is not enabled for this account"),
+                _ => AuthenticationResult.Failed("Invalid username or password"),
+            };
+        }
+
+        /// <summary>
+        /// Checks a TNFS login against the user's TNFS password and the user's allowed addresses. The
+        /// main password is never tried: TNFS sends the password as plain text.
+        /// </summary>
+        /// <param name="username">
+        /// The user name the client sent.
+        /// </param>
+        /// <param name="password">
+        /// The password the client sent.
+        /// </param>
+        /// <param name="clientAddress">
+        /// The client's address.
+        /// </param>
+        /// <param name="ct">
+        /// A token that cancels the calls to the store.
+        /// </param>
+        /// <returns>
+        /// The user on success, else a failure with a plain reason.
+        /// </returns>
+        public async ValueTask<AuthenticationResult> AuthenticateTnfsAsync(
+            string username, string password, System.Net.IPAddress clientAddress, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
+            {
+                return AuthenticationResult.Failed("Username and password are required");
+            }
+
+            ProtocolAuthResult result = await RetroUserProtocolAuth.AuthenticateTnfsAsync(
+                _idp, username, password, clientAddress, ct);
+
+            return result switch
+            {
+                ProtocolAuthResult.Success => AuthenticationResult.Success(
+                    (await _idp.GetUserByUsernameAsync(username, ct))!),
+                ProtocolAuthResult.Inactive => AuthenticationResult.Failed("Account is disabled"),
+                ProtocolAuthResult.NoProtocolPassword => AuthenticationResult.Failed("The account has no TNFS password, so it cannot log in over TNFS"),
+                ProtocolAuthResult.ProtocolNotAllowed => AuthenticationResult.Failed("TNFS access is not enabled for this account"),
+                ProtocolAuthResult.AddressNotAllowed => AuthenticationResult.Failed("The account may not log in to TNFS from " + clientAddress),
                 _ => AuthenticationResult.Failed("Invalid username or password"),
             };
         }

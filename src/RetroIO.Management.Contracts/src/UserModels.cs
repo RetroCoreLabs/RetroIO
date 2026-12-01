@@ -56,6 +56,16 @@ public class UserDto
     /// </summary>
     public bool AllowTnfs { get; set; }
     /// <summary>
+    /// Gets or sets whether the user has a TNFS password. The password itself is never sent back.
+    /// </summary>
+    [System.ComponentModel.Description("Whether this user has a TNFS password. TNFS sends the password as plain text, so a TNFS login is checked only against this separate password, never the main one. A user without one cannot log in over TNFS by name.")]
+    public bool TnfsPasswordSet { get; set; }
+    /// <summary>
+    /// Gets or sets the address ranges the user may log in to TNFS from, in CIDR form. Empty means every address.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses this user may log in to TNFS from, written like firewall rules: 192.168.1.0/24, 10.0.0.5/32, fd00::/8. Empty means every address. The TNFS server's own list is checked too: a login must be inside both.")]
+    public List<string> TnfsAllowedAddresses { get; set; } = new();
+    /// <summary>
     /// Gets or sets whether the user may use Econet.
     /// </summary>
     public bool AllowEconet { get; set; }
@@ -164,6 +174,18 @@ public class CreateUserRequest
     public bool? AllowTnfs { get; set; }
 
     /// <summary>
+    /// Gets or sets the user's TNFS password, or null for none. It is stored as a hash and never sent back.
+    /// </summary>
+    [System.ComponentModel.Description("A separate password for TNFS logins only. TNFS sends it as plain text, so it should not be the same as the main password. Empty means none: the user then cannot log in over TNFS by name.")]
+    public string? TnfsPassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets the address ranges the user may log in to TNFS from, in CIDR form, or null for every address.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses this user may log in to TNFS from, written like firewall rules: 192.168.1.0/24, 10.0.0.5/32, fd00::/8. Empty means every address.")]
+    public List<string>? TnfsAllowedAddresses { get; set; }
+
+    /// <summary>
     /// Gets or sets whether the user may use Econet. Null means the server's default (no).
     /// </summary>
     public bool? AllowEconet { get; set; }
@@ -213,6 +235,22 @@ public class UpdateUserRequest
     /// Gets or sets whether the user may use TNFS, or null to keep the current value.
     /// </summary>
     public bool? AllowTnfs { get; set; }
+    /// <summary>
+    /// Gets or sets a new TNFS password, or null to keep the current one. Never sent back.
+    /// </summary>
+    [System.ComponentModel.Description("A new separate password for TNFS logins only. TNFS sends it as plain text, so it should not be the same as the main password. Leave it out to keep the current one.")]
+    public string? NewTnfsPassword { get; set; }
+    /// <summary>
+    /// Gets or sets whether to remove the user's TNFS password. True removes it; null or false keeps it.
+    /// </summary>
+    [System.ComponentModel.Description("True removes the user's TNFS password, so the user can no longer log in over TNFS by name. Cannot be sent together with a new TNFS password.")]
+    public bool? ClearTnfsPassword { get; set; }
+    /// <summary>
+    /// Gets or sets the new address ranges the user may log in to TNFS from, or null to keep them. An
+    /// empty list allows every address.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses this user may log in to TNFS from, written like firewall rules: 192.168.1.0/24, 10.0.0.5/32, fd00::/8. An empty list means every address; leave it out to keep the current list.")]
+    public List<string>? TnfsAllowedAddresses { get; set; }
     /// <summary>
     /// Gets or sets whether the user may use Econet, or null to keep the current value.
     /// </summary>

@@ -30,6 +30,11 @@ public sealed class TnfsAuthenticationRequest
     public string ClientIP { get; set; } = string.Empty;
 
     /// <summary>
+    /// The client's address, for checking it against the user's allowed address ranges.
+    /// </summary>
+    public System.Net.IPAddress ClientAddress { get; set; } = System.Net.IPAddress.None;
+
+    /// <summary>
     /// Mount point requested
     /// </summary>
     public string MountPoint { get; set; } = string.Empty;
