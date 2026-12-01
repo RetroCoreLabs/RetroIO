@@ -992,6 +992,29 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<StartupSettingsDto, StartupSettingsDto>("update start-up settings", "/api/v1/startup", settings);
 
     /// <summary>
+    /// Moves today's files into the shared layout under the storage's one root, or lists the moves without
+    /// making them (a dry run).
+    /// </summary>
+    /// <remarks>
+    /// The layout is users/NAME/econet (Acorn files), users/NAME/cosmos (ND files), users/NAME/tnfs (Atari
+    /// and Spectrum files), users/NAME/shared (seen by every protocol) and public (seen by everyone). The
+    /// move never runs by itself. Run it first with Apply false: nothing is changed and every move is listed,
+    /// with the reason for each file or folder that is not moved. Then run it with Apply true. Nothing is
+    /// ever overwritten, disk images are never touched, and the shared Econet USER folder stays where it is,
+    /// because it belongs to every user at once. Restart the server after the move so every server uses the
+    /// root.
+    /// </remarks>
+    /// <param name="request">
+    /// Apply: true makes the moves, false is the dry run. Root: the root to move into; empty uses the root
+    /// saved in the shared storage's folder settings.
+    /// </param>
+    /// <returns>
+    /// Every file and folder looked at, with the counts; null on failure (no shared storage, or no root).
+    /// </returns>
+    public Task<ApiResponse<StorageLayoutMoveResultDto>?> MoveToStorageLayoutAsync(StorageLayoutMoveRequest request) =>
+        PostAsync<StorageLayoutMoveRequest, StorageLayoutMoveResultDto>("move files into the storage layout", "/api/v1/storage-layout/move", request);
+
+    /// <summary>
     /// Lists the storages that have folder settings (home folders, public folder, mapped folders, default user).
     /// </summary>
     /// <remarks>
