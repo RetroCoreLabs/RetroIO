@@ -70,6 +70,7 @@ public sealed class StorageLayoutMoveTests
         Assert.That(ToOf(plan, "Library"), Is.EqualTo(Path.Combine(_root, "Library")));
         Assert.That(ToOf(plan, "ALICE"), Is.EqualTo(Path.Combine(_root, "users", "ALICE", "cosmos")));
         Assert.That(ReasonOf(plan, "USER"), Does.Contain("every user"));
+        Assert.That(Find(plan, "USER")!.To, Is.Empty, "the old shared USER folder is reported, not moved into anyone's home");
         Assert.That(ReasonOf(plan, "1Other"), Does.Contain("Only disc 0"));
 
         // Nothing moved: every old file is where it was, and the root is still empty.

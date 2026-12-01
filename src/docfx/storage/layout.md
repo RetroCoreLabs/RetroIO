@@ -67,6 +67,11 @@ login and at `*SDISC`. A disc that is a disk image (provider `ndfs`) keeps its o
 the rule from before: the disc's `USER` folder when it has one, else the disc root. Nothing is made
 on a disk image.
 
+The old shared `<disc>/USER` folder is **left as it is**. The server does not move it, and neither
+does the move action, which lists it as not moved. Its files have no owner, so with rights checked
+only an administrator may change them. An administrator can delete it, or show it to users as a
+mapped folder in the storage's folder settings.
+
 ## Rights are checked by default
 
 From 2026-12-01 the rights check is **on** unless a storage's settings say `CheckRights: false`. An
