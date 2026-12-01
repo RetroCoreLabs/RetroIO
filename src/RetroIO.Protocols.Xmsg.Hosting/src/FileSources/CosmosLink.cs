@@ -337,6 +337,13 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             host.ServerHost.Log = Write;
             host.Layer.Log = Write;
             host.ServerHost.SeedStore = new FileLinkSeedStore(XmsgStateFiles.PathOf(stateFolder, XmsgStateFiles.LinkSeed));
+            // Every frame we put on the line, acknowledgements included, so the log shows both
+            // directions in order. "[wire-tx]" is the transport's own record; the "[tx]" lines a
+            // file-access job writes are the same frames seen from the job.
+            host.Transport.Sent += delegate (byte[] bytes)
+            {
+                Write("[wire-tx] " + Convert.ToHexString(bytes));
+            };
             host.Layer.MessageReceived += delegate (string id, XmsgPacketInfo packet)
             {
                 // Every received datagram on the record, so a conversation that stops can be read

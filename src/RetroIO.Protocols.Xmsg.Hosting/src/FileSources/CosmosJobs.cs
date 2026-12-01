@@ -149,9 +149,49 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             if (_connectFrames != null && frame.SubHeader != null && frame.SubHeader.DestinationPort == _driver.OurPort())
             {
                 _peerAnswered = true;
+
+                // XROUT HANDS A LETTER IT CANNOT DELIVER BACK, with its status written over the
+                // service byte. Measured on D100 2026-12-01 right after its XMSG restarted:
+                // "*FA-SERVER" was not registered yet, the letter came back with XRUNN (2), and
+                // because no driver reads anything but the 07D2 confirmation the write sat out its
+                // whole 120 s ceiling. It is a final answer, so the job ends here with the reason.
+                XroutError status;
+                if (IsReturnedLetter(frame, out status))
+                {
+                    _driver.Abandon(
+                        "the machine's XROUT returned our connect letter with status " + (int)status
+                        + " (" + status + ")"
+                        + (status == XroutError.XRUNN ? " - *FA-SERVER is not registered there; is COSMOS file access running?" : "."));
+                }
             }
 
             _driver.OnFrame(frame);
+        }
+
+        /// <summary>
+        /// Records the frames that carried the connect letter, so it can be sent again and so a
+        /// returned copy of it can be recognised.
+        /// </summary>
+        /// <param name="sent">
+        /// The whole datagrams, as they went to the transport.
+        /// </param>
+        internal void NoteConnectLetterSent(byte[][] sent)
+        {
+            _connectFrames = sent;
+            _connectSentUtc = DateTime.UtcNow;
+            _connectAttempts = 1;
+        }
+
+        private bool IsReturnedLetter(XmsgFrame frame, out XroutError status)
+        {
+            status = XroutError.XRSOK;
+            if (_connectFrames == null || _connectFrames.Length == 0)
+            {
+                return false;
+            }
+
+            XmsgFrame letter = XmsgFrame.Parse(_connectFrames[0]);
+            return FaConnectLetter.TryReadReturnedStatus(letter.GetBodyBytes(), frame.GetBodyBytes(), out status);
         }
 
         public void Tick(CosmosLink link)
@@ -191,9 +231,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 
                 if (!_peerAnswered && _connectFrames == null)
                 {
-                    _connectFrames = sent;
-                    _connectSentUtc = DateTime.UtcNow;
-                    _connectAttempts = 1;
+                    NoteConnectLetterSent(sent);
                 }
             }
 

@@ -182,6 +182,67 @@ namespace RetroIO.Protocols.Xmsg.Fa
         }
 
         /// <summary>
+        /// Tells whether a body is our own connect letter handed back by XROUT with an error.
+        /// </summary>
+        /// <param name="sentLetter">
+        /// The letter body we sent, as <see cref="BuildBody"/> made it.
+        /// </param>
+        /// <param name="received">
+        /// A body that arrived at the port we sent the letter from.
+        /// </param>
+        /// <param name="status">
+        /// The XROUT status XROUT wrote over the service byte, when this returns true.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when <paramref name="received"/> is the sent letter returned
+        /// with a different service byte; <see langword="false"/> otherwise.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when either body is null.
+        /// </exception>
+        /// <remarks>
+        /// <para><b>A refused letter comes back WHOLE, with the service byte overwritten</b></para>
+        /// <para>
+        /// When XROUT cannot deliver a letter it returns the original intact and writes its status
+        /// over byte 1, the service (<c>XMSG-XSLET-ACCEPT-VS-XRNRO-2026-07-28.md</c>). Measured live
+        /// on D100, 2026-12-01, after its XMSG had restarted and <c>*FA-SERVER</c> was not yet
+        /// registered again:
+        /// </para>
+        /// <code>
+        /// sent      1B 41 0012 FF0A "*FA-SERVER" FE04 "D100" 07E2 0000 0002 6400 A200 FF00
+        /// returned  1B 02 0012 FF0A "*FA-SERVER" FE04 "D100" 07E2 0000 0002 6400 A200 FF00
+        ///              ^^ XRUNN, unknown name of server or system
+        /// </code>
+        /// <para>
+        /// The client drivers look only for the <c>07D2</c> confirmation, so this answer was
+        /// passed over and the write waited out its whole 120 s ceiling. Every byte but the
+        /// service must match, so an ordinary reply that happens to start with the same serial
+        /// is never taken for a refusal.
+        /// </para>
+        /// </remarks>
+        public static bool TryReadReturnedStatus(ReadOnlySpan<byte> sentLetter, ReadOnlySpan<byte> received, out XroutError status)
+        {
+            status = XroutError.XRSOK;
+            if (sentLetter.Length < XroutMessage.HeaderSize || received.Length != sentLetter.Length)
+            {
+                return false;
+            }
+
+            if (received[0] != sentLetter[0] || received[1] == sentLetter[1])
+            {
+                return false;
+            }
+
+            if (!received.Slice(2).SequenceEqual(sentLetter.Slice(2)))
+            {
+                return false;
+            }
+
+            status = (XroutError)received[1];
+            return true;
+        }
+
+        /// <summary>
         /// Writes one tagged string: the tag, a one-byte length, then the characters.
         /// </summary>
         /// <param name="body">

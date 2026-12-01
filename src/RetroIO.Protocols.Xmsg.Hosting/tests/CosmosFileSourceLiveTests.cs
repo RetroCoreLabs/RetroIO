@@ -103,7 +103,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind);
+                DumpLog(kind, nameof(Root_ListsD100_AndD100ListsSystemFiles));
             }
         }
 
@@ -136,7 +136,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind);
+                DumpLog(kind, nameof(Write_Read_Delete_RoundTrip));
             }
         }
 
@@ -159,7 +159,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind);
+                DumpLog(kind, nameof(WrongPassword_IsLoginRefused));
             }
         }
 
@@ -183,15 +183,38 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 
         private readonly List<string> _lines = new List<string>();
 
-        private void DumpLog(CosmosFileSourceKind kind)
+        /// <summary>
+        /// Writes the whole frame log to the test output and keeps it as a file.
+        /// </summary>
+        /// <remarks>
+        /// The file goes to a "live-logs" folder beside the test assembly, one file per test and
+        /// run, named by test and local time. It is kept so that a failure, or a crash on D100,
+        /// can be decoded frame by frame afterwards: every [tx] and [rx] line is the full
+        /// SINTRAN header and body in hex.
+        /// </remarks>
+        /// <param name="kind">
+        /// The source kind whose log is written (kept for the call shape; the lines are collected here).
+        /// </param>
+        /// <param name="testName">
+        /// The test's name, used in the file name.
+        /// </param>
+        private void DumpLog(CosmosFileSourceKind kind, string testName)
         {
+            StringBuilder all = new StringBuilder();
             lock (_lines)
             {
                 for (int i = 0; i < _lines.Count; i++)
                 {
                     _output.WriteLine(_lines[i]);
+                    all.Append(_lines[i]).Append('\n');
                 }
             }
+
+            string folder = Path.Combine(AppContext.BaseDirectory, "live-logs");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, testName + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
+            File.WriteAllText(file, all.ToString());
+            _output.WriteLine("frame log kept in " + file);
         }
 
         private void Dump(string what, IReadOnlyList<FileMetadata> list)

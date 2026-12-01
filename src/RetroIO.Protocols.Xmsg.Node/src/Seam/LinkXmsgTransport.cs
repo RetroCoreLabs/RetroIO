@@ -49,6 +49,16 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         public event XmsgSendRefused? SendRefused;
 
         /// <summary>
+        /// Occurs for every frame the link accepted, with a copy of its bytes.
+        /// </summary>
+        /// <remarks>
+        /// For a frame log that shows BOTH directions. Received frames were already logged, but our
+        /// own acknowledgements and requests were not, so a stalled conversation could be read from
+        /// one side only. Nothing is copied when no one listens.
+        /// </remarks>
+        public event Action<byte[]>? Sent;
+
+        /// <summary>
         /// Gets the number of frames the link has refused to carry.
         /// </summary>
         public long RefusedFrames { get; private set; }
@@ -87,6 +97,13 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
             {
                 RefusedFrames++;
                 SendRefused?.Invoke(_link, bytes.Length);
+                return;
+            }
+
+            Action<byte[]>? sent = Sent;
+            if (sent != null)
+            {
+                sent(bytes.ToArray());
             }
         }
     }
