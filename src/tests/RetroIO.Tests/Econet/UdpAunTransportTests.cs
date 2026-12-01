@@ -293,6 +293,41 @@ public sealed class UdpAunTransportTests
         }
     }
 
+    // A station that sends a request and closes its socket before the answer arrives (a client that
+    // gave up, or a test that ended) makes the server's acknowledgement and reply land on a closed
+    // port. Windows then reports "port unreachable" to the server's own socket, and its next receive
+    // throws "An existing connection was forcibly closed" (WSAECONNRESET). Until 2026-12-01 that
+    // ended the receive loop, so the server answered nobody again: in a RetroCommander run on
+    // GitHub a save then stalled mid-transfer and the next test's login timed out.
+    [Test]
+    public async Task AStationThatClosesBeforeTheReply_DoesNotStopTheServerAnsweringOthers()
+    {
+        IPEndPoint server = new IPEndPoint(IPAddress.Loopback, _testPort);
+        byte[] fsPayload = [0x80, FileServerOpcodes.ReadVersion, 0, 0, 0];
+        byte[] datagram = new byte[AunPacket.HeaderSize + fsPayload.Length];
+
+        for (int i = 0; i < 5; i++)
+        {
+            AunPacket.Encode(datagram, AunPacketType.Unicast, EconetPorts.FileServer, 0x80, (uint)(0x100 + (i * 4)), fsPayload);
+            using (UdpClient gone = new UdpClient())
+            {
+                gone.Client.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+                await gone.SendAsync(datagram, datagram.Length, server);
+            }
+        }
+
+        // The server resends a reply nobody acknowledged once a second; wait for that resend to reach
+        // the closed ports.
+        await Task.Delay(1500);
+
+        AunPacket.Encode(datagram, AunPacketType.Unicast, EconetPorts.FileServer, 0x80, 0x200u, fsPayload);
+        await _client.SendAsync(datagram, datagram.Length, server);
+
+        using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        UdpReceiveResult ack = await _client.ReceiveAsync(timeout.Token);
+        Assert.That((AunPacketType)ack.Buffer[0], Is.EqualTo(AunPacketType.Ack), "the server still answers after a station went away");
+    }
+
     private async Task LoginSystAsync(byte replyPort, uint sequence)
     {
         byte[] loginParams = Encoding.ASCII.GetBytes("I AM SYST \r");

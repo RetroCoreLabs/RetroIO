@@ -88,10 +88,24 @@ public sealed class UdpAunTransport : ITransport
     /// <returns>
     /// The bound socket.
     /// </returns>
+    // SIO_UDP_CONNRESET: _WSAIOW(IOC_VENDOR, 12), from the Windows SDK header mstcpip.h.
+    private const int SioUdpConnReset = unchecked((int)0x9800000C);
+
     private Socket CreateAndBind()
     {
         Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+
+        // On Windows a datagram this server sends to a closed port (a station that went away before
+        // its acknowledgement or a resent reply arrived) comes back as "port unreachable", and
+        // Windows reports that on this socket: the next receive throws "An existing connection was
+        // forcibly closed" (WSAECONNRESET, 10054). That ended the receive loop and the server
+        // answered nobody again. A UDP server has no connection to reset, so the report is turned
+        // off here with SIO_UDP_CONNRESET set to false. Linux and macOS do not report it on an
+        // unconnected UDP socket.
+        if (OperatingSystem.IsWindows())
+            socket.IOControl(SioUdpConnReset, [0, 0, 0, 0], null);
+
         socket.Bind(new IPEndPoint(IPAddress.Any, _port));
 
         _logger.LogInformation("Econet AUN UDP transport listening on port {Port}", _port);
