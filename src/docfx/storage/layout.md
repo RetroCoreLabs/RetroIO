@@ -79,6 +79,11 @@ existing setup gets it after the update, with no change to its files:
 To keep the old behaviour (everyone may do everything), set `FileSystem:Folders:CheckRights` to
 `false`, or switch it off for the storage in the management tool.
 
+One exception. A volume (`mounts.json`) or an Econet disc (`econet-config.json`) whose folder
+settings were saved before the update can have `"CheckRights": false` written in its record, because
+earlier versions wrote every value. That record is read as off. Open the storage in the management
+tool and switch the check on to fix it.
+
 ## Moving today's files
 
 The servers never move files by themselves. The management action `POST api/v1/storage-layout/move`

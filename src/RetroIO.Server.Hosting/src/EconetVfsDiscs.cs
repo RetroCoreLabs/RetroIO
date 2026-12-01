@@ -172,12 +172,12 @@ public static class EconetVfsDiscs
     /// </returns>
     public static StorageFolderSettings RightsSettingsOf(StorageFolderSettings own, StorageFolderSettings? volume)
     {
-        if (StorageFolderRegistry.HasAnySetting(own) || own.CheckRights)
+        if (StorageFolderRegistry.HasAnySetting(own) || !own.CheckRights)
         {
             return own;
         }
 
-        if (volume != null && (StorageFolderRegistry.HasAnySetting(volume) || volume.CheckRights))
+        if (volume != null && (StorageFolderRegistry.HasAnySetting(volume) || !volume.CheckRights))
         {
             return volume;
         }

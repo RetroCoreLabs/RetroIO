@@ -133,7 +133,7 @@ namespace RetroIO.Storage.Core
         /// The object the servers hold.
         /// </param>
         /// <param name="source">
-        /// The new values; null clears every value.
+        /// The new values; null clears every value and puts the rights check back to its default, on.
         /// </param>
         public static void CopyInto(StorageFolderSettings target, StorageFolderSettings? source)
         {
@@ -142,7 +142,7 @@ namespace RetroIO.Storage.Core
             target.MappedFolders = source?.MappedFolders;
             target.DefaultUserGroups = source?.DefaultUserGroups;
             target.DefaultUser = source?.DefaultUser;
-            target.CheckRights = source != null && source.CheckRights;
+            target.CheckRights = source == null || source.CheckRights;
         }
     }
 }

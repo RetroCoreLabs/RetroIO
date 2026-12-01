@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using Microsoft.Extensions.Configuration;
 using NUnit.Framework;
 using RetroIO.Identity;
 using RetroIO.Protocols.Econet.FileServer.Discs;
@@ -124,6 +125,35 @@ public sealed class StorageLayoutTests
         {
             Directory.Delete(temp, true);
         }
+    }
+
+    [Test]
+    public void Rights_AreCheckedByDefault()
+    {
+        // Ronny, 2026-12-01: rights checking is on unless a storage's settings switch it off.
+        Assert.That(new StorageFolderSettings().CheckRights, Is.True, "a new settings object checks rights");
+
+        Microsoft.Extensions.Configuration.IConfiguration empty = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        Assert.That(RetroServerHostingExtensions.ReadFolderSettings(empty).CheckRights, Is.True, "appsettings.json with no CheckRights key checks rights");
+
+        Microsoft.Extensions.Configuration.IConfiguration off = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?> { ["FileSystem:Folders:CheckRights"] = "false" })
+            .Build();
+        Assert.That(RetroServerHostingExtensions.ReadFolderSettings(off).CheckRights, Is.False, "CheckRights false still switches it off");
+
+        StorageFolderSettings cleared = new StorageFolderSettings { CheckRights = false };
+        StorageFolderRegistry.CopyInto(cleared, null);
+        Assert.That(cleared.CheckRights, Is.True, "clearing a storage's settings goes back to the default, on");
+
+        // A file with no rights of its own: SINTRAN defaults, so another user may read but not delete it.
+        MockFileSystemBackend mock = new MockFileSystemBackend();
+        mock.AddDirectory("/data/users/ALICE");
+        mock.AddFile("/data/users/ALICE/OLD", new byte[] { 1 });
+        RightsCheckingFileSystemBackend shared = new RightsCheckingFileSystemBackend(mock, new StorageFolderSettings { Root = "/data" }, null);
+        ISecurityContext bob = new UserSecurityContext("BOB", "BOB");
+        Assert.That(shared.IsChecking, Is.True);
+        Assert.That(shared.FileExists(bob, "/data/users/ALICE/OLD"), Is.True, "others may read");
+        Assert.Throws<UnauthorizedAccessException>(() => shared.DeleteFile(bob, "/data/users/ALICE/OLD"), "others may not delete");
     }
 
     private static string? TargetOf(TnfsFolderView view, string name)

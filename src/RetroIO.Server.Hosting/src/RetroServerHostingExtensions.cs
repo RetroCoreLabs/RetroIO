@@ -246,8 +246,8 @@ public static class RetroServerHostingExtensions
     ///  - FileSystem:Folders:MappedFolders:N:Name and :Path: other folders, the name users see and where it is. Empty: none.
     ///  - FileSystem:Folders:DefaultUser: the user a client that gives no user is treated as. Empty: such a client has no user, as before.
     ///  - FileSystem:Folders:DefaultUserGroups:N: the groups of the default user. Empty: none.
-    ///  - FileSystem:Folders:CheckRights: true to check file rights on this storage. Empty or false: no checks, as before.
-    /// With none of them set, every server behaves exactly as before.
+    ///  - FileSystem:Folders:CheckRights: false to switch off the file rights check on this storage. Empty or true: rights are checked (the default since 2026-12-01).
+    /// With none of them set, every server shows its folders as before, and rights are checked.
     /// </remarks>
     /// <param name="configuration">
     /// The host configuration.
@@ -264,7 +264,7 @@ public static class RetroServerHostingExtensions
             HomeFolderPattern = section["HomeFolderPattern"],
             PublicFolder = section["PublicFolder"],
             DefaultUser = section["DefaultUser"],
-            CheckRights = string.Equals(section["CheckRights"], "true", StringComparison.OrdinalIgnoreCase),
+            CheckRights = !string.Equals(section["CheckRights"], "false", StringComparison.OrdinalIgnoreCase),
         };
 
         List<StorageMappedFolder> mapped = new List<StorageMappedFolder>();

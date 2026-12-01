@@ -102,8 +102,8 @@ public class StorageFolderSettingsDto
     /// <summary>
     /// Gets or sets whether the servers check file rights on this storage.
     /// </summary>
-    [Description("Whether the servers check file rights on this storage: who may read, write, add to, create, delete and rename each file, and change its rights. Off: the rights are stored and shown, but every user may do everything, as before rights existed. On: a file with no rights of its own gets the SINTRAN defaults (others read; friends read, write and add to; the owner everything), the owner of a file is the user who made it, and administrators always pass. A change is used by the running servers at once, with no restart, with one exception: an Econet disc made from a volume, whose own settings were all empty when the server started, uses the volume's settings; setting anything in the disc's own settings later (this switch too) takes effect only after a restart.")]
-    public bool CheckRights { get; set; }
+    [Description("Whether the servers check file rights on this storage: who may read, write, add to, create, delete and rename each file, and change its rights. On by default since 2026-12-01, also for a storage set up before. Off: the rights are stored and shown, but every user may do everything, as before rights existed. On: a file with no rights of its own gets the SINTRAN defaults (others read; friends read, write and add to; the owner everything), the owner of a file is the user who made it, and administrators always pass. A change is used by the running servers at once, with no restart, with one exception: an Econet disc made from a volume, whose own settings were all empty when the server started, uses the volume's settings; setting anything in the disc's own settings later (this switch too) takes effect only after a restart.")]
+    public bool CheckRights { get; set; } = true;
 }
 
 /// <summary>

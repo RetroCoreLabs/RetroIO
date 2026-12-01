@@ -22,8 +22,8 @@ namespace RetroIO.Server.Core.FileSystem;
 /// <see cref="UnauthorizedAccessException"/>, which each server turns into its own error.
 /// </summary>
 /// <remarks>
-/// Checking is off unless the storage's folder settings turn it on (<see cref="StorageFolderSettings.CheckRights"/>);
-/// when off, every call goes straight through.
+/// Checking is on unless the storage's folder settings turn it off (<see cref="StorageFolderSettings.CheckRights"/>,
+/// on by default since 2026-12-01); when off, every call goes straight through.
 ///
 /// The rules, when on:
 ///  - administrators and the server's own work (the system caller) pass every check;

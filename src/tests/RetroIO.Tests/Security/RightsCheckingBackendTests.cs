@@ -44,13 +44,13 @@ public sealed class RightsCheckingBackendTests
     }
 
     [Test]
-    public void SharedStorage_IsBehindTheRightsCheck_AndWorksAsBefore_WhenNoRightsAreConfigured()
+    public void SharedStorage_IsBehindTheRightsCheck_AndWorksAsBefore_WhenCheckRightsIsFalse()
     {
         ServiceCollection services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FileSystem:Backend"] = "Local" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["FileSystem:Backend"] = "Local", ["FileSystem:Folders:CheckRights"] = "false" })
             .Build();
         services.AddRetroFileSystemBackend(configuration, _directory, false);
         using ServiceProvider provider = services.BuildServiceProvider();
@@ -58,7 +58,8 @@ public sealed class RightsCheckingBackendTests
         IFileSystemBackend backend = provider.GetRequiredService<IFileSystemBackend>();
         Assert.That(backend, Is.InstanceOf<RightsCheckingFileSystemBackend>());
 
-        // Another user's write, delete and listing all go through, as they did before the check.
+        // Rights are checked by default since 2026-12-01; switched off, another user's write, delete and
+        // listing all go through, as they did before the check.
         ISecurityContext someone = new UserSecurityContext("bob", "bob");
         string file = Path.Combine(_directory, "HELLO.TXT");
         using (FileStream stream = backend.OpenFile(someone, file, FileMode.Create, FileAccess.Write))

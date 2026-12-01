@@ -84,15 +84,15 @@ namespace RetroIO.Storage.Core
 
         /// <summary>
         /// True to check file rights on this storage: who may read, write, append to, create, delete,
-        /// rename and change the rights of each file. Off by default, so a storage set up before
-        /// behaves as it always did. When on, a file with no rights of its own gets the SINTRAN
+        /// rename and change the rights of each file. On by default since 2026-12-01, also for a storage set
+        /// up before; set it to false to let every user do everything, as before. When on, a file with no rights of its own gets the SINTRAN
         /// defaults (others read, friends read, write and append, the owner everything), the owner of
         /// a file is the user who created it, and administrators and the server's own work pass every
         /// check. A change reaches the running servers at once, except one case: an Econet disc made
         /// from a volume, whose own settings were all empty at start-up, reads the volume's settings, so
         /// setting anything in the disc's own settings later takes effect only after a restart.
         /// </summary>
-        public bool CheckRights { get; set; }
+        public bool CheckRights { get; set; } = true;
 
         /// <summary>
         /// Tells whether any folder is set: a home folder pattern, a public folder or a mapped folder.

@@ -216,7 +216,7 @@ public class StorageFoldersController : ControllerBase
             else
             {
                 // Kept with the record; nothing set is written as no settings, as a record from before has.
-                StorageFolderSettings? kept = StorageFolderRegistry.HasAnySetting(fresh) || fresh.CheckRights ? fresh : null;
+                StorageFolderSettings? kept = StorageFolderRegistry.HasAnySetting(fresh) || !fresh.CheckRights ? fresh : null;
                 if (!SaveWithRecord(target, kept))
                 {
                     return NotFound(ApiResponse<StorageFolderSettingsDto>.Fail("There is no storage '" + id + "'."));
@@ -795,9 +795,10 @@ public class StorageFoldersController : ControllerBase
             folders["DefaultUserGroups"] = groups;
         }
 
-        if (settings.CheckRights)
+        // On is the default (since 2026-12-01), so only off is written.
+        if (!settings.CheckRights)
         {
-            folders["CheckRights"] = true;
+            folders["CheckRights"] = false;
         }
 
         return folders;
