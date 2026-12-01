@@ -84,6 +84,3 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    built and tested on a big-endian FFS made by NetBSD (the NetBSD 9.3 sparc miniroot,
    `DiskSpaceTests`, 2026-11-30). No disk made by SunOS is tested for it yet; test one when a
    SunOS image is on this computer.
-
-5. **Storage layout: renaming a user** (layout built 2026-12-01, see docfx storage/layout.md). Keep
-   owners by name and add a rename step that updates owners and folders (Ronny, 2026-12-01).

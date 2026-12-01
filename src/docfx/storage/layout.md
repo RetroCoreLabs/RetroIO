@@ -100,6 +100,25 @@ storage checks after the update, and an admin who then switches the check off ke
 By hand in `appsettings.json`, switching it off takes both keys:
 `"FileSystem": { "Folders": { "CheckRights": false, "CheckRightsChosen": true } }`.
 
+## Renaming a user
+
+The owner of a file is stored as the user's **name**, and each user's folders are `users/<NAME>`. So a
+user must be renamed with the management action `POST api/v1/users/{userId}/rename` (body:
+`{ "NewName": "..." }`; in the client, `RenameUserAsync`), never by changing the name in the user
+store alone. The action:
+
+1. refuses the new name when any user already has it, in any case (answer 409), and changes nothing;
+2. renames the user in the user store (a display name that was just the old name follows it);
+3. on every storage (the shared storage, each volume, each Econet disc, each COSMOS pack) moves
+   `users/<OLD>` to `users/<NEW>`, unless `users/<NEW>` is already there;
+4. on the same storages gives every file and folder whose owner is the old name the new name, in the
+   `.xat` side file on a folder of this computer, or in the property store of any other storage.
+
+Each file is changed in one write, so each file is either changed or left as it was. Nothing stops at
+a problem: the answer lists the folders moved, how many owners were changed, and under `NotChanged`
+every file, folder or storage that could not be changed, with the reason, so an administrator can fix
+it by hand. A file on a SINTRAN disk image belongs to that image's own user and is not changed.
+
 ## Moving today's files
 
 The servers never move files by themselves. The management action `POST api/v1/storage-layout/move`

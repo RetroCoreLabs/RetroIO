@@ -440,3 +440,68 @@ public class CreateGroupRequest
     /// </summary>
     public string GroupName { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// A request to give a user a new name (POST api/v1/users/{userId}/rename).
+/// </summary>
+public class RenameUserRequest
+{
+    /// <summary>
+    /// Gets or sets the new user name. It must not be the name of any user already, in any case.
+    /// </summary>
+    [System.ComponentModel.Description("The new user name. Refused when any user already has that name, in any case, the user's own name included.")]
+    public string NewName { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// What a user rename changed, and everything it could not change.
+/// </summary>
+public class RenameUserResultDto
+{
+    /// <summary>
+    /// Gets or sets the name the user had.
+    /// </summary>
+    public string OldName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the name the user has now.
+    /// </summary>
+    public string NewName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets how many files and folders now have the new name as their owner.
+    /// </summary>
+    public int OwnersChanged { get; set; }
+
+    /// <summary>
+    /// Gets or sets each user folder moved, as "storage: users/OLD -> users/NEW".
+    /// </summary>
+    public List<string> FoldersMoved { get; set; } = new List<string>();
+
+    /// <summary>
+    /// Gets or sets every file, folder or storage the rename could not change, with the reason. Empty when
+    /// everything was changed.
+    /// </summary>
+    public List<RenameUserProblemDto> NotChanged { get; set; } = new List<RenameUserProblemDto>();
+}
+
+/// <summary>
+/// One thing a user rename could not change.
+/// </summary>
+public class RenameUserProblemDto
+{
+    /// <summary>
+    /// Gets or sets the storage id, as GET api/v1/storage-folders lists it.
+    /// </summary>
+    public string Storage { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the path on that storage, or empty when the whole storage could not be opened.
+    /// </summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets why it was not changed, in plain words.
+    /// </summary>
+    public string Reason { get; set; } = string.Empty;
+}

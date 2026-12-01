@@ -496,6 +496,31 @@ public sealed class ManagementApiClient : IDisposable
         DeleteAsync<object>("delete user", $"/api/v1/users/{userId}");
 
     /// <summary>
+    /// Gives a user a new name everywhere: in the user store, as the owner of every file and folder they own
+    /// on every storage, and as the name of their own folder (users/OLD is moved to users/NEW).
+    /// </summary>
+    /// <remarks>
+    /// The owner of a file is stored as the user's name, so this is the only safe way to rename a user:
+    /// changing the name in the store alone would leave the user owning nothing. The new name is refused
+    /// when any user already has it, in any case. Each file is changed in one write, so each file is either
+    /// changed or left as it was. Nothing stops at a problem: the answer's NotChanged lists every file,
+    /// folder or storage that could not be changed, with the reason.
+    /// </remarks>
+    /// <param name="userId">
+    /// Identifier of the user to rename.
+    /// </param>
+    /// <param name="newName">
+    /// The new user name.
+    /// </param>
+    /// <returns>
+    /// What was changed and what could not be, or null on failure (a taken name answers 409, an unknown
+    /// user 404).
+    /// </returns>
+    public Task<ApiResponse<RenameUserResultDto>?> RenameUserAsync(string userId, string newName) =>
+        PostAsync<RenameUserRequest, RenameUserResultDto>("rename user", "/api/v1/users/" + Uri.EscapeDataString(userId) + "/rename",
+            new RenameUserRequest { NewName = newName });
+
+    /// <summary>
     /// Sets a user's password.
     /// </summary>
     /// <param name="userId">

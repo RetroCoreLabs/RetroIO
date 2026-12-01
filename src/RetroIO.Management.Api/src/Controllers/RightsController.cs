@@ -538,6 +538,159 @@ public class RightsController : ControllerBase
     }
 
     // The signed-in user of this request, as VolumesController makes it.
+    /// <summary>
+    /// The storage part of a user rename: on one storage, moves each <c>users/OLD</c> folder to
+    /// <c>users/NEW</c>, then gives every file and folder whose owner is the old name the new name.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The owner is stored as the user's name (<see cref="FileRights.OwnerPropertyKey"/>), in the
+    /// <c>.xat</c> side file of a folder on this computer, or in the property store of any other storage.
+    /// Each file is one property write, so each file is either changed or left as it was. A file on a
+    /// SINTRAN pack belongs to the pack's own user and is not changed here.
+    /// </para>
+    /// <para>
+    /// Nothing here stops at a problem: each file, folder or storage that could not be changed is added to
+    /// <see cref="RenameUserResultDto.NotChanged"/> with the reason, and the rest goes on.
+    /// </para>
+    /// </remarks>
+    /// <param name="storageId">
+    /// The storage, as GET api/v1/storage-folders lists it.
+    /// </param>
+    /// <param name="oldName">
+    /// The name the user had.
+    /// </param>
+    /// <param name="newName">
+    /// The name the user has now.
+    /// </param>
+    /// <param name="result">
+    /// Receives what was changed and what was not.
+    /// </param>
+    internal void RenameOwner(string storageId, string oldName, string newName, RenameUserResultDto result)
+    {
+        using Opened? opened = Open(storageId, true, out string? openProblem);
+        if (opened == null)
+        {
+            if (openProblem != null)
+            {
+                result.NotChanged.Add(new RenameUserProblemDto { Storage = storageId, Reason = openProblem });
+            }
+
+            return;
+        }
+
+        ISecurityContext system = SystemSecurityContext.Instance;
+        RightsCheckingFileSystemBackend storage = opened.Rights;
+        for (int r = 0; r < opened.Roots.Count; r++)
+        {
+            Root root = opened.Roots[r];
+            string shownRoot = root.Name.Length == 0 ? string.Empty : root.Name + "/";
+
+            // The user's folder first, so the walk below sees the files at their new place.
+            string users = storage.CombinePath(root.Path, StorageLayout.UsersFolder);
+            string from = storage.CombinePath(users, oldName);
+            string to = storage.CombinePath(users, newName);
+            string shownFrom = shownRoot + StorageLayout.UsersFolder + "/" + oldName;
+            string shownTo = shownRoot + StorageLayout.UsersFolder + "/" + newName;
+            if (storage.DirectoryExists(system, from))
+            {
+                if (storage.DirectoryExists(system, to) || storage.FileExists(system, to))
+                {
+                    result.NotChanged.Add(new RenameUserProblemDto
+                    {
+                        Storage = storageId,
+                        Path = shownFrom,
+                        Reason = shownTo + " is already there, so " + shownFrom + " was left where it is.",
+                    });
+                }
+                else
+                {
+                    try
+                    {
+                        storage.MoveDirectory(system, from, to);
+                        result.FoldersMoved.Add(storageId + ": " + shownFrom + " -> " + shownTo);
+                    }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException)
+                    {
+                        result.NotChanged.Add(new RenameUserProblemDto { Storage = storageId, Path = shownFrom, Reason = "The folder could not be moved: " + e.Message });
+                    }
+                }
+            }
+
+            // Every file and folder below the root, one folder at a time.
+            List<string> folders = new List<string> { root.Path };
+            while (folders.Count > 0)
+            {
+                string folder = folders[folders.Count - 1];
+                folders.RemoveAt(folders.Count - 1);
+                List<string> entries = new List<string>();
+                try
+                {
+                    using IEnumerator<string> e = storage.EnumerateFileSystemEntries(system, folder).GetEnumerator();
+                    while (e.MoveNext())
+                    {
+                        entries.Add(e.Current);
+                    }
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException)
+                {
+                    result.NotChanged.Add(new RenameUserProblemDto { Storage = storageId, Path = Shown(storage, root, shownRoot, folder), Reason = "The folder could not be listed: " + e.Message });
+                    continue;
+                }
+
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    string entry = entries[i];
+                    if (storage.IsDirectory(system, entry))
+                    {
+                        folders.Add(entry);
+                    }
+
+                    RenameOneOwner(storage, entry, oldName, newName, storageId, Shown(storage, root, shownRoot, entry), result);
+                }
+            }
+        }
+    }
+
+    // Gives one file or folder the new owner name when its owner is the old one. One property write.
+    private static void RenameOneOwner(
+        RightsCheckingFileSystemBackend storage, string path, string oldName, string newName, string storageId, string shown, RenameUserResultDto result)
+    {
+        ISecurityContext system = SystemSecurityContext.Instance;
+        try
+        {
+            IDictionary<string, object>? stored = storage.GetObjectProperties(system, path);
+            if (stored == null
+                || stored.ContainsKey(FileRights.SintranAccessPropertyKey)
+                || !stored.TryGetValue(FileRights.OwnerPropertyKey, out object? owner)
+                || !(owner is string ownerName)
+                || !string.Equals(ownerName.Trim(), oldName, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            // The whole stored bag with only the owner changed, written in one go.
+            Dictionary<string, object> bag = new Dictionary<string, object>(stored);
+            bag[FileRights.OwnerPropertyKey] = newName;
+            storage.SetObjectProperties(system, path, bag);
+            result.OwnersChanged++;
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException || e is InvalidOperationException)
+        {
+            result.NotChanged.Add(new RenameUserProblemDto { Storage = storageId, Path = shown, Reason = "The owner could not be changed: " + e.Message });
+        }
+    }
+
+    // The path of an entry as the report shows it: relative to the top of the storage, with the root's name
+    // in front when the storage has more than one root.
+    private static string Shown(RightsCheckingFileSystemBackend storage, Root root, string shownRoot, string path)
+    {
+        string top = storage.GetFullPath(root.Path).Replace('\\', '/').TrimEnd('/');
+        string full = storage.GetFullPath(path).Replace('\\', '/');
+        string relative = full.StartsWith(top, StringComparison.OrdinalIgnoreCase) ? full.Substring(top.Length).TrimStart('/') : full;
+        return shownRoot + relative;
+    }
+
     private ISecurityContext RequestCaller()
     {
         System.Security.Claims.ClaimsPrincipal? user = HttpContext?.User;

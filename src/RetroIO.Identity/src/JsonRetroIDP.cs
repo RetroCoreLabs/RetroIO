@@ -232,6 +232,9 @@ namespace RetroIO.Identity
         /// <exception cref="System.ArgumentNullException">
         /// Thrown when <paramref name="user"/> is null.
         /// </exception>
+        /// <exception cref="System.InvalidOperationException">
+        /// Thrown when another user already has the username. The comparison ignores case.
+        /// </exception>
         public async ValueTask<bool> UpdateUserAsync(RetroUser user, CancellationToken ct = default)
         {
             if (user == null) throw new ArgumentNullException(nameof(user));
@@ -242,13 +245,34 @@ namespace RetroIO.Identity
                 if (!_users.ContainsKey(user.UserId))
                     return false;
 
-                // Update username index if username changed
+                // Update the username index if the username changed. GetUserAsync hands out the stored
+                // object itself, so a caller that changed Username on it leaves the stored name already
+                // changed: the old name is found in the index by the user's id, not by the stored name.
                 RetroUser existingUser = _users[user.UserId];
-                if (existingUser.Username != user.Username)
+                string newKey = user.Username.ToLowerInvariant();
+                if (_usernameIndex.TryGetValue(newKey, out Guid holder) && holder != user.UserId)
                 {
-                    _usernameIndex.Remove(existingUser.Username.ToLowerInvariant());
-                    _usernameIndex[user.Username.ToLowerInvariant()] = user.UserId;
+                    throw new InvalidOperationException($"Username '{user.Username}' already exists");
                 }
+
+                List<string> oldKeys = new List<string>();
+                using (Dictionary<string, Guid>.Enumerator e = _usernameIndex.GetEnumerator())
+                {
+                    while (e.MoveNext())
+                    {
+                        if (e.Current.Value == user.UserId && e.Current.Key != newKey)
+                        {
+                            oldKeys.Add(e.Current.Key);
+                        }
+                    }
+                }
+
+                for (int i = 0; i < oldKeys.Count; i++)
+                {
+                    _usernameIndex.Remove(oldKeys[i]);
+                }
+
+                _usernameIndex[newKey] = user.UserId;
 
                 // Re-index external identities
                 RemoveExternalIdentityIndexes(existingUser);
