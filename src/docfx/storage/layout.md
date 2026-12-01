@@ -36,8 +36,8 @@ The root is read when the server starts. A change is used after a restart.
 | Server | With `FileSystem:Root` set |
 |---|---|
 | TNFS | Serves the root. `/` shows `home` (the user's `tnfs` area), `shared`, `public` and the mapped folders. A client with no user sees `public` and the mapped folders. |
-| Econet | Serves the root as **one disc** (named by the Econet disc name, `RetroSrv` by default) whose `$` is the root. The home of each user is `$.users.<USER>.econet`. Like a real Acorn file server, `$` and the other users' folders can be reached; the rights decide what may be done there. |
-| COSMOS file server | PACK-ONE is the shared layout: `(BOB)FILE` is `users/BOB/cosmos/FILE`. Its users are the shared user store's users, with their passwords. The other packs (`Packs`) are unchanged. |
+| Econet | Serves the root as **one disc** (named by the Econet disc name, `RetroSrv` by default) whose `$` is the root. The home of each user is `$.users.<USER>.econet`. Like a real Acorn file server, `$` and the other users' folders can be reached; the rights decide what may be done there. `$.SHARED` is the user's own `users/<USER>/shared`: each user who opens it reaches their own. A real folder called `SHARED` at the top of the root is hidden for every named user. |
+| COSMOS file server | PACK-ONE is the shared layout: `(BOB)FILE` is `users/BOB/cosmos/FILE`. Its users are the shared user store's users, with their passwords. The pseudo-user `(SHARED)` is the caller's own `users/<USER>/shared`: `(SHARED)LETTER:SYMB` written by BOB is `users/BOB/shared/LETTER.SYMB`. A real user called SHARED cannot be reached there. The other packs (`Packs`) are unchanged. |
 | Management file browser | Shows the root. |
 
 ## The old settings still work

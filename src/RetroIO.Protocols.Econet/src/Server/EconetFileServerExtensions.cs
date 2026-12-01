@@ -34,6 +34,12 @@ namespace RetroIO.Protocols.Econet.Server;
 public static class EconetFileServerExtensions
 {
     /// <summary>
+    /// The name each user's own shared folder (users/USER/shared) has at the top of the disc on the storage
+    /// layout: `$.SHARED`. A real folder of that name at the top of the root is hidden for every named user.
+    /// </summary>
+    public const string SharedFolderName = "SHARED";
+
+    /// <summary>
     /// Registers the Econet file server services, the AUN address mapper, the UDP transport when enabled, and the hosted service that runs the server.
     /// </summary>
     /// <param name="services">
@@ -56,7 +62,11 @@ public static class EconetFileServerExtensions
         // The Econet file server reads/writes through EconetFileSystem, which may be a VFS-disc composite
         // when econet-config declares Discs[]. Default (back-compat) = the globally shared backend. The
         // composition root registers an override BEFORE this call, so TryAdd here does not clobber it.
-        services.TryAddSingleton(sp => new EconetFileSystem(sp.GetRequiredService<IFileSystemBackend>()));
+        // On the storage layout (one root, one disc) each user also sees their own shared folder,
+        // users/USER/shared, as $.SHARED (Ronny, 2026-12-01).
+        services.TryAddSingleton(sp => new EconetFileSystem(options.RootIsOneDisc
+            ? new SharedAreaFileSystemBackend(sp.GetRequiredService<IFileSystemBackend>(), options.RootDirectory, SharedFolderName, StorageLayout.SharedArea)
+            : sp.GetRequiredService<IFileSystemBackend>()));
 
         services.AddSingleton(sp =>
             new DiscCatalog(
@@ -69,9 +79,6 @@ public static class EconetFileServerExtensions
         {
             IFileSystemBackend fileSystem = sp.GetRequiredService<EconetFileSystem>().Backend;
             if (options.RootIsOneDisc)
-                FileServerBootstrap.EnsureSharedLayout(fileSystem, options.RootDirectory);
-            else
-                if (options.RootIsOneDisc)
                 FileServerBootstrap.EnsureSharedLayout(fileSystem, options.RootDirectory);
             else
                 FileServerBootstrap.EnsureLayout(fileSystem, options.RootDirectory, options.DiscName);

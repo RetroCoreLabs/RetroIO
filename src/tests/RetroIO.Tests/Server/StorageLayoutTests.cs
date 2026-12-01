@@ -186,6 +186,46 @@ public sealed class StorageLayoutTests
         Assert.That(System.Text.Json.JsonSerializer.Deserialize<StorageFolderSettings>(written)!.CheckRights, Is.False);
     }
 
+    /// <summary>
+    /// Ronny, 2026-12-01: each user's shared folder is visible inside every protocol. Econet shows it as
+    /// $.SHARED (the user's own users/NAME/shared), COSMOS as the pseudo-user (SHARED).
+    /// </summary>
+    [Test]
+    public void Shared_IsSeenAsDollarSharedInEconet_AndAsTheUserSharedInCosmos()
+    {
+        MockFileSystemBackend fs = new MockFileSystemBackend();
+        SharedAreaFileSystemBackend econetView = new SharedAreaFileSystemBackend(fs, Root, "SHARED", StorageLayout.SharedArea);
+        EconetUserDirectory users = EconetTestUsers.CreateDirectory(out IRetroIDP _);
+        DiscCatalog discs = new DiscCatalog(econetView, Root, "RetroSrv", true);
+        FileServerSessionManager sessions = new FileServerSessionManager(econetView, users, discs, Root, new StorageFolderSettings { Root = Root });
+        Assert.That(sessions.TryLogin(1, 1, "USER", string.Empty, out FileServerSession? user, out _, out _), Is.True);
+        Assert.That(sessions.TryLogin(1, 2, "SYST", string.Empty, out FileServerSession? syst, out _, out _), Is.True);
+
+        RetroIO.Protocols.Econet.FileServer.Paths.PathResolver paths = new RetroIO.Protocols.Econet.FileServer.Paths.PathResolver(econetView, discs, Root);
+        Assert.That(paths.TryResolve(user!, "$.SHARED", out string userShared, out _, out _), Is.True, "$.SHARED is there for the user");
+        econetView.WriteWholeFile(user!.Caller, userShared + "/NOTE", new byte[] { 1 });
+        Assert.That(fs.FileExists(SystemSecurityContext.Instance, Root + "/users/USER/shared/NOTE"), Is.True, "$.SHARED is the user's own users/USER/shared");
+        Assert.That(paths.TryResolve(syst!, "$.SHARED.NOTE", out _, out _, out _), Is.False, "another user's $.SHARED is their own folder");
+
+        bool listed = false;
+        using (System.Collections.Generic.IEnumerator<string> e = econetView.EnumerateFileSystemEntries(user.Caller, Root).GetEnumerator())
+        {
+            while (e.MoveNext())
+            {
+                listed |= string.Equals(fs.GetFileName(e.Current), "SHARED", StringComparison.Ordinal);
+            }
+        }
+
+        Assert.That(listed, Is.True, "*CAT of $ lists SHARED");
+
+        // COSMOS: (SHARED) is the calling user's shared folder.
+        FaUserFolders cosmos = XmsgFileServerStore.OverSharedLayout(fs, Root, name => true);
+        IFaFileStore? shared = cosmos.ForUser("SHARED", new UserSecurityContext("USER", "USER"));
+        Assert.That(shared, Is.Not.Null, "(SHARED) is a folder for a named user");
+        Assert.That(shared!.Create("LETTER:SYMB", out _), Is.EqualTo(FaStoreStatus.Ok));
+        Assert.That(fs.FileExists(SystemSecurityContext.Instance, Root + "/users/USER/shared/LETTER.SYMB"), Is.True);
+    }
+
     private static string? TargetOf(TnfsFolderView view, string name)
     {
         for (int i = 0; i < view.Count; i++)

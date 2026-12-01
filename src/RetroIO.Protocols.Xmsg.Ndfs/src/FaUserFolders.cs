@@ -234,6 +234,16 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         public IFaFileStore? ForUser(string? user, ISecurityContext caller)
         {
             ArgumentNullException.ThrowIfNull(caller);
+
+            // On the shared layout, (SHARED) is the caller's own shared folder, users/CALLER/shared, the
+            // folder every protocol sees (Ronny, 2026-12-01). A real user called SHARED is not reachable
+            // there.
+            if (_area != null && user != null && string.Equals(user, SharedPseudoUser, StringComparison.OrdinalIgnoreCase))
+            {
+                FolderFileStore? shared = SharedStore(caller);
+                return shared?.ForCaller(caller);
+            }
+
             FolderFileStore? own = OwnStore(user);
             if (own == null || _backend == null)
             {
@@ -242,6 +252,62 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             return own.ForCaller(caller);
+        }
+
+        /// <summary>
+        /// The user name COSMOS shows each user's own shared folder under on the shared layout: (SHARED).
+        /// </summary>
+        public const string SharedPseudoUser = "SHARED";
+
+        /// <summary>
+        /// Gets the store of the caller's own shared folder, users/CALLER/shared, made the first time.
+        /// </summary>
+        /// <param name="caller">
+        /// Who is asking; the folder is theirs.
+        /// </param>
+        /// <returns>
+        /// The store, or null when the caller has no user name that can be a folder name, or the user
+        /// store does not know the caller.
+        /// </returns>
+        private FolderFileStore? SharedStore(ISecurityContext caller)
+        {
+            string? name = caller.UserDisplayName?.Trim();
+            if (string.IsNullOrEmpty(name) || !IsValidUserName(name) || _backend == null
+                || ReferenceEquals(caller, SystemSecurityContext.Instance) || ReferenceEquals(caller, AnonymousSecurityContext.Instance))
+            {
+                return null;
+            }
+
+            if (_userExists == null || !_userExists(name))
+            {
+                return null;
+            }
+
+            string key = SharedPseudoUser + ":" + name;
+            lock (_gate)
+            {
+                if (_stores.TryGetValue(key, out FolderFileStore? known))
+                {
+                    return known;
+                }
+
+                ISecurityContext system = SystemSecurityContext.Instance;
+                string userFolder = _backend.CombinePath(_root, name);
+                if (!_backend.DirectoryExists(system, userFolder))
+                {
+                    _backend.CreateDirectory(system, userFolder);
+                }
+
+                string folder = _backend.CombinePath(userFolder, RetroIO.Server.Core.FileSystem.StorageLayout.SharedArea);
+                if (!_backend.DirectoryExists(system, folder))
+                {
+                    _backend.CreateDirectory(system, folder);
+                }
+
+                FolderFileStore store = new FolderFileStore(_backend, folder, _location + "/" + name + "/" + RetroIO.Server.Core.FileSystem.StorageLayout.SharedArea, MakeCaller(name));
+                _stores[key] = store;
+                return store;
+            }
         }
 
         /// <summary>
@@ -313,6 +379,12 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 {
                     users.Add(name);
                 }
+            }
+
+            // On the shared layout every named user also has (SHARED), their own shared folder.
+            if (_area != null && !users.Contains(SharedPseudoUser))
+            {
+                users.Add(SharedPseudoUser);
             }
 
             users.Sort(StringComparer.OrdinalIgnoreCase);
