@@ -103,8 +103,9 @@ public sealed class Level3SpaceChargingTests
     private EconetMessage PutByte(byte handle, byte value) =>
         _harness.HandleLoggedIn(FileServerOpcodes.PutByte, [], urd: handle, cwd: value);
 
+    // Function 13 as Level 3 CPSTAR reads it: the handle, 0 for the pointer, then the 3-byte value.
     private EconetMessage SetPointer(byte handle, int pointer) =>
-        _harness.Send(FileServerOpcodes.SetRandomAccessInfo, [handle, (byte)pointer, (byte)(pointer >> 8), (byte)(pointer >> 16), 0]);
+        _harness.Send(FileServerOpcodes.SetRandomAccessInfo, [handle, 0, (byte)pointer, (byte)(pointer >> 8), (byte)(pointer >> 16), 0]);
 
     private EconetMessage Close(byte handle) => _harness.Send(FileServerOpcodes.Close, [handle]);
 

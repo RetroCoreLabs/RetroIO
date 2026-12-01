@@ -10,6 +10,7 @@ using System.IO;
 using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
+using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Storage.Core;
 
@@ -89,16 +90,24 @@ public sealed class CopyCommand : IOsCliCommand
         // who copies, whoever owns the source: 0x5C "Insufficient space" when it does not fit, checked
         // before a file copied over gives its length back, as for a save.
         bool countSpace = call.Context.Configuration.Dialect == FileServerDialect.Level3;
-        long oldLength = 0;
-        if (call.Context.FileSystem.FileExists(call.Session!.Caller, destPath))
-            oldLength = call.Context.FileSystem.GetFileInfo(call.Session!.Caller, destPath)?.Length ?? 0;
-
         if (countSpace && !call.Context.Users.TryTakeSpace(call.Session!.RetroUserId, data.Length))
             return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
 
-        WriteAll(call.Context, call.Session!.Caller, destPath, data);
-        if (countSpace)
-            call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, oldLength);
+        // Written like a save: the data goes to a work file and only then takes the name (PRESERVE at
+        // the end of SAVE, Uade16), so an old file of the name stays until the copy is complete. A
+        // new name needs a free entry in its folder (RETAIN, CHZSZE); when that fails the copy's
+        // space goes back (SAVE label 90). An old file's length goes back when it is replaced (OBJCLR).
+        string workPath = Handlers.PreserveFile.WorkPathOf(destPath);
+        WriteAll(call.Context, call.Session!.Caller, workPath, data);
+        byte preserveError = Handlers.PreserveFile.Preserve(call.Context, call.Session!.Caller, workPath, destPath, countSpace ? call.Session!.RetroUserId : null);
+        if (preserveError != 0)
+        {
+            call.Context.FileSystem.DeleteFile(call.Session!.Caller, workPath);
+            if (countSpace)
+                call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, data.Length);
+
+            return FileServerReply.Error(preserveError, FolderSpace.ErrorText(preserveError));
+        }
 
         // The copy is owned by the user who made it.
         ObjectOwnership.SetOwner(call.Context, call.Session!, destPath);

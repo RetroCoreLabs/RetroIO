@@ -134,7 +134,24 @@ public sealed class Level3UserSpaceTests
         _harness.FileSystem.AddFile(UserDirectory + "/F", new byte[50]);
 
         Assert.That(Save("F", 70).Payload[1], Is.EqualTo(0x5C), "70 does not fit in 60, the old 50 is not counted first");
-        Assert.That(Save("F", 40).Payload[1], Is.EqualTo(0));
+        EconetMessage first = Save("F", 40);
+        Assert.That(first.Payload[1], Is.EqualTo(0));
+
+        // OBJCLR gives the old file back only after PRESERVE, at the end of the data (SAVE in Uade16).
+        Assert.That(ReadSpace("USER"), Is.EqualTo(20u), "60 - 40, the old file still there");
+        EconetMessage data = new EconetMessage
+        {
+            PacketType = RetroIO.Protocols.Econet.Protocol.Aun.AunPacketType.Unicast,
+            EconetPort = first.Payload[2],
+            Control = 0x80,
+            Sequence = 2,
+            Payload = new byte[40],
+            ClientAddress = System.Net.IPAddress.Loopback,
+            ClientPort = 50000,
+            ClientNet = 1,
+            ClientStation = 1,
+        };
+        Assert.That(new RetroIO.Protocols.Econet.FileServer.Handlers.BulkTransferHandler(_harness.Context).HandleData(data)!.Payload[1], Is.EqualTo(0));
         Assert.That(ReadSpace("USER"), Is.EqualTo(70u), "60 - 40 + 50");
     }
 

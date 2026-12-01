@@ -21,9 +21,12 @@ namespace RetroIO.Protocols.Econet.FileServer.Operations;
 /// is <c>0xFE</c>; an unknown or read-only channel is <c>0xDE</c>.
 /// </summary>
 /// <remarks>
-/// Migrated from <c>MiscOpcodeHandler.HandlePutBytes</c>, unchanged.
+/// Migrated from <c>MiscOpcodeHandler.HandlePutBytes</c>. Since 2026-12-01 it follows Level 3 PBYTES
+/// (Uade19) in three more places: the pointer moves past the data, the final reply is return code 0
+/// and the count, and the file's load and exec addresses and owner are left alone. The first reply is
+/// still RetroIO's own (BUGS.md).
 /// </remarks>
-public sealed class PutBytesOperation : IFileServerOperation
+public sealed class PutBytesOperation : IFileServerOperationWithFollowUp
 {
     /// <summary>
     /// Gets the fsop byte this operation serves: <see cref="FileServerOpcodes.PutBytes"/> (0x0B).
@@ -87,6 +90,14 @@ public sealed class PutBytesOperation : IFileServerOperation
         else
             open.Stream.Position = open.Cursor;
 
+        // Level 3 PBYTES: "Test specially for transfer of zero bytes ... Jump straight to final
+        // reply", so no data is waited for; FollowUp gives that final reply.
+        if (bytes == 0)
+        {
+            open.SyncCursorFromStream();
+            return FileServerReply.Success();
+        }
+
         context.BulkTransfers.RegisterSaveTransfer(new InboundSaveTransfer
         {
             ClientNet = request.ClientNet,
@@ -101,10 +112,34 @@ public sealed class PutBytesOperation : IFileServerOperation
             Username = string.Empty,
             Space = open.Space,
             StreamBelongsToHandle = true,
+            Handle = open,
         });
 
         open.Sequence = (byte)(request.Control & 0x01);
         open.SyncCursorFromStream();
         return FileServerReply.Success();
+    }
+
+    /// <summary>
+    /// Gives the final reply that follows the first one at once when the request asks for no bytes
+    /// (Level 3 PBYTES, label 70: return code 0 and a count of 0).
+    /// </summary>
+    /// <param name="call">
+    /// The same call <see cref="Execute"/> was given.
+    /// </param>
+    /// <param name="firstReply">
+    /// The reply <see cref="Execute"/> returned.
+    /// </param>
+    /// <returns>
+    /// The final reply for a request of no bytes that was taken, otherwise null.
+    /// </returns>
+    public byte[]? FollowUp(in FsOpCall call, byte[] firstReply)
+    {
+        ReadOnlySpan<byte> parameters = call.FsRequest.Parameters;
+        if (firstReply.Length < 2 || firstReply[1] != 0 || parameters.Length < 8)
+            return null;
+
+        int bytes = parameters[2] | (parameters[3] << 8) | (parameters[4] << 16);
+        return bytes == 0 ? FileServerReply.PutBytesComplete(0) : null;
     }
 }

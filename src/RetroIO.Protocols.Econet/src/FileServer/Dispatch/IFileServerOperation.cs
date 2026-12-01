@@ -120,3 +120,25 @@ public interface IFileServerOperation
     /// </returns>
     byte[] Execute(in FsOpCall call);
 }
+
+/// <summary>
+/// A file-server operation whose first reply can be followed at once by a second one, such as
+/// PutBytes (function 11) of no bytes, which Level 3 PBYTES (Uade19) answers with its first reply and
+/// then goes straight to its final reply.
+/// </summary>
+public interface IFileServerOperationWithFollowUp : IFileServerOperation
+{
+    /// <summary>
+    /// Gives the second reply that follows the first one, or null when none follows.
+    /// </summary>
+    /// <param name="call">
+    /// The same call <see cref="IFileServerOperation.Execute"/> was given.
+    /// </param>
+    /// <param name="firstReply">
+    /// The reply payload <see cref="IFileServerOperation.Execute"/> returned.
+    /// </param>
+    /// <returns>
+    /// The payload of the second reply, or null.
+    /// </returns>
+    byte[]? FollowUp(in FsOpCall call, byte[] firstReply);
+}

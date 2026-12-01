@@ -203,6 +203,25 @@ public static class FileServerErrors
     public const byte InvalidFunction = 0x85;
 
     /// <summary>
+    /// Error 0x41, a function 27 folder size of 0 or more than 26 blocks (DRERRP, MODDIR+1, "cdir too
+    /// big", CDIRFN in Uade17A). Level 3 has no text for it in ERRTAB, so it is sent as "F.S. Error 41".
+    /// </summary>
+    public const byte CdirTooBig = 0x41;
+
+    /// <summary>
+    /// Error 0x6D, function 13 asked to set something other than the pointer (0) or the extent (1)
+    /// (RDERRM, MODRND+&amp;0D, RDSTAR in Rman02). Level 3 has no text for it in ERRTAB, so it is sent as
+    /// "F.S. Error 6D".
+    /// </summary>
+    public const byte BadSetArgs = 0x6D;
+
+    /// <summary>
+    /// Error 0xB3, "Dir. full": a folder that has to grow for a new entry is already as big as Level 3
+    /// makes one (DRERRM, EXTER0-&amp;D, CHZSZE in Uade0EA).
+    /// </summary>
+    public const byte DirFull = 0xB3;
+
+    /// <summary>
     /// Error 0xFF, unsupported. Not a Level 3 number: RetroIO uses it for its own calls it does not do.
     /// </summary>
     public const byte Unsupported = 0xFF;

@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
@@ -156,6 +157,23 @@ public sealed class InboundSaveTransfer
     /// when the transfer ends. A save owns its stream and closes it.
     /// </summary>
     public bool StreamBelongsToHandle { get; init; }
+    /// <summary>
+    /// Gets the open file a random access write (function 11) goes to, or null for a save. Its pointer
+    /// is moved past the data when the transfer ends, as Level 3 RDPBTS (Rman04) moves RTCSFP.
+    /// </summary>
+    public OpenFileHandle? Handle { get; init; }
+    /// <summary>
+    /// Gets the host path the data of a save is written to until all of it is in, or null when the
+    /// data goes straight to <see cref="UnixPath"/>. Level 3 SAVE (Uade16) writes into new disc space
+    /// and puts the file in its folder (PRESERVE) only after the data, so an old file of that name is
+    /// kept until then.
+    /// </summary>
+    public string? WorkPath { get; init; }
+    /// <summary>
+    /// Gets what is done when the station's transfers are dropped before this one ended (a logoff):
+    /// Level 3 SAVE label 90 frees the space it took.
+    /// </summary>
+    public Action<InboundSaveTransfer>? Abandoned { get; init; }
     /// <summary>
     /// Gets the user whose space a save took its length from, or null when no space was taken (the Pi
     /// Econet Bridge dialect, or a random access write). A save that fails gives the length back.
@@ -417,6 +435,7 @@ public sealed class BulkTransferManager
                         transfer.Stream.Dispose();
                     _saveTransfers[port] = null;
                     ReleasePort((byte)port);
+                    transfer.Abandoned?.Invoke(transfer);
                 }
             }
         }

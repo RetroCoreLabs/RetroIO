@@ -10,6 +10,7 @@ using System.IO;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Paths;
+using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Storage.Core;
 
@@ -94,6 +95,18 @@ public sealed class RenameCommand : IOsCliCommand
             // Level 3 RENAME (Uade18): when the two names differ the new one must NOT exist, or the
             // answer is RNAMQQ 0xB0 "Bad Rename".
             return FileServerReply.Error(FileServerErrors.BadRename, "Bad Rename");
+        }
+
+        // RENAME (Uade18) preserves the new name first ("3) Preserve name B with details of A") and only
+        // then takes the old entry out, so the new name needs a free entry in its folder, even when
+        // both names are in the same folder. A full folder grows (RETAIN and CHZSZE in Uade0EA),
+        // charged to the user of the call; when it cannot, nothing is moved.
+        bool known = call.Context.FileSystem.FileExists(caller, fromPath) || call.Context.FileSystem.DirectoryExists(caller, fromPath);
+        if (known)
+        {
+            byte roomError = FolderSpace.MakeRoomForEntry(call.Context, call.Session!.Caller, Handlers.PreserveFile.FolderOf(toPath), call.Session!.RetroUserId);
+            if (roomError != 0)
+                return FileServerReply.Error(roomError, FolderSpace.ErrorText(roomError));
         }
 
         // Through the backend: the paths belong to it and need not be paths on the host disk.

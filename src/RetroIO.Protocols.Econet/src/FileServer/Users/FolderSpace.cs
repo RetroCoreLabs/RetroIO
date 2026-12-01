@@ -5,6 +5,11 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Protocols.Econet.FileServer.Configuration;
+using RetroIO.Protocols.Econet.FileServer.Metadata;
+using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Storage.Core;
+
 namespace RetroIO.Protocols.Econet.FileServer.Users;
 
 /// <summary>
@@ -39,8 +44,141 @@ public static class FolderSpace
     /// </summary>
     public const int MostBlocks = 26;
 
+    /// <summary>
+    /// The largest folder Level 3 makes: MAXDIR (Uade02), the high byte of the end of a folder of 255
+    /// entries plus one, times 256, which is 0x1A00 bytes.
+    /// </summary>
+    public const int LargestFolder = 0x1A00;
+
     private const int HeaderSize = 17;
     private const int EntrySize = 26;
+    private const int BlockSize = 256;
+
+    /// <summary>
+    /// How many entries a folder of <paramref name="size"/> bytes holds besides the parent entry: the
+    /// whole entries between the header and the trailing sequence number, less the parent entry MAKDIR
+    /// puts first (Uade0E, "Make dummy unchained first entry for parent ptr").
+    /// </summary>
+    /// <param name="size">
+    /// The folder's size in bytes, as MAKDIR, FORMAT or CHZSZE left it.
+    /// </param>
+    /// <returns>
+    /// The number of entries; 18 for a 512-byte folder.
+    /// </returns>
+    public static int EntriesThatFit(int size)
+    {
+        return ((size - HeaderSize - 1) / EntrySize) - 1;
+    }
+
+    /// <summary>
+    /// The size a full folder grows to when an entry is added, as CHZSZE (Uade0EA) and FORMAT (Uade0E)
+    /// do it, or -1 when it may not grow.
+    /// </summary>
+    /// <remarks>
+    /// CHZSZE takes the folder's whole blocks and adds one (DIRTMP := blocks * BLKSZE + BLKSZE). More
+    /// than MAXDIR is DRERRM 0xB3 "Dir. full". MAPMAN.CHANGESIZE makes the folder that big, then FORMAT
+    /// puts a free entry at every 26 bytes from the old trailing sequence number (CRNTEN := size - 1)
+    /// while the entry ends before the new last byte (DIRTMP := size - DRENSZ - 1), and cuts the
+    /// folder to the end of the last one plus the trailing sequence number with a second
+    /// MAPMAN.CHANGESIZE. The blocks of the folder are its size rounded up to a whole block, as the
+    /// disc map keeps whole blocks (SINSZE gives them in ARGE).
+    /// </remarks>
+    /// <param name="size">
+    /// The folder's size now.
+    /// </param>
+    /// <returns>
+    /// The size after FORMAT, or -1 for DRERRM.
+    /// </returns>
+    public static int GrownSize(int size)
+    {
+        int asked = TemporarySize(size);
+        if (asked > LargestFolder)
+            return -1;
+
+        // FORMAT: entries at size - 1, size - 1 + 26, ... while each start is at most asked - 27.
+        int entries = ((asked - EntrySize - size) / EntrySize) + 1;
+        return size + (entries * EntrySize);
+    }
+
+    /// <summary>
+    /// The size CHZSZE asks MAPMAN.CHANGESIZE for before FORMAT cuts the folder: its whole blocks plus one.
+    /// </summary>
+    /// <param name="size">
+    /// The folder's size now.
+    /// </param>
+    /// <returns>
+    /// The size in bytes.
+    /// </returns>
+    public static int TemporarySize(int size)
+    {
+        int blocks = (size + BlockSize - 1) / BlockSize;
+        return (blocks * BlockSize) + BlockSize;
+    }
+
+    /// <summary>
+    /// Makes room for one new entry in a folder, as Level 3 RETAIN (Uade0EA) does when the folder has
+    /// no free entry left: CHZSZE grows it and both of its size changes are charged to the user of the
+    /// call (JUSINF in Uade03). A folder with a free entry, a folder with no stored size, and the Pi
+    /// Econet Bridge dialect take nothing.
+    /// </summary>
+    /// <param name="context">
+    /// The file server context.
+    /// </param>
+    /// <param name="caller">
+    /// Who reads and writes the folder's stored size.
+    /// </param>
+    /// <param name="folderPath">
+    /// The host path of the folder the entry goes into.
+    /// </param>
+    /// <param name="userId">
+    /// The user of the call, who is charged.
+    /// </param>
+    /// <returns>
+    /// 0 when there is room; 0xB3 "Dir. full" when the folder is as big as Level 3 makes one; or 0x5C
+    /// "Insufficient space" when the user's space is too small for the growth.
+    /// </returns>
+    public static byte MakeRoomForEntry(FileServerContext context, ISecurityContext caller, string folderPath, Guid userId)
+    {
+        if (context.Configuration.Dialect != FileServerDialect.Level3)
+            return 0;
+
+        // A folder not made through this file server has no stored size, so its growth cannot be
+        // worked out (BUGS.md).
+        int size = AcornAttributeStore.ReadFolderSize(context.FileSystem, caller, folderPath);
+        if (size <= 0)
+            return 0;
+
+        if (CatalogueEnumerator.CountEntries(context.FileSystem, caller, folderPath) < EntriesThatFit(size))
+            return 0;
+
+        int grown = GrownSize(size);
+        if (grown < 0)
+            return FileServerErrors.DirFull;
+
+        // CHZSZE: the first MAPMAN.CHANGESIZE must fit whole; 5C when it does not, and nothing changes.
+        int asked = TemporarySize(size);
+        if (!context.Users.TryChangeSpace(userId, size, asked))
+            return FileServerErrors.InsufficientSpace;
+
+        // FORMAT's MAPMAN.CHANGESIZE makes it smaller, which always fits.
+        context.Users.TryChangeSpace(userId, asked, grown);
+        AcornAttributeStore.WriteFolderSize(context.FileSystem, caller, folderPath, grown);
+        return 0;
+    }
+
+    /// <summary>
+    /// The text Level 3's ERRTAB gives an error <see cref="MakeRoomForEntry"/> returns.
+    /// </summary>
+    /// <param name="error">
+    /// 0xB3 or 0x5C.
+    /// </param>
+    /// <returns>
+    /// "Dir. full" or "Insufficient space".
+    /// </returns>
+    public static string ErrorText(byte error)
+    {
+        return error == FileServerErrors.DirFull ? "Dir. full" : "Insufficient space";
+    }
 
     /// <summary>
     /// Tells whether Level 3 accepts a folder of this many blocks (CDIRFN: not 0, not above 26).

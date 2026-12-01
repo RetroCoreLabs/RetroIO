@@ -51,7 +51,7 @@ internal sealed class RandomAccessInfoFsopTests : FsopProtocolTestBase
     {
         LoginAdmin();
 
-        // Needs 5 bytes (handle + 32-bit cursor); 3 is malformed.
+        // Needs 5 bytes (handle, what to set, 3-byte value); 3 is malformed.
         EconetMessage reply = Harness.Send(FileServerOpcodes.SetRandomAccessInfo, [5, 0, 0]);
 
         AssertErrorCode(reply, FileServerErrors.BadCommand);

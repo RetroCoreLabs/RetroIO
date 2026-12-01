@@ -223,10 +223,8 @@ public sealed class FileIoCommandHandler
 
         // The user's space: Level 3 MPCRSP (Uade10) takes the new length from the saver's free space
         // and answers MPERRN 0x5C "Insufficient space" when it does not fit. That check comes before
-        // RETAIN gives back the space of a file saved over, so the old file does not help the new one fit.
-        long oldLength = 0;
-        if (_context.FileSystem.FileExists(caller, unixPath))
-            oldLength = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
+        // OBJCLR gives back the space of a file saved over, which happens only after PRESERVE at the
+        // end (SAVE in Uade16), so the old file does not help the new one fit.
 
         // The Pi Econet Bridge dialect keeps no per-user space (its manual: "One function not
         // implemented is user quotas"), so nothing is taken or given back there.
@@ -247,13 +245,22 @@ public sealed class FileIoCommandHandler
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.DiscFull, "Disc full"));
         }
 
-        if (countSpace)
-            _context.Users.GiveBackSpace(session.RetroUserId, oldLength);
-
+        Guid? spaceUser = countSpace ? session.RetroUserId : null;
         if (length <= 0)
         {
-            using (FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write))
+            // No data: SAVE goes straight to PRESERVE (label 70), so the empty file takes its name now.
+            // A new name needs a free entry in its folder (RETAIN, CHZSZE); an old file is replaced
+            // and its length given back (OBJCLR).
+            string emptyWork = PreserveFile.WorkPathOf(unixPath);
+            using (FileStream stream = _context.FileSystem.OpenFile(caller, emptyWork, FileMode.Create, FileAccess.Write))
             {
+            }
+
+            byte preserveError = PreserveFile.Preserve(_context, caller, emptyWork, unixPath, spaceUser);
+            if (preserveError != 0)
+            {
+                _context.FileSystem.DeleteFile(caller, emptyWork);
+                return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(preserveError, FolderSpace.ErrorText(preserveError)));
             }
 
             // The user who saves a file becomes its owner.
@@ -302,7 +309,11 @@ public sealed class FileIoCommandHandler
         if (!_context.BulkTransfers.TryAllocatePort(out byte bulkPort))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.TooManyOpenFiles, "Too many open files"));
 
-        FileStream saveStream = _context.FileSystem.OpenFile(caller, unixPath, FileMode.Create, FileAccess.Write);
+        // The data goes to a work file beside the file; PRESERVE moves it to the name when all of it
+        // is in (SAVE label 70), so an old file of the name stays as it was until then.
+        string workPath = PreserveFile.WorkPathOf(unixPath);
+        FileStream saveStream = _context.FileSystem.OpenFile(caller, workPath, FileMode.Create, FileAccess.Write);
+        FileServerContext context = _context;
         _context.BulkTransfers.RegisterSaveTransfer(new InboundSaveTransfer
         {
             Caller = caller,
@@ -320,7 +331,9 @@ public sealed class FileIoCommandHandler
             ExecAddress = exec,
             Username = session.Username,
             OwnerId = session.UserIndex,
-            SpaceUser = countSpace ? session.RetroUserId : null,
+            SpaceUser = spaceUser,
+            WorkPath = workPath,
+            Abandoned = dropped => BulkTransferHandler.DropSave(context, dropped),
         });
 
         return Reply(request, fsRequest.ReplyPort, FileServerReply.SaveSetup(bulkPort, _context.Configuration.SaveWindow));
@@ -377,11 +390,17 @@ public sealed class FileIoCommandHandler
         // A file the open makes is FICRFL (Uade18): MAPMAN.CREATESPACE of FIFLSZ, 0x400 bytes, taken
         // from the user's space, 0x5C "Insufficient space" when it does not fit. A file that is there
         // holds its length. Reading only, or the Pi Econet Bridge dialect, counts nothing.
+        // An open for update that need not find the file always makes a new one (FIND in Uade18 calls
+        // FICRFL whenever both request bytes are 0), and its PRESERVE puts it in the folder at once,
+        // so an old file of that name is replaced here and OBJCLR gives its length back to the user
+        // of the call. A new name needs a free entry in the folder (RETAIN, CHZSZE).
         RandomAccessSpace? space = null;
         bool madeByTheOpen = false;
+        long replacedLength = 0;
         if (!readOnly && _context.Configuration.Dialect == FileServerDialect.Level3)
         {
-            if (_context.FileSystem.FileExists(caller, unixPath))
+            bool exists = _context.FileSystem.FileExists(caller, unixPath);
+            if (mustExist && exists)
             {
                 space = new RandomAccessSpace(_context.Users, session.RetroUserId, _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0);
             }
@@ -390,6 +409,21 @@ public sealed class FileIoCommandHandler
                 space = new RandomAccessSpace(_context.Users, session.RetroUserId, 0);
                 if (!space.TryChangeSize(RandomAccessSpace.NewFileSize))
                     return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
+
+                if (exists)
+                {
+                    replacedLength = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
+                }
+                else
+                {
+                    byte roomError = FolderSpace.MakeRoomForEntry(_context, session.Caller, PreserveFile.FolderOf(unixPath), session.RetroUserId);
+                    if (roomError != 0)
+                    {
+                        // FICRFL frees the space it took when its PRESERVE fails.
+                        space.TryChangeSize(0);
+                        return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(roomError, FolderSpace.ErrorText(roomError)));
+                    }
+                }
 
                 madeByTheOpen = true;
             }
@@ -421,6 +455,8 @@ public sealed class FileIoCommandHandler
         }
 
         opened.Space = space;
+        if (replacedLength > 0)
+            _context.Users.GiveBackSpace(session.RetroUserId, replacedLength);
 
         // The reply carries the handle as a bit mask unless ManyHandle is set.
         byte[] payload = [0, 0, AcornFileHandles.MulHandle(handle, _context.Configuration.ManyHandles)];
@@ -513,17 +549,33 @@ public sealed class FileIoCommandHandler
         ISecurityContext caller = session.CwdOwnerStanding ? session.Caller : session.PublicCaller;
         bool existed = _context.FileSystem.DirectoryExists(caller, unixPath);
 
-        // The maker's space: the first byte is the number of blocks (CDIRFN in Uade17A); MAKDIR takes
-        // them and FORMAT keeps the formatted size (see FolderSpace), 0x5C "Insufficient space" when
-        // they do not fit. A size Level 3 refuses (0 or above 26) is not charged; that refusal is not
-        // made here (BUGS.md). The Pi Econet Bridge dialect counts no space.
+        // The first byte is the number of blocks. CDIRFN (Uade17A) refuses 0 ("zero is a silly
+        // number") and 27 or more (CMPIM (:MSB:MAXDIR)+1) with DRERRP 0x41, before anything is made;
+        // ERRTAB has no text for it, so LOOKER (Uade20) sends "F.S. Error 41". Only in the Level 3
+        // dialect: the Pi Econet Bridge one makes the folder whatever the size, as RetroIO did before.
         int blocks = fsRequest.Parameters.Length > 0 ? fsRequest.Parameters[0] : 0;
-        bool countSpace = !existed
-            && _context.Configuration.Dialect == FileServerDialect.Level3
-            && FolderSpace.IsLevel3Size(blocks);
+        bool level3 = _context.Configuration.Dialect == FileServerDialect.Level3;
+        if (level3 && !FolderSpace.IsLevel3Size(blocks))
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.CdirTooBig, "F.S. Error 41"));
+
+        // The maker's space: MAKDIR takes the blocks and FORMAT keeps the formatted size (see
+        // FolderSpace), 0x5C "Insufficient space" when they do not fit. Then the new folder's entry
+        // goes into its parent, which may have to grow (RETAIN, CHZSZE); when that fails MAKDIR frees
+        // the new folder's space (DELB). The Pi Econet Bridge dialect counts no space.
+        bool countSpace = !existed && level3;
         int folderSize = 0;
         if (countSpace && !FolderSpace.TryTakeForNewFolder(_context.Users, session.RetroUserId, blocks, out folderSize))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
+
+        if (countSpace)
+        {
+            byte roomError = FolderSpace.MakeRoomForEntry(_context, session.Caller, PreserveFile.FolderOf(unixPath), session.RetroUserId);
+            if (roomError != 0)
+            {
+                _context.Users.GiveBackSpace(session.RetroUserId, folderSize);
+                return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(roomError, FolderSpace.ErrorText(roomError)));
+            }
+        }
 
         try
         {

@@ -162,9 +162,10 @@ public sealed class Level3ErrorNumbersTests
         _harness.FileSystem.AddFile(InUser("RO"), new byte[] { 1, 2 });
         byte handle = OpenHandle("RO", readOnly: true);
 
-        EconetMessage atEnd = _harness.Send(FileServerOpcodes.SetRandomAccessInfo, new byte[] { handle, 2, 0, 0, 0 });
+        // Function 13 as CPSTAR reads it: handle, 0 for the pointer, then the 3-byte value.
+        EconetMessage atEnd = _harness.Send(FileServerOpcodes.SetRandomAccessInfo, new byte[] { handle, 0, 2, 0, 0 });
         Assert.That(atEnd.Payload[1], Is.EqualTo(0), "the pointer may be set to the size (RDSTAR)");
-        AssertError(_harness.Send(FileServerOpcodes.SetRandomAccessInfo, new byte[] { handle, 3, 0, 0, 0 }), 0xB7, "Outside file");
+        AssertError(_harness.Send(FileServerOpcodes.SetRandomAccessInfo, new byte[] { handle, 0, 3, 0, 0 }), 0xB7, "Outside file");
     }
 
     [Test]

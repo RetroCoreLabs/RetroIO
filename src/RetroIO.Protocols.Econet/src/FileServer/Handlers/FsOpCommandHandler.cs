@@ -73,7 +73,30 @@ public sealed class FsOpCommandHandler
             return Wrap(request, fsRequest, FileServerReply.Error(FileServerErrors.InsufficientPrivilege, "Insufficient privilege"));
 
         FsOpCall call = new FsOpCall(request, fsRequest, session, _context);
-        return Wrap(request, fsRequest, operation.Execute(in call));
+        byte[] payload = operation.Execute(in call);
+        EconetMessage reply = Wrap(request, fsRequest, payload);
+        if (operation is not IFileServerOperationWithFollowUp withFollowUp)
+            return reply;
+
+        // A second reply that goes out straight after the first, on the same reply port.
+        byte[]? second = withFollowUp.FollowUp(in call, payload);
+        if (second == null)
+            return reply;
+
+        return new EconetMessage
+        {
+            PacketType = reply.PacketType,
+            EconetPort = reply.EconetPort,
+            Control = reply.Control,
+            Sequence = reply.Sequence,
+            Payload = reply.Payload,
+            ClientAddress = reply.ClientAddress,
+            ClientPort = reply.ClientPort,
+            ClientNet = reply.ClientNet,
+            ClientStation = reply.ClientStation,
+            Transport = reply.Transport,
+            FollowUp = Wrap(request, fsRequest, second),
+        };
     }
 
     // Opcode-aware AUN framing: a successful GetObjectInfo (0x12) reply must go out with ctrl=0, all

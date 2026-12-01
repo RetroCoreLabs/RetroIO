@@ -710,6 +710,36 @@ public static class FileServerReply
     }
 
     /// <summary>
+    /// Builds the final reply of a random access write (function 11) that went well, as Level 3
+    /// PBYTES (Uade19, label 70) sends it.
+    /// </summary>
+    /// <remarks>
+    /// PBYTES sets the command code and the return code to 0, puts the count asked for (always the
+    /// count written when there was no error) in MIDTX+1 to MIDTX+3, low byte first, a zero in MIDTX+4,
+    /// and sends five bytes after the header (TXHDR+5). It never sets MIDTX+0, which its own comment
+    /// calls undefined; RetroIO sends 0 there (BUGS.md).
+    /// </remarks>
+    /// <param name="count">
+    /// The number of bytes the request asked for. The low 3 bytes are written.
+    /// </param>
+    /// <returns>
+    /// The reply payload, 7 bytes.
+    /// </returns>
+    public static byte[] PutBytesComplete(long count)
+    {
+        return
+        [
+            0,
+            0,
+            0,
+            (byte)count,
+            (byte)(count >> 8),
+            (byte)(count >> 16),
+            0,
+        ];
+    }
+
+    /// <summary>
     /// Builds the final reply of a read bytes request.
     /// </summary>
     /// <param name="eof">

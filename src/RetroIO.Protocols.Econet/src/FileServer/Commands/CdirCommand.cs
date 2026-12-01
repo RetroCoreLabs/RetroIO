@@ -91,6 +91,18 @@ public sealed class CdirCommand : IOsCliCommand
         if (countSpace && !FolderSpace.TryTakeForNewFolder(call.Context.Users, call.Session!.RetroUserId, FolderSpace.CdirBlocks, out folderSize))
             return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
 
+        // The new folder's entry goes into its parent, which may have to grow (RETAIN and CHZSZE in
+        // Uade0EA); when that fails MAKDIR frees the new folder's space (DELB) and no folder is made.
+        if (countSpace)
+        {
+            byte roomError = FolderSpace.MakeRoomForEntry(call.Context, call.Session!.Caller, Handlers.PreserveFile.FolderOf(unixPath), call.Session!.RetroUserId);
+            if (roomError != 0)
+            {
+                call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, folderSize);
+                return FileServerReply.Error(roomError, FolderSpace.ErrorText(roomError));
+            }
+        }
+
         // Owner or public by the path typed: from $ even the owner's own folder is public, and public may not create.
         try
         {

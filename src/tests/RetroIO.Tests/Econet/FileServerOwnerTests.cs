@@ -570,7 +570,8 @@ public sealed class FileServerOwnerTests
     {
         _harness.LoginAsUser();
 
-        byte[] reply = _harness.Send(FileServerOpcodes.CreateDir, [0, (byte)'N', (byte)'E', (byte)'W', 13]).Payload;
+        // Size 2, as *CDIR asks: Level 3 refuses 0 (CDIRFN, F.S. Error 41).
+        byte[] reply = _harness.Send(FileServerOpcodes.CreateDir, [2, (byte)'N', (byte)'E', (byte)'W', 13]).Payload;
 
         Assert.That(reply[1], Is.EqualTo(0));
         Assert.That(OwnerOf(UserDirectory + "/NEW"), Is.EqualTo(LoggedInUserIndex()));
@@ -583,7 +584,7 @@ public sealed class FileServerOwnerTests
         _harness.FileSystem.AddDirectory(UserDirectory + "/OLD");
         AcornAttributeStore.WriteOwnership(_harness.FileSystem, SystemSecurityContext.Instance, UserDirectory + "/OLD", OtherUser, 0);
 
-        _harness.Send(FileServerOpcodes.CreateDir, [0, (byte)'O', (byte)'L', (byte)'D', 13]);
+        _harness.Send(FileServerOpcodes.CreateDir, [2, (byte)'O', (byte)'L', (byte)'D', 13]);
 
         Assert.That(OwnerOf(UserDirectory + "/OLD"), Is.EqualTo(OtherUser));
     }

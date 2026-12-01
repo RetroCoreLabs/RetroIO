@@ -37,6 +37,11 @@ internal static class CatalogueEnumerator
                 if (AcornAttributeStore.IsStoreName(name))
                     continue;
 
+                // The work file of a save still coming in is not in the folder yet: Level 3 puts a saved
+                // file in its folder only when all its data is in (PRESERVE in SAVE, Uade16).
+                if (Handlers.PreserveFile.IsWorkName(name))
+                    continue;
+
                 names.Add(name);
             }
         }
