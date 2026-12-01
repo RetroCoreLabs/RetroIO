@@ -33,7 +33,7 @@ Two things in here are more careful than the protocol requires, on purpose:
   authentication is the host's policy rather than the protocol's. In RetroServer a login by name is
   checked against the user's own TNFS password (never the main one, since TNFS sends it as plain
   text) and allowed address ranges; a mount with no user name is read-only, or refused when
-  `AllowAnonymous` is off. See [Who may log in to the TNFS server](../docfx/tnfs/logins.md).
+  `AllowAnonymous` is off. See "Who may log in to the TNFS server" in the TNFS section of the documentation site.
 - **Testing without a network**: `InMemoryTransport` gives bidirectional channels, so the protocol can be
   driven fast and deterministically.
 - Serving over TCP as well as UDP — `ITransport` has both.
