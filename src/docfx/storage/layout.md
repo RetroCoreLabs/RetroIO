@@ -108,9 +108,14 @@ user must be renamed with the management action `POST api/v1/users/{userId}/rena
 store alone. The action:
 
 1. refuses the new name when any user already has it, in any case (answer 409), and changes nothing;
-2. renames the user in the user store (a display name that was just the old name follows it);
+2. renames the user in the user store (a display name that was just the old name follows it), and in
+   the user's saved Econet home and library paths changes each path element that is the old name, in
+   any case, to the new name (`:RetroFS.$.users.bob.econet` becomes `:RetroFS.$.users.robert.econet`;
+   `$.Library.bobby` is left alone);
 3. on every storage (the shared storage, each volume, each Econet disc, each COSMOS pack) moves
-   `users/<OLD>` to `users/<NEW>`, unless `users/<NEW>` is already there;
+   `users/<OLD>` to `users/<NEW>`, unless `users/<NEW>` is already there. In a COSMOS folder pack,
+   whose users are the folders at its top, the top folder `<OLD>` moves to `<NEW>` as well; a pack
+   that is a disk image keeps its own layout;
 4. on the same storages gives every file and folder whose owner is the old name the new name, in the
    `.xat` side file on a folder of this computer, or in the property store of any other storage.
 

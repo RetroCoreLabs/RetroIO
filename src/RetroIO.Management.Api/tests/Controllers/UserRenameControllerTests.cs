@@ -9,6 +9,11 @@ using Microsoft.AspNetCore.Mvc;
 using RetroIO.Identity;
 using RetroIO.Management.Api.Controllers;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Econet.FileServer.Users;
+using RetroIO.Protocols.Xmsg.Ndfs;
+using RetroIO.Server.Hosting;
+using RetroIO.Server.Hosting.Configuration;
+using RetroIO.Storage.Ndfs.Drivers;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Providers;
@@ -118,5 +123,41 @@ public class UserRenameControllerTests
         Assert.That(OwnerOf("public/game.atr"), Is.EqualTo("bob"));
         Assert.That((await _idp.GetUserByUsernameAsync("bob"))?.UserId, Is.EqualTo(bob));
         Assert.That(Directory.Exists(Path.Combine(_root, "users", "bob")), Is.True);
+    }
+
+    /// <summary>
+    /// Ronny's answers of 2026-12-01: the rename also moves the user's top folder in a COSMOS folder pack,
+    /// and rewrites the old name in the saved Econet home and library paths (only the element that is the name).
+    /// </summary>
+    [Test]
+    public async Task Rename_MovesTheCosmosPackFolder_AndRewritesTheEconetPaths()
+    {
+        string folder = Path.Combine(_top, "cosmos");
+        Directory.CreateDirectory(Path.Combine(folder, "BOB"));
+        File.WriteAllText(Path.Combine(folder, "BOB", "S.SYMB"), "text");
+        XmsgPackSetting setting = new XmsgPackSetting { Folder = folder, NameOverride = "PACK-ONE", Security = true };
+        ImageCache cache = new ImageCache(Path.Combine(_top, "image-cache"));
+        XmsgFileServerStore.DisposeAll owned = new XmsgFileServerStore.DisposeAll();
+        FaPack pack = XmsgFileServerStore.OpenPack(setting, 0, Path.Combine(_top, "fa-cache"), cache, null, null, owned, null);
+        FaPackSet packs = new FaPackSet(name => true);
+        packs.Add(pack);
+        List<CosmosPackOrigin> origins = new List<CosmosPackOrigin> { new CosmosPackOrigin(pack.Name, setting, owned) };
+        using CosmosPackHost host = new CosmosPackHost(packs, origins, Path.Combine(_top, "fa-cache"), cache, null);
+
+        RetroUser user = new RetroUser { Username = "bob" };
+        user.Metadata[EconetMetadataKeys.Home] = ":RetroFS.$.users.BOB.econet";
+        user.Metadata[EconetMetadataKeys.Lib] = ":RetroFS.$.Library.bobby";
+        Guid bob = await _idp.CreateUserAsync(user);
+
+        UserRenameController controller = new UserRenameController(_idp, null, _settings, _shared, null, null, host, _data, _data);
+        ActionResult<ApiResponse<RenameUserResultDto>> answer = await controller.Rename(bob.ToString(), new RenameUserRequest { NewName = "robert" });
+
+        Assert.That(answer.Result, Is.InstanceOf<OkObjectResult>());
+        Assert.That(File.Exists(Path.Combine(folder, "robert", "S.SYMB")), Is.True, "the pack's top folder BOB is now robert");
+        Assert.That(Directory.Exists(Path.Combine(folder, "BOB")), Is.False);
+        RetroUser? renamed = await _idp.GetUserAsync(bob);
+        Assert.That(renamed!.Metadata[EconetMetadataKeys.Home], Is.EqualTo(":RetroFS.$.users.robert.econet"));
+        Assert.That(renamed.Metadata[EconetMetadataKeys.Lib], Is.EqualTo(":RetroFS.$.Library.bobby"), "only a whole element that is the name changes");
+        owned.Dispose();
     }
 }

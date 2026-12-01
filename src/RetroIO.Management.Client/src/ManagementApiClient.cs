@@ -497,7 +497,9 @@ public sealed class ManagementApiClient : IDisposable
 
     /// <summary>
     /// Gives a user a new name everywhere: in the user store, as the owner of every file and folder they own
-    /// on every storage, and as the name of their own folder (users/OLD is moved to users/NEW).
+    /// on every storage, and as the name of their own folder (users/OLD is moved to users/NEW, and the top
+    /// folder OLD of each COSMOS folder pack to NEW). The old name is also changed in the user's saved Econet
+    /// home and library paths, where it is a whole path element.
     /// </summary>
     /// <remarks>
     /// The owner of a file is stored as the user's name, so this is the only safe way to rename a user:

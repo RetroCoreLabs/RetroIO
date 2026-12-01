@@ -563,10 +563,13 @@ public class RightsController : ControllerBase
     /// <param name="newName">
     /// The name the user has now.
     /// </param>
+    /// <param name="moveTopFolder">
+    /// True for a COSMOS folder pack, whose users are the folders at its top: the top folder OLD is moved to NEW as well.
+    /// </param>
     /// <param name="result">
     /// Receives what was changed and what was not.
     /// </param>
-    internal void RenameOwner(string storageId, string oldName, string newName, RenameUserResultDto result)
+    internal void RenameOwner(string storageId, string oldName, string newName, bool moveTopFolder, RenameUserResultDto result)
     {
         using Opened? opened = Open(storageId, true, out string? openProblem);
         if (opened == null)
@@ -586,35 +589,12 @@ public class RightsController : ControllerBase
             Root root = opened.Roots[r];
             string shownRoot = root.Name.Length == 0 ? string.Empty : root.Name + "/";
 
-            // The user's folder first, so the walk below sees the files at their new place.
-            string users = storage.CombinePath(root.Path, StorageLayout.UsersFolder);
-            string from = storage.CombinePath(users, oldName);
-            string to = storage.CombinePath(users, newName);
-            string shownFrom = shownRoot + StorageLayout.UsersFolder + "/" + oldName;
-            string shownTo = shownRoot + StorageLayout.UsersFolder + "/" + newName;
-            if (storage.DirectoryExists(system, from))
+            // The user's folders first, so the walk below sees the files at their new place: users/OLD on
+            // every storage, and in a COSMOS folder pack the top folder OLD as well (Ronny, 2026-12-01).
+            MoveUserFolder(storage, storageId, storage.CombinePath(root.Path, StorageLayout.UsersFolder), shownRoot + StorageLayout.UsersFolder + "/", oldName, newName, result);
+            if (moveTopFolder)
             {
-                if (storage.DirectoryExists(system, to) || storage.FileExists(system, to))
-                {
-                    result.NotChanged.Add(new RenameUserProblemDto
-                    {
-                        Storage = storageId,
-                        Path = shownFrom,
-                        Reason = shownTo + " is already there, so " + shownFrom + " was left where it is.",
-                    });
-                }
-                else
-                {
-                    try
-                    {
-                        storage.MoveDirectory(system, from, to);
-                        result.FoldersMoved.Add(storageId + ": " + shownFrom + " -> " + shownTo);
-                    }
-                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException)
-                    {
-                        result.NotChanged.Add(new RenameUserProblemDto { Storage = storageId, Path = shownFrom, Reason = "The folder could not be moved: " + e.Message });
-                    }
-                }
+                MoveUserFolder(storage, storageId, root.Path, shownRoot, oldName, newName, result);
             }
 
             // Every file and folder below the root, one folder at a time.
@@ -649,6 +629,42 @@ public class RightsController : ControllerBase
                     RenameOneOwner(storage, entry, oldName, newName, storageId, Shown(storage, root, shownRoot, entry), result);
                 }
             }
+        }
+    }
+
+    // Moves PARENT/OLD to PARENT/NEW when OLD is there; NEW already there leaves OLD and is reported.
+    private static void MoveUserFolder(
+        RightsCheckingFileSystemBackend storage, string storageId, string parent, string shownParent, string oldName, string newName, RenameUserResultDto result)
+    {
+        ISecurityContext system = SystemSecurityContext.Instance;
+        string from = storage.CombinePath(parent, oldName);
+        string to = storage.CombinePath(parent, newName);
+        string shownFrom = shownParent + oldName;
+        string shownTo = shownParent + newName;
+        if (!storage.DirectoryExists(system, from))
+        {
+            return;
+        }
+
+        if (storage.DirectoryExists(system, to) || storage.FileExists(system, to))
+        {
+            result.NotChanged.Add(new RenameUserProblemDto
+            {
+                Storage = storageId,
+                Path = shownFrom,
+                Reason = shownTo + " is already there, so " + shownFrom + " was left where it is.",
+            });
+            return;
+        }
+
+        try
+        {
+            storage.MoveDirectory(system, from, to);
+            result.FoldersMoved.Add(storageId + ": " + shownFrom + " -> " + shownTo);
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException)
+        {
+            result.NotChanged.Add(new RenameUserProblemDto { Storage = storageId, Path = shownFrom, Reason = "The folder could not be moved: " + e.Message });
         }
     }
 

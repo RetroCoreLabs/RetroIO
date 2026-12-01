@@ -8,6 +8,7 @@
 using Microsoft.AspNetCore.Mvc;
 using RetroIO.Identity;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting;
 using RetroIO.Storage.Core;
@@ -33,10 +34,10 @@ namespace RetroIO.Management.Api.Controllers;
 /// <description>Refuses the new name when any user already has it, in any case (the user's own name included), or when it is empty.</description>
 /// </item>
 /// <item>
-/// <description>Renames the user in the user store and saves the store.</description>
+/// <description>Renames the user in the user store, changes each element of the saved Econet home and library paths that is the old name to the new name, and saves the store.</description>
 /// </item>
 /// <item>
-/// <description>On every storage GET api/v1/storage-folders lists (the shared storage, each volume, each Econet disc, each COSMOS pack): moves <c>users/OLD</c> to <c>users/NEW</c> under each served root, unless <c>users/NEW</c> is already there.</description>
+/// <description>On every storage GET api/v1/storage-folders lists (the shared storage, each volume, each Econet disc, each COSMOS pack): moves <c>users/OLD</c> to <c>users/NEW</c> under each served root, unless <c>users/NEW</c> is already there. In a COSMOS folder pack the top folder <c>OLD</c> moves to <c>NEW</c> as well; a disk-image pack keeps its layout.</description>
 /// </item>
 /// <item>
 /// <description>On the same storages: gives every file and folder whose owner is the old name the new name. Each file is one write, so each file is either changed or left as it was.</description>
@@ -57,6 +58,7 @@ public class UserRenameController : ControllerBase
     private readonly IRetroIDP _idp;
     private readonly StorageFoldersController _storages;
     private readonly RightsController _rights;
+    private readonly CosmosPackHost? _packs;
 
     /// <summary>
     /// Creates the controller.
@@ -101,6 +103,7 @@ public class UserRenameController : ControllerBase
         string? dataPath = null)
     {
         _idp = idp;
+        _packs = packs;
         _storages = new StorageFoldersController(environment, sharedSettings, shared, folder, dataPath, registry, packs);
         _rights = new RightsController(shared, sharedSettings, idp, dataPath, registry, served, packs);
     }
@@ -155,6 +158,11 @@ public class UserRenameController : ControllerBase
                 user.DisplayName = newName;
             }
 
+            // A saved Econet home or library path names the user's folder: the path element that is the old
+            // name becomes the new one (Ronny, 2026-12-01).
+            RenameInPath(user, EconetMetadataKeys.Home, oldName, newName);
+            RenameInPath(user, EconetMetadataKeys.Lib, oldName, newName);
+
             await _idp.UpdateUserAsync(user);
             await _idp.SaveAsync();
 
@@ -167,9 +175,25 @@ public class UserRenameController : ControllerBase
             }
             else
             {
+                // The COSMOS folder packs: their users are the folders at the top, so the top folder moves too.
+                // Disc-image packs keep their own layout.
+                List<string> folderPacks = new List<string>();
+                if (_packs != null)
+                {
+                    List<CosmosPackInfo> packs = _packs.List();
+                    for (int i = 0; i < packs.Count; i++)
+                    {
+                        if (string.Equals(packs[i].Kind, "folder", StringComparison.OrdinalIgnoreCase))
+                        {
+                            folderPacks.Add(CosmosPackHost.StorageIdPrefix + packs[i].Name);
+                        }
+                    }
+                }
+
                 for (int i = 0; i < storages.Count; i++)
                 {
-                    _rights.RenameOwner(storages[i].Id, oldName, newName, result);
+                    bool isFolderPack = folderPacks.Contains(storages[i].Id);
+                    _rights.RenameOwner(storages[i].Id, oldName, newName, isFolderPack, result);
                 }
             }
 
@@ -180,6 +204,32 @@ public class UserRenameController : ControllerBase
         finally
         {
             RenameLock.Release();
+        }
+    }
+
+    // Replaces each element of a saved Econet path (split by ".") that is the old name, in any case, by the
+    // new name: ":RetroFS.$.users.bob.econet" becomes ":RetroFS.$.users.robert.econet".
+    private static void RenameInPath(RetroUser user, string key, string oldName, string newName)
+    {
+        if (!user.Metadata.TryGetValue(key, out string? path) || string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        string[] parts = path.Split('.');
+        bool changed = false;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (string.Equals(parts[i], oldName, StringComparison.OrdinalIgnoreCase))
+            {
+                parts[i] = newName;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            user.Metadata[key] = string.Join(".", parts);
         }
     }
 }
