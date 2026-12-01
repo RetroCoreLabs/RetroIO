@@ -117,8 +117,8 @@ public static class FolderSpace
     /// <summary>
     /// Makes room for one new entry in a folder, as Level 3 RETAIN (Uade0EA) does when the folder has
     /// no free entry left: CHZSZE grows it and both of its size changes are charged to the user of the
-    /// call (JUSINF in Uade03). A folder with a free entry, a folder with no stored size, and the Pi
-    /// Econet Bridge dialect take nothing.
+    /// call (JUSINF in Uade03). A folder with a free entry and a folder with no stored size take
+    /// nothing. A folder of 255 entries takes no more.
     /// </summary>
     /// <param name="context">
     /// The file server context.
@@ -138,13 +138,19 @@ public static class FolderSpace
     /// </returns>
     public static byte MakeRoomForEntry(FileServerContext context, ISecurityContext caller, string folderPath, Guid userId)
     {
-        // A folder not made through this file server has no stored size, so its growth cannot be
-        // worked out (BUGS.md).
+        // No Level 3 folder holds more than 255 entries (MAXDIR, Uade02), so the 256th is 0xB3 "Dir.
+        // full". This also holds for a folder made outside the Econet file server.
+        int entries = CatalogueEnumerator.CountEntries(context.FileSystem, caller, folderPath);
+        if (entries >= CatalogueEnumerator.MostEntries)
+            return FileServerErrors.DirFull;
+
+        // A folder made outside the Econet file server has no stored size and is left out of the
+        // space rules on purpose (decided by Ronny, 2026-12-01, BUGS.md).
         int size = AcornAttributeStore.ReadFolderSize(context.FileSystem, caller, folderPath);
         if (size <= 0)
             return 0;
 
-        if (CatalogueEnumerator.CountEntries(context.FileSystem, caller, folderPath) < EntriesThatFit(size))
+        if (entries < EntriesThatFit(size))
             return 0;
 
         int grown = GrownSize(size);

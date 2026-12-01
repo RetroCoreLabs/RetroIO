@@ -16,6 +16,11 @@ namespace RetroIO.Protocols.Econet.FileServer;
 
 internal static class CatalogueEnumerator
 {
+    /// <summary>
+    /// The most entries a Level 3 folder holds, 255 (MAXDIR in Uade02).
+    /// </summary>
+    public const int MostEntries = 255;
+
     // The .xat files that hold the property bags (owner and attributes) are not directory entries of the Acorn tree, so they are not counted or listed.
     public static int CountEntries(IFileSystemBackend fileSystem, ISecurityContext caller, string unixDirectory)
     {
@@ -47,6 +52,13 @@ internal static class CatalogueEnumerator
         }
 
         names.Sort(StringComparer.OrdinalIgnoreCase);
+
+        // A Level 3 folder holds at most 255 entries (MAXDIR in Uade02 is the end of a folder of 255
+        // entries). A folder made outside the Econet file server can hold more; Econet sees the first
+        // 255 in sorted order and no others (decided by Ronny, 2026-12-01, BUGS.md).
+        if (names.Count > MostEntries)
+            names.RemoveRange(MostEntries, names.Count - MostEntries);
+
         return names;
     }
 
@@ -143,7 +155,12 @@ internal static class CatalogueEnumerator
         uint exec = 0;
         byte perm = defaultPerm;
 
-        if (!isDirectory)
+        // A folder shows its stored access; one with none, such as a folder made outside the Econet
+        // file server, shows what Level 3 stores for every folder (MAKDIR in Uade0E: TYPDIR+LOCKED,
+        // measured on 1.25 as access 30h).
+        if (isDirectory)
+            perm = AcornAttributeStore.ReadFolderAccess(fileSystem, caller, fullPath);
+        else
         {
             RetroIO.Server.Core.FileSystem.BackendFileInfo? info = fileSystem.GetFileInfo(caller, fullPath);
             length = info?.Length ?? 0;

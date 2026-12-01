@@ -47,6 +47,36 @@ public static class AcornAttributeStore
     public const byte DefaultAccess = 0x33;
 
     /// <summary>
+    /// The access byte of a folder that has no stored access byte: locked only, as Level 3 MAKDIR
+    /// (Uade0E) stores TYPDIR+LOCKED for every folder. A file keeps <see cref="DefaultAccess"/>.
+    /// </summary>
+    public const byte DefaultFolderAccess = (byte)EconetAccess.Locked;
+
+    /// <summary>
+    /// Reads the access byte of a folder, or <see cref="DefaultFolderAccess"/> when none is stored.
+    /// </summary>
+    /// <param name="fileSystem">
+    /// The file system the folder is stored on.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="unixPath">
+    /// The host path of the folder.
+    /// </param>
+    /// <returns>
+    /// The stored access byte.
+    /// </returns>
+    public static byte ReadFolderAccess(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath)
+    {
+        IDictionary<string, object>? bag = LoadBag(fileSystem, caller, unixPath);
+        if (bag != null && TryGetNumber(bag, AcornProperties.Access, out long stored))
+            return (byte)(stored & 0xFF);
+
+        return DefaultFolderAccess;
+    }
+
+    /// <summary>
     /// Reads the load address, execution address, length and access byte of an object. The length is the size of the file.
     /// </summary>
     /// <param name="fileSystem">
