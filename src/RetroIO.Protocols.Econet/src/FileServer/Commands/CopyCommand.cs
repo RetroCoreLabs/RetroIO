@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
@@ -58,8 +59,8 @@ public sealed class CopyCommand : IOsCliCommand
     /// </param>
     /// <returns>
     /// Success; 0xFE "Bad parameters" when fewer than two names are given; 0xD6 "Not found" when the
-    /// source does not resolve or is not a file; or 0xFE "Bad destination" when the destination gives no
-    /// host path.
+    /// source does not resolve or is not a file; 0xFE "Bad destination" when the destination gives no
+    /// host path; or 0x5C "Insufficient space" when the copy does not fit in the user's space.
     /// </returns>
     public byte[] Execute(in OsCliCall call)
     {
@@ -82,7 +83,22 @@ public sealed class CopyCommand : IOsCliCommand
             return FileServerReply.Error(FileServerErrors.BadCommand, "Bad destination");
 
         byte[] data = ReadAll(call.Context, call.Session!.Caller, sourcePath);
+
+        // Level 3 has no COPY; a client copies by loading and saving, and the save takes the length
+        // from the user who saves (MPCRSP in Uade10). This copy is charged the same way to the user
+        // who copies, whoever owns the source: 0x5C "Insufficient space" when it does not fit, checked
+        // before a file copied over gives its length back, as for a save.
+        bool countSpace = call.Context.Configuration.Dialect == FileServerDialect.Level3;
+        long oldLength = 0;
+        if (call.Context.FileSystem.FileExists(call.Session!.Caller, destPath))
+            oldLength = call.Context.FileSystem.GetFileInfo(call.Session!.Caller, destPath)?.Length ?? 0;
+
+        if (countSpace && !call.Context.Users.TryTakeSpace(call.Session!.RetroUserId, data.Length))
+            return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
+
         WriteAll(call.Context, call.Session!.Caller, destPath, data);
+        if (countSpace)
+            call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, oldLength);
 
         // The copy is owned by the user who made it.
         ObjectOwnership.SetOwner(call.Context, call.Session!, destPath);

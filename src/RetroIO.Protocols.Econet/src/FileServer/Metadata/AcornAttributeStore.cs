@@ -257,6 +257,52 @@ public static class AcornAttributeStore
     }
 
     /// <summary>
+    /// Records the bytes a new folder took of its maker's space (<see cref="AcornProperties.FolderSize"/>).
+    /// </summary>
+    /// <param name="fileSystem">
+    /// The file system the folder is stored on.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="unixPath">
+    /// The host path of the folder.
+    /// </param>
+    /// <param name="size">
+    /// The size in bytes.
+    /// </param>
+    public static void WriteFolderSize(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath, int size)
+    {
+        IDictionary<string, object> bag = LoadBag(fileSystem, caller, unixPath) ?? new Dictionary<string, object>();
+        bag[AcornProperties.FolderSize] = size;
+        fileSystem.SetObjectProperties(caller, unixPath, bag);
+    }
+
+    /// <summary>
+    /// Reads the bytes a folder took of its maker's space.
+    /// </summary>
+    /// <param name="fileSystem">
+    /// The file system the folder is stored on.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="unixPath">
+    /// The host path of the folder.
+    /// </param>
+    /// <returns>
+    /// The size in bytes, 0 when none is stored.
+    /// </returns>
+    public static int ReadFolderSize(IFileSystemBackend fileSystem, ISecurityContext caller, string unixPath)
+    {
+        IDictionary<string, object>? bag = LoadBag(fileSystem, caller, unixPath);
+        if (bag == null || !TryGetNumber(bag, AcornProperties.FolderSize, out long size) || size < 0 || size > int.MaxValue)
+            return 0;
+
+        return (int)size;
+    }
+
+    /// <summary>
     /// Moves the attributes of an object to the new name of the object.
     /// </summary>
     /// <param name="fileSystem">

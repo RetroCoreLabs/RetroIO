@@ -52,6 +52,13 @@ public static class AcornProperties
     public const string HomeOf = Prefix + "homeof";
 
     /// <summary>
+    /// The size in bytes a folder takes of its maker's space, as Acorn's Level 3 file server counts it
+    /// (see FolderSpace). Kept so a delete gives back what the folder took; a folder not made through
+    /// the Econet file server has none and gives nothing back.
+    /// </summary>
+    public const string FolderSize = Prefix + "dirsize";
+
+    /// <summary>
     /// The descriptors of all Acorn properties.
     /// </summary>
     public static readonly PropertyDescriptor[] All =
@@ -105,6 +112,16 @@ public static class AcornProperties
             Category = PropertyCategory.Ownership,
             DefaultValue = 0,
             ValidationHint = "0 to 65535"
+        },
+        new PropertyDescriptor
+        {
+            Key = FolderSize,
+            ShortName = "DIRSIZE",
+            ValueType = typeof(int),
+            Description = "Bytes of its maker's space a folder takes (Level 3 folder size), 0 for none",
+            Category = PropertyCategory.Attributes,
+            DefaultValue = 0,
+            ValidationHint = "0 to 6656"
         }
     ];
 

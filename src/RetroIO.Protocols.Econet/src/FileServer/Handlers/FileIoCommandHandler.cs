@@ -12,6 +12,7 @@ using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Sessions;
+using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
@@ -233,6 +234,19 @@ public sealed class FileIoCommandHandler
         if (countSpace && !_context.Users.TryTakeSpace(session.RetroUserId, length < 0 ? 0 : length))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
 
+        // The disc's room: after the user's space, MPCRSP takes the whole length from the disc's free
+        // count before the first reply and answers MPERRB 0xC6 "Disc full" when the disc has too
+        // little, so a full disc is told at the start, never during the data. The storage's free space
+        // stands for the free count here; a storage that cannot tell it is not checked. Nothing is
+        // charged on that answer (MPSETF in Uade11A updates the user only when MPCRSP succeeds).
+        if (length > 0 && TryGetFolderFreeSpace(caller, unixPath, out long discFree) && length > discFree)
+        {
+            if (countSpace)
+                _context.Users.GiveBackSpace(session.RetroUserId, length);
+
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.DiscFull, "Disc full"));
+        }
+
         if (countSpace)
             _context.Users.GiveBackSpace(session.RetroUserId, oldLength);
 
@@ -306,6 +320,7 @@ public sealed class FileIoCommandHandler
             ExecAddress = exec,
             Username = session.Username,
             OwnerId = session.UserIndex,
+            SpaceUser = countSpace ? session.RetroUserId : null,
         });
 
         return Reply(request, fsRequest.ReplyPort, FileServerReply.SaveSetup(bulkPort, _context.Configuration.SaveWindow));
@@ -339,6 +354,11 @@ public sealed class FileIoCommandHandler
             caller = PathResolver.CallerFor(session, filename, session.LibHandle);
         }
 
+        // A file that is not there yet does not resolve, but the resolver still gives its path; an open
+        // that may create the file uses it, as Level 3 FIND makes a missing file (FICRFL in Uade18).
+        if (!resolved && !mustExist && !string.IsNullOrEmpty(unixPath))
+            resolved = true;
+
         if (!resolved)
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
@@ -353,12 +373,54 @@ public sealed class FileIoCommandHandler
         if (handle == 0)
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.TooManyOpenFiles, "Too many open files"));
 
-        FileStream stream = _context.FileSystem.OpenFile(caller, unixPath, mode, access);
-        if (!_context.Handles.TryOpen(handle, unixPath, stream, readOnly, request.ClientNet, request.ClientStation, out _))
+        // The user's space for a file open for update (Level 3 RANDTB RTFSZE, see RandomAccessSpace).
+        // A file the open makes is FICRFL (Uade18): MAPMAN.CREATESPACE of FIFLSZ, 0x400 bytes, taken
+        // from the user's space, 0x5C "Insufficient space" when it does not fit. A file that is there
+        // holds its length. Reading only, or the Pi Econet Bridge dialect, counts nothing.
+        RandomAccessSpace? space = null;
+        bool madeByTheOpen = false;
+        if (!readOnly && _context.Configuration.Dialect == FileServerDialect.Level3)
+        {
+            if (_context.FileSystem.FileExists(caller, unixPath))
+            {
+                space = new RandomAccessSpace(_context.Users, session.RetroUserId, _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0);
+            }
+            else
+            {
+                space = new RandomAccessSpace(_context.Users, session.RetroUserId, 0);
+                if (!space.TryChangeSize(RandomAccessSpace.NewFileSize))
+                    return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
+
+                madeByTheOpen = true;
+            }
+        }
+
+        FileStream stream;
+        try
+        {
+            stream = _context.FileSystem.OpenFile(caller, unixPath, mode, access);
+        }
+        catch (Exception) when (madeByTheOpen)
+        {
+            // The storage refused (a full disc is answered C6 further up): the space taken for the new
+            // file goes back before the error goes on, as FICRFL frees it when a later step fails.
+            space!.TryChangeSize(0);
+            throw;
+        }
+
+        if (!_context.Handles.TryOpen(handle, unixPath, stream, readOnly, request.ClientNet, request.ClientStation, out OpenFileHandle opened))
         {
             stream.Dispose();
+
+            // The open failed, so the space taken for a new file goes back (as FICRFL frees it when
+            // its preserve fails).
+            if (madeByTheOpen)
+                space!.TryChangeSize(0);
+
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.AlreadyOpen, "Already open"));
         }
+
+        opened.Space = space;
 
         // The reply carries the handle as a bit mask unless ManyHandle is set.
         byte[] payload = [0, 0, AcornFileHandles.MulHandle(handle, _context.Configuration.ManyHandles)];
@@ -404,8 +466,9 @@ public sealed class FileIoCommandHandler
         // Through the backend: the path belongs to it and need not be a path on the host disk.
         if (_context.FileSystem.FileExists(caller, unixPath))
         {
-            // Level 3 MPFRAD (Uade11A) adds the size of the deleted object to UTFREE of the user
-            // table entry it works on, taken here as the user who deletes.
+            // Level 3 MPFRAD (Uade11A) adds the size of the deleted object to UTFREE of the user info
+            // it is given, and DELB (Uade0EA) gives it the call's user info (JUSING in Uade0E), so the
+            // space goes back to the user who deletes, whoever made the file.
             long length = _context.FileSystem.GetFileInfo(caller, unixPath)?.Length ?? 0;
             _context.FileSystem.DeleteFile(caller, unixPath);
             if (_context.Configuration.Dialect == FileServerDialect.Level3)
@@ -417,7 +480,12 @@ public sealed class FileIoCommandHandler
             if (HasEntries(caller, unixPath))
                 return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.DirNotEmpty, "Dir. not empty"));
 
+            // Level 3 DELB (Uade0EA) frees a folder's chain with MAPMAN.FREESPACE like a file's, so the
+            // folder's size goes back to the user who deletes (JUSING passes the call's user info).
+            int folderSize = AcornAttributeStore.ReadFolderSize(_context.FileSystem, caller, unixPath);
             _context.FileSystem.DeleteDirectory(caller, unixPath);
+            if (_context.Configuration.Dialect == FileServerDialect.Level3)
+                _context.Users.GiveBackSpace(session.RetroUserId, folderSize);
         }
         else
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
@@ -444,7 +512,29 @@ public sealed class FileIoCommandHandler
         // The name is taken in the current directory, so the current directory's standing decides.
         ISecurityContext caller = session.CwdOwnerStanding ? session.Caller : session.PublicCaller;
         bool existed = _context.FileSystem.DirectoryExists(caller, unixPath);
-        _context.FileSystem.CreateDirectory(caller, unixPath);
+
+        // The maker's space: the first byte is the number of blocks (CDIRFN in Uade17A); MAKDIR takes
+        // them and FORMAT keeps the formatted size (see FolderSpace), 0x5C "Insufficient space" when
+        // they do not fit. A size Level 3 refuses (0 or above 26) is not charged; that refusal is not
+        // made here (BUGS.md). The Pi Econet Bridge dialect counts no space.
+        int blocks = fsRequest.Parameters.Length > 0 ? fsRequest.Parameters[0] : 0;
+        bool countSpace = !existed
+            && _context.Configuration.Dialect == FileServerDialect.Level3
+            && FolderSpace.IsLevel3Size(blocks);
+        int folderSize = 0;
+        if (countSpace && !FolderSpace.TryTakeForNewFolder(_context.Users, session.RetroUserId, blocks, out folderSize))
+            return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space"));
+
+        try
+        {
+            _context.FileSystem.CreateDirectory(caller, unixPath);
+        }
+        catch (Exception) when (countSpace)
+        {
+            // Not made: the space goes back before the error goes on (DELB in Uade0EA frees it).
+            _context.Users.GiveBackSpace(session.RetroUserId, folderSize);
+            throw;
+        }
 
         // A new directory is owned by the user who made it, and is locked as Level 3 makes it (MAKDIR
         // in Uade0E stores TYPDIR+LOCKED; measured on 1.25 as access 30h). A directory that was there
@@ -452,12 +542,23 @@ public sealed class FileIoCommandHandler
         if (!existed)
             ObjectOwnership.SetOwnerOfNewFolder(_context, session, unixPath);
 
+        if (countSpace)
+            AcornAttributeStore.WriteFolderSize(_context.FileSystem, session.Caller, unixPath, folderSize);
+
         return Reply(request, fsRequest.ReplyPort, FileServerReply.Success());
     }
 
     private EconetMessage HandleBye(EconetMessage request, FileServerRequest fsRequest)
     {
         return Reply(request, fsRequest.ReplyPort, FileServerLogout.Execute(_context, request.ClientNet, request.ClientStation));
+    }
+
+    // The free space of the storage the folder of an object is on; false when the storage cannot tell.
+    private bool TryGetFolderFreeSpace(ISecurityContext caller, string unixPath, out long freeBytes)
+    {
+        int cut = unixPath.LastIndexOfAny(['/', '\\']);
+        string folder = cut > 0 ? unixPath.Substring(0, cut) : unixPath;
+        return _context.FileSystem.TryGetSpace(caller, folder, out freeBytes, out _);
     }
 
     // True when the folder holds an Acorn object; the helper file that keeps a property bag does not count.

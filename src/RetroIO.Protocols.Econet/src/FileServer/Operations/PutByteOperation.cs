@@ -51,7 +51,8 @@ public sealed class PutByteOperation : IFileServerOperation
     /// Everything the operation needs: the request, the decoded header, the session, and services.
     /// </param>
     /// <returns>
-    /// Success, 0xDE "Channel" for an unknown channel, or 0xC1 "File read only" for a read-only one.
+    /// Success, 0xDE "Channel" for an unknown channel, 0xC1 "File read only" for a read-only one, or
+    /// 0x5C "Insufficient space" when the file has to grow and the user's space is too small.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
@@ -67,6 +68,13 @@ public sealed class PutByteOperation : IFileServerOperation
 
         bool seqOk = ChannelSequence.Matches(open.Sequence, call.Request.Control);
         open.SeekToCursor(!seqOk);
+
+        // A byte at the end of the space the file holds grows it first (Level 3 PUTBYTE in Rman02: "If
+        // PTR = EXT, need to extend", then RDEXSZ); 0x5C "Insufficient space" when the user's space is
+        // too small, and the byte is not written.
+        if (open.Space != null && !open.Space.TryGrowForWrite(open.Stream.Position, 1))
+            return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
+
         open.Stream.WriteByte(value);
         open.SyncCursorFromStream();
         open.Sequence = (byte)(call.Request.Control & 0x01);

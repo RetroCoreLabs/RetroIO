@@ -87,6 +87,39 @@ public sealed class RecordingFileSystemBackend : IFileSystemBackend
     public Func<string, IEnumerable<string>>? EnumerateHandler { get; set; }
 
     /// <summary>
+    /// The free space the storage reports for every path, or null to report none (the default of
+    /// <see cref="IFileSystemBackend.TryGetSpace"/>, which the inner mock keeps).
+    /// </summary>
+    public long? FreeBytes { get; set; }
+
+    /// <summary>
+    /// Reports <see cref="FreeBytes"/> as the free and the total space when it is set.
+    /// </summary>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="path">
+    /// The path asked about.
+    /// </param>
+    /// <param name="freeBytes">
+    /// Receives the free space.
+    /// </param>
+    /// <param name="totalBytes">
+    /// Receives the total space.
+    /// </param>
+    /// <returns>
+    /// True when <see cref="FreeBytes"/> is set.
+    /// </returns>
+    public bool TryGetSpace(ISecurityContext caller, string path, out long freeBytes, out long totalBytes)
+    {
+        // Not recorded: tests that check the list of storage calls were written before the save asked
+        // for the free space.
+        freeBytes = FreeBytes ?? 0;
+        totalBytes = FreeBytes ?? 0;
+        return FreeBytes != null;
+    }
+
+    /// <summary>
     /// Forgets all recorded calls (e.g. to ignore the login's backend traffic before the opcode).
     /// </summary>
     public void ResetCalls()

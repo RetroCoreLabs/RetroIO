@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Server.Core.FileSystem;
 
 namespace RetroIO.Protocols.Econet.FileServer.Handles;
@@ -58,6 +59,11 @@ public sealed class OpenFileHandle
     /// Gets the station number of the station that opened the file.
     /// </summary>
     public byte ClientStation { get; init; }
+    /// <summary>
+    /// Gets or sets the user space the file holds while it is open for update (Level 3 RTFSZE), or
+    /// null when the file is open for reading only or no space is counted (the Pi Econet Bridge dialect).
+    /// </summary>
+    public RandomAccessSpace? Space { get; set; }
 
     /// <summary>
     /// Sets Cursor to the current position of the stream.
@@ -258,6 +264,10 @@ public sealed class FileServerHandleManager
             if (!_handles.TryGetValue(key, out OpenFileHandle? handle))
                 return false;
 
+            // Level 3 RDSFSZ (Rman01): closing a file open for update makes the space it holds exactly
+            // its high water mark, the length written, which gives back what a write past the end took
+            // in advance. Shrinking always fits, so the answer is not needed.
+            handle.Space?.TryChangeSize(handle.Stream.Length);
             handle.Stream.Dispose();
             _handles.Remove(key);
             return true;

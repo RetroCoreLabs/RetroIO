@@ -1,8 +1,9 @@
 # RetroIO Econet file server compared with Acorn's Level 3 file server
 
 Source read: the Level 3 file server source **1.33** (stardot/Acorn-Fileservers,
-`FileServer/adfs/FileServer-133src-BBC.adl`, files Uade01, Uade02, Uade0DA, Uade0E, Uade0EA,
-Uade0F, Uade0FA, Uade10, Uade11A, Uade15, Uade17, Uade17A, Uade18, Uade20, Uade20A, Rman01, Form00).
+`FileServer/adfs/FileServer-133src-BBC.adl`, files Uade01, Uade02, Uade03, Uade06A, Uade0C, Uade0DA,
+Uade0E, Uade0EA, Uade0F, Uade0FA, Uade10, Uade10A, Uade11, Uade11A, Uade13, Uade15, Uade16, Uade17,
+Uade17A, Uade18, Uade19, Uade20, Uade20A, Rman01, Rman02, Rman02A, Rman04, Form00).
 The program that ran under BeebEm was **1.25**; this source is a later version and has not been
 checked against 1.25 byte by byte.
 
@@ -12,7 +13,8 @@ this report, so nothing here comes from the manual alone.
 RetroIO paths are under `src/RetroIO.Protocols.Econet/src/`.
 
 Updated 2026-11-30: the lock, the error numbers, `*NEWUSER`, `*REMUSER`, `*PRIV` and the per-user
-space now work as in Level 3 and are listed under "Same".
+space now work as in Level 3 and are listed under "Same". Updated 2026-12-01: what files open for
+update, new folders and copies take of a user's space, and a full disc during a save.
 
 ## Missing in RetroIO
 
@@ -26,13 +28,14 @@ space now work as in Level 3 and are listed under "Same".
 
 | What | Level 3 (source) | RetroIO |
 |---|---|---|
-| Space counted in | Whole 256-byte disc blocks (Uade10 MPCRSP, Uade11A MPGTSZ) | Exact byte length; random-access growth, folders and moves between users are not charged (BUGS.md) |
+| A folder that grows | One block bigger when it has no free entry, charged to the user who adds the entry (Uade0EA CHZSZE, Uade0E FORMAT) | Not charged: a folder keeps the size it was made with (BUGS.md) |
+| Function 27 with size 0 or above 26 blocks | Refused with 41h (Uade17A CDIRFN) | The folder is made and nothing is charged (BUGS.md) |
+| Setting the extent of an open file (function 13, value 1) | Sets it, and the space becomes exactly the new extent (Rman02 RDSTAR) | Not done: function 13 reads its bytes as a pointer only (BUGS.md) |
 | `*REMUSER` | Clears the password file entry | Removes the user from the shared user store, so from every protocol, not only Econet |
 | Users at once | 80 (Uade01 Maxuse) | 256 sessions (`FileServer/Sessions/FileServerSessionManager.cs`) |
 | Extra commands | Not in Level 3's table | CAT, ., EX, LOAD, SAVE, COPY, CREATE, BUILD, FSLIST, SETLIB, SETHOME, SETPASS, FLOG, LOGOFF, DISCMASK, IAM, LOGIN, LOGON, DIR^ (`FileServer/Dispatch/OsCliCommandTable.cs`) |
 | Password and name length | Password at most 6, user id 10 (group.user 21) (Uade02 MAXPW, MAXID) | Checked for `*NEWUSER` names only; passwords not checked |
 | Free space reply | 3-byte count | 8 bytes by default (free + size), 3-byte form by setting (`FileServer/Handlers/FreeSpaceCommandHandler.cs`) |
-| Disc full during the data of a save | C6 "Disc full" | C6 only when the storage reports a full disc as the file is opened; during the data blocks it is not sent |
 
 ## Same
 
@@ -49,7 +52,13 @@ space now work as in Level 3 and are listed under "Same".
 | `*PRIV name S` system, `L` low privilege, no letter normal, other letters 8C (Uade17A STPRIV, Uade0F ATSPRV) | `FileServer/Commands/PrivCommand.cs` |
 | Low privilege: `*PASS` and the boot option answer BA "Insufficient privilege" (SETPW, CPSOPT) | `PassCommand.cs`, `FileServer/Operations/SetBootOptOperation.cs` |
 | A system-only command or function answers BA "Insufficient privilege" (Uade0FA CHKPRV) | `OsCliCommandHandler.cs`, `FileServer/Handlers/FsOpCommandHandler.cs` |
-| Per-user free space, 4 bytes, default 263,172 (04 04 04 00, ATNWUS and Form00); save refused with 5C "Insufficient space" (Uade10 MPCRSP); delete gives it back (Uade11A MPFRAD); function 30 reads it, function 31 sets it for a system user (Uade18 RDFREE/WRFREE, Uade0FA ATWRIT); also in the management API | `FileServer/Users/EconetUserDirectory.cs`, `FreeSpaceCommandHandler.cs`, `SetUserFreeSpaceOperation.cs` |
+| Per-user free space, 4 bytes, default 263,172 (04 04 04 00, ATNWUS and Form00); save refused with 5C "Insufficient space" (Uade10 MPCRSP); function 30 reads it, function 31 sets it for a system user, BC "User not known" for an unknown name (Uade18 RDFREE/WRFREE, Uade0FA ATWRIT and FDUSID); also in the management API | `FileServer/Users/EconetUserDirectory.cs`, `FreeSpaceCommandHandler.cs`, `SetUserFreeSpaceOperation.cs` |
+| Space counted in exact bytes, not whole blocks (Uade10 MPCRSP subtracts the byte length; Uade13 MPGTSZ works a chain's size back to bytes) | `EconetUserDirectory.TryTakeSpace`, `TryChangeSpace` |
+| A delete gives the space back to the user who deletes, whoever made the object (Uade0EA DELB passes the call's user info; Uade11A MPFRAD) | `FileIoCommandHandler.cs` |
+| A rename or move between users charges nothing (Uade18 RENAME never calls MAPMAN) | `FileServer/Commands/RenameCommand.cs` |
+| A file open for update: a new one takes 1024 bytes (Uade18 FICRFL, FIFLSZ); a write past the end takes the end rounded up to 256 plus 1024 (Rman04 RDEXSZ), for a single byte and for each block of function 11; a pointer past the end takes exactly the pointer (Rman02 RDSTAR); the close keeps exactly the length (Rman01 RDSFSZ); 5C when it does not fit (Uade10A MPCHSZ) | `FileServer/Users/RandomAccessSpace.cs`, `PutByteOperation.cs`, `SetRandomAccessInfoOperation.cs`, `BulkTransferHandler.cs` |
+| A new folder: all the blocks asked for must fit (2 for `*CDIR`, the first byte for function 27), then only the formatted size is kept, 512 bytes for `*CDIR`; its delete gives that back (Uade0E MAKDIR and FORMAT, Uade17A CDIR) | `FileServer/Users/FolderSpace.cs`, `CdirCommand.cs`, `FileIoCommandHandler.cs` |
+| A full disc is C6 "Disc full" at the start of a save, before the first reply (Uade10 MPCRSP takes the whole length from the disc); a disc write that fails during the data is kept and sent after the data as the final reply, and the save's space goes back (Uade16 SAVE, DSCERR) | `FileIoCommandHandler.cs`, `BulkTransferHandler.cs` |
 | Error numbers and texts: BB "Wrong password", BC "User not known", BF "Who are you?", FE "Bad Command", DE "Channel", C3 "Entry locked", C0 "Too many open files", 85 for an unknown function, B0, B1, B4, B5, B7, BA, C1, C6, AC, 8C, 5C (Uade01, Uade20A ERRTAB) | `Protocol/FileServer/FileServerErrors.cs` |
 | Five open files per station (8 handles, 1-3 for folders) | `FileServer/Handles/FileServerHandleManager.cs`; Level 3 Rman01 GETHND |
 | File name 10 characters | `FileServer/Configuration/FileServerConfiguration.cs`; Level 3 NAMLNT |

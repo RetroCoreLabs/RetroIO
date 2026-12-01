@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.Aun;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 using RetroIO.Protocols.Econet.Server;
@@ -144,6 +145,28 @@ public sealed class InboundSaveTransfer
     /// Gets the user number of the user who started the save, who becomes the owner of the file.
     /// </summary>
     public ushort OwnerId { get; init; }
+    /// <summary>
+    /// Gets the user space of the open file a random access write (function 11) goes to, or null for
+    /// a save. Each block of data that reaches past it grows it first, as Level 3 PBYTES (Uade19)
+    /// calls RNDMAN.PUTBYTES once per block received.
+    /// </summary>
+    public RandomAccessSpace? Space { get; init; }
+    /// <summary>
+    /// Gets a value indicating whether the stream belongs to an open file handle, which stays open
+    /// when the transfer ends. A save owns its stream and closes it.
+    /// </summary>
+    public bool StreamBelongsToHandle { get; init; }
+    /// <summary>
+    /// Gets the user whose space a save took its length from, or null when no space was taken (the Pi
+    /// Econet Bridge dialect, or a random access write). A save that fails gives the length back.
+    /// </summary>
+    public Guid? SpaceUser { get; init; }
+    /// <summary>
+    /// Gets or sets the error of the first block that could not be written, 0 for none. Level 3 PBYTES
+    /// (Uade19) keeps it in DSCERR, takes the rest of the data without writing it, and sends it as
+    /// the final reply.
+    /// </summary>
+    public byte ErrorCode { get; set; }
 }
 
 /// <summary>
@@ -361,7 +384,8 @@ public sealed class BulkTransferManager
             InboundSaveTransfer? transfer = _saveTransfers[bulkPort];
             if (transfer != null)
             {
-                transfer.Stream.Dispose();
+                if (!transfer.StreamBelongsToHandle)
+                    transfer.Stream.Dispose();
                 _saveTransfers[bulkPort] = null;
                 ReleasePort(bulkPort);
             }
@@ -389,7 +413,8 @@ public sealed class BulkTransferManager
                 InboundSaveTransfer? transfer = _saveTransfers[port];
                 if (transfer != null && transfer.ClientNet == net && transfer.ClientStation == station)
                 {
-                    transfer.Stream.Dispose();
+                    if (!transfer.StreamBelongsToHandle)
+                        transfer.Stream.Dispose();
                     _saveTransfers[port] = null;
                     ReleasePort((byte)port);
                 }

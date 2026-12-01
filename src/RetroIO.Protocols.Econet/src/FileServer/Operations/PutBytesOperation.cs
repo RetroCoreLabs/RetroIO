@@ -99,6 +99,8 @@ public sealed class PutBytesOperation : IFileServerOperation
             ExpectedBytes = bytes,
             UnixPath = open.UnixPath,
             Username = string.Empty,
+            Space = open.Space,
+            StreamBelongsToHandle = true,
         });
 
         open.Sequence = (byte)(request.Control & 0x01);

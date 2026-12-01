@@ -6,9 +6,11 @@
 //
 
 using RetroIO.Protocols.Econet.Common;
+using RetroIO.Protocols.Econet.FileServer.Configuration;
 using RetroIO.Protocols.Econet.FileServer.Paths;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Metadata;
+using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 
 namespace RetroIO.Protocols.Econet.FileServer.Commands;
@@ -59,8 +61,9 @@ public sealed class CdirCommand : IOsCliCommand
     /// Everything the command needs, including the already-split argument.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad Command" when the name is empty or gives no host path; or 0xFE
-    /// "Already exists" when a file or directory is already there.
+    /// Success; 0xFE "Bad Command" when the name is empty or gives no host path; 0xFE "Already
+    /// exists" when a file or directory is already there; or 0x5C "Insufficient space" when the
+    /// maker's space is too small for the folder.
     /// </returns>
     public byte[] Execute(in OsCliCall call)
     {
@@ -80,12 +83,33 @@ public sealed class CdirCommand : IOsCliCommand
         if (call.Context.FileSystem.DirectoryExists(call.Session!.Caller, unixPath) || call.Context.FileSystem.FileExists(call.Session!.Caller, unixPath))
             return FileServerReply.Error(FileServerErrors.BadCommand, "Already exists");
 
+        // The maker's space: *CDIR asks for 2 blocks (CDIR in Uade17A), MAKDIR takes them and FORMAT
+        // keeps 512 bytes (see FolderSpace); 0x5C "Insufficient space" when they do not fit, and no
+        // folder is made. The Pi Econet Bridge dialect counts no space.
+        bool countSpace = call.Context.Configuration.Dialect == FileServerDialect.Level3;
+        int folderSize = 0;
+        if (countSpace && !FolderSpace.TryTakeForNewFolder(call.Context.Users, call.Session!.RetroUserId, FolderSpace.CdirBlocks, out folderSize))
+            return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
+
         // Owner or public by the path typed: from $ even the owner's own folder is public, and public may not create.
-        call.Context.FileSystem.CreateDirectory(PathResolver.CallerFor(call.Session!, dirname), unixPath);
+        try
+        {
+            call.Context.FileSystem.CreateDirectory(PathResolver.CallerFor(call.Session!, dirname), unixPath);
+        }
+        catch (Exception) when (countSpace)
+        {
+            // Not made: the space goes back before the error goes on (DRCRDR frees it when the new
+            // folder cannot be loaded, DELB in Uade0EA).
+            call.Context.Users.GiveBackSpace(call.Session!.RetroUserId, folderSize);
+            throw;
+        }
 
         // A new directory is owned by the user who made it, and is locked as Level 3 makes it (MAKDIR
         // in Uade0E stores TYPDIR+LOCKED; measured on 1.25 as access 30h).
         ObjectOwnership.SetOwnerOfNewFolder(call.Context, call.Session!, unixPath);
+        if (countSpace)
+            AcornAttributeStore.WriteFolderSize(call.Context.FileSystem, call.Session!.Caller, unixPath, folderSize);
+
         return FileServerReply.Success();
     }
 }

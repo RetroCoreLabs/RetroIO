@@ -50,9 +50,38 @@ public sealed class BulkTransferHandler
 
         if (request.Payload.Length > 0)
         {
-            transfer.Stream.Write(request.Payload, 0, request.Payload.Length);
+            // A random access write grows the file's space block by block before writing, as Level 3
+            // PBYTES (Uade19) calls RNDMAN.PUTBYTES for each block it receives and RDPBTS (Rman04)
+            // extends a file the block reaches past (RDEXSZ). The first refusal is kept (DSCERR) and
+            // the rest of the data is taken without being written.
+            if (transfer.ErrorCode == 0
+                && transfer.Space != null
+                && !transfer.Space.TryGrowForWrite(transfer.Stream.Position, request.Payload.Length))
+            {
+                transfer.ErrorCode = FileServerErrors.InsufficientSpace;
+            }
+
+            if (transfer.ErrorCode == 0)
+            {
+                try
+                {
+                    transfer.Stream.Write(request.Payload, 0, request.Payload.Length);
+                }
+                catch (IOException ex) when (FileServerErrors.IsDiscFull(ex))
+                {
+                    // Level 3 SAVE and PBYTES (Uade16, Uade19): a failed disc write is kept in DSCERR,
+                    // the rest of the data is still taken, and the error is the final reply. Level 3
+                    // itself cannot run out of room here, since a save takes its whole length at the
+                    // start (MPCRSP); a storage that could not tell its free space beforehand can.
+                    transfer.ErrorCode = FileServerErrors.DiscFull;
+                }
+            }
+
             transfer.Remaining -= request.Payload.Length;
         }
+
+        if (transfer.Remaining <= 0 && transfer.ErrorCode != 0)
+            return FailTransfer(request, transfer);
 
         if (transfer.Remaining <= 0)
         {
@@ -166,6 +195,25 @@ public sealed class BulkTransferHandler
         }
 
         _context.BulkTransfers.AbortLoad(request.ClientNet, request.ClientStation);
+    }
+
+    // All the data is in and a block could not be written: Level 3 sends the kept error as the final
+    // reply (SAVE #85 and PBYTES #90). A save then frees the space it took (SAVE #90, MAPMAN.FREESPACE)
+    // and never makes the new entry (PRESERVE is not called), so the part written is removed here.
+    private EconetMessage FailTransfer(EconetMessage request, InboundSaveTransfer transfer)
+    {
+        _context.BulkTransfers.CompleteSave(request.EconetPort);
+        if (!transfer.StreamBelongsToHandle)
+        {
+            if (_context.FileSystem.FileExists(transfer.Caller, transfer.UnixPath))
+                _context.FileSystem.DeleteFile(transfer.Caller, transfer.UnixPath);
+
+            if (transfer.SpaceUser != null)
+                _context.Users.GiveBackSpace(transfer.SpaceUser.Value, transfer.ExpectedBytes);
+        }
+
+        string text = transfer.ErrorCode == FileServerErrors.DiscFull ? "Disc full" : "Insufficient space";
+        return BuildReply(request, transfer.ReplyPort, FileServerReply.Error(transfer.ErrorCode, text));
     }
 
     private static EconetMessage BuildReply(EconetMessage request, byte replyPort, byte[] payload)

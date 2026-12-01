@@ -48,8 +48,9 @@ public sealed class SetRandomAccessInfoOperation : IFileServerOperation
     /// Everything the operation needs: the request, the decoded header, the session, and services.
     /// </param>
     /// <returns>
-    /// Success; 0xFE "Bad Command" when there are fewer than 5 parameter bytes; or 0xDE "Channel"
-    /// for an unknown channel.
+    /// Success; 0xFE "Bad Command" when there are fewer than 5 parameter bytes; 0xDE "Channel"
+    /// for an unknown channel; 0xB7 "Outside file" past the end of a file open for reading; or 0x5C
+    /// "Insufficient space" when a file open for update has to grow and the user's space is too small.
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
@@ -68,6 +69,12 @@ public sealed class SetRandomAccessInfoOperation : IFileServerOperation
         // 0xB7 "Outside file"; a pointer equal to the size is allowed.
         if (open.ReadOnly && cursor > open.Stream.Length)
             return FileServerReply.Error(FileServerErrors.OutsideFile, "Outside file");
+
+        // Level 3 RDSTAR (Rman02): a pointer at or past the size of a file open for update resizes the
+        // file to exactly the pointer (RDCHSZ), so the space it holds becomes the pointer; 0x5C
+        // "Insufficient space" when the user's space is too small, and the pointer stays.
+        if (open.Space != null && cursor >= open.Space.Size && !open.Space.TryChangeSize(cursor))
+            return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
 
         open.Stream.Position = cursor;
         open.SyncCursorFromStream();

@@ -442,15 +442,15 @@ public sealed class FileServerConfigurationFlagTests
     public void Open_FileThatNeedNotExist_MdfsFunctionsSet_DoesNotOpenTheLibraryFile()
     {
         // The library is searched only when the file must exist. With must-exist clear the library file is
-        // not used. (This server cannot make a new file through OPEN, so the answer is Not found, as it is with the
-        // flag clear.)
+        // not used: the open makes a new file in the current directory, as Level 3 FIND does (FICRFL in Uade18).
         SetFlags(0x82);
         LoginWithCurrentDirectoryElsewhere();
         byte[] parameters = new byte[] { 0, 0, (byte)'H', (byte)'E', (byte)'L', (byte)'L', (byte)'O', 13 };
 
         byte[] reply = _harness.Send(FileServerOpcodes.Open, parameters).Payload;
 
-        Assert.That(reply[1], Is.EqualTo(FileServerErrors.NotFound));
+        Assert.That(reply[1], Is.EqualTo(0));
+        Assert.That(_harness.FileSystem.FileExists(RetroIO.Storage.Core.SystemSecurityContext.Instance, "/econet-root/0RetroFS/USER/EMPTYDIR/HELLO"), Is.True, "made in the current directory, not taken from the library");
     }
 
     [Test]

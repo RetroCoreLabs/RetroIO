@@ -438,8 +438,9 @@ public sealed class EconetUserDirectory
     /// which answers MPERRN 0x5C "Insufficient space" on a borrow).
     /// </summary>
     /// <remarks>
-    /// Level 3 counts the disc blocks a file takes; this counts the exact byte length. That difference
-    /// is written in BUGS.md.
+    /// The count is in exact bytes, as in Level 3: MPCRSP subtracts the byte length asked for (ARGD-F)
+    /// from UTFREE, and MPGTSZ (Uade13) works a chain's size back to bytes from its blocks and the
+    /// bytes in the last block (BILB), so a file costs its length, not whole 256-byte blocks.
     /// </remarks>
     /// <param name="userId">
     /// The user.
@@ -461,6 +462,43 @@ public sealed class EconetUserDirectory
             return false;
 
         user.Metadata[EconetMetadataKeys.FreeSpace] = (free - (uint)bytes).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        PersistUser(user);
+        return true;
+    }
+
+    /// <summary>
+    /// Changes the size an object holds of a user's free space, or refuses when the new size does not
+    /// fit (Level 3 MPCHSZ, Uade10A: the new free space is the free space plus the old size less the
+    /// new size, and a borrow is MPERRN 0x5C "Insufficient space"). A smaller size gives space back.
+    /// The total stops at the 4-byte maximum.
+    /// </summary>
+    /// <param name="userId">
+    /// The user charged: Level 3 passes the user info of the call (JUSINF in Uade03), so the user who
+    /// makes the change.
+    /// </param>
+    /// <param name="oldSize">
+    /// The size the object held before.
+    /// </param>
+    /// <param name="newSize">
+    /// The size it holds after.
+    /// </param>
+    /// <returns>
+    /// True when the change was made; false when it did not fit or the user is gone.
+    /// </returns>
+    public bool TryChangeSpace(Guid userId, long oldSize, long newSize)
+    {
+        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
+        if (user == null)
+            return false;
+
+        long total = ReadFreeSpace(user) + oldSize - newSize;
+        if (total < 0)
+            return false;
+
+        if (total > uint.MaxValue)
+            total = uint.MaxValue;
+
+        user.Metadata[EconetMetadataKeys.FreeSpace] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         PersistUser(user);
         return true;
     }
