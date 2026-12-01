@@ -732,6 +732,9 @@ public class StorageFoldersController : ControllerBase
             PublicFolder = dto.PublicFolder.Length > 0 ? dto.PublicFolder : null,
             DefaultUser = dto.DefaultUser.Length > 0 ? dto.DefaultUser : null,
             CheckRights = dto.CheckRights,
+
+            // Saved by an admin after the 2026-12-01 update, so an off stays off when read back.
+            CheckRightsChosen = true,
             Root = dto.Root.Length > 0 ? dto.Root : null,
         };
 
@@ -795,10 +798,12 @@ public class StorageFoldersController : ControllerBase
             folders["DefaultUserGroups"] = groups;
         }
 
-        // On is the default (since 2026-12-01), so only off is written.
+        // On is the default (since 2026-12-01), so only off is written, with the mark that an admin chose
+        // it after the update (a false without the mark is from an earlier version and is ignored).
         if (!settings.CheckRights)
         {
             folders["CheckRights"] = false;
+            folders["CheckRightsChosen"] = true;
         }
 
         return folders;

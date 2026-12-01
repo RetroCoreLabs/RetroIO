@@ -137,7 +137,7 @@ public sealed class StorageLayoutTests
         Assert.That(RetroServerHostingExtensions.ReadFolderSettings(empty).CheckRights, Is.True, "appsettings.json with no CheckRights key checks rights");
 
         Microsoft.Extensions.Configuration.IConfiguration off = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
-            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?> { ["FileSystem:Folders:CheckRights"] = "false" })
+            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?> { ["FileSystem:Folders:CheckRights"] = "false", ["FileSystem:Folders:CheckRightsChosen"] = "true" })
             .Build();
         Assert.That(RetroServerHostingExtensions.ReadFolderSettings(off).CheckRights, Is.False, "CheckRights false still switches it off");
 
@@ -154,6 +154,36 @@ public sealed class StorageLayoutTests
         Assert.That(shared.IsChecking, Is.True);
         Assert.That(shared.FileExists(bob, "/data/users/ALICE/OLD"), Is.True, "others may read");
         Assert.Throws<UnauthorizedAccessException>(() => shared.DeleteFile(bob, "/data/users/ALICE/OLD"), "others may not delete");
+    }
+
+    [Test]
+    public void OldSavedCheckRightsFalse_IsIgnoredOnce_AndAChosenOffSticks()
+    {
+        // Ronny, 2026-12-01: a CheckRights false saved before the update (when every value was written) is
+        // ignored, so every storage checks; an off saved by an admin after the update stays off.
+        StorageFolderSettings old = System.Text.Json.JsonSerializer.Deserialize<StorageFolderSettings>("{\"HomeFolderPattern\":\"home/{user}\",\"CheckRights\":false}")!;
+        Assert.That(old.CheckRights, Is.True, "an old record's false is ignored");
+
+        StorageFolderSettings chosen = System.Text.Json.JsonSerializer.Deserialize<StorageFolderSettings>("{\"CheckRights\":false,\"CheckRightsChosen\":true}")!;
+        Assert.That(chosen.CheckRights, Is.False, "an admin's off after the update stays off");
+
+        IConfiguration oldConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?> { ["FileSystem:Folders:CheckRights"] = "false" })
+            .Build();
+        Assert.That(RetroServerHostingExtensions.ReadFolderSettings(oldConfig).CheckRights, Is.True, "an old appsettings.json false is ignored");
+
+        IConfiguration chosenConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new System.Collections.Generic.Dictionary<string, string?>
+            {
+                ["FileSystem:Folders:CheckRights"] = "false",
+                ["FileSystem:Folders:CheckRightsChosen"] = "true",
+            })
+            .Build();
+        Assert.That(RetroServerHostingExtensions.ReadFolderSettings(chosenConfig).CheckRights, Is.False);
+
+        // What is written back carries the mark, so it reads back the same.
+        string written = System.Text.Json.JsonSerializer.Serialize(chosen);
+        Assert.That(System.Text.Json.JsonSerializer.Deserialize<StorageFolderSettings>(written)!.CheckRights, Is.False);
     }
 
     private static string? TargetOf(TnfsFolderView view, string name)

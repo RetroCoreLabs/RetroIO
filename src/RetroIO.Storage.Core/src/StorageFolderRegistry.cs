@@ -143,6 +143,7 @@ namespace RetroIO.Storage.Core
             target.DefaultUserGroups = source?.DefaultUserGroups;
             target.DefaultUser = source?.DefaultUser;
             target.CheckRights = source == null || source.CheckRights;
+            target.CheckRightsChosen = source != null && source.CheckRightsChosen;
         }
     }
 }

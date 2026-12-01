@@ -76,13 +76,18 @@ existing setup gets it after the update, with no change to its files:
   so only administrators may change it.
 - Administrators and the server's own work pass every check.
 
-To keep the old behaviour (everyone may do everything), set `FileSystem:Folders:CheckRights` to
-`false`, or switch it off for the storage in the management tool.
+To keep the old behaviour (everyone may do everything), switch the check off for the storage in the
+management tool.
 
-One exception. A volume (`mounts.json`) or an Econet disc (`econet-config.json`) whose folder
-settings were saved before the update can have `"CheckRights": false` written in its record, because
-earlier versions wrote every value. That record is read as off. Open the storage in the management
-tool and switch the check on to fix it.
+An old `"CheckRights": false` is ignored. Earlier versions wrote every value into a volume's record
+(`mounts.json`) and an Econet disc's record (`econet-config.json`) whether the admin chose it or not,
+so a saved false cannot be trusted. Since the update, every save through the management tool also
+writes `"CheckRightsChosen": true`, which marks the value as chosen after the update. A
+`CheckRights` of false counts only with that mark; without it the storage checks rights. So every
+storage checks after the update, and an admin who then switches the check off keeps it off.
+
+By hand in `appsettings.json`, switching it off takes both keys:
+`"FileSystem": { "Folders": { "CheckRights": false, "CheckRightsChosen": true } }`.
 
 ## Moving today's files
 

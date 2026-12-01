@@ -246,7 +246,7 @@ public static class RetroServerHostingExtensions
     ///  - FileSystem:Folders:MappedFolders:N:Name and :Path: other folders, the name users see and where it is. Empty: none.
     ///  - FileSystem:Folders:DefaultUser: the user a client that gives no user is treated as. Empty: such a client has no user, as before.
     ///  - FileSystem:Folders:DefaultUserGroups:N: the groups of the default user. Empty: none.
-    ///  - FileSystem:Folders:CheckRights: false to switch off the file rights check on this storage. Empty or true: rights are checked (the default since 2026-12-01).
+    ///  - FileSystem:Folders:CheckRights: false to switch off the file rights check on this storage. Empty or true: rights are checked (the default since 2026-12-01). A false counts only with FileSystem:Folders:CheckRightsChosen true, which the management API writes with every save; a false without it was written by an earlier version and is ignored.
     /// With none of them set, every server shows its folders as before, and rights are checked.
     /// </remarks>
     /// <param name="configuration">
@@ -264,8 +264,12 @@ public static class RetroServerHostingExtensions
             HomeFolderPattern = section["HomeFolderPattern"],
             PublicFolder = section["PublicFolder"],
             DefaultUser = section["DefaultUser"],
-            CheckRights = !string.Equals(section["CheckRights"], "false", StringComparison.OrdinalIgnoreCase),
+            CheckRightsChosen = string.Equals(section["CheckRightsChosen"], "true", StringComparison.OrdinalIgnoreCase),
         };
+
+        // A false written before the 2026-12-01 update (no CheckRightsChosen) is ignored: rights are checked.
+        settings.CheckRights = !settings.CheckRightsChosen
+            || !string.Equals(section["CheckRights"], "false", StringComparison.OrdinalIgnoreCase);
 
         List<StorageMappedFolder> mapped = new List<StorageMappedFolder>();
         using (IEnumerator<IConfigurationSection> entries = section.GetSection("MappedFolders").GetChildren().GetEnumerator())

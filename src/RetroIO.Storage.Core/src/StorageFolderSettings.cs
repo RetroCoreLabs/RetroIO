@@ -20,7 +20,7 @@ namespace RetroIO.Storage.Core
     /// served folder, for Econet the root of the disc). With nothing set, every server behaves exactly as
     /// it did before these settings existed. Rights are not checked with these settings yet.
     /// </remarks>
-    public sealed class StorageFolderSettings
+    public sealed class StorageFolderSettings : System.Text.Json.Serialization.IJsonOnDeserialized
     {
         /// <summary>
         /// The text in <see cref="HomeFolderPattern"/> that is replaced by the user name.
@@ -93,6 +93,27 @@ namespace RetroIO.Storage.Core
         /// setting anything in the disc's own settings later takes effect only after a restart.
         /// </summary>
         public bool CheckRights { get; set; } = true;
+
+        /// <summary>
+        /// True once <see cref="CheckRights"/> was saved after the 2026-12-01 update, when checking became
+        /// the default. Every save through the management API sets it. A saved <see cref="CheckRights"/>
+        /// of false without it was written by an earlier version, which wrote every value whether the admin
+        /// chose it or not, so it is ignored when read: the storage checks rights. With it, an admin's
+        /// "off" stays off.
+        /// </summary>
+        public bool CheckRightsChosen { get; set; }
+
+        /// <summary>
+        /// Called when the settings are read from a saved record: a false <see cref="CheckRights"/> that was
+        /// saved before the 2026-12-01 update (no <see cref="CheckRightsChosen"/>) is ignored.
+        /// </summary>
+        public void OnDeserialized()
+        {
+            if (!CheckRightsChosen)
+            {
+                CheckRights = true;
+            }
+        }
 
         /// <summary>
         /// Tells whether any folder is set: a home folder pattern, a public folder or a mapped folder.

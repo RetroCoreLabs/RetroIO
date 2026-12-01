@@ -50,7 +50,7 @@ public sealed class RightsCheckingBackendTests
         services.AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["FileSystem:Backend"] = "Local", ["FileSystem:Folders:CheckRights"] = "false" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["FileSystem:Backend"] = "Local", ["FileSystem:Folders:CheckRights"] = "false", ["FileSystem:Folders:CheckRightsChosen"] = "true" })
             .Build();
         services.AddRetroFileSystemBackend(configuration, _directory, false);
         using ServiceProvider provider = services.BuildServiceProvider();
