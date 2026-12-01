@@ -16,6 +16,23 @@ namespace RetroIO.Protocols.Econet.FileServer;
 public static class FileServerBootstrap
 {
     /// <summary>
+    /// Creates the top of the storage's shared layout (the root, <c>users</c> and <c>public</c>) when it
+    /// is missing, for a server whose root is that layout and is served as one disc.
+    /// </summary>
+    /// <param name="fileSystem">
+    /// The file system used to check which directories exist.
+    /// </param>
+    /// <param name="rootDirectory">
+    /// The root of the shared layout.
+    /// </param>
+    public static void EnsureSharedLayout(IFileSystemBackend fileSystem, string rootDirectory)
+    {
+        // No sample files and no USER folder: the root is the storage's shared layout, and each user's
+        // home (users/<USER>/econet) is made at the user's first login.
+        StorageLayout.EnsureTop(fileSystem, rootDirectory);
+    }
+
+    /// <summary>
     /// Creates the root directory, the disc directory and its USER directory when they are missing, then writes the sample files.
     /// </summary>
     /// <param name="fileSystem">

@@ -28,6 +28,30 @@ namespace RetroIO.Storage.Core
         public const string UserToken = "{user}";
 
         /// <summary>
+        /// Gets or sets the one root folder of this storage that every file server uses (TNFS, Econet, the
+        /// COSMOS file server and the management browse), in the storage's own form. Under it is the
+        /// shared layout: <c>users/&lt;USER&gt;/econet</c>, <c>users/&lt;USER&gt;/cosmos</c>,
+        /// <c>users/&lt;USER&gt;/tnfs</c>, <c>users/&lt;USER&gt;/shared</c> and <c>public</c>. Empty means
+        /// every server keeps its own root, as before (TNFS its tnfs-root, Econet its econet-root, each
+        /// COSMOS pack its own folder). A server whose own root is given on the command line or in
+        /// appsettings.json (<c>Tnfs:RootDirectory</c>, <c>Econet:RootDirectory</c>) or a COSMOS file
+        /// server with its own single store keeps that one instead. Read at start-up: a change takes effect
+        /// after a restart.
+        /// </summary>
+        public string? Root { get; set; }
+
+        /// <summary>
+        /// Tells whether the storage has one root with the shared layout under it (<see cref="Root"/> is set).
+        /// </summary>
+        /// <returns>
+        /// True when <see cref="Root"/> is set.
+        /// </returns>
+        public bool UsesLayout()
+        {
+            return !string.IsNullOrWhiteSpace(Root);
+        }
+
+        /// <summary>
         /// Gets or sets where each user's home folder is, with <c>{user}</c> standing for the user name, for
         /// example <c>home/{user}</c>. Empty means users have no home folder here: TNFS shows no <c>home</c>
         /// and Econet keeps its own rule (the USER folder of the disc, or the disc root).

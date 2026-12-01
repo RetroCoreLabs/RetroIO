@@ -509,6 +509,73 @@ public static class XmsgFileServerStore
         ServedStorages? served,
         out IDisposable? keepOpen)
     {
+        return BuildPacks(config, tempCacheDir, registryMounts, userExists, archive, origins, folderRegistry, friends, served, null, null, out keepOpen);
+    }
+
+    /// <summary>
+    /// Builds every pack the file server offers. With the storage's one root set, PACK-ONE is the shared
+    /// layout on the shared storage: user BOB's files are <c>&lt;root&gt;/users/BOB/cosmos</c>, reached
+    /// through the shared storage and its rights check like every other server, unless the node's own
+    /// single store is set, which then wins as before.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// The folder for the storage layer's temporary copies of open files.
+    /// </param>
+    /// <param name="registryMounts">
+    /// The entries of <c>mounts.json</c>; needed only for the single store's mount reference.
+    /// </param>
+    /// <param name="userExists">
+    /// Answers whether the shared user store knows a user; null when there is no user store.
+    /// </param>
+    /// <param name="archive">
+    /// The Norsk Data archive client; null when no pack comes from the archive.
+    /// </param>
+    /// <param name="origins">
+    /// Receives one entry per pack, in list order; null when the caller does not need them.
+    /// </param>
+    /// <param name="folderRegistry">
+    /// The folder settings objects the management API saves into, or null.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists for the rights check; null when there is no user store.
+    /// </param>
+    /// <param name="served">
+    /// Receives the single store's volume under <c>mount:</c> and the volume id; null when nothing needs it.
+    /// </param>
+    /// <param name="sharedStorage">
+    /// The shared storage with its rights check (it may be a <see cref="FileSystemBackendSlot"/> filled at
+    /// start-up); null when the layout is not used.
+    /// </param>
+    /// <param name="layoutRoot">
+    /// The storage's one root (<see cref="StorageFolderSettings.Root"/>); null or empty when the layout is
+    /// not used.
+    /// </param>
+    /// <param name="keepOpen">
+    /// Receives everything the packs read through, to dispose at shutdown.
+    /// </param>
+    /// <returns>
+    /// The packs, or null when the file server is off.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when a setting is incomplete or two packs end up with the same name.
+    /// </exception>
+    public static FaPackSet? BuildPacks(
+        XmsgNodeServerConfiguration config,
+        string tempCacheDir,
+        IReadOnlyList<UnifiedMountEntry>? registryMounts,
+        Func<string, bool>? userExists,
+        NdArchiveClient? archive,
+        List<CosmosPackOrigin>? origins,
+        StorageFolderRegistry? folderRegistry,
+        IFileFriendDirectory? friends,
+        ServedStorages? served,
+        IFileSystemBackend? sharedStorage,
+        string? layoutRoot,
+        out IDisposable? keepOpen)
+    {
         ArgumentNullException.ThrowIfNull(config);
         keepOpen = null;
         if (!config.FileServerEnabled)
@@ -525,7 +592,16 @@ public static class XmsgFileServerStore
             bool single = !string.IsNullOrEmpty(config.FileServerProvider)
                 || !string.IsNullOrEmpty(config.FileServerUri)
                 || !string.IsNullOrEmpty(config.FileServerMountRef);
-            if (single || config.Packs.Count == 0)
+            if (!single && sharedStorage != null && !string.IsNullOrWhiteSpace(layoutRoot))
+            {
+                // The shared layout: PACK-ONE is every user's cosmos area on the shared storage. Security
+                // is on, because its users are the shared user store's users (with their passwords); the
+                // rights are checked by the shared storage's own rights check, as for every other server.
+                FaUserFolders layout = OverSharedLayout(sharedStorage, layoutRoot!, userExists);
+                packs.Add(new FaPack(FaPackSet.DefaultPackName, layout, false, true));
+                origins?.Add(new CosmosPackOrigin(FaPackSet.DefaultPackName, null, null));
+            }
+            else if (single || config.Packs.Count == 0)
             {
                 FaUserFolders? first = Build(config, tempCacheDir, registryMounts, folderRegistry, friends, served, out IDisposable? firstOpen);
                 owned.Add(firstOpen);
@@ -751,6 +827,36 @@ public static class XmsgFileServerStore
         owned.Add(sources);
         IFileSource source = sources.Open("ndfs", path, true);
         return new FaPack(name, OverSource(source, tempCacheDir, "archive:" + md5, friends), true, setting.Security);
+    }
+
+    /// <summary>
+    /// Serves every user's cosmos area of the shared layout: <c>(BOB)FILE</c> is
+    /// <c>&lt;root&gt;/users/BOB/cosmos/FILE</c> on the shared storage, through its rights check.
+    /// </summary>
+    /// <param name="sharedStorage">
+    /// The shared storage, with its rights check.
+    /// </param>
+    /// <param name="layoutRoot">
+    /// The storage's one root.
+    /// </param>
+    /// <param name="userExists">
+    /// Answers whether the shared user store knows a user, whose area is then made on first use; null
+    /// makes none.
+    /// </param>
+    /// <returns>
+    /// The user folders.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="sharedStorage"/> is null.
+    /// </exception>
+    public static FaUserFolders OverSharedLayout(IFileSystemBackend sharedStorage, string layoutRoot, Func<string, bool>? userExists)
+    {
+        ArgumentNullException.ThrowIfNull(sharedStorage);
+
+        // Joined by hand with a forward slash: the storage may be a slot not filled yet, so its own
+        // CombinePath cannot be asked here. Every storage takes a forward slash.
+        string users = layoutRoot.TrimEnd('/', '\\') + "/" + StorageLayout.UsersFolder;
+        return new FaUserFolders(sharedStorage, users, "layout:" + users, StorageLayout.CosmosArea, userExists);
     }
 
     private static FaUserFolders OverSource(IFileSource source, string tempCacheDir, string location, IFileFriendDirectory? friends)

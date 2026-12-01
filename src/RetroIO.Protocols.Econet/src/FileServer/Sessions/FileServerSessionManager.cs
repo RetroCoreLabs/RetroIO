@@ -217,9 +217,22 @@ public sealed class FileServerSessionManager
             // Who is asking: the *I AM user, made once here and kept by the session for every storage call.
             ISecurityContext caller = MakeCaller(retroUser, profile);
 
-            string homeUnix = _fileSystem.CombinePath(discPath, "USER");
-            if (!_fileSystem.DirectoryExists(caller, homeUnix))
-                homeUnix = discPath;
+            // Each user has a home of its own on the disc: users/<USER>/econet (the storage's shared
+            // layout), made at the first login. Before 2026-12-01 every user without a pattern or an
+            // econet.home shared ONE folder, <disc>/USER, so each could read and change the others' files.
+            // The discs of econet-config.json Discs[] (a folder or a disc image each) keep the rule from
+            // before: a disc image keeps its own native layout, and nothing is made in it.
+            string homeUnix;
+            if (_discFolders == null)
+            {
+                homeUnix = OwnHome(discPath, profile.Username.TrimEnd()) ?? discPath;
+            }
+            else
+            {
+                homeUnix = _fileSystem.CombinePath(discPath, "USER");
+                if (!_fileSystem.DirectoryExists(caller, homeUnix))
+                    homeUnix = discPath;
+            }
 
             // The storage's home folder pattern wins when the user's folder is there.
             homeUnix = PatternHome(caller, disc, discPath, profile.Username.TrimEnd()) ?? homeUnix;
@@ -266,6 +279,30 @@ public sealed class FileServerSessionManager
         errorCode = FileServerErrors.TooManyUsers;
         errorMessage = "Too many users";
         return false;
+    }
+
+    /// <summary>
+    /// Gives a user's own home on a disc, <c>users/&lt;USER&gt;/econet</c> (the storage's shared layout),
+    /// and makes it when it is missing. The server makes it for the user, so it asks as the system.
+    /// </summary>
+    /// <param name="discPath">
+    /// The root of the disc.
+    /// </param>
+    /// <param name="userName">
+    /// The user name.
+    /// </param>
+    /// <returns>
+    /// The home folder, or null when the user name cannot be a folder name.
+    /// </returns>
+    private string? OwnHome(string discPath, string userName)
+    {
+        string? relative = StorageLayout.AreaOf(userName, StorageLayout.EconetArea);
+        if (relative == null)
+        {
+            return null;
+        }
+
+        return StorageLayout.EnsureFolder(_fileSystem, discPath, relative);
     }
 
     /// <summary>

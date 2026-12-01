@@ -176,6 +176,12 @@ public class StorageFoldersController : ControllerBase
             return PutPack(target, clean);
         }
 
+        if (clean.Root.Length > 0 && target.Kind != TargetKind.Shared)
+        {
+            return BadRequest(ApiResponse<StorageFolderSettingsDto>.Fail(
+                "Only the shared storage has one root folder for every server; leave Root empty for this storage."));
+        }
+
         string? problem = Check(clean, target);
         if (problem != null)
         {
@@ -188,7 +194,19 @@ public class StorageFoldersController : ControllerBase
             if (target.Kind == TargetKind.Shared)
             {
                 JsonObject root = Load();
-                Child(root, "FileSystem")["Folders"] = ToJson(clean);
+                JsonObject fileSystem = Child(root, "FileSystem");
+                fileSystem["Folders"] = ToJson(clean);
+                // The root is beside Folders (FileSystem:Root). It is read at start-up, so the running
+                // servers keep the root they started with, and so do the live settings.
+                if (clean.Root.Length > 0)
+                {
+                    fileSystem["Root"] = clean.Root;
+                }
+                else
+                {
+                    fileSystem.Remove("Root");
+                }
+
                 System.IO.File.WriteAllText(_filePath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
                 if (_live != null)
                 {
@@ -467,6 +485,8 @@ public class StorageFoldersController : ControllerBase
             PublicFolder = CleanPath(request.PublicFolder),
             DefaultUser = (request.DefaultUser ?? string.Empty).Trim(),
             CheckRights = request.CheckRights,
+            // A full path in the storage's own form, so only the spaces at either end are taken off.
+            Root = (request.Root ?? string.Empty).Trim(),
         };
 
         List<StorageMappedFolderDto>? mapped = request.MappedFolders;
@@ -633,6 +653,13 @@ public class StorageFoldersController : ControllerBase
     private List<string> SharedServedFolders()
     {
         List<string> served = new List<string>();
+        if (_live != null && _live.UsesLayout())
+        {
+            // The storage's one root (FileSystem:Root) is the folder every server serves.
+            served.Add(_live.Root!.Trim());
+            return served;
+        }
+
         TnfsServerConfiguration tnfs = ProtocolConfigurationLoader.ReadSettingsFile(
             _dataPath, ProtocolConfigurationLoader.TnfsConfigurationFileName, TnfsServerConfiguration.GetDefault);
         if (!string.IsNullOrWhiteSpace(tnfs.RootDirectory))
@@ -672,6 +699,7 @@ public class StorageFoldersController : ControllerBase
             PublicFolder = settings.PublicFolder ?? string.Empty,
             DefaultUser = settings.DefaultUser ?? string.Empty,
             CheckRights = settings.CheckRights,
+            Root = settings.Root ?? string.Empty,
         };
 
         List<StorageMappedFolder>? mapped = settings.MappedFolders;
@@ -704,6 +732,7 @@ public class StorageFoldersController : ControllerBase
             PublicFolder = dto.PublicFolder.Length > 0 ? dto.PublicFolder : null,
             DefaultUser = dto.DefaultUser.Length > 0 ? dto.DefaultUser : null,
             CheckRights = dto.CheckRights,
+            Root = dto.Root.Length > 0 ? dto.Root : null,
         };
 
         if (dto.MappedFolders.Count > 0)

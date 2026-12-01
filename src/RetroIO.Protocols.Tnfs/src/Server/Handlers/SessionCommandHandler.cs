@@ -51,6 +51,13 @@ public sealed class SessionCommandHandler
     public bool AllowAnonymous { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets whether the served folder is the storage's one root with the shared layout under it
+    /// (<see cref="StorageFolderSettings.Root"/>). Then <c>/</c> shows <c>home</c> (the user's tnfs area),
+    /// <c>shared</c>, <c>public</c> and the mapped folders. The default is false: as before.
+    /// </summary>
+    public bool UseStorageLayout { get; set; }
+
+    /// <summary>
     /// Creates the handler.
     /// </summary>
     /// <param name="sessionManager">
@@ -207,7 +214,7 @@ public sealed class SessionCommandHandler
         }
 
         // The storage shows folders at the top (home, public, mapped): the session sees those.
-        TnfsFolderView? view = TnfsFolderView.Build(_folders, _fileSystem, _rootDirectory, folderUser);
+        TnfsFolderView? view = TnfsFolderView.Build(_folders, _fileSystem, _rootDirectory, folderUser, UseStorageLayout);
         if (view != null)
         {
             return MountWithFolders(request, mountPoint, view, userId, authenticatedUsername, isAdmin, caller, readOnly);

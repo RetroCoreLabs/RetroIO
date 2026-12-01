@@ -108,15 +108,61 @@ public sealed class TnfsFolderView
     /// </returns>
     public static TnfsFolderView? Build(StorageFolderSettings? settings, IFileSystemBackend fileSystem, string servedRoot, string? userName)
     {
-        if (settings == null || !settings.HasFolders())
+        return Build(settings, fileSystem, servedRoot, userName, false);
+    }
+
+    /// <summary>
+    /// Makes the view for one session, in the storage's shared layout when the served folder is its root.
+    /// </summary>
+    /// <param name="settings">
+    /// The folder settings of the storage, or null when it has none.
+    /// </param>
+    /// <param name="fileSystem">
+    /// The storage.
+    /// </param>
+    /// <param name="servedRoot">
+    /// The folder the TNFS server serves; every folder setting is relative to it.
+    /// </param>
+    /// <param name="userName">
+    /// The name of the session's user (the mounted user or the default user), or null when it has none.
+    /// A session without a user has no home folder.
+    /// </param>
+    /// <param name="sharedLayout">
+    /// True when the served folder is the storage's one root with the shared layout under it. Then
+    /// <c>/</c> always shows <c>home</c> (the user's <c>users/&lt;USER&gt;/tnfs</c>, unless the home folder
+    /// pattern says otherwise), <c>shared</c> (the user's <c>users/&lt;USER&gt;/shared</c>), <c>public</c>
+    /// (the <c>public</c> folder, unless the public folder setting says otherwise) and the mapped folders;
+    /// the user's folders are made on the first mount. A session without a user sees only
+    /// <c>public</c> and the mapped folders.
+    /// </param>
+    /// <returns>
+    /// The view, or null when no folder is set and the layout is not used, in which case the session
+    /// sees the served folder as before.
+    /// </returns>
+    public static TnfsFolderView? Build(StorageFolderSettings? settings, IFileSystemBackend fileSystem, string servedRoot, string? userName, bool sharedLayout)
+    {
+        if (!sharedLayout && (settings == null || !settings.HasFolders()))
         {
             return null;
         }
 
         List<string> names = new List<string>();
         List<string> targets = new List<string>();
-        Add(names, targets, fileSystem, servedRoot, "home", settings.HomeFolderOf(userName));
-        Add(names, targets, fileSystem, servedRoot, "public", settings.PublicFolder);
+        if (sharedLayout)
+        {
+            AddLayout(names, targets, settings, fileSystem, servedRoot, userName);
+        }
+        else
+        {
+            Add(names, targets, fileSystem, servedRoot, "home", settings!.HomeFolderOf(userName));
+            Add(names, targets, fileSystem, servedRoot, "public", settings.PublicFolder);
+        }
+
+        if (settings == null)
+        {
+            return new TnfsFolderView(names.ToArray(), targets.ToArray());
+        }
+
         List<StorageMappedFolder>? mapped = settings.MappedFolders;
         if (mapped != null)
         {
@@ -181,6 +227,42 @@ public sealed class TnfsFolderView
         }
 
         return TnfsPathKind.NotFound;
+    }
+
+    /// <summary>
+    /// Adds <c>home</c>, <c>shared</c> and <c>public</c> of the shared layout, making the folders that are
+    /// missing. The server makes them for the user, so it asks as the system.
+    /// </summary>
+    private static void AddLayout(List<string> names, List<string> targets, StorageFolderSettings? settings, IFileSystemBackend fileSystem, string servedRoot, string? userName)
+    {
+        string? home = settings?.HomeFolderOf(userName) ?? StorageLayout.AreaOf(userName, StorageLayout.TnfsArea);
+        string? shared = StorageLayout.AreaOf(userName, StorageLayout.SharedArea);
+        string publicFolder = string.IsNullOrWhiteSpace(settings?.PublicFolder) ? StorageLayout.PublicFolder : settings!.PublicFolder!;
+        StorageLayout.EnsureTop(fileSystem, servedRoot);
+        AddMade(names, targets, fileSystem, servedRoot, "home", home);
+        AddMade(names, targets, fileSystem, servedRoot, StorageLayout.SharedArea, shared);
+        AddMade(names, targets, fileSystem, servedRoot, "public", publicFolder);
+    }
+
+    /// <summary>
+    /// Makes a folder of the shared layout when it is missing, then adds it. A folder that would leave the
+    /// served folder is neither made nor shown.
+    /// </summary>
+    private static void AddMade(List<string> names, List<string> targets, IFileSystemBackend fileSystem, string servedRoot, string name, string? relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative))
+        {
+            return;
+        }
+
+        string trimmed = relative!.Replace('\\', '/').Trim('/');
+        if (trimmed.Length == 0 || !PathValidator.IsPathSafe(trimmed, servedRoot, fileSystem))
+        {
+            return;
+        }
+
+        StorageLayout.EnsureFolder(fileSystem, servedRoot, trimmed);
+        Add(names, targets, fileSystem, servedRoot, name, trimmed);
     }
 
     private static void Add(List<string> names, List<string> targets, IFileSystemBackend fileSystem, string servedRoot, string name, string? relative)

@@ -35,9 +35,41 @@ public sealed class DiscCatalog
     /// The name of the disc directory created when the layout is missing.
     /// </param>
     public DiscCatalog(IFileSystemBackend fileSystem, string rootDirectory, string defaultDiscName)
+        : this(fileSystem, rootDirectory, defaultDiscName, false)
+    {
+    }
+
+    /// <summary>
+    /// Creates the catalogue, either from the disc directories under the root, or with the root itself
+    /// as the one disc (the storage's shared layout).
+    /// </summary>
+    /// <param name="fileSystem">
+    /// The file system the discs are stored on.
+    /// </param>
+    /// <param name="rootDirectory">
+    /// The root directory: the one that holds one directory per disc, or with
+    /// <paramref name="rootIsOneDisc"/> the root of the shared layout, which is then the disc's <c>$</c>.
+    /// </param>
+    /// <param name="defaultDiscName">
+    /// The name of the disc directory created when the layout is missing; with
+    /// <paramref name="rootIsOneDisc"/>, the name of the one disc.
+    /// </param>
+    /// <param name="rootIsOneDisc">
+    /// True when the root is the storage's shared layout (<c>users</c>, <c>public</c>): it is disc 0, and
+    /// no disc directories are looked for. Each user's home is then <c>$.users.&lt;USER&gt;.econet</c>.
+    /// </param>
+    public DiscCatalog(IFileSystemBackend fileSystem, string rootDirectory, string defaultDiscName, bool rootIsOneDisc)
     {
         _fileSystem = fileSystem;
         _rootDirectory = rootDirectory;
+        if (rootIsOneDisc)
+        {
+            // The disc directory name is empty: the disc's path is the root itself (root + "" is the root).
+            FileServerBootstrap.EnsureSharedLayout(fileSystem, rootDirectory);
+            _discs[0] = new DiscEntry(0, defaultDiscName, string.Empty);
+            return;
+        }
+
         FileServerBootstrap.EnsureLayout(fileSystem, rootDirectory, defaultDiscName);
         Scan();
     }

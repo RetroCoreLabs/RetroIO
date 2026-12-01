@@ -12,6 +12,9 @@
 - name: TNFS
   href: tnfs/
   topicHref: tnfs/logins.md
+- name: Storage
+  href: storage/
+  topicHref: storage/layout.md
 - name: Packages and guides
   href: packages/
   topicHref: packages/index.md

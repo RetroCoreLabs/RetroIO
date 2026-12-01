@@ -75,6 +75,30 @@ public static class RetroServerComposition
         services.AddRetroSecurity(retroFsPath);
         services.AddRetroFileSystemBackend(configuration, retroFsPath);
 
+        // The storage's one root (FileSystem:Root), with the shared layout under it. Each server uses it
+        // unless its own root is given on the command line or in appsettings.json (Tnfs:RootDirectory,
+        // Econet:RootDirectory), or, for the COSMOS file server, its own single store is set. Empty:
+        // every server keeps its own root, as before. The saved roots in tnfs-config.json and
+        // econet-config.json are used only when FileSystem:Root is empty.
+        RetroIO.Storage.Core.StorageFolderSettings? sharedFolders = FindInstance<RetroIO.Storage.Core.StorageFolderSettings>(services);
+        string? layoutRoot = sharedFolders != null && sharedFolders.UsesLayout() ? sharedFolders.Root!.Trim() : null;
+        bool tnfsOnLayout = layoutRoot != null && string.IsNullOrEmpty(configuration["Tnfs:RootDirectory"]);
+        bool econetOnLayout = layoutRoot != null && string.IsNullOrEmpty(configuration["Econet:RootDirectory"])
+            && (econetConfig.Discs == null || econetConfig.Discs.Count == 0);
+        if (tnfsOnLayout)
+        {
+            tnfsConfig.RootDirectory = layoutRoot!;
+        }
+
+        if (econetOnLayout)
+        {
+            econetConfig.RootDirectory = layoutRoot!;
+        }
+
+        // The slot the shared storage is put in when the container makes it. Started first, so the
+        // storage is made before any server takes a call.
+        services.AddHostedService(sp => new SharedStorageStart(sp.GetRequiredService<RetroIO.Server.Core.FileSystem.IFileSystemBackend>()));
+
         // Both must be on: the host switch (code) and the Enabled switch in tnfs-config.json (the admin page).
         if (opts.EnableTnfs && tnfsConfig.Enabled)
         {
@@ -91,6 +115,7 @@ public static class RetroServerComposition
                 o.SessionTimeoutSeconds = tnfsConfig.SessionTimeoutSeconds;
                 o.AllowedAddresses = tnfsConfig.AllowedAddresses;
                 o.AllowAnonymous = tnfsConfig.AllowAnonymous;
+                o.UseStorageLayout = tnfsOnLayout;
             });
 
             // Its metrics and log, for the management API (api/v1/telemetry).
@@ -118,6 +143,7 @@ public static class RetroServerComposition
             {
                 o.RootDirectory = econetConfig.RootDirectory;
                 o.DiscName = econetConfig.DiscName;
+                o.RootIsOneDisc = econetOnLayout;
                 o.VersionString = econetConfig.VersionString;
                 o.UdpPort = econetConfig.UdpPort;
                 o.Net = econetConfig.Net;
@@ -271,7 +297,9 @@ public static class RetroServerComposition
                         // management API changes its rights through this opening and the running server sees them.
                         filePacks = XmsgFileServerStore.BuildPacks(
                             nodeConfig, faCache, registry, userExists, archive, origins, folderRegistry, friends,
-                            RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredServedStorages(services), out IDisposable? fileSource);
+                            RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredServedStorages(services),
+                            layoutRoot == null ? null : FindInstance<RetroIO.Server.Core.FileSystem.FileSystemBackendSlot>(services),
+                            layoutRoot, out IDisposable? fileSource);
                         if (filePacks != null && idp != null)
                         {
                             // A pack with security on checks the SINTRAN password word stored beside the hash.

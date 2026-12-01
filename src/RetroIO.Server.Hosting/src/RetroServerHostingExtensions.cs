@@ -164,6 +164,12 @@ public static class RetroServerHostingExtensions
     {
         string backendType = configuration["FileSystem:Backend"] ?? "Local";
 
+        // The shared storage, handed out before the container makes it: the COSMOS file server's packs are
+        // set up before the container is built, and a pack on the shared storage holds this slot. The
+        // container fills it when it makes the storage below.
+        FileSystemBackendSlot slot = new FileSystemBackendSlot();
+        services.AddSingleton(slot);
+
         if (backendType.Equals("Azure", StringComparison.OrdinalIgnoreCase))
         {
             if (logToConsole)
@@ -186,13 +192,13 @@ public static class RetroServerHostingExtensions
                 ServerHostingBanners.PrintAzureBackendDetails(azureOptions);
 
             // The rights check sits in front of the storage, so it is the one place rights are checked.
-            services.AddSingleton<IFileSystemBackend>(sp =>
+            services.AddSingleton<IFileSystemBackend>(sp => slot.FillWith(
                 new RightsCheckingFileSystemBackend(
                     new AzureBlobFileSystemBackend(
                         azureOptions,
                         sp.GetRequiredService<ILogger<AzureBlobFileSystemBackend>>()),
                     sp.GetRequiredService<StorageFolderSettings>(),
-                    FriendsOf(sp)));
+                    FriendsOf(sp))));
         }
         else
         {
@@ -200,11 +206,11 @@ public static class RetroServerHostingExtensions
                 ServerHostingBanners.PrintLocalBackendHeader();
 
             // The rights check sits in front of the storage, so it is the one place rights are checked.
-            services.AddSingleton<IFileSystemBackend>(sp =>
+            services.AddSingleton<IFileSystemBackend>(sp => slot.FillWith(
                 new RightsCheckingFileSystemBackend(
                     ActivatorUtilities.CreateInstance<LocalFileSystemBackend>(sp),
                     sp.GetRequiredService<StorageFolderSettings>(),
-                    FriendsOf(sp)));
+                    FriendsOf(sp))));
         }
 
         // The folders this storage offers its users, and the user a client without a user gets.
@@ -234,6 +240,7 @@ public static class RetroServerHostingExtensions
     /// </summary>
     /// <remarks>
     /// The keys, each relative to the folder a server serves from this storage:
+    ///  - FileSystem:Root (beside Folders, not in it): the one root every file server uses, with the shared layout under it (users/USER/econet, cosmos, tnfs, shared, and public). Empty: each server keeps its own root, as before.
     ///  - FileSystem:Folders:HomeFolderPattern: where each user's home is, with {user} for the user name, for example home/{user}. Empty: no home folders.
     ///  - FileSystem:Folders:PublicFolder: the folder every user sees. Empty: none.
     ///  - FileSystem:Folders:MappedFolders:N:Name and :Path: other folders, the name users see and where it is. Empty: none.
@@ -253,6 +260,7 @@ public static class RetroServerHostingExtensions
         IConfigurationSection section = configuration.GetSection("FileSystem:Folders");
         StorageFolderSettings settings = new StorageFolderSettings
         {
+            Root = configuration["FileSystem:Root"],
             HomeFolderPattern = section["HomeFolderPattern"],
             PublicFolder = section["PublicFolder"],
             DefaultUser = section["DefaultUser"],

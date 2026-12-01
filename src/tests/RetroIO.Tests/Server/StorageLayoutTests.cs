@@ -1,0 +1,141 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.IO;
+using NUnit.Framework;
+using RetroIO.Identity;
+using RetroIO.Protocols.Econet.FileServer.Discs;
+using RetroIO.Protocols.Econet.FileServer.Sessions;
+using RetroIO.Protocols.Econet.FileServer.Users;
+using RetroIO.Protocols.Tnfs.Server;
+using RetroIO.Protocols.Xmsg.Ndfs;
+using RetroIO.Server.Core.FileSystem;
+using RetroIO.Server.Hosting;
+using RetroIO.Storage.Core;
+using RetroIO.Tests.Econet;
+using RetroIO.Tests.TNFS;
+
+namespace RetroIO.Tests.Server;
+
+/// <summary>
+/// The storage's one root with the shared layout under it (Ronny, 2026-12-01): users/USER/econet,
+/// users/USER/cosmos, users/USER/tnfs, users/USER/shared and public, used by TNFS, Econet and the COSMOS
+/// file server through the same storage and its rights check.
+/// </summary>
+[TestFixture]
+[Category("Unit")]
+public sealed class StorageLayoutTests
+{
+    private const string Root = "/data";
+
+    /// <summary>
+    /// Two Econet users each get a home of their own, users/NAME/econet, made at the first login. Before
+    /// 2026-12-01 both got the one shared USER folder of the disc.
+    /// </summary>
+    [Test]
+    public void Econet_TwoUsers_GetSeparateHomes()
+    {
+        MockFileSystemBackend fs = new MockFileSystemBackend();
+        EconetSampleCatalogFixture.Seed(fs);
+        EconetUserDirectory users = EconetTestUsers.CreateDirectory(out IRetroIDP _);
+        DiscCatalog discs = new DiscCatalog(fs, "/econet-root", "RetroFS");
+        FileServerSessionManager sessions = new FileServerSessionManager(fs, users, discs, "/econet-root");
+
+        Assert.That(sessions.TryLogin(1, 1, "USER", string.Empty, out FileServerSession? user, out _, out _), Is.True);
+        Assert.That(sessions.TryLogin(1, 2, "SYST", string.Empty, out FileServerSession? syst, out _, out _), Is.True);
+
+        string disc = discs.GetDiscDirectoryPath(0);
+        Assert.That(user!.HomeDirectoryUnix, Is.EqualTo(fs.CombinePath(disc, "users/USER/econet")));
+        Assert.That(syst!.HomeDirectoryUnix, Is.EqualTo(fs.CombinePath(disc, "users/SYST/econet")));
+        Assert.That(user.HomeDirectoryUnix, Is.Not.EqualTo(syst.HomeDirectoryUnix));
+        Assert.That(fs.DirectoryExists(SystemSecurityContext.Instance, user.HomeDirectoryUnix), Is.True, "the home is made at the first login");
+        Assert.That(user.AcornHomePath, Does.EndWith(".users.USER.econet"));
+    }
+
+    /// <summary>
+    /// The one root is what all three servers serve: Econet's disc $ is the root, TNFS shows the user's
+    /// tnfs area, shared and public under it, and the COSMOS user folder is the cosmos area under it.
+    /// </summary>
+    [Test]
+    public void OneRoot_IsVisibleFromAllThreeServers()
+    {
+        MockFileSystemBackend fs = new MockFileSystemBackend();
+        StorageFolderSettings settings = new StorageFolderSettings { Root = Root };
+
+        // Econet: the root is the one disc.
+        EconetUserDirectory users = EconetTestUsers.CreateDirectory(out IRetroIDP _);
+        DiscCatalog discs = new DiscCatalog(fs, Root, "RetroSrv", true);
+        Assert.That(discs.GetDiscDirectoryPath(0), Is.EqualTo(Root));
+        FileServerSessionManager sessions = new FileServerSessionManager(fs, users, discs, Root, settings);
+        Assert.That(sessions.TryLogin(1, 1, "USER", string.Empty, out FileServerSession? econet, out _, out _), Is.True);
+        Assert.That(econet!.HomeDirectoryUnix, Is.EqualTo(fs.CombinePath(Root, "users/USER/econet")));
+        Assert.That(fs.DirectoryExists(SystemSecurityContext.Instance, fs.CombinePath(Root, "public")), Is.True);
+
+        // TNFS: home, shared and public of the same root.
+        TnfsFolderView? view = TnfsFolderView.Build(settings, fs, Root, "USER", true);
+        Assert.That(view, Is.Not.Null);
+        Assert.That(TargetOf(view!, "home"), Is.EqualTo(fs.CombinePath(Root, "users/USER/tnfs")));
+        Assert.That(TargetOf(view!, "shared"), Is.EqualTo(fs.CombinePath(Root, "users/USER/shared")));
+        Assert.That(TargetOf(view!, "public"), Is.EqualTo(fs.CombinePath(Root, "public")));
+
+        // COSMOS: (USER) is the cosmos area of the same root, on the same storage.
+        FaUserFolders cosmos = XmsgFileServerStore.OverSharedLayout(fs, Root, name => string.Equals(name, "USER", StringComparison.OrdinalIgnoreCase));
+        Assert.That(cosmos.Backend, Is.SameAs(fs));
+        Assert.That(cosmos.ForUser("USER"), Is.Not.Null);
+        Assert.That(fs.DirectoryExists(SystemSecurityContext.Instance, Root + "/users/USER/cosmos"), Is.True);
+        Assert.That(cosmos.ForUser("NOBODY"), Is.Null, "a user the user store does not know has no folder");
+    }
+
+    /// <summary>
+    /// The COSMOS file server on the shared layout reaches its files through the shared storage's rights
+    /// check: the owner may create in its own area, another user may not.
+    /// </summary>
+    [Test]
+    public void Cosmos_GoesThroughTheRightsLayer()
+    {
+        string temp = Path.Combine(Path.GetTempPath(), "retroio-layout-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            StorageFolderSettings settings = new StorageFolderSettings { Root = temp, CheckRights = true };
+            RightsCheckingFileSystemBackend shared = new RightsCheckingFileSystemBackend(new LocalFileSystemBackend(), settings, null);
+            FileSystemBackendSlot slot = new FileSystemBackendSlot();
+            FaUserFolders cosmos = XmsgFileServerStore.OverSharedLayout(slot, temp, name => true);
+            slot.Fill(shared);
+
+            ISecurityContext alice = new UserSecurityContext("ALICE", "ALICE");
+            ISecurityContext bob = new UserSecurityContext("BOB", "BOB");
+            IFaFileStore? aliceOwn = cosmos.ForUser("ALICE", alice);
+            Assert.That(aliceOwn, Is.Not.Null);
+            Assert.That(aliceOwn!.Create("LETTER:SYMB", out _), Is.EqualTo(FaStoreStatus.Ok));
+            Assert.That(File.Exists(Path.Combine(temp, "users", "ALICE", "cosmos", "LETTER.SYMB")), Is.True);
+
+            IFaFileStore? bobInAlice = cosmos.ForUser("ALICE", bob);
+            Assert.That(bobInAlice, Is.Not.Null);
+            Assert.That(bobInAlice!.Create("OTHER:SYMB", out _), Is.Not.EqualTo(FaStoreStatus.Ok), "the rights check refuses another user's create");
+            Assert.That(File.Exists(Path.Combine(temp, "users", "ALICE", "cosmos", "OTHER.SYMB")), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    private static string? TargetOf(TnfsFolderView view, string name)
+    {
+        for (int i = 0; i < view.Count; i++)
+        {
+            if (string.Equals(view.NameAt(i), name, StringComparison.Ordinal))
+            {
+                return view.TargetAt(i);
+            }
+        }
+
+        return null;
+    }
+}

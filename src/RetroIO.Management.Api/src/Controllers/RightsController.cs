@@ -570,6 +570,14 @@ public class RightsController : ControllerBase
             RightsCheckingFileSystemBackend rights = _shared as RightsCheckingFileSystemBackend
                 ?? new RightsCheckingFileSystemBackend(_shared, _sharedSettings, friends);
             List<Root> roots = new List<Root>();
+            if (_sharedSettings != null && _sharedSettings.UsesLayout())
+            {
+                // The storage's one root (FileSystem:Root): every server's area is under it, so it is the
+                // one folder shown, with no name in front of the paths.
+                roots.Add(new Root(string.Empty, _sharedSettings.Root!.Trim()));
+                return new Opened(rights, roots, null);
+            }
+
             TnfsServerConfiguration tnfs = ProtocolConfigurationLoader.ReadSettingsFile(
                 _dataPath, ProtocolConfigurationLoader.TnfsConfigurationFileName, TnfsServerConfiguration.GetDefault);
             EconetServerConfiguration econet = ProtocolConfigurationLoader.ReadSettingsFile(

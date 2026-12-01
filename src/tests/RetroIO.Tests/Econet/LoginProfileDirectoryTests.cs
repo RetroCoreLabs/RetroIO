@@ -83,9 +83,10 @@ public sealed class LoginProfileDirectoryTests
         Login("BADH");
         EconetMessage env = ReadUserEnv();
 
-        // Home resolution fails (dir absent) so the guard leaves the disc-layout default (discPath/USER).
+        // Home resolution fails (dir absent) so the guard leaves the disc-layout default. Since 2026-12-01
+        // that is the user's own home, users/BADH/econet (leaf econet); before, the shared discPath/USER.
         // Lib still points at the valid $.LIBDIR — the two overrides are independent.
-        Assert.That(CsdLeaf(env), Is.EqualTo("USER"), "missing home must fall back to disc-layout default");
+        Assert.That(CsdLeaf(env), Is.EqualTo("econet"), "missing home must fall back to disc-layout default");
         Assert.That(LibLeaf(env), Is.EqualTo("LIBDIR"), "valid lib still applies");
     }
 

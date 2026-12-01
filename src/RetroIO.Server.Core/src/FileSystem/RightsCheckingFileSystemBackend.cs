@@ -94,6 +94,14 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         _homeUserIndex = -1;
 
         string? pattern = settings?.HomeFolderPattern;
+        if (string.IsNullOrWhiteSpace(pattern) && settings != null && settings.UsesLayout())
+        {
+            // The shared layout: a file from before belongs to the user whose folder under users/ holds
+            // it, whatever area it is in (econet, cosmos, tnfs or shared). Anchored at the root, so a
+            // folder called users deeper down names nobody.
+            pattern = settings.Root!.Replace('\\', '/').TrimEnd('/') + "/" + StorageLayout.UsersFolder + "/" + StorageFolderSettings.UserToken;
+        }
+
         if (!string.IsNullOrWhiteSpace(pattern))
         {
             string[] parts = pattern!.Replace('\\', '/').Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);

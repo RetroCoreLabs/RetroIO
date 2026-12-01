@@ -1,0 +1,4 @@
+- name: One storage root and its layout
+  href: layout.md
+- name: Names every protocol can use (proposal)
+  href: name-rules.md

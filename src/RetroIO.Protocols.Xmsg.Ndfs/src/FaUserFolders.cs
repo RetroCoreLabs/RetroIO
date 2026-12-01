@@ -45,6 +45,14 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             new Dictionary<string, FolderFileStore>(StringComparer.OrdinalIgnoreCase);
         private readonly object _gate = new object();
 
+        // The shared layout: each user's files are in <root>/<USER>/<area>, not in <root>/<USER> itself.
+        // Null for the old layout.
+        private readonly string? _area;
+
+        // Answers whether the shared user store knows a user, so a known user's area is made on first
+        // use. Null: no folder is ever made, as before.
+        private readonly Func<string, bool>? _userExists;
+
         /// <summary>
         /// Initialises the user folders over a local folder.
         /// </summary>
@@ -99,6 +107,62 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             {
                 backend.CreateDirectory(SystemSecurityContext.Instance, _root);
             }
+        }
+
+        /// <summary>
+        /// Initialises the user folders in the shared layout: user BOB's files are in
+        /// <c>&lt;usersFolder&gt;/BOB/&lt;area&gt;</c> (for the COSMOS file server, <c>users/BOB/cosmos</c>).
+        /// A user the shared user store knows gets that folder made on first use. Nothing is read or made
+        /// on the storage until then, so the storage may be one that is made later
+        /// (<see cref="FileSystemBackendSlot"/>).
+        /// </summary>
+        /// <param name="backend">
+        /// The storage, with its rights check in front.
+        /// </param>
+        /// <param name="usersFolder">
+        /// The folder on that storage that holds one folder per user (<c>&lt;root&gt;/users</c>).
+        /// </param>
+        /// <param name="location">
+        /// How the storage is named in logs.
+        /// </param>
+        /// <param name="area">
+        /// The area of each user's folder that holds these files, for example <c>cosmos</c>.
+        /// </param>
+        /// <param name="userExists">
+        /// Answers whether the shared user store knows a user; null makes no folder by itself.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="backend"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <paramref name="usersFolder"/> or <paramref name="area"/> is empty.
+        /// </exception>
+        public FaUserFolders(IFileSystemBackend backend, string usersFolder, string location, string area, Func<string, bool>? userExists)
+        {
+            if (string.IsNullOrWhiteSpace(usersFolder))
+            {
+                throw new ArgumentException("A users folder is required.", nameof(usersFolder));
+            }
+
+            if (string.IsNullOrWhiteSpace(area))
+            {
+                throw new ArgumentException("An area is required.", nameof(area));
+            }
+
+            _backend = backend ?? throw new ArgumentNullException(nameof(backend));
+            _root = usersFolder;
+            _location = string.IsNullOrEmpty(location) ? usersFolder : location;
+            _area = area;
+            _userExists = userExists;
+        }
+
+        /// <summary>
+        /// Gets the area of each user's folder these files are in, or null for the old layout (the user
+        /// folder itself).
+        /// </summary>
+        public string? Area
+        {
+            get { return _area; }
         }
 
         /// <summary>
@@ -304,15 +368,42 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         private string? FindUserFolder(string user)
         {
             string[] folders = ListFolders();
+            string? found = null;
             for (int i = 0; i < folders.Length; i++)
             {
                 if (string.Equals(LastPart(folders[i]), user, StringComparison.OrdinalIgnoreCase))
                 {
-                    return folders[i];
+                    found = folders[i];
+                    break;
                 }
             }
 
-            return null;
+            if (_area == null)
+            {
+                return found;
+            }
+
+            // The shared layout: the files are in the user's area. A user the shared user store knows
+            // gets the folders made on first use; anybody else does not exist here, as before.
+            ISecurityContext system = SystemSecurityContext.Instance;
+            if (found == null)
+            {
+                if (_userExists == null || !_userExists(user))
+                {
+                    return null;
+                }
+
+                found = _backend!.CombinePath(_root, user);
+                _backend.CreateDirectory(system, found);
+            }
+
+            string area = _backend!.CombinePath(found, _area);
+            if (!_backend.DirectoryExists(system, area))
+            {
+                _backend.CreateDirectory(system, area);
+            }
+
+            return area;
         }
 
         /// <summary>
@@ -326,6 +417,12 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             List<string> folders = new List<string>();
+            if (_area != null && !_backend.DirectoryExists(SystemSecurityContext.Instance, _root))
+            {
+                // The shared layout makes nothing until it is used: no users folder yet, no users.
+                return folders.ToArray();
+            }
+
             // The server does this for itself (start-up layout, the list of discs, finding users), not for a user, so it asks as the system.
             using (IEnumerator<string> entries = _backend.EnumerateFileSystemEntries(SystemSecurityContext.Instance, _root).GetEnumerator())
             {

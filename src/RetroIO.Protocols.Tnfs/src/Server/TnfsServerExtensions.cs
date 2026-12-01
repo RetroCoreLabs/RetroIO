@@ -59,6 +59,7 @@ public static class TnfsServerExtensions
                 // Who may mount at all, and whether a mount with no user name is let in (read-only).
                 AllowedAddresses = options.AllowedAddresses.ToArray(),
                 AllowAnonymous = options.AllowAnonymous,
+                UseStorageLayout = options.UseStorageLayout,
             });
 
         services.AddSingleton<DirectoryCommandHandler>(sp =>
@@ -224,4 +225,11 @@ public class TnfsServerOptions
     /// read. The default is true.
     /// </summary>
     public bool AllowAnonymous { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets whether <see cref="RootDirectory"/> is the storage's one root with the shared layout
+    /// under it. Then <c>/</c> shows <c>home</c> (the user's <c>users/&lt;USER&gt;/tnfs</c>), <c>shared</c>,
+    /// <c>public</c> and the mapped folders. The default is false: as before.
+    /// </summary>
+    public bool UseStorageLayout { get; set; }
 }

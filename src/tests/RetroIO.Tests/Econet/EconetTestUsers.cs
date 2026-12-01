@@ -73,6 +73,9 @@ internal static class EconetTestUsers
         syst.Metadata[EconetMetadataKeys.AllowEmptyPassword] = "true";
 
         syst.Metadata[EconetMetadataKeys.DiscMask] = "65535";
+        // See the note at USER below: the home these tests were written for.
+        syst.Metadata[EconetMetadataKeys.Home] = ":RetroFS.$.USER";
+        syst.Metadata[EconetMetadataKeys.Lib] = ":RetroFS.$.USER";
 
 
 
@@ -90,6 +93,15 @@ internal static class EconetTestUsers
         };
         user.Metadata[EconetMetadataKeys.AllowEmptyPassword] = "true";
         user.Metadata[EconetMetadataKeys.DiscMask] = "65535";
+
+        // Both users keep the home and library these tests were written for, $.USER on disc RetroFS (the
+        // sample files are there), set as each user's own home and library, the settings *SETHOME and
+        // *SETLIB write. Since 2026-12-01 a user with no
+        // home of its own gets users/<USER>/econet instead; that default is tested where the login is
+        // made without the profile (FileServerSessionManager.TryLogin), in StorageLayoutTests and
+        // EconetHomeFolderTests.
+        user.Metadata[EconetMetadataKeys.Home] = ":RetroFS.$.USER";
+        user.Metadata[EconetMetadataKeys.Lib] = ":RetroFS.$.USER";
         idp.CreateUserAsync(user).AsTask().GetAwaiter().GetResult();
 
         idp.SaveAsync().AsTask().GetAwaiter().GetResult();

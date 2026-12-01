@@ -62,12 +62,19 @@ public static class EconetFileServerExtensions
             new DiscCatalog(
                 sp.GetRequiredService<EconetFileSystem>().Backend,
                 options.RootDirectory,
-                options.DiscName));
+                options.DiscName,
+                options.RootIsOneDisc));
 
         services.AddSingleton(sp =>
         {
             IFileSystemBackend fileSystem = sp.GetRequiredService<EconetFileSystem>().Backend;
-            FileServerBootstrap.EnsureLayout(fileSystem, options.RootDirectory, options.DiscName);
+            if (options.RootIsOneDisc)
+                FileServerBootstrap.EnsureSharedLayout(fileSystem, options.RootDirectory);
+            else
+                if (options.RootIsOneDisc)
+                FileServerBootstrap.EnsureSharedLayout(fileSystem, options.RootDirectory);
+            else
+                FileServerBootstrap.EnsureLayout(fileSystem, options.RootDirectory, options.DiscName);
             IRetroIDP idp = sp.GetRequiredService<IRetroIDP>();
             return new EconetUserDirectory(idp);
         });
@@ -201,6 +208,13 @@ public sealed class EconetFileServerOptions
     /// Gets or sets the name of the default disc. The default is RetroSrv (Level 3 allows 16 characters, DNAMLN).
     /// </summary>
     public string DiscName { get; set; } = "RetroSrv";
+    /// <summary>
+    /// Gets or sets a value telling whether <see cref="RootDirectory"/> is the storage's one root with the shared
+    /// layout under it (users/&lt;USER&gt;/econet, public). It is then served as one disc named <see cref="DiscName"/>,
+    /// whose <c>$</c> is the root, and no disc directories are looked for. The default is false: the root holds
+    /// one directory per disc, as before.
+    /// </summary>
+    public bool RootIsOneDisc { get; set; }
     /// <summary>
     /// Gets or sets the version text the server reports, or null to use the default version text.
     /// </summary>

@@ -63,6 +63,13 @@ public class StorageFolderStorageDto
 public class StorageFolderSettingsDto
 {
     /// <summary>
+    /// Gets or sets the one root folder every file server uses on the shared storage. Only the shared
+    /// storage has one; saved as FileSystem:Root in appsettings.json and used after a restart.
+    /// </summary>
+    [Description("Only for the shared storage: the one folder every file server uses (TNFS, Econet, the COSMOS file server and this tool's file browser), in the storage's own form, for example a folder on this computer, or /retro in Azure. Under it each user has users/NAME/econet (Acorn files), users/NAME/cosmos (ND files), users/NAME/tnfs (Atari and Spectrum files) and users/NAME/shared (seen by every protocol), and public is seen by everyone. Disk images keep their own layout. Empty: each server keeps its own folder, as before. A server whose own folder is given on the command line or in appsettings.json (Tnfs:RootDirectory, Econet:RootDirectory), an Econet server with its own discs, and a COSMOS file server with its own single folder keep theirs. Files already in the old folders are not moved by this: use the move action (storage-layout/move) first. Used after a restart.")]
+    public string Root { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets where each user's home folder is, with {user} for the user name.
     /// </summary>
     [Description("Where each user's home folder is, with {user} standing for the user name, for example home/{user}. Empty: users have no home folder here; TNFS shows no home, and Econet keeps its own rule (the USER folder of the disc, or the disc root).")]
