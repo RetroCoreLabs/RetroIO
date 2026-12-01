@@ -183,6 +183,11 @@ namespace RetroIO.Storage.Local.Drivers
                 sectorsPerTrack = os9SectorsPerTrack;
                 sides = os9Sides;
             }
+            else if (IsHeaderlessDragonDosTwoSided(imageStream, fileSize))
+            {
+                // A headerless 40-track two-sided DragonDOS disk: its map sector says so (see the method).
+                sides = 2;
+            }
 
             // A set sector attribute flag puts one byte in front of every sector; that layout is not read.
             if (attributeFlag != 0)
@@ -361,6 +366,56 @@ namespace RetroIO.Storage.Local.Drivers
 
             dragonDos.Initialize(device);
             return dragonDos;
+        }
+
+        // A headerless file of 368640 bytes is 40 tracks on two sides or 80 tracks on one; the file
+        // alone cannot tell, and it is read as one side unless the disk says otherwise. A DragonDOS
+        // disk says it in the map sector of track 20 (ddos12.asm BuildBAM): the number of tracks and
+        // the sectors per track (36 when both sides of a cylinder form one track) at FCh and FDh, with
+        // their complements at FEh and FFh. Track 20 starts at sector 360 on one side and at sector
+        // 720 on two. The file is read as two sides only when sector 720 holds a map sector that names
+        // 40 tracks of 36 sectors and sector 360 holds no valid map sector, so a single-sided disk is
+        // never changed.
+        private static bool IsHeaderlessDragonDosTwoSided(Stream imageStream, long fileSize)
+        {
+            if (fileSize != 40L * 2 * 18 * 256)
+            {
+                return false;
+            }
+
+            byte[] sector = new byte[256];
+            if (ReadSectorAt(imageStream, 20L * 18, sector)
+                && DragonDosFileSystem.TryReadGeometry(sector, out _, out _))
+            {
+                return false;
+            }
+
+            if (!ReadSectorAt(imageStream, 20L * 36, sector)
+                || !DragonDosFileSystem.TryReadGeometry(sector, out int tracks, out int sectorsPerTrack))
+            {
+                return false;
+            }
+
+            return tracks == 40 && sectorsPerTrack == 36;
+        }
+
+        // Reads one 256-byte sector of a headerless image; false when the file is too short.
+        private static bool ReadSectorAt(Stream imageStream, long sectorNumber, byte[] sector)
+        {
+            imageStream.Position = sectorNumber * 256;
+            int done = 0;
+            while (done < sector.Length)
+            {
+                int read = imageStream.Read(sector, done, sector.Length - done);
+                if (read <= 0)
+                {
+                    return false;
+                }
+
+                done += read;
+            }
+
+            return true;
         }
 
         /// <summary>

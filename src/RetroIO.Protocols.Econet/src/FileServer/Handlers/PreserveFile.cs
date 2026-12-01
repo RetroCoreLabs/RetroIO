@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Protocols.Econet.FileServer.Metadata;
 using RetroIO.Protocols.Econet.FileServer.Users;
 using RetroIO.Storage.Core;
 
@@ -52,6 +53,46 @@ internal static class PreserveFile
     public static string WorkPathOf(string unixPath)
     {
         return unixPath + WorkSuffix;
+    }
+
+    /// <summary>
+    /// Gives the access a saved file has once it is in its folder.
+    /// </summary>
+    /// <remarks>
+    /// Level 3 RETAIN (Uade0EA): a name already in the folder keeps the access of its old entry
+    /// ("BUT KEEP OLD ACCESS FIELD"), a new name gets the access the save stores (ACCDEF, 0Ch).
+    /// DRPRES (Uade0C) returns that access in ARGG, and SAVE (Uade16, label 70) sends it in the
+    /// final reply. Call this before <see cref="Preserve"/>, while the old file is still there.
+    /// </remarks>
+    /// <param name="context">
+    /// The file server.
+    /// </param>
+    /// <param name="caller">
+    /// Who is asking.
+    /// </param>
+    /// <param name="unixPath">
+    /// The host path of the file.
+    /// </param>
+    /// <param name="newAccess">
+    /// The access a new file gets.
+    /// </param>
+    /// <returns>
+    /// The old file's stored access when the file is already there and has one; otherwise
+    /// <paramref name="newAccess"/>.
+    /// </returns>
+    public static byte AccessAfterPreserve(FileServerContext context, ISecurityContext caller, string unixPath, byte newAccess)
+    {
+        if (!context.FileSystem.FileExists(caller, unixPath))
+        {
+            return newAccess;
+        }
+
+        if (!AcornAttributeStore.TryReadAttributes(context.FileSystem, caller, unixPath, out _, out _, out _, out byte oldAccess))
+        {
+            return newAccess;
+        }
+
+        return oldAccess;
     }
 
     /// <summary>

@@ -250,6 +250,9 @@ public sealed class FileIoCommandHandler
             {
             }
 
+            // A file already there keeps its access (Level 3 RETAIN in Uade0EA: "KEEP OLD ACCESS
+            // FIELD"), and the final reply carries it (DRPRES returns it in ARGG for SAVE label 70).
+            defaultAccess = PreserveFile.AccessAfterPreserve(_context, caller, unixPath, defaultAccess);
             byte preserveError = PreserveFile.Preserve(_context, caller, emptyWork, unixPath, spaceUser);
             if (preserveError != 0)
             {

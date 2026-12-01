@@ -99,6 +99,9 @@ public sealed class BulkTransferHandler
                 // the new entry fails the save (label 85) and its space is freed (label 90).
                 if (completed.WorkPath != null)
                 {
+                    // A file already there keeps its access and the final reply carries it (Level 3
+                    // RETAIN, "KEEP OLD ACCESS FIELD"; DRPRES returns it for SAVE label 70).
+                    defaultAccess = PreserveFile.AccessAfterPreserve(_context, completed.Caller, completed.UnixPath, defaultAccess);
                     byte error = PreserveFile.Preserve(_context, completed.Caller, completed.WorkPath, completed.UnixPath, completed.SpaceUser);
                     if (error != 0)
                         return FailTransfer(request, completed, error);

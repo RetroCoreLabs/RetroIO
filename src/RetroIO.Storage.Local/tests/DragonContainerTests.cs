@@ -350,6 +350,41 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         [Test]
+        public void Dsk_Headerless40TracksTwoSides_IsReadAsTheDragonDosMapSectorSays()
+        {
+            // 368640 bytes without a header is 40 tracks on two sides or 80 tracks on one. DragonDOS
+            // writes the geometry into the map sector of track 20 (ddos12.asm BuildBAM: tracks and
+            // sectors per track at FCh and FDh, their complements at FEh and FFh), so the disk itself
+            // says which: here 40 tracks of 36 sectors, at sector 720.
+            byte[] file = DiskWithFile(40, 2, DragonDosTestDisk.Pattern(5000, 11));
+            Assert.That(file.Length, Is.EqualTo(368640));
+            DragonDskDriver driver = new DragonDskDriver();
+
+            driver.Mount(new MemoryStream(file), true);
+
+            BlockDeviceInfo info = driver.GetBlockDeviceInfo()!;
+            Assert.That(info.HeadCount, Is.EqualTo(2));
+            Assert.That(info.CylinderCount, Is.EqualTo(40));
+            Assert.That(driver.FileSystemType, Is.EqualTo("DragonDOS"));
+            Assert.That(driver.ReadFile("HELLO.BIN"), Is.EqualTo(DragonDosTestDisk.Pattern(5000, 11)));
+        }
+
+        [Test]
+        public void Dsk_Headerless80TracksOneSide_StaysOneSide()
+        {
+            byte[] file = DiskWithFile(80, 1, DragonDosTestDisk.Pattern(5000, 12));
+            Assert.That(file.Length, Is.EqualTo(368640));
+            DragonDskDriver driver = new DragonDskDriver();
+
+            driver.Mount(new MemoryStream(file), true);
+
+            BlockDeviceInfo info = driver.GetBlockDeviceInfo()!;
+            Assert.That(info.HeadCount, Is.EqualTo(1));
+            Assert.That(info.CylinderCount, Is.EqualTo(80));
+            Assert.That(driver.ReadFile("HELLO.BIN"), Is.EqualTo(DragonDosTestDisk.Pattern(5000, 12)));
+        }
+
+        [Test]
         public void Jvc_FileWithAnExplicitSingleSidedHeaderAnd160Tracks_IsAlsoTakenAsDoubleSided()
         {
             byte[] file = Jvc(DragonDosTestDisk.Format(80, 2), 18, 1);

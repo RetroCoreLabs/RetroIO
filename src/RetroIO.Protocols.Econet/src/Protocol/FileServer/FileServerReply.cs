@@ -400,8 +400,10 @@ public static class FileServerReply
     /// <remarks>
     /// Acorn's Level 3 file server 1.25 sent 03 00 70 3C 6D here (measured under BeebEm,
     /// 2026-11-30): command code 3, return code 0, then three bytes. The 3C 6D are the date, as in
-    /// the Examine entries of the same capture. What 70h is was not worked out (the file's own
-    /// Examine access was 0Ch); this server sends its access byte there (BUGS.md).
+    /// the Examine entries of the same capture. In the Level 3 1.33 source the byte is the access of
+    /// the directory entry after PRESERVE (SAVE label 70 sends ARGG, filled by DRPRES): 0Ch for a new
+    /// file, the kept access for a file saved over. That cannot give 70h for a file stored with 0Ch,
+    /// so the 1.25 value is not explained; this server follows 1.33 (BUGS.md).
     /// </remarks>
     /// <param name="access">
     /// The access byte.
