@@ -219,6 +219,31 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     }
 
     /// <summary>
+    /// Replaces the whole content of a file through the backend of the disc the path lies on, so that
+    /// backend's own way of doing it in one step is used.
+    /// </summary>
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The host-style path of the file.
+    /// </param>
+    /// <param name="content">
+    /// The new content of the file.
+    /// </param>
+    /// <exception cref="UnauthorizedAccessException">
+    /// Thrown when <paramref name="path"/> does not lie on any configured disc.
+    /// </exception>
+    public void WriteWholeFile(ISecurityContext caller, string path, ReadOnlySpan<byte> content)
+    {
+        IFileSystemBackend? backend = Route(path);
+        if (backend == null)
+            throw new UnauthorizedAccessException("Cannot write the disc-root level as a file.");
+        backend.WriteWholeFile(caller, path, content);
+    }
+
+    /// <summary>
     /// Creates a directory through the backend of the disc the path lies on.
     /// </summary>
     /// <remarks>

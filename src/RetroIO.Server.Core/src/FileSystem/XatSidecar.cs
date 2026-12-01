@@ -167,6 +167,10 @@ public static class XatSidecar
     /// <summary>
     /// Writes the property bag of an object to its .xat file. An empty bag removes the file.
     /// </summary>
+    /// <remarks>
+    /// The file is written with <see cref="IFileSystemBackend.WriteWholeFile"/>; on the local disk that is a
+    /// temporary file in the same folder renamed over the old one.
+    /// </remarks>
     /// <param name="fileSystem">
     /// The backend the object is stored on.
     /// </param>
@@ -190,8 +194,12 @@ public static class XatSidecar
 
         string json = NdfsXatSerializer.SerializeToJson(propertyBag);
         byte[] bytes = new UTF8Encoding(false).GetBytes(json);
-        using FileStream stream = fileSystem.OpenFile(caller, GetXatPath(objectPath), FileMode.Create, FileAccess.Write);
-        stream.Write(bytes, 0, bytes.Length);
+
+        // In one step where the backend can do it (a temporary file renamed over the old one), so that a
+        // reader - this process, or another program sharing the folder such as the ndmonlib shells - never
+        // finds the .xat file empty or half written. Before December 2026 this opened the file with
+        // FileMode.Create and wrote it, which empties the file first.
+        fileSystem.WriteWholeFile(caller, GetXatPath(objectPath), bytes);
     }
 
     /// <summary>

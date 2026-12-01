@@ -191,6 +191,38 @@ public interface IFileSystemBackend
     FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access);
 
     /// <summary>
+    /// Replaces the whole content of a file with the given bytes, creating the file when it is not there.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A backend that can do it in one step overrides this: the old content stays readable until the new
+    /// content is complete, and a reader never sees an empty or half-written file. <see cref="LocalFileSystemBackend"/>
+    /// writes a temporary file in the same folder and renames it over the old one.
+    /// </para>
+    /// <para>
+    /// This default opens the file with <see cref="FileMode.Create"/> and writes it, which empties the file
+    /// first. It is NOT one step: a reader that comes between the two sees an empty or short file. It is the
+    /// behaviour every backend had before this member existed, kept for the backends that have no rename
+    /// that may replace a file.
+    /// </para>
+    /// </remarks>
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The path, in the backend's own form.
+    /// </param>
+    /// <param name="content">
+    /// The new content of the file.
+    /// </param>
+    void WriteWholeFile(ISecurityContext caller, string path, ReadOnlySpan<byte> content)
+    {
+        using FileStream stream = OpenFile(caller, path, FileMode.Create, FileAccess.Write);
+        stream.Write(content);
+    }
+
+    /// <summary>
     /// Get the full path (normalized and resolved).
     /// </summary>
     string GetFullPath(string path);

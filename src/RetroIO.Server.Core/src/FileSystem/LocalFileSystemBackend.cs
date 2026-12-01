@@ -281,6 +281,48 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     }
 
     /// <summary>
+    /// Replaces the whole content of a file in one step: the bytes go to a temporary file in the same
+    /// folder (the file name followed by <c>.tmp</c>), which is then renamed over the old file with
+    /// <see cref="File.Move(string, string, bool)"/>. The rename replaces the file in one step (on
+    /// Windows a replacing move, on Linux and macOS <c>rename</c>), so a reader sees either the old
+    /// content or the new, never an empty or half-written file.
+    /// </summary>
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    /// <param name="path">
+    /// The file path.
+    /// </param>
+    /// <param name="content">
+    /// The new content of the file.
+    /// </param>
+    public void WriteWholeFile(ISecurityContext caller, string path, ReadOnlySpan<byte> content)
+    {
+        // The temporary file lies in the same folder, so the rename never crosses a drive and stays one step.
+        string temporaryPath = path + ".tmp";
+        try
+        {
+            using (FileStream stream = new FileStream(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(content);
+                stream.Flush(true);
+            }
+
+            File.Move(temporaryPath, path, true);
+        }
+        catch
+        {
+            // The old file is untouched when anything above fails; only the temporary file is taken away.
+            // The failure itself goes on to the caller.
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Gets the full, absolute path, using <see cref="Path.GetFullPath(string)"/>.
     /// </summary>
     /// <param name="path">
