@@ -93,6 +93,9 @@ public sealed class UdpTransport : ITransport
         _bufferPool = ArrayPool<byte>.Shared;
     }
 
+    // SIO_UDP_CONNRESET: _WSAIOW(IOC_VENDOR, 12), from the Windows SDK header mstcpip.h.
+    private const int SioUdpConnReset = unchecked((int)0x9800000C);
+
     /// <summary>
     /// Creates and binds the socket this run will use.
     /// </summary>
@@ -103,6 +106,16 @@ public sealed class UdpTransport : ITransport
     {
         Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+
+        // On Windows an answer sent to a closed port (a client that went away before it arrived)
+        // comes back as "port unreachable", and Windows reports that on this socket: the next
+        // receive throws "An existing connection was forcibly closed" (WSAECONNRESET, 10054). A
+        // UDP server has no connection to reset, so the report is turned off here with
+        // SIO_UDP_CONNRESET set to false. Linux and macOS do not report it on an unconnected
+        // UDP socket.
+        if (OperatingSystem.IsWindows())
+            socket.IOControl(SioUdpConnReset, [0, 0, 0, 0], null);
+
         socket.Bind(new IPEndPoint(IPAddress.Any, _port));
 
         _logger.LogInformation("UDP transport listening on port {Port}", _port);
