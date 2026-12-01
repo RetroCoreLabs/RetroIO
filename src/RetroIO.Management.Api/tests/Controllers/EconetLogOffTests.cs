@@ -126,6 +126,30 @@ public sealed class EconetLogOffTests
     }
 
     [Test]
+    public void ByStation_ClosesTheStationsFiles_AndReleasesItsTransfers()
+    {
+        string file = Path.Combine(_dir, "open-file");
+        using FileStream stream = new FileStream(file, FileMode.Create, FileAccess.ReadWrite);
+        byte handle = _context.Handles.AllocateHandle(1, 12, manyHandles: false);
+        Assert.That(_context.Handles.TryOpen(handle, file, stream, false, 1, 12, out OpenFileHandle _), Is.True);
+        _context.BulkTransfers.RegisterLoadTransfer(new OutboundLoadTransfer
+        {
+            ClientNet = 1,
+            ClientStation = 12,
+            DataPort = 0x91,
+            ReplyPort = 0x90,
+            TriggerSequence = 0,
+            Queue = new Queue<BulkPacket>(),
+        });
+
+        Assert.That(LoggedOff(_controller.LogOff(new EconetLogOffRequest { Station = "1.12" })), Is.EqualTo(1));
+
+        Assert.That(_context.Handles.Get(1, 12, handle), Is.Null, "open file still listed");
+        Assert.That(stream.CanRead, Is.False, "open file stream still open");
+        Assert.That(_context.BulkTransfers.GetLoadTransfer(1, 12), Is.Null, "load transfer");
+    }
+
+    [Test]
     public void NeitherOrBoth_OrABadStation_AreRefused()
     {
         Assert.That(_controller.LogOff(new EconetLogOffRequest()).Result, Is.InstanceOf<BadRequestObjectResult>());
