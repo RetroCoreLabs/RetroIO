@@ -60,6 +60,16 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public override System.Collections.Generic.IReadOnlyList<string> Machines => MachineList;
 
+        /// <summary>
+        /// Gets the number of bytes detection reads: the last place a superblock is looked for is byte
+        /// 8192, and a superblock is 1024 bytes.
+        /// </summary>
+        /// <remarks>
+        /// The disk label is at byte 512 and the 2.11BSD superblock at byte 1024, both past the first
+        /// 512 bytes a provider gets when it asks for nothing more.
+        /// </remarks>
+        public override int RequiredHeaderBytes => 8192 + V7Constants.SUPERBLOCK_SIZE;
+
         // A superblock that passes its own checks and claims no more blocks than the image holds.
         // V7 blocks are 512 or 1024 bytes, so the image size in 512-byte blocks is an upper limit.
         // Without the size check, the first FAT of a FAT12 disk (F8 FF FF ...) read as a superblock

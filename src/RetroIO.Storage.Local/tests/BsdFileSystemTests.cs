@@ -396,6 +396,23 @@ namespace RetroIO.Storage.Local.Tests
     [TestFixture]
     public class V7DriverTests
     {
+        // The superblock is at byte 1024 (2.11BSD fs(5): block 1, SUPERB; blocks of 1024 bytes). The factory
+        // reads only as many header bytes as its providers ask for, so the V7 provider must ask for
+        // what it reads, or it finds a V7 disk only when another provider asked for more.
+        [Test]
+        public void V7Provider_AloneInTheFactory_FindsASuperblockAtBlockOne()
+        {
+            byte[] image = new byte[100 * 1024];
+            V7Superblock superblock = new V7Superblock { ISize = 10, FSize = 100, TFree = 50, TInode = 60 };
+            superblock.WriteTo(image, 1024);
+            DriverFactory factory = new DriverFactory();
+            factory.Register(new V7DriverProvider());
+
+            IFileSystemDriver? driver = factory.Detect(new MemoryStream(image, writable: false));
+
+            Assert.That(driver, Is.InstanceOf<V7Driver>());
+        }
+
         [Test]
         public void V7Driver_SetPartition_ValidLetters_Success()
         {

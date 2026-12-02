@@ -165,7 +165,7 @@ namespace RetroIO.Tests
             int fsize = ((sb[2] | (sb[3] << 8)) << 16) | (sb[4] | (sb[5] << 8));
             RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
             factory.Register(new V7DriverProvider());
-            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true, "V7");
+            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true);
             FileSourceDescription d = source.Describe();
             Assert.That(d.TotalBytes, Is.EqualTo((fsize - isize) * 1024L));
             Assert.That(d.FreeBytes, Is.GreaterThan(0).And.LessThan(d.TotalBytes));
