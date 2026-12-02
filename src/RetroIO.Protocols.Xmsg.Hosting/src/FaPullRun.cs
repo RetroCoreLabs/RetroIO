@@ -82,6 +82,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         /// </summary>
         private bool _crashed;
 
+        // A failure of our own, which the driver knows nothing about: sending threw, or the local
+        // file could not be written. The sync daemon goes by the failure text, and with none an
+        // older copy of the local file was taken as the result.
+        private string _ownFailure = string.Empty;
+
         /// <summary>
         /// Set once the block count is known, so it is announced exactly once.
         /// </summary>
@@ -212,7 +217,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         /// </remarks>
         public bool Failed
         {
-            get { return _crashed || _driver.Failure.Length > 0; }
+            get { return _crashed || Failure.Length > 0; }
         }
 
         /// <summary>
@@ -226,7 +231,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         /// </remarks>
         public string Failure
         {
-            get { return _driver.Failure; }
+            get { return _ownFailure.Length > 0 ? _ownFailure : _driver.Failure; }
         }
 
         /// <summary>
@@ -401,6 +406,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
             catch (Exception ex)
             {
                 _crashed = true;
+                _ownFailure = $"{describedOperation} threw: {ex.Message}";
 
                 // Marked reported here as well, or the next tick would see Finished with an empty
                 // Failure and cheerfully announce that the file had arrived.
@@ -520,8 +526,32 @@ namespace RetroIO.Protocols.Xmsg.Hosting
                 return true;
             }
 
-            byte[] content = _driver.Content();
+            if (!SaveContent(_driver.Content()))
+            {
+                return true;
+            }
 
+            // A non-zero count means the server repeated content and we discarded it as a repeat.
+            // That is normal after a lost acknowledgement, but it is also the only way a byte could
+            // go missing without anything else noticing, so it is said out loud rather than buried.
+            Log?.Invoke(
+                "[pull] compare it against the original before trusting it - our own log is not "
+                + "evidence that the bytes are right.");
+
+            return true;
+        }
+
+        /// <summary>
+        /// Writes the local file and says how it went.
+        /// </summary>
+        /// <param name="content">
+        /// The bytes read from the machine.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when the file was written; otherwise the pull has failed.
+        /// </returns>
+        internal bool SaveContent(byte[] content)
+        {
             try
             {
                 System.IO.File.WriteAllBytes(_localPath, content);
@@ -531,19 +561,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting
                 Log?.Invoke(
                     $"[pull] read {content.Length} bytes but could not write '{_localPath}': "
                     + ex.Message);
-                return true;
+                _ownFailure = "could not write " + _localPath + ": " + ex.Message;
+                return false;
             }
 
             Log?.Invoke(
                 $"[pull] finished: {content.Length} bytes read from {_fileSpec} into {_localPath}");
-
-            // A non-zero count means the server repeated content and we discarded it as a repeat.
-            // That is normal after a lost acknowledgement, but it is also the only way a byte could
-            // go missing without anything else noticing, so it is said out loud rather than buried.
-            Log?.Invoke(
-                "[pull] compare it against the original before trusting it - our own log is not "
-                + "evidence that the bytes are right.");
-
             return true;
         }
     }

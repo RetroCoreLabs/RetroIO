@@ -7,7 +7,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using RetroIO.Protocols.Xmsg.Fa;
+using RetroIO.Protocols.Xmsg.ListRouting;
+using RetroIO.Protocols.Xmsg.Node;
+using RetroIO.Protocols.Xmsg.Node.Seam;
 using RetroIO.Protocols.Xmsg.Node.Services;
 using RetroIO.Protocols.Xmsg.Servers.Fa;
 using Xunit;
@@ -15,7 +19,7 @@ using Xunit;
 namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 {
     /// <summary>
-    /// A push that fails while its file is open on the machine stays failed after the file is closed.
+    /// A push or pull that failed says so, with the reason the sync daemon goes by.
     /// </summary>
     public sealed class FaPushRunFailureTests
     {
@@ -49,6 +53,50 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             Assert.Equal(why, push.Failure);
             Assert.DoesNotContain(log, line => line.Contains("finished:", StringComparison.Ordinal));
             Assert.Contains(log, line => line.Contains(why, StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void ASendThatThrows_LeavesAReason_OnThePush()
+        {
+            FaPushRun push = new FaPushRun("a.txt", new byte[10], new FaWriteTarget(100, "D100", "A:TXT"));
+            push.Pump(HostOnAThrowingLink(), true);
+
+            Assert.True(push.Finished);
+            Assert.True(push.Failed);
+            Assert.Contains("the wire is gone", push.Failure);
+        }
+
+        [Fact]
+        public void ASendThatThrows_LeavesAReason_OnThePull()
+        {
+            FaPullRun pull = new FaPullRun("a.txt", new FaReadSource(100, "D100", "A:TXT"));
+            pull.Pump(HostOnAThrowingLink(), true);
+
+            Assert.True(pull.Finished);
+            Assert.True(pull.Failed);
+            Assert.Contains("the wire is gone", pull.Failure);
+        }
+
+        [Fact]
+        public void ALocalFileThatCannotBeWritten_IsAFailedPull()
+        {
+            using TempFolder folder = new TempFolder();
+
+            // A folder that does not exist, so the write fails.
+            string path = Path.Combine(folder.Path, "missing", "a.txt");
+            FaPullRun pull = new FaPullRun(path, new FaReadSource(100, "D100", "A:TXT"));
+
+            Assert.False(pull.SaveContent(new byte[] { 0x41 }));
+            Assert.True(pull.Failed);
+            Assert.Contains("could not write", pull.Failure);
+        }
+
+        private static XmsgNodeHost HostOnAThrowingLink()
+        {
+            RoutingTableEntry[] routes = { new RoutingTableEntry(100, XroutConnectionType.Neighbour, 1, 1, 0) };
+            XmsgNodeHost host = new XmsgNodeHost(new ThrowingLink(), 19998, routes, new NullResponderSequenceStore());
+            host.ServerHost.OpenLink(100);
+            return host;
         }
 
         private static void Walk(FaWriteDriver driver, FakeTransport transport, FaOperation? stopAt)
@@ -91,6 +139,49 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             frame.Header.Flags1 = 0x0501;
             frame.TrailingBytes = body;
             return frame;
+        }
+
+        private sealed class ThrowingLink : ILink
+        {
+            public event LinkPayloadReceived? PayloadReceived
+            {
+                add { }
+                remove { }
+            }
+
+            public event LinkStatusChanged? StatusChanged
+            {
+                add { }
+                remove { }
+            }
+
+            public string Name
+            {
+                get { return "throwing"; }
+            }
+
+            public LinkStatus Status
+            {
+                get { return LinkStatus.Active; }
+            }
+
+            public bool Start()
+            {
+                return true;
+            }
+
+            public void Stop()
+            {
+            }
+
+            public void Dispose()
+            {
+            }
+
+            public bool SendData(ReadOnlySpan<byte> payload)
+            {
+                throw new IOException("the wire is gone");
+            }
         }
 
         private sealed class FakeTransport : IXmsgServerTransport

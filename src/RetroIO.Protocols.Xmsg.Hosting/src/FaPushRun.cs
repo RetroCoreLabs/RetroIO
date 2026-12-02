@@ -431,6 +431,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting
             {
                 _crashed = true;
 
+                // The sync daemon goes by the failure text: empty would mean the file was carried.
+                if (_failureBeforeClose.Length == 0) { _failureBeforeClose = $"{describedOperation} threw: {ex.Message}"; }
+
                 // Marked reported here as well, or the next tick would see Finished with an empty
                 // Failure and cheerfully announce that the file had been written.
                 _reported = true;
