@@ -387,8 +387,12 @@ public class TnfsIntegrationTests
         TestContext.Out.WriteLine("TEST 7: Directory Traversal Attack Prevention");
         TestContext.Out.WriteLine("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
 
+        // A session of its own, so the test does not depend on Test_01 having run: without one the server
+        // answers 0xFF (bad session) before it looks at the path.
+        ushort sessionId = await MountOwnSession();
+
         List<byte> packet = new List<byte>();
-        packet.AddRange(BitConverter.GetBytes(_sessionId));
+        packet.AddRange(BitConverter.GetBytes(sessionId));
         packet.Add(0x40);
         packet.Add(TnfsConstants.TNFS_OPENDIR);
         packet.AddRange(Encoding.ASCII.GetBytes("/../../../etc"));  // Attempt to escape
@@ -408,6 +412,16 @@ public class TnfsIntegrationTests
             "Should reject directory traversal attempt");
 
         TestContext.Out.WriteLine($"   ✅ Directory traversal attack blocked");
+
+        byte[] unmountRequest = new byte[] {
+            (byte)(sessionId & 0xFF),
+            (byte)((sessionId >> 8) & 0xFF),
+            0x41,  // Sequence
+            TnfsConstants.TNFS_UMOUNT
+        };
+        await _client.SendAsync(unmountRequest, unmountRequest.Length);
+        byte[] unmountResponse = _client.Receive(ref remoteEP);
+        Assert.That(unmountResponse[4], Is.EqualTo(0x00), "UNMOUNT of the test's own session should succeed");
     }
 
     // ====================================================================
@@ -789,6 +803,26 @@ public class TnfsIntegrationTests
     }
 
     // Helper methods
+
+    // Mounts "/" as the same user as Test_01 and returns the new session.
+    private async Task<ushort> MountOwnSession()
+    {
+        byte[] mountRequest = new byte[] {
+            0x00, 0x00,  // Session ID = 0
+            0x00,        // Sequence = 0
+            TnfsConstants.TNFS_MOUNT,  // Command = MOUNT
+            0x01, 0x00,  // Protocol version
+            0x2F, 0x00,  // "/" + null terminator
+            (byte)'t', (byte)'e', (byte)'s', (byte)'t', (byte)'e', (byte)'r', 0x00,  // user "tester"
+            (byte)'w', (byte)'o', (byte)'r', (byte)'d', 0x00                       // password "word"
+        };
+
+        await _client!.SendAsync(mountRequest, mountRequest.Length);
+        IPEndPoint remoteEP = new IPEndPoint(IPAddress.Any, 0);
+        byte[] response = _client.Receive(ref remoteEP);
+        Assert.That(response[4], Is.EqualTo(0x00), "MOUNT should succeed");
+        return BitConverter.ToUInt16(response, 0);
+    }
 
     private string ParseNullTerminatedString(byte[] buffer, int offset)
     {
