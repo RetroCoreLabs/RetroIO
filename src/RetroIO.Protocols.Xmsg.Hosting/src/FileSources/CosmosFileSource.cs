@@ -411,6 +411,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 OurPort = () => d.OurPort,
                 Abandon = d.Abandon,
                 GiveUp = d.GiveUp,
+                FileOpen = () => false,
                 CloseOpenFile = () => false,
             };
         }
@@ -428,6 +429,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 OurPort = () => d.OurPort,
                 Abandon = d.Abandon,
                 GiveUp = d.GiveUp,
+                FileOpen = () => false,
                 CloseOpenFile = () => false,
             };
         }
@@ -445,6 +447,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 OurPort = () => d.OurPort,
                 Abandon = d.Abandon,
                 GiveUp = d.GiveUp,
+                FileOpen = () => d.FileOpenOnPeer,
                 CloseOpenFile = d.AbandonButCloseFile,
             };
         }

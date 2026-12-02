@@ -166,11 +166,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             Assert.Contains("120 s", abandoned[0]);
         }
 
-        private static FaDriverCalls Calls(List<string> abandoned, bool closesFile = false)
+        private static FaDriverCalls Calls(List<string> abandoned, bool closesFile = false, Func<FaClientAction>? next = null, List<string>? closed = null)
         {
             return new FaDriverCalls
             {
-                NextAction = () => FaClientAction.Wait,
+                NextAction = next ?? (() => FaClientAction.Wait),
                 BuildNext = _ => Array.Empty<XmsgFrame>(),
                 OnFrame = _ => { },
                 Failure = () => string.Empty,
@@ -179,7 +179,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
                 OurPort = () => 0x0212,
                 Abandon = abandoned.Add,
                 GiveUp = abandoned.Add,
-                CloseOpenFile = () => closesFile,
+                FileOpen = () => closesFile,
+                CloseOpenFile = () =>
+                {
+                    closed?.Add("closed");
+                    return closesFile;
+                },
             };
         }
 
@@ -190,7 +195,17 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         public void ACancel_ClosesAnOpenFile_OrGivesUp()
         {
             List<string> abandoned = new List<string>();
-            new FaJob(Calls(abandoned, closesFile: true), "write").TakeCancel();
+            List<string> closed = new List<string>();
+            FaClientAction next = FaClientAction.Wait;
+            FaJob write = new FaJob(Calls(abandoned, closesFile: true, next: () => next, closed: closed), "write");
+
+            // An answer is still on its way: not yet.
+            write.TakeCancel();
+            Assert.Empty(closed);
+
+            next = FaClientAction.SendRequest;
+            write.TakeCancel();
+            Assert.Single(closed);
             Assert.Empty(abandoned);
 
             new FaJob(Calls(abandoned), "list").TakeCancel();

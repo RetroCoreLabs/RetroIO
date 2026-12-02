@@ -91,6 +91,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         public required Action<string> GiveUp { get; init; }
 
         /// <summary>
+        /// Gets the call that says whether a file being written is open on the machine.
+        /// </summary>
+        public required Func<bool> FileOpen { get; init; }
+
+        /// <summary>
         /// Gets the call that closes a file being written, or returns false when none is open.
         /// </summary>
         public required Func<bool> CloseOpenFile { get; init; }
@@ -334,6 +339,14 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// </remarks>
         internal void TakeCancel()
         {
+            // The close starts between two exchanges. Started while an answer is still on its way,
+            // that late answer stops it: "expected the reply to ...". A machine that never answers
+            // is ended by the silence limit.
+            if (_driver.FileOpen() && _driver.NextAction() != FaClientAction.SendRequest)
+            {
+                return;
+            }
+
             _cancelTaken = true;
             if (!_driver.CloseOpenFile())
             {

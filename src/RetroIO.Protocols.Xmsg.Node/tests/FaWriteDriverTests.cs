@@ -444,6 +444,25 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// A write given up after the connection gives the server's seat back with the goodbye.
+        /// </summary>
+        [Fact]
+        public void GiveUp_AfterTheConnection_SendsTheGoodbyeOnce()
+        {
+            FaWriteDriver driver = BuildDriver(new byte[10]);
+            RecordingTransport transport = new RecordingTransport();
+            driver.BuildNext(transport);
+            driver.OnFrame(FrameWithBody(BuildConfirm()));
+
+            driver.GiveUp("the conversation did not move forward.");
+
+            Assert.True(driver.ReleasePending);
+            Assert.Single(driver.BuildNext(transport));
+            Assert.Equal("0782", Convert.ToHexString(transport.Bodies[transport.Bodies.Count - 1], 0, 2));
+            Assert.Empty(driver.BuildNext(transport));
+        }
+
+        /// <summary>
         /// The content goes out as two messages of a whole block each.
         /// </summary>
         [Fact]
