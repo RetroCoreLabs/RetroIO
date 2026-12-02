@@ -672,7 +672,7 @@ public class UsersController : ControllerBase
     /// Written out rather than <c>IPAddress.TryParse</c>, which also takes shortened forms such as
     /// <c>10.20</c> and would store something the dial-up service then reads differently.
     /// </remarks>
-    private static bool IsDottedIpv4(string text)
+    internal static bool IsDottedIpv4(string text)
     {
         int parts = 0;
         int value = 0;

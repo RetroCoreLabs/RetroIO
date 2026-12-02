@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroIO.Management.Api.csproj" />
     <ProjectReference Include="..\..\RetroIO.Management.Client\src\RetroIO.Management.Client.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Server\src\RetroIO.Server.csproj" />
   </ItemGroup>
 
 </Project>

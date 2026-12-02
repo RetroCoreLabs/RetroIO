@@ -44,6 +44,7 @@ public sealed class SwaggerServingTests
         {
             string text = await response.Content.ReadAsStringAsync();
             Assert.That(text, Does.Contain("RetroFS Management API"));
+            Assert.That(text, Does.Contain("/api/v1/dialup/settings").IgnoreCase, "the path ManagementApiClient calls");
             Assert.That(text, Does.Contain("/api/v1/telemetry/sources").IgnoreCase, text.Substring(System.Math.Max(0, text.IndexOf("\"paths\"", System.StringComparison.Ordinal)), 400));
         }
     }

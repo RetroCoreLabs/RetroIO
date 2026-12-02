@@ -5,6 +5,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- Management API: **the dial-up settings can be read and changed** (`GET` and `PUT`
+  `/api/v1/dialup/settings`, `ManagementApiClient.GetDialUpSettingsAsync` and
+  `UpdateDialUpSettingsAsync`, `DialUpSettingsDto`): every key of `dialup-config.json`, applied at
+  the next start, with the same administrator rule as the DriveWire calls.
 - RetroServer's XMSG node can **record every raw frame it sends and receives, on every link**
   (`XmsgFrameLog`, recorded in `MultiPathLink`): one line per frame with the time, the link
   (`ethernet`, `hdlc-tcp`, `hdlc-serial`), the direction and the bytes in hex. Settings

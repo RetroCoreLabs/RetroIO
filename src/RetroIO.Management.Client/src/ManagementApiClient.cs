@@ -899,6 +899,43 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<DriveWireSettingsDto, DriveWireSettingsDto>("update DriveWire settings", "/api/v1/drivewire/settings", settings);
 
     /// <summary>
+    /// Gets the dial-up settings saved on the server (dialup-config.json). They are what the dial-up service uses from its next start.
+    /// </summary>
+    /// <remarks>
+    /// The dial-up service lets an old or emulated computer dial in with its virtual modem over TCP, log in with a
+    /// RetroServer user name and password, and reach the internet over SLIP. The settings are: Enabled (off by default),
+    /// Port (the TCP port to dial, default 6400), BindAddress (the address to listen on, default 127.0.0.1, this computer
+    /// only), MaxCalls (the most callers at once, default 32), Network and PrefixLength (the network the callers get
+    /// addresses from, default 10.42.0.0 and 24) and Greeting (the line above the login prompt). None of them is a
+    /// secret. Which users may dial in, and a user's fixed address, are set on the user (AllowDialUp and DialUpAddress),
+    /// not here. A change in the command line for the current run is not shown.
+    /// </remarks>
+    /// <returns>
+    /// Settings envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<DialUpSettingsDto>?> GetDialUpSettingsAsync() =>
+        GetAsync<DialUpSettingsDto>("get dial-up settings", "/api/v1/dialup/settings");
+
+    /// <summary>
+    /// Saves the dial-up settings on the server (dialup-config.json). They take effect when the server is restarted; calls that are up are not touched.
+    /// </summary>
+    /// <remarks>
+    /// Every setting is written, so get the settings first, change what is wanted and send all of them back. Refused,
+    /// with the reason in plain words and nothing saved: a Port outside 1 to 65535, a BindAddress that is not an IP
+    /// address, MaxCalls below 1, a Network that is not four numbers of 0 to 255 joined by dots, and a PrefixLength
+    /// outside 8 to 27. An empty Greeting is allowed. Only an administrator may call this, and a setting given on the
+    /// server's command line still wins over the saved one for that run.
+    /// </remarks>
+    /// <param name="settings">
+    /// Every setting.
+    /// </param>
+    /// <returns>
+    /// The saved settings envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<DialUpSettingsDto>?> UpdateDialUpSettingsAsync(DialUpSettingsDto settings) =>
+        PutAsync<DialUpSettingsDto, DialUpSettingsDto>("update dial-up settings", "/api/v1/dialup/settings", settings);
+
+    /// <summary>
     /// Gets RetroServer's XMSG node settings (xmsgnode-config.json). The program token is never sent; only whether one is set.
     /// </summary>
     /// <remarks>

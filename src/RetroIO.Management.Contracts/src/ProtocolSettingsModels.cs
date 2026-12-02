@@ -70,6 +70,57 @@ public class DriveWireDriveSettingDto
 }
 
 /// <summary>
+/// The dial-up settings, as stored in dialup-config.json. Read at start: a change applies after a restart.
+/// </summary>
+/// <remarks>
+/// None of the keys is a secret: callers log in with their own RetroServer user name and password.
+/// </remarks>
+public class DialUpSettingsDto
+{
+    /// <summary>
+    /// Gets or sets whether the dial-up service runs.
+    /// </summary>
+    [System.ComponentModel.Description("Switches the dial-up service on or off. It lets an old or emulated computer dial in over TCP with its virtual modem, log in as a RetroServer user, and reach the internet over SLIP. Off by default. Applies after RetroServer restarts.")]
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the TCP port a caller's modem dials (default 6400).
+    /// </summary>
+    [System.ComponentModel.Description("The TCP port a caller's modem dials, 1 to 65535. The default is 6400. Applies after RetroServer restarts.")]
+    public int Port { get; set; }
+
+    /// <summary>
+    /// Gets or sets the address to listen on (default 127.0.0.1, this computer only).
+    /// </summary>
+    [System.ComponentModel.Description("The IP address of this computer to listen on: 127.0.0.1 for this computer only (the default), or 0.0.0.0 for all its IPv4 networks. Applies after RetroServer restarts.")]
+    public string BindAddress { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the most calls at once (default 32).
+    /// </summary>
+    [System.ComponentModel.Description("The most callers that can be connected at once, at least 1. The default is 32. One more caller is told that no line is free and is hung up. Applies after RetroServer restarts.")]
+    public int MaxCalls { get; set; }
+
+    /// <summary>
+    /// Gets or sets the callers' subnet, in dotted form (default 10.42.0.0).
+    /// </summary>
+    [System.ComponentModel.Description("The IPv4 network the callers get their addresses from, four numbers joined by dots. The default is 10.42.0.0. Address 1 in it is the router, 2 the gateway (which also reaches this computer), 3 the name server, and callers get 15 and up. Applies after RetroServer restarts.")]
+    public string Network { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the subnet's prefix length, 8 to 27 (default 24).
+    /// </summary>
+    [System.ComponentModel.Description("How many leading bits of an address name the callers' network, 8 to 27. The default is 24, which is 10.42.0.0 to 10.42.0.255. A bigger number is a smaller network; above 27 there is no room for the callers' addresses, which begin at 15. Applies after RetroServer restarts.")]
+    public int PrefixLength { get; set; }
+
+    /// <summary>
+    /// Gets or sets the greeting printed before the login prompt.
+    /// </summary>
+    [System.ComponentModel.Description("The line of text a caller sees above the login prompt. The default is RetroServer ISP. It may be empty. Applies after RetroServer restarts.")]
+    public string Greeting { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// RetroServer's own XMSG node settings, as stored in xmsgnode-config.json. Read at start: a change applies after
 /// a restart.
 /// </summary>
