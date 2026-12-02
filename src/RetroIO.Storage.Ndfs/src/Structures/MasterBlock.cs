@@ -32,7 +32,19 @@ namespace RetroIO.Storage.Ndfs.Structures
         /// <summary>
         /// Checksum does not match.
         /// </summary>
-        CrcInvalid
+        CrcInvalid,
+
+        /// <summary>
+        /// The Extended Info area was never written: all eight words (1750B-1757B) hold the same
+        /// word, formatter fill (0x40 or 0xF6 on the ND floppies examined, 2026-12-02) or zero.
+        /// </summary>
+        /// <remarks>
+        /// Only the last 32 bytes of page 0 (the directory entry) are written when a floppy is made.
+        /// SINTRAN refuses this area exactly as it refuses a wrong sum (CHDSI 37763B), so it is
+        /// never used; but nothing is damaged. This is not a tolerance state: nothing it covers
+        /// is accepted.
+        /// </remarks>
+        NotUsed
     }
 
     /// <summary>
@@ -262,6 +274,20 @@ namespace RetroIO.Storage.Ndfs.Structures
             masterBlock.ChecksumState = (masterBlock.ExtCheckSum == calculated)
                 ? ChecksumValidationState.CrcValid
                 : ChecksumValidationState.CrcInvalid;
+
+            // Eight identical words with a failing sum = an area nobody wrote (formatter fill or zero).
+            bool allSame = true;
+            for (int i = 2; i < 16; i += 2)
+            {
+                if (pageData[extOffset + i] != pageData[extOffset] || pageData[extOffset + i + 1] != pageData[extOffset + 1])
+                {
+                    allSame = false;
+                    break;
+                }
+            }
+
+            if (allSame && (masterBlock.ChecksumState == ChecksumValidationState.CrcInvalid || masterBlock.ExtCheckSum == 0))
+                masterBlock.ChecksumState = ChecksumValidationState.NotUsed;
 
             // Detect FLOMON signature by parsing boot sector
             // FLOMON is detected by checking boot sector for [00 00 00 00 00 00] signature

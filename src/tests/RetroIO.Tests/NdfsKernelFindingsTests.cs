@@ -218,13 +218,50 @@ namespace RetroIO.Tests
                 "a low-byte-only match is NOT valid — the kernel compares the full 16 bits");
         }
 
+        // A floppy keeps the formatter fill in page 0 outside the directory entry (seen on 40 ND
+        // floppy images, 0x40 or 0xF6). The Extended Info area then reads as eight identical words:
+        // SINTRAN rejects it like any bad sum, but nothing was written, so the disk is not damaged.
+        [TestCase((byte)0x40)]
+        [TestCase((byte)0xF6)]
+        [TestCase((byte)0x00)]
+        public void ExtendedInfoArea_FullOfOneFillByte_IsNotUsed(byte fill)
+        {
+            byte[] page = new byte[NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE];
+            for (int i = 0; i < NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET; i++)
+                page[i] = fill;
+            var nameBytes = System.Text.Encoding.ASCII.GetBytes("FLOPPY");
+            Array.Copy(nameBytes, 0, page, NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET, nameBytes.Length);
+            page[NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET + 6] = 0x27;
+
+            var parsed = MasterBlock.FromBytes(page);
+
+            Assert.That(parsed.ChecksumState, Is.EqualTo(ChecksumValidationState.NotUsed));
+            Assert.That(parsed.ExtValid, Is.False, "SINTRAN does not use an unwritten area");
+        }
+
+        // A block that WAS written but whose sum is wrong is not mistaken for an unwritten one.
         [Test]
-        public void ChecksumValidationState_HasExactlyTwoStates()
+        public void ExtendedInfo_WrittenWithAWrongSum_IsInvalid_NotUnused()
+        {
+            byte[] page = new byte[NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE];
+            var mb = new MasterBlock { ExtFlagWord = 0x8000, ExtLastSystemNumber = 0x0066, ExtPagesAvailable = 0x00009051 };
+            mb.WriteExtendedInfoToBytes(page);
+            page[0x07D0] = 0x00;
+
+            var parsed = MasterBlock.FromBytes(page);
+
+            Assert.That(parsed.ChecksumState, Is.EqualTo(ChecksumValidationState.CrcInvalid));
+        }
+
+        [Test]
+        public void ChecksumValidationState_HasNoToleranceState()
         {
             // Guard against anyone re-introducing a low-byte-only (or other) tolerance state.
+            // NotUsed (area never written, 2026-12-02) is not one: nothing it covers is accepted.
             Array values = Enum.GetValues(typeof(ChecksumValidationState));
-            Assert.That(values.Length, Is.EqualTo(2),
-                "only CrcValid and CrcInvalid should exist");
+            Assert.That(values.Length, Is.EqualTo(3),
+                "only CrcValid, CrcInvalid and NotUsed should exist");
+            Assert.That(Enum.IsDefined(typeof(ChecksumValidationState), "NotUsed"), Is.True);
             Assert.That(Enum.IsDefined(typeof(ChecksumValidationState), "CrcValid"), Is.True);
             Assert.That(Enum.IsDefined(typeof(ChecksumValidationState), "CrcInvalid"), Is.True);
         }
