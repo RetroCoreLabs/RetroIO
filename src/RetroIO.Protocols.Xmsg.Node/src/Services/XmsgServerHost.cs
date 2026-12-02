@@ -888,9 +888,19 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         /// </returns>
         public ushort AllocateSessionPort()
         {
-            ushort port = _nextSessionPort;
-            _nextSessionPort = (ushort)(_nextSessionPort + 1);
-            return port;
+            // Never 0, which is XROUT's port and is reached when the number wraps round, and never a
+            // port a server here already owns: the kernel behind a bridge draws its own port words.
+            for (int tries = 0; tries <= ushort.MaxValue; tries++)
+            {
+                ushort port = _nextSessionPort;
+                _nextSessionPort = (ushort)(_nextSessionPort + 1);
+                if (port != XroutRequestPort && !OwnsPort(port))
+                {
+                    return port;
+                }
+            }
+
+            throw new InvalidOperationException("Every session port of this node is in use.");
         }
 
         /// <summary>
