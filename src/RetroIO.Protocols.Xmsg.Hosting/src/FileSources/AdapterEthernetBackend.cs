@@ -63,6 +63,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private Thread? _poller;
         private volatile bool _running;
         private int _disposed;
+        private long _failedSends;
+        private long _failedPolls;
+        private volatile string _lastError = string.Empty;
 
         /// <summary>
         /// Initialises the backend for one adapter of this computer.
@@ -94,6 +97,30 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 
         /// <inheritdoc/>
         public event EthernetPacketReceived? OnPacketReceived;
+
+        /// <summary>
+        /// Gets how many frames the adapter would not take.
+        /// </summary>
+        public long FailedSends
+        {
+            get { return Interlocked.Read(ref _failedSends); }
+        }
+
+        /// <summary>
+        /// Gets how many times reading the captured frames failed.
+        /// </summary>
+        public long FailedPolls
+        {
+            get { return Interlocked.Read(ref _failedPolls); }
+        }
+
+        /// <summary>
+        /// Gets what the last failed send or read said, or an empty string when none has failed.
+        /// </summary>
+        public string LastError
+        {
+            get { return _lastError; }
+        }
 
         /// <inheritdoc/>
         public bool IsActive => _running && _inner.IsRunning;
@@ -219,7 +246,10 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 catch (Exception e) when (e is SharpPcap.PcapException || e is InvalidOperationException)
                 {
                     // Never thrown for a transport failure (see IEthernetBackend.SendPacket):
-                    // the frame is lost, and COSMOS sends it again.
+                    // the frame is lost, and COSMOS sends it again. It is counted, so a lost
+                    // send can be told from a frame that did not arrive.
+                    _lastError = e.Message;
+                    Interlocked.Increment(ref _failedSends);
                 }
             }
         }
@@ -277,6 +307,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 catch (Exception e) when (e is SharpPcap.PcapException || e is InvalidOperationException)
                 {
                     // A capture restart failed; the next turn tries again.
+                    _lastError = e.Message;
+                    Interlocked.Increment(ref _failedPolls);
                 }
 
                 Thread.Sleep(1);

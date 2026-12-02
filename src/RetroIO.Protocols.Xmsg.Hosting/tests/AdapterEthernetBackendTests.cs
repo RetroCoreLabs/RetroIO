@@ -82,6 +82,20 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         }
 
         [Fact]
+        public void ASendTheAdapterRefuses_IsCounted_AndIsNotThrown()
+        {
+            FakeWire wire = new FakeWire { SendError = new InvalidOperationException("the adapter is gone") };
+            using AdapterEthernetBackend backend = new AdapterEthernetBackend(wire, "fake");
+            backend.Start();
+            Assert.Equal(0, backend.FailedSends);
+
+            backend.SendPacket(new byte[] { 1, 2, 3 }, 0, 3);
+
+            Assert.Equal(1, backend.FailedSends);
+            Assert.Equal("the adapter is gone", backend.LastError);
+        }
+
+        [Fact]
         public void MissingNpcap_SaysNpcapIsNeeded_AndWhereToGetIt()
         {
             FakeWire wire = new FakeWire
@@ -157,6 +171,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
 
             _output.WriteLine("sender: " + sender.Description + "; frame seen by the second handle: " + seen.IsSet);
+            _output.WriteLine("sender: " + sender.FailedSends + " failed sends, " + sender.FailedPolls + " failed reads, " + sender.LastError);
+            _output.WriteLine("listener: " + listener.FailedSends + " failed sends, " + listener.FailedPolls + " failed reads, " + listener.LastError);
             Assert.True(seen.IsSet, "the broadcast frame was not captured by the second backend");
         }
 
@@ -185,6 +201,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 
             public bool IsRunning { get; private set; }
 
+            public Exception? SendError { get; set; }
+
             public string Sent { get; private set; } = string.Empty;
 
             public void Arrive(byte[] frame, int offset, int length)
@@ -194,6 +212,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 
             public void Send(byte[] frame, int offset, int length)
             {
+                if (SendError != null)
+                {
+                    throw SendError;
+                }
+
                 Sent = Convert.ToHexString(frame, offset, length);
             }
 
