@@ -267,7 +267,13 @@ namespace RetroIO.Network.Nat.Tests
                 Assert.That(_nat.Router!.Retransmits, Is.EqualTo(before), "no resend while no poll happened");
 
                 // One second of polls: the segment comes again.
+                // The polls are made here, one after the other: WaitFor sleeps between its polls, so
+                // 60 of them on a busy host can take longer than it waits.
                 _received.Clear();
+                for (int i = 0; i < NatRouter.PollsPerSecond; i++)
+                {
+                    _nat.Poll();
+                }
                 byte[] again = WaitFor(f => IsTcp(f, NatPacket.TcpAck | NatPacket.TcpPsh) && TcpData(f).Length == 3);
                 Assert.That(TcpSeq(again), Is.EqualTo(server), "the same bytes again");
                 Assert.That(_nat.Router!.Retransmits, Is.GreaterThan(before));
@@ -339,7 +345,8 @@ namespace RetroIO.Network.Nat.Tests
                 }
                 Thread.Sleep(2);
             }
-            Assert.Fail("no matching frame from the NAT within " + WaitMilliseconds + " ms; got " + _received.Count + " other frames");
+            Assert.Fail("no matching frame from the NAT within " + WaitMilliseconds + " ms; got " + _received.Count + " other frames, "
+                + _nat.Polls + " polls, " + _nat.Router!.Retransmits + " resends");
             return Array.Empty<byte>();
         }
 
