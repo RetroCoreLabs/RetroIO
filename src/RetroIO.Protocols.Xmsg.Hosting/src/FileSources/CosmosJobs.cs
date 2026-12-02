@@ -100,18 +100,24 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// resets its sequence at the moment it arrives, and a letter sent once turns that into a hang.
     /// Once the server has answered anything, nothing is repeated.
     /// </para>
-    /// <para><b>A fixed ceiling</b></para>
+    /// <para><b>A limit on silence, never on the transfer</b></para>
     /// <para>
-    /// A conversation that has not ended after <see cref="Ceiling"/> is abandoned, so a caller is
-    /// never left waiting for ever. It is not a setting.
+    /// A conversation that has not moved forward for <see cref="SilenceLimit"/> is abandoned, so a
+    /// caller is never left waiting on a machine that has stopped. However long a listing or a
+    /// copy takes, it goes on while it moves. Until 2026-12-02 the time counted from the start of
+    /// the conversation, and a listing D100 was still answering was cut off at 120 s.
+    /// </para>
+    /// <para>
+    /// Moving forward means the driver had something to send: a request, or the answer to a
+    /// message it took. A repeat of a message already answered makes it send nothing.
     /// </para>
     /// </remarks>
     internal sealed class FaJob : ICosmosJob
     {
         /// <summary>
-        /// The longest a whole conversation may take.
+        /// The longest a conversation may stand still.
         /// </summary>
-        public static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(120);
+        public static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(120);
 
         private static readonly TimeSpan ConnectRetryAfter = TimeSpan.FromSeconds(5);
         private const int MaxConnectAttempts = 4;
@@ -119,7 +125,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private readonly FaDriverCalls _driver;
         private readonly string _what;
         private readonly TaskCompletionSource<bool> _done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        private DateTime _started;
+        private readonly Func<DateTime> _utcNow;
+        private DateTime _lastProgress;
         private byte[][]? _connectFrames;
         private DateTime _connectSentUtc;
         private int _connectAttempts;
@@ -127,8 +134,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private volatile bool _cancelled;
         private bool _finished;
 
-        public FaJob(FaDriverCalls driver, string what)
+        public FaJob(FaDriverCalls driver, string what, Func<DateTime>? utcNow = null)
         {
+            _utcNow = utcNow ?? (() => DateTime.UtcNow);
             _driver = driver;
             _what = what;
         }
@@ -223,9 +231,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 return;
             }
 
-            if (_started == default)
+            if (_lastProgress == default)
             {
-                _started = DateTime.UtcNow;
+                NoteProgress();
                 link.Write("[cosmos] " + _what);
             }
 
@@ -233,9 +241,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             {
                 _driver.Abandon("the caller stopped waiting.");
             }
-            else if (DateTime.UtcNow - _started > Ceiling)
+            else
             {
-                _driver.Abandon("the conversation did not end within " + Ceiling.TotalSeconds + " s.");
+                AbandonWhenSilent();
             }
 
             RetryConnectLetter(link);
@@ -243,6 +251,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             IReadOnlyList<XmsgFrame> frames = _driver.BuildNext(link.Host.ServerHost);
             if (frames.Count > 0)
             {
+                NoteProgress();
                 byte[][] sent = new byte[frames.Count][];
                 for (int i = 0; i < frames.Count; i++)
                 {
@@ -299,6 +308,25 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 
             link.Write("[cosmos] FAILED: " + _what + ": " + failure);
             _done.TrySetResult(false);
+        }
+
+        /// <summary>
+        /// The conversation has started, or has just moved forward.
+        /// </summary>
+        internal void NoteProgress()
+        {
+            _lastProgress = _utcNow();
+        }
+
+        /// <summary>
+        /// Abandons the conversation when it has stood still for longer than <see cref="SilenceLimit"/>.
+        /// </summary>
+        internal void AbandonWhenSilent()
+        {
+            if (_utcNow() - _lastProgress > SilenceLimit)
+            {
+                _driver.Abandon("the conversation did not move forward for " + SilenceLimit.TotalSeconds + " s.");
+            }
         }
 
         private void RetryConnectLetter(CosmosLink link)

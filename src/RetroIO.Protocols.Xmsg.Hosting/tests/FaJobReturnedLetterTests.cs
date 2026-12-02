@@ -132,6 +132,40 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             Assert.Contains("0x002C", abandoned[0]);
         }
 
+        /// <summary>
+        /// A conversation that keeps moving is never cut off, however long it takes.
+        /// </summary>
+        /// <remarks>
+        /// A listing on 2026-12-02 was cut off 120 s after it began while D100 was still answering.
+        /// </remarks>
+        [Fact]
+        public void AConversationThatMoves_IsNotCutOff_AndASilentOneIs()
+        {
+            DateTime now = new DateTime(2026, 12, 2, 14, 34, 0, DateTimeKind.Utc);
+            List<string> abandoned = new List<string>();
+            FaJob job = new FaJob(Calls(abandoned), "list D100 (SYSTEM)", () => now);
+            job.NoteProgress();
+
+            // Ten minutes, with a step forward every 100 s.
+            for (int i = 0; i < 6; i++)
+            {
+                now = now.AddSeconds(100);
+                job.AbandonWhenSilent();
+                job.NoteProgress();
+            }
+
+            Assert.Empty(abandoned);
+
+            now = now.AddSeconds(120);
+            job.AbandonWhenSilent();
+            Assert.Empty(abandoned);
+
+            now = now.AddSeconds(1);
+            job.AbandonWhenSilent();
+            Assert.Single(abandoned);
+            Assert.Contains("120 s", abandoned[0]);
+        }
+
         private static FaDriverCalls Calls(List<string> abandoned)
         {
             return new FaDriverCalls
