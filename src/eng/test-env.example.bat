@@ -33,5 +33,10 @@ set C1541=
 rem The x25emu folder as WSL sees it (a Linux path), for the CrossEnvLive tests
 set X25EMU_DIR=
 
+rem Tests that run against the live D100 machine (CosmosFileSourceLiveTests): the names of the test
+rem methods to run, separated by semicolons. Leave it empty: they write and delete files on D100.
+rem Example: set RETROIO_RUN_ON_D100=Root_ListsD100_AndD100ListsSystemFiles
+set RETROIO_RUN_ON_D100=
+
 rem The folder the tnfsd server serves, for the live TNFS tests
 set TNFS_TEST_ROOT=

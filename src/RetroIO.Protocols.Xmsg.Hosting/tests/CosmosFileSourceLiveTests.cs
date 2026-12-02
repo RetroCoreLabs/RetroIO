@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using RetroIO.Protocols.Xmsg.Hosting.FileSources;
@@ -20,12 +21,22 @@ using Xunit.Abstractions;
 namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 {
     /// <summary>
-    /// A test that runs only when the live D100 machine's HDLC line answers on TCP; otherwise it is
-    /// reported as SKIPPED with the reason, never as passed.
+    /// A test against the live D100 machine. It runs only when it is asked for by name in
+    /// <see cref="NamesVariable"/> and D100's HDLC line answers on TCP; otherwise it is reported as
+    /// SKIPPED with the reason, never as passed.
     /// </summary>
     /// <remarks>
     /// D100 is an emulated SINTRAN K machine with COSMOS, system number 100. Its HDLC line 2
     /// listens on TCP <see cref="Port"/> on this computer and knows system 19999 on that line.
+    /// <para>
+    /// xUnit 2 has no explicit tests (they came with version 3), so the name is given in an
+    /// environment variable and everything else is skipped. On 2026-12-02 an ordinary run of the
+    /// whole solution wrote and deleted a file on D100, because an answering line was enough.
+    /// </para>
+    /// <para>
+    /// This constructor also runs when tests are only LISTED. A test that is not named must not
+    /// touch D100, so the line is probed only after the name has been found.
+    /// </para>
     /// </remarks>
     public sealed class LiveD100FactAttribute : FactAttribute
     {
@@ -35,14 +46,46 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         public const int Port = 10362;
 
         /// <summary>
-        /// Initializes a new instance of the <see cref="LiveD100FactAttribute"/> class, probing the port.
+        /// The environment variable that names the tests to run on D100: test method names,
+        /// separated by semicolons. Empty or absent means none.
         /// </summary>
-        public LiveD100FactAttribute()
+        public const string NamesVariable = "RETROIO_RUN_ON_D100";
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LiveD100FactAttribute"/> class, probing the
+        /// port only when the test is named.
+        /// </summary>
+        /// <param name="testName">
+        /// The test method's name; the compiler fills it in.
+        /// </param>
+        public LiveD100FactAttribute([CallerMemberName] string testName = "")
         {
-            if (!Answers())
+            if (!IsNamed(testName, Environment.GetEnvironmentVariable(NamesVariable)))
+            {
+                Skip = "Talks to the live D100 machine; runs only when " + NamesVariable + " names it (" + testName + ").";
+            }
+            else if (!Answers())
             {
                 Skip = "The live D100 HDLC line does not answer on 127.0.0.1:" + Port + ".";
             }
+        }
+
+        /// <summary>
+        /// Tells whether a test is among the named ones.
+        /// </summary>
+        /// <param name="testName">
+        /// The test method's name.
+        /// </param>
+        /// <param name="names">
+        /// The value of <see cref="NamesVariable"/>.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the whole name is in the list.
+        /// </returns>
+        internal static bool IsNamed(string testName, string? names)
+        {
+            string[] each = (names ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return Array.IndexOf(each, testName) >= 0;
         }
 
         private static bool Answers()
