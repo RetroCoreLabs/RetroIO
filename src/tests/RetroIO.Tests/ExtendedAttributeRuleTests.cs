@@ -66,7 +66,7 @@ namespace RetroIO.Tests
         public void DeclaredKeys_AreTheKeysAFileCarries(int providerIndex, string layoutId)
         {
             IBlankImageProvider blank = (IBlankImageProvider)AllProviders()[providerIndex];
-            IFileSystemDriver driver = blank.Mount(NewStream(blank.CreateBlank(layoutId, new Dictionary<string, string>())), false, layoutId);
+            IFileSystemDriver driver = blank.Mount(BlankImageStream.Create(blank, layoutId), false, layoutId);
             if (driver is not IExtendedAttributeSupport support)
             {
                 Assert.Ignore("no file properties");
@@ -115,10 +115,10 @@ namespace RetroIO.Tests
         public void WritableKeys_RoundTripThroughAXatFile(int providerIndex, string layoutId)
         {
             IBlankImageProvider blank = (IBlankImageProvider)AllProviders()[providerIndex];
-            byte[] image = blank.CreateBlank(layoutId, new Dictionary<string, string>());
+            BlankImageStream image = BlankImageStream.Create(blank, layoutId);
 
             // A plain write gives the values a file has when nothing is asked for.
-            IFileSystemDriver plain = blank.Mount(NewStream(image), false, layoutId);
+            IFileSystemDriver plain = blank.Mount(image.Copy(), false, layoutId);
             if (plain is not IExtendedAttributeSupport plainSupport || plainSupport.GetCapabilities().WritablePropertyKeys.Length == 0)
             {
                 Assert.Ignore("no writable file properties");
@@ -140,7 +140,7 @@ namespace RetroIO.Tests
 
             IDictionary<string, object> fromXat = NdfsXatSerializer.DeserializeFromJson(NdfsXatSerializer.SerializeToJson(wanted));
 
-            MemoryStream stream = NewStream(image);
+            BlankImageStream stream = image.Copy();
             IFileSystemDriver target = blank.Mount(stream, false, layoutId);
             ((IExtendedAttributeSupport)target).WriteFileWithProperties(path, Data(), fromXat);
             if (target is IDisposable disposable)
@@ -148,7 +148,7 @@ namespace RetroIO.Tests
                 disposable.Dispose();
             }
 
-            IFileSystemDriver reread = blank.Mount(new MemoryStream(stream.ToArray(), writable: false), true, layoutId);
+            IFileSystemDriver reread = blank.Mount(stream.Reopen(writable: false), true, layoutId);
             IDictionary<string, object> after = ((IExtendedAttributeSupport)reread).GetFileProperties(path)!;
             Assert.That(reread.ReadFile(path).AsSpan(0, Data().Length).SequenceEqual(Data()), Is.True, "file data");
 
@@ -204,14 +204,6 @@ namespace RetroIO.Tests
             }
 
             return data;
-        }
-
-        private static MemoryStream NewStream(byte[] image)
-        {
-            MemoryStream stream = new MemoryStream();
-            stream.Write(image, 0, image.Length);
-            stream.Position = 0;
-            return stream;
         }
 
         private static string TestFile(IFileSystemDriver driver) => "TEST" + driver.ExtensionSeparator + "DAT";

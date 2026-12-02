@@ -2445,10 +2445,11 @@ namespace RetroIO.Storage.Local.Tests
             _timings.DescribeProbes(report);
             TestContext.Out.WriteLine(report.ToString());
 
-            // On a short DriveWire file the device holds only the 4096-byte pages of the image that are in the file or were written
+            // On a short DriveWire file the device holds only the 4096-byte pages of the image that hold something else than zeros in the file or were written
             // (BlockDeviceBase.HeldBytes), so it holds more each time the run writes somewhere new on the volume, up to the whole volume. Those
             // pages are the disk, not memory the file system kept, so the leak check looks at what is held besides them: each page counted at
-            // what one 4096-byte array really costs on this runtime. On a full-size image the device holds the same pages in every round.
+            // what one 4096-byte array really costs on this runtime. A full-size image
+            // grows the same way: its zero pages are not held until they are written.
             long pageCost = StressMemory.ArrayCost(DevicePageSize);
             long[] besidesImage = new long[_rounds];
             for (int i = 0; i < _rounds; i++)

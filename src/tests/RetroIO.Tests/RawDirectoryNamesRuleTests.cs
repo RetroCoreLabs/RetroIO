@@ -45,10 +45,7 @@ namespace RetroIO.Tests
 
         private static IFileSystemDriver Mount(IBlankImageProvider blank, string layoutId)
         {
-            MemoryStream stream = new MemoryStream();
-            byte[] image = blank.CreateBlank(layoutId, new Dictionary<string, string>());
-            stream.Write(image, 0, image.Length);
-            stream.Position = 0;
+            BlankImageStream stream = BlankImageStream.Create(blank, layoutId);
             return blank.Mount(stream, false, layoutId);
         }
 

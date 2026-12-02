@@ -68,7 +68,7 @@ namespace RetroIO.Tests
         public void EveryKey_IsDescribedOnce_AndRealValuesPassTheirChecks(int providerIndex, string layoutId)
         {
             IBlankImageProvider blank = (IBlankImageProvider)AllProviders()[providerIndex];
-            IFileSystemDriver driver = blank.Mount(NewStream(blank.CreateBlank(layoutId, new Dictionary<string, string>())), false, layoutId);
+            IFileSystemDriver driver = blank.Mount(BlankImageStream.Create(blank, layoutId), false, layoutId);
             if (driver is not IExtendedAttributeSupport support)
             {
                 Assert.Ignore("no file properties");
@@ -153,7 +153,7 @@ namespace RetroIO.Tests
         public void ChangeableKeys_ChangeInPlace_AndStayChangedOnTheImage(int providerIndex, string layoutId)
         {
             IBlankImageProvider blank = (IBlankImageProvider)AllProviders()[providerIndex];
-            MemoryStream stream = NewStream(blank.CreateBlank(layoutId, new Dictionary<string, string>()));
+            BlankImageStream stream = BlankImageStream.Create(blank, layoutId);
             IFileSystemDriver driver = blank.Mount(stream, false, layoutId);
             if (driver is not IExtendedAttributeSupport support)
             {
@@ -186,7 +186,7 @@ namespace RetroIO.Tests
             }
 
             // Read back from the saved image bytes, so a change made only in memory is caught.
-            IFileSystemDriver reread = blank.Mount(new MemoryStream(stream.ToArray(), writable: false), true, layoutId);
+            IFileSystemDriver reread = blank.Mount(stream.Reopen(writable: false), true, layoutId);
             using DriverFileSource check = new DriverFileSource(reread, layoutId, string.Empty, true);
             IReadOnlyDictionary<string, string> after = check.GetPropertiesAsync(path).GetAwaiter().GetResult();
             Assert.That(check.OpenReadAsync(path).GetAwaiter().GetResult().Length, Is.GreaterThanOrEqualTo(Data().Length), "the file is still there");
@@ -209,7 +209,7 @@ namespace RetroIO.Tests
         public void UnchangeableKeysAndBadValues_AreRefused_AndNothingChanges(int providerIndex, string layoutId)
         {
             IBlankImageProvider blank = (IBlankImageProvider)AllProviders()[providerIndex];
-            IFileSystemDriver driver = blank.Mount(NewStream(blank.CreateBlank(layoutId, new Dictionary<string, string>())), false, layoutId);
+            IFileSystemDriver driver = blank.Mount(BlankImageStream.Create(blank, layoutId), false, layoutId);
             if (driver is not IExtendedAttributeSupport support)
             {
                 Assert.Ignore("no file properties");
@@ -329,14 +329,6 @@ namespace RetroIO.Tests
             }
 
             return data;
-        }
-
-        private static MemoryStream NewStream(byte[] image)
-        {
-            MemoryStream stream = new MemoryStream();
-            stream.Write(image, 0, image.Length);
-            stream.Position = 0;
-            return stream;
         }
 
         private static string TestFile(IFileSystemDriver driver) => "TEST" + driver.ExtensionSeparator + "DAT";

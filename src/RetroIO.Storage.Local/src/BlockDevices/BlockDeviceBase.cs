@@ -69,7 +69,7 @@ namespace RetroIO.Storage.Local.BlockDevices
     /// <para><b>HOW THE IMAGE IS HELD AND WRITTEN BACK:</b></para>
     ///  - The image is held in pages of 4096 bytes. Mount reads the bytes the stream really holds; for a <c>PaddedSubStream</c> that is its
     ///    real length, so the zero padding behind a short file is never read or held.
-    ///  - A page that holds no byte of the file and was never written is not held; reading it gives zero bytes.
+    ///  - A page of the file that holds only zero bytes, or that holds no byte of the file, and was never written is not held; reading it gives zero bytes.
     ///  - Every block written is marked changed. Flush writes only the changed blocks, in rising order, and then forgets the marks. A block
     ///    behind the end of a short file therefore grows the file only as far as that block (the <c>PaddedSubStream</c> fills the gap with
     ///    zero bytes first), instead of making the file as long as the whole volume.
@@ -104,8 +104,8 @@ namespace RetroIO.Storage.Local.BlockDevices
         public bool IsMounted => _pages != null;
 
         /// <summary>
-        /// Gets the number of bytes of the image this device holds in memory: whole pages of 4096 bytes for the part of the file that was
-        /// read at mount and for every page written since.
+        /// Gets the number of bytes of the image this device holds in memory: whole pages of 4096 bytes for the parts of the file that
+        /// were read at mount and hold more than zero bytes, and for every page written since.
         /// </summary>
         public long HeldBytes
         {
@@ -171,11 +171,18 @@ namespace RetroIO.Storage.Local.BlockDevices
             long stored = imageStream is PaddedSubStream padded ? padded.RealLength : length;
             byte[]?[] pages = new byte[]?[(length + PageSize - 1) >> PageShift];
             imageStream.Position = 0;
+            byte[] page = new byte[PageSize];
             for (long offset = 0; offset < stored; offset += PageSize)
             {
-                byte[] page = new byte[PageSize];
-                imageStream.ReadExactly(page, 0, (int)Math.Min(PageSize, stored - offset));
-                pages[offset >> PageShift] = page;
+                int count = (int)Math.Min(PageSize, stored - offset);
+                imageStream.ReadExactly(page, 0, count);
+
+                // A page of zero bytes is not held, and the same array takes the next page.
+                if (page.AsSpan(0, count).ContainsAnyExcept((byte)0))
+                {
+                    pages[offset >> PageShift] = page;
+                    page = new byte[PageSize];
+                }
             }
 
             _imageLength = length;

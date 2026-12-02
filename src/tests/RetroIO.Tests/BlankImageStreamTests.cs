@@ -36,8 +36,7 @@ namespace RetroIO.Tests
         {
             IBlankImageProvider ndfs = new NdfsDriverProvider();
             Dictionary<string, string> options = new Dictionary<string, string>();
-            MemoryStream stream = new MemoryStream();
-            ndfs.CreateBlank(layoutId, options, stream);
+            BlankImageStream stream = BlankImageStream.Create(ndfs, layoutId);
 
             // Over 200 MB the array form is not made: two copies of a 601 MB disk are the memory
             // load this stream form exists to avoid. The streamed disk must still mount and list.
@@ -50,8 +49,10 @@ namespace RetroIO.Tests
             }
 
             byte[] array = ndfs.CreateBlank(layoutId, options);
+            byte[] streamed = new byte[array.Length];
             Assert.That(stream.Length, Is.EqualTo(array.Length));
-            Assert.That(stream.GetBuffer().AsSpan(0, array.Length).SequenceEqual(array), Is.True, "same bytes");
+            stream.ReadExactly(streamed);
+            Assert.That(streamed.AsSpan().SequenceEqual(array), Is.True, "same bytes");
         }
 
         [Test]
@@ -75,6 +76,47 @@ namespace RetroIO.Tests
             {
                 File.Delete(path);
             }
+        }
+
+        // The rule tests build every layout, the biggest disks included. A 630 MB disk was held in
+        // memory three or four times by one of them, and a full run stopped with OutOfMemoryException.
+        [Test]
+        public void TheRuleTests_OnTheBiggestDisk_DoNotHoldItInMemory()
+        {
+            AssertAllocatesLittle("paths", () => new EntryPathRuleTests().EveryListedEntry_HasItsFolderPathAndIsFoundByIt(new NdfsDriverProvider(), "ndfs-scsi-630m"));
+            AssertAllocatesLittle("raw names", () => Passing(() => new RawDirectoryNamesRuleTests().RawNamesSeparatorsAndHeader_ReadBackAsWritten(new NdfsDriverProvider(), "ndfs-scsi-630m")));
+            AssertAllocatesLittle("declared keys", () => new ExtendedAttributeRuleTests().DeclaredKeys_AreTheKeysAFileCarries(LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("writable keys", () => new ExtendedAttributeRuleTests().WritableKeys_RoundTripThroughAXatFile(LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("descriptions", () => new PropertyDescriptionRuleTests().EveryKey_IsDescribedOnce_AndRealValuesPassTheirChecks(LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("changes in place", () => new PropertyDescriptionRuleTests().ChangeableKeys_ChangeInPlace_AndStayChangedOnTheImage(LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("refusals", () => new PropertyDescriptionRuleTests().UnchangeableKeysAndBadValues_AreRefused_AndNothingChanges(LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("blank", () => new BlankImageRuleTests().BlankImage_IsDetectedMountsAndTakesAFile("NDFS", "ndfs-scsi-630m"));
+            AssertAllocatesLittle("release", () => new BlankImageRuleTests().DisposingTheDriver_ClosesTheImageFile("NDFS", "ndfs-scsi-630m"));
+        }
+
+        // The NDFS provider is the last one in the providers of ExtendedAttributeRuleTests and
+        // PropertyDescriptionRuleTests; a wrong number fails, the layout is not known to any other.
+        private const int LastProvider = 13;
+
+        private static void Passing(Action test)
+        {
+            try
+            {
+                test();
+            }
+            catch (SuccessException)
+            {
+                // Assert.Pass: the format does not offer raw names.
+            }
+        }
+
+        private static void AssertAllocatesLittle(string what, Action test)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            test();
+            long used = GC.GetAllocatedBytesForCurrentThread() - before;
+            TestContext.Out.WriteLine(what + ": " + used);
+            Assert.That(used, Is.LessThan(64L * 1024 * 1024), what + ": bytes allocated");
         }
     }
 }

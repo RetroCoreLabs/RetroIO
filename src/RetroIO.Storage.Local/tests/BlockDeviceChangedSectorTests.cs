@@ -203,6 +203,35 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         [Test]
+        public void ZeroPagesOfTheFile_AreNotHeld_AndReadAndWriteAsBefore()
+        {
+            // 64 pages of zeros with one byte set in page 5.
+            byte[] image = new byte[64 * 4096];
+            image[(5 * 4096) + 17] = 0x5A;
+            MemoryStream file = new MemoryStream();
+            file.Write(image, 0, image.Length);
+            GenericBlockDevice device = new GenericBlockDevice(Lba((uint)(image.Length / SectorSize)));
+            device.Mount(file, false);
+            Assert.That(device.HeldBytes, Is.EqualTo(4096), "only the page with a byte in it");
+
+            // Every block reads as the file has it, the zero pages after page 5 too.
+            byte[] buffer = new byte[SectorSize];
+            for (int i = 0; i < image.Length / SectorSize; i++)
+            {
+                device.ReadBlock(BlockAddress.FromLBA((uint)i), buffer);
+                Assert.That(buffer.AsSpan().SequenceEqual(image.AsSpan(i * SectorSize, SectorSize)), Is.True, "block " + i);
+            }
+
+            // A write into a page that was not held reaches the file, and the rest of that page stays zero.
+            uint last = (uint)(image.Length / SectorSize) - 1;
+            device.WriteBlock(BlockAddress.FromLBA(last), Filled(0x77));
+            device.Flush();
+            Filled(0x77).CopyTo(image, image.Length - SectorSize);
+            Assert.That(file.ToArray().AsSpan().SequenceEqual(image), Is.True, "the file after the write");
+            device.Dispose();
+        }
+
+        [Test]
         public void ImageWithAnErrorTable_KeepsItsErrorBytes_WhenABlockIsWritten()
         {
             // A D64 with its 683 error bytes behind the blocks: they are not blocks, and a write of block 0 must leave them as they were.

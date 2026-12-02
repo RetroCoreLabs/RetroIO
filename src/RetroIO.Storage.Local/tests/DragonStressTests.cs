@@ -12,6 +12,7 @@ using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Local.BlockDevices;
 using RetroIO.Storage.Local.Drivers;
 
 namespace RetroIO.Storage.Local.Tests
@@ -753,6 +754,9 @@ namespace RetroIO.Storage.Local.Tests
             private readonly Random _rnd;
             private readonly string _folder;
             private string _path = string.Empty;
+            // Size of one page of the image in BlockDeviceBase (see HeldBytes).
+            private const int DevicePageSize = 4096;
+
             private IFileSystemDriver _driver = null!;
             private CountingBlockDevice _counter = null!;
             private FileStream _stream = null!;
@@ -1363,7 +1367,10 @@ namespace RetroIO.Storage.Local.Tests
                 }
             }
 
-            // Managed memory in use after a full collection, less the bytes the model itself holds (they change with the random sizes).
+            // Managed memory in use after a full collection, less the bytes the model itself holds (they change with the random sizes) and
+            // less the pages of the image the block device holds. A page of zeros is not held until something is written to it, so the
+            // device holds more each time the run writes somewhere new, up to the whole disk: those pages are the disk, not memory the file
+            // system kept (Os9RbfStressTests takes them off the same way).
             private long MemoryWithoutModel()
             {
                 long model = 0;
@@ -1373,7 +1380,10 @@ namespace RetroIO.Storage.Local.Tests
                     model += e.Current.Value.Length;
                 }
 
-                return GC.GetTotalMemory(true) - model;
+                object holder = _driver is DragonDmkDriver ? PrivateField(_driver, "_inner") : _driver;
+                BlockDeviceBase device = (BlockDeviceBase)PrivateField(holder, "_blockDevice");
+                long pages = (device.HeldBytes / DevicePageSize) * StressMemory.ArrayCost(DevicePageSize);
+                return GC.GetTotalMemory(true) - model - pages;
             }
 
             // ---- speed probe: write, read and delete an 8 KB file, five times, in three passes

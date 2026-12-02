@@ -45,10 +45,7 @@ namespace RetroIO.Tests
         [TestCaseSource(nameof(Layouts))]
         public void EveryListedEntry_HasItsFolderPathAndIsFoundByIt(IBlankImageProvider blank, string layoutId)
         {
-            MemoryStream stream = new MemoryStream();
-            byte[] image = blank.CreateBlank(layoutId, new Dictionary<string, string>());
-            stream.Write(image, 0, image.Length);
-            stream.Position = 0;
+            BlankImageStream stream = BlankImageStream.Create(blank, layoutId);
             IFileSystemDriver driver = blank.Mount(stream, false, layoutId);
 
             string folder = FirstFolder(driver);

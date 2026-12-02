@@ -183,7 +183,7 @@ namespace RetroIO.Tests
                 }
             }
 
-            byte[] image = blank.CreateBlank(layoutId, new Dictionary<string, string>());
+            BlankImageStream image = BlankImageStream.Create(blank, layoutId);
             Assert.That(image.Length, Is.EqualTo(layout!.SizeBytes), "size");
 
             byte[] data = new byte[3000];
@@ -193,9 +193,9 @@ namespace RetroIO.Tests
             }
 
             // Mounted as the named layout: empty, takes a file, reads it back on a fresh mount.
-            MemoryStream namedStream = NewStream(image);
-            byte[] named = WriteOneFile(blank.Mount(namedStream, false, layoutId), data, namedStream);
-            IFileSystemDriver reread = blank.Mount(new MemoryStream(named, writable: false), true, layoutId);
+            BlankImageStream namedStream = image.Copy();
+            BlankImageStream named = WriteOneFile(blank.Mount(namedStream, false, layoutId), data, namedStream);
+            IFileSystemDriver reread = blank.Mount(named.Reopen(writable: false), true, layoutId);
             Assert.That(reread.ReadFile(FindTestFile(reread)).AsSpan(0, data.Length).SequenceEqual(data), Is.True, "file read back");
 
             // Detected the way a program opens a file: by its path and extension.
@@ -204,19 +204,23 @@ namespace RetroIO.Tests
             try
             {
                 string path = Path.Combine(folder, "blank" + layout.Extension);
-                File.WriteAllBytes(path, image);
+                using (FileStream file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                {
+                    image.CopyTo(file);
+                }
+
                 IFileSystemDriver? detected = factory.Detect(path);
                 Assert.That(detected, Is.Not.Null, "detected");
                 Assert.That(detected!.FileSystemType, Is.EqualTo(((IFileSystemDriverProvider)blank).CreateDriver().FileSystemType), "detected as its own file system");
 
                 // The same image handed over as a stream, with no file name: found the same way.
-                IFileSystemDriver? fromStream = factory.Detect(new MemoryStream(image, writable: false));
+                IFileSystemDriver? fromStream = factory.Detect(image.Reopen(writable: false));
                 Assert.That(fromStream?.FileSystemType, Is.EqualTo(detected.FileSystemType), "detected from a stream as from the file");
                 if (layout.SameBytesAs.Count == 0)
                 {
                     // Plain detection must pick this exact layout: a file written through it reads
                     // back through the named mount.
-                    MemoryStream detectedStream = NewStream(image);
+                    BlankImageStream detectedStream = image.Copy();
 
                     // A partitioned disk is opened the way a program opens one: its first partition.
                     if (detected is IPartitionProvider partitioned && HasPartitionTable(path))
@@ -225,10 +229,10 @@ namespace RetroIO.Tests
                     }
 
                     detected.Mount(detectedStream, false);
-                    byte[] viaDetect = WriteOneFile(detected, data, detectedStream);
+                    BlankImageStream viaDetect = WriteOneFile(detected, data, detectedStream);
 
                     // Compared by reading, not byte for byte: a file system may stamp the time.
-                    IFileSystemDriver check = blank.Mount(new MemoryStream(viaDetect, writable: false), true, layoutId);
+                    IFileSystemDriver check = blank.Mount(viaDetect.Reopen(writable: false), true, layoutId);
                     Assert.That(check.ReadFile(FindTestFile(check)).AsSpan(0, data.Length).SequenceEqual(data), Is.True, "detection mounts the same layout");
                 }
             }
@@ -267,7 +271,11 @@ namespace RetroIO.Tests
             try
             {
                 string path = Path.Combine(folder, "blank" + extension);
-                File.WriteAllBytes(path, blank.CreateBlank(layoutId, new Dictionary<string, string>()));
+                using (FileStream file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+                {
+                    blank.CreateBlank(layoutId, new Dictionary<string, string>(), file);
+                }
+
 
                 // Mounted as the named layout, written to, disposed: the file must be free.
                 IFileSystemDriver named = blank.Mount(new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read), false, layoutId);
@@ -319,15 +327,7 @@ namespace RetroIO.Tests
             return partitions != null && partitions.Count > 0;
         }
 
-        private static MemoryStream NewStream(byte[] image)
-        {
-            MemoryStream stream = new MemoryStream();
-            stream.Write(image, 0, image.Length);
-            stream.Position = 0;
-            return stream;
-        }
-
-        private static byte[] WriteOneFile(IFileSystemDriver driver, byte[] data, MemoryStream stream)
+        private static BlankImageStream WriteOneFile(IFileSystemDriver driver, byte[] data, BlankImageStream stream)
         {
             // A blank disk holds no files. Folders the format always has (for example the SYSTEM
             // user of an NDFS disk) are allowed, but they must be empty too.
@@ -339,7 +339,7 @@ namespace RetroIO.Tests
                 disposable.Dispose();
             }
 
-            return stream.ToArray();
+            return stream.Reopen(writable: false);
         }
 
         private static string TestFile(IFileSystemDriver driver) => "TEST" + driver.ExtensionSeparator + "DAT";
