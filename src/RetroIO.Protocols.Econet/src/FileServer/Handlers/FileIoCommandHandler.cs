@@ -364,18 +364,22 @@ public sealed class FileIoCommandHandler
             caller = PathResolver.CallerFor(session, filename, session.LibHandle);
         }
 
+        // Level 3 FIND (Uade18) makes a file only when both request bytes are 0. Any other open is a
+        // plain open of a file that is there, so one for reading never makes or empties a file.
+        bool mayCreate = !mustExist && !readOnly;
+
         // A file that is not there yet does not resolve, but the resolver still gives its path; an open
         // that may create the file uses it, as Level 3 FIND makes a missing file (FICRFL in Uade18).
-        if (!resolved && !mustExist && !string.IsNullOrEmpty(unixPath))
+        if (!resolved && mayCreate && !string.IsNullOrEmpty(unixPath))
             resolved = true;
 
         if (!resolved)
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
-        if (mustExist && !_context.FileSystem.FileExists(caller, unixPath))
+        if (!mayCreate && !_context.FileSystem.FileExists(caller, unixPath))
             return Reply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.NotFound, "Not found"));
 
-        FileMode mode = mustExist ? FileMode.Open : FileMode.Create;
+        FileMode mode = mayCreate ? FileMode.Create : FileMode.Open;
         FileAccess access = readOnly ? FileAccess.Read : FileAccess.ReadWrite;
 
         // The server answers 0xC0 "Too many open files" when no handle is free.

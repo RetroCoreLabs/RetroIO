@@ -389,6 +389,31 @@ public sealed class Level3RandomAccessAndPreserveTests
     }
 
     [Test]
+    public void AnOpenForReading_ThatNeedNotExist_OpensTheOldFile_AndLeavesIt()
+    {
+        // FIND makes a file only when both request bytes are 0; this is a plain open.
+        UserWithSpace(5000);
+        _harness.FileSystem.AddFile(UserDirectory + "/F", Filled(100, 0x11));
+
+        byte handle = Open("F", mustExist: false, readOnly: true);
+
+        Assert.That(GetArgs(handle, 1), Is.EqualTo(100));
+        Assert.That(ReadFile(UserDirectory + "/F"), Is.EqualTo(Filled(100, 0x11)));
+        Assert.That(ReadSpace(), Is.EqualTo(5000u));
+    }
+
+    [Test]
+    public void AnOpenForReading_OfAMissingFile_IsNotFound_AndMakesNone()
+    {
+        UserWithSpace(5000);
+
+        EconetMessage reply = _harness.Send(FileServerOpcodes.Open, [0, 1, (byte)'F', 0x0D]);
+
+        Assert.That(reply.Payload[1], Is.EqualTo(FileServerErrors.NotFound));
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, UserDirectory + "/F"), Is.False);
+    }
+
+    [Test]
     public void ARename_IntoAFullFolder_ChargesTheGrowth()
     {
         // RENAME preserves the new name first (Uade18), so a full folder grows (CHZSZE).
