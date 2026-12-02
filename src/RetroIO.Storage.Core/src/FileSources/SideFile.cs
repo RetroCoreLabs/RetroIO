@@ -290,6 +290,40 @@ namespace RetroIO.Storage.Core.FileSources
         /// </exception>
         public static async Task<Dictionary<string, string>?> ReadAsync(IFileSource source, string filePath, CancellationToken cancellationToken = default)
         {
+            (string? text, string path) = await ReadTextAndPathAsync(source, filePath, cancellationToken).ConfigureAwait(false);
+            if (text == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return FromJson(text);
+            }
+            catch (FormatException e)
+            {
+                throw new FileSourceException(FileSourceError.InvalidValue, path, "The side file " + path + " cannot be read: " + e.Message, null, e);
+            }
+        }
+
+        // The side file's text as it stands, or null when there is no side file.
+        internal static async Task<string?> ReadTextAsync(IFileSource source, string filePath, CancellationToken cancellationToken)
+        {
+            (string? text, string _) = await ReadTextAndPathAsync(source, filePath, cancellationToken).ConfigureAwait(false);
+            return text;
+        }
+
+        // Writes a side file from its whole text.
+        internal static Task WriteTextAsync(IFileSource source, string filePath, string text, CancellationToken cancellationToken)
+        {
+            Split(filePath, out string folder, out string name);
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            return source.WriteAsync(Join(folder, NameFor(name)), new MemoryStream(bytes, writable: false), null, cancellationToken);
+        }
+
+        // The current name first, then the older one; the text is null when neither is there.
+        private static async Task<(string? Text, string Path)> ReadTextAndPathAsync(IFileSource source, string filePath, CancellationToken cancellationToken)
+        {
             Split(filePath, out string folder, out string name);
             string[] names = { NameFor(name), OldNameFor(name) };
             for (int i = 0; i < names.Length; i++)
@@ -306,25 +340,15 @@ namespace RetroIO.Storage.Core.FileSources
                     continue;
                 }
 
-                string text;
                 Stream stream = await source.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
                 await using (stream.ConfigureAwait(false))
                 {
                     using StreamReader reader = new StreamReader(stream, Encoding.UTF8);
-                    text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                try
-                {
-                    return FromJson(text);
-                }
-                catch (FormatException e)
-                {
-                    throw new FileSourceException(FileSourceError.InvalidValue, path, "The side file " + path + " cannot be read: " + e.Message, null, e);
+                    return (await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false), path);
                 }
             }
 
-            return null;
+            return (null, string.Empty);
         }
 
         /// <summary>

@@ -350,8 +350,19 @@ namespace RetroIO.Storage.Core.FileSources
             {
                 // A place without properties keeps them all beside the copy, in the source's own
                 // kinds, so nothing is lost on the way back.
-                FileSystemCapabilities? kinds = Holds(fromCaps) ? WithParityKind(fromCaps) : null;
-                await SideFile.WriteAsync(to, toPath, properties, kinds, cancellationToken).ConfigureAwait(false);
+                // Between two such places the side file is copied as it is: its own values say
+                // their kinds, and a number must stay a number for the program that reads it.
+                string? text = Holds(fromCaps) ? null : await SideFile.ReadTextAsync(from, fromPath, cancellationToken).ConfigureAwait(false);
+                if (text != null)
+                {
+                    await SideFile.WriteTextAsync(to, toPath, text, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    FileSystemCapabilities? kinds = Holds(fromCaps) ? WithParityKind(fromCaps) : null;
+                    await SideFile.WriteAsync(to, toPath, properties, kinds, cancellationToken).ConfigureAwait(false);
+                }
+
                 using IEnumerator<KeyValuePair<string, string>> all = properties.GetEnumerator();
                 while (all.MoveNext())
                 {

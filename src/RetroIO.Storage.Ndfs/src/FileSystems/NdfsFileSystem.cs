@@ -3199,7 +3199,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 FileType = 0, // DATA file
                 // Only the creation date: @CREATE-FILE leaves the last-write date 0 (measured
                 // 2026-11-07, E0:SYMB had offset 40 set and offset 48 zero). NdDateTime.Now moves
-                // today's date back 30 years so it fits (Ronny's rule, see FitNdRange).
+                // today's date back 30 years so it fits (the rule is in HostToSintran).
                 DateCreated = createdNow
             };
 

@@ -500,6 +500,22 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
         public const string Parity = Prefix + "parity";
 
         /// <summary>
+        /// The host's own time of creation of the file, in Unix seconds (a JSON number).
+        /// </summary>
+        /// <remarks>
+        /// Written by ndmonlib beside the SINTRAN dates, which are 30 years back. Not a field of the
+        /// object entry: a disk image has no place for it, and nothing here writes it. A copy from
+        /// one host folder to another keeps it in the side file.
+        /// </remarks>
+        public const string HostCreated = Prefix + "host_created";
+
+        /// <summary>
+        /// The host's own time of the last write of the file that SINTRAN knows about, in Unix
+        /// seconds (a JSON number). See <see cref="HostCreated"/>.
+        /// </summary>
+        public const string HostWritten = Prefix + "host_written";
+
+        /// <summary>
         /// Checks if a property key is an NDFS-specific key.
         /// </summary>
         /// <param name="key">
@@ -535,7 +551,8 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
                 UserFlags, EnterCount, Password, UserDateCreated,
                 LastDateEntered, PagesReserved, PagesUsed,
                 DirectoryIndex, DefaultFileAccess, Friends, FriendsOriginal, ReservingUserName,
-                AccessPermissionString, FileTypeString, IsVersioned, VersionCount, Parity
+                AccessPermissionString, FileTypeString, IsVersioned, VersionCount, Parity,
+                HostCreated, HostWritten
             };
         }
     }

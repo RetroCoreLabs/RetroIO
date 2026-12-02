@@ -108,6 +108,36 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
+        /// The rule of 2026-12-02 for a host date: 30 years back, fixed; before 1982 is 1 January
+        /// 1982, 00:00:00; the year field runs round after 2013. The same cases are in the
+        /// norskdata-ndfs C, Python and TypeScript tests.
+        /// </summary>
+        [TestCase(2026, 11, 7, 1996, 11, 7)]
+        [TestCase(2014, 1, 1, 1984, 1, 1)]
+        [TestCase(2013, 12, 31, 1983, 12, 31)]  // moved too: no range is left alone
+        [TestCase(2012, 1, 1, 1982, 1, 1)]      // the first that is not before 1982
+        [TestCase(2031, 1, 1, 2001, 1, 1)]      // on past 2000
+        [TestCase(2043, 12, 31, 2013, 12, 31)]  // the last year that fits
+        [TestCase(2044, 1, 1, 1950, 1, 1)]      // 2014 is 1950
+        [TestCase(2050, 6, 15, 1956, 6, 15)]
+        [TestCase(2028, 2, 29, 1998, 2, 28)]    // 1998 has no 29 February
+        [TestCase(2044, 2, 29, 1950, 2, 28)]
+        public void HostToSintran_Is30YearsBack(int year, int month, int day, int wantYear, int wantMonth, int wantDay)
+        {
+            DateTime got = NdDateTime.HostToSintran(new DateTime(year, month, day, 13, 45, 30));
+            Assert.That(got, Is.EqualTo(new DateTime(wantYear, wantMonth, wantDay, 13, 45, 30)));
+        }
+
+        [TestCase(2011, 12, 31)]
+        [TestCase(1996, 5, 3)]
+        [TestCase(1, 1, 1)]
+        public void HostToSintran_Before1982_IsTheFirstOfJanuary1982(int year, int month, int day)
+        {
+            DateTime got = NdDateTime.HostToSintran(new DateTime(year, month, day, 13, 45, 30));
+            Assert.That(got, Is.EqualTo(new DateTime(1982, 1, 1)));
+        }
+
+        /// <summary>
         /// "Now" always packs into a valid, nonzero ND date.
         /// </summary>
         [Test]

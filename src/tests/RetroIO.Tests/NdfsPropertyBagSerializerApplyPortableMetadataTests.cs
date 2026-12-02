@@ -149,6 +149,10 @@ namespace RetroIO.Tests
             // Parity is written by FileCopy into a side file, never by SerializeObjectEntry, and
             // the disk keeps no such field: it says the host copy had bit 7 taken off.
             NdfsPropertyBagKeys.Parity,
+
+            // The host's own times, written by ndmonlib into a side file; the disk keeps no such field.
+            NdfsPropertyBagKeys.HostCreated,
+            NdfsPropertyBagKeys.HostWritten,
             NdfsPropertyBagKeys.AccessPermissionString,
             NdfsPropertyBagKeys.FileTypeString,
             NdfsPropertyBagKeys.IsVersioned,

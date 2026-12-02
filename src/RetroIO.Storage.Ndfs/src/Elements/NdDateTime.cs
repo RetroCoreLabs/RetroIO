@@ -33,6 +33,13 @@ namespace RetroIO.Storage.Ndfs.Elements
         private const int MinYear = 1950;
         private const int MaxYear = 2013;
 
+        // Years in the 6-bit year field.
+        private const int YearCount = 64;
+
+        // A host date is this many years back in SINTRAN, and never before the first year.
+        private const int HostYearsBack = 30;
+        private const int FirstHostYear = 1982;
+
         /// <summary>
         /// Decodes a raw packed NDFS date word into a DateTime. Returns null for the raw value 0
         /// — unlike the legacy reference (which maps 0 to a literal 1950-01-01 sentinel date, since
@@ -92,6 +99,12 @@ namespace RetroIO.Storage.Ndfs.Elements
         /// 30 years, again until it fits (2026-11-07 becomes 1996-11-07, 2050 becomes 1990).
         /// <see cref="DateTime.AddYears"/> turns 29 February into 28 February when the new year has
         /// no 29 February.
+        /// <para>
+        /// Used for a date that may be a host date or one read off an ND disk (the COSMOS listing of a
+        /// served folder or disk image), so a date already in range must stay. For a date that is
+        /// known to be the host's use <see cref="HostToSintran"/>; both give the same day for a host
+        /// date from 2014 to 2043.
+        /// </para>
         /// </remarks>
         public static DateTime FitNdRange(DateTime dateTime)
         {
@@ -107,7 +120,35 @@ namespace RetroIO.Storage.Ndfs.Elements
         }
 
         /// <summary>
-        /// The local time now, moved into range with <see cref="FitNdRange"/> and packed. This is
+        /// The SINTRAN date of a host date: 30 years back, fixed.
+        /// </summary>
+        /// <param name="host">
+        /// A date of the host (its clock, or the time of a host file). A date already in SINTRAN's
+        /// form must not be given here: it would be moved a second time.
+        /// </param>
+        /// <returns>
+        /// The date to store, 1950-2013.
+        /// </returns>
+        /// <remarks>
+        /// The rule of 2026-12-02, the same in ndmonlib, nd100x and norskdata-ndfs: 2026-11-07 is
+        /// 1996-11-07; 29 February becomes 28 February when the new year has no 29 February; a date
+        /// that would fall before 1982 is 1 January 1982, 00:00:00. The 6-bit year field runs to 2013
+        /// (host 2043) and then round, as SINTRAN's does: 2014 is stored as 1950.
+        /// </remarks>
+        public static DateTime HostToSintran(DateTime host)
+        {
+            int year = host.Year - HostYearsBack;
+            if (year < FirstHostYear)
+                return new DateTime(FirstHostYear, 1, 1, 0, 0, 0, host.Kind);
+            int day = host.Month == 2 && host.Day == 29 && !DateTime.IsLeapYear(year) ? 28 : host.Day;
+            while (year > MaxYear)
+                year -= YearCount;
+
+            return new DateTime(year, host.Month, day, host.Hour, host.Minute, host.Second, host.Kind);
+        }
+
+        /// <summary>
+        /// The local time now, made a SINTRAN date with <see cref="HostToSintran"/> and packed. This is
         /// what the writers stamp on a file they create or write.
         /// </summary>
         /// <returns>
@@ -119,7 +160,7 @@ namespace RetroIO.Storage.Ndfs.Elements
         /// </remarks>
         public static uint Now()
         {
-            return ToNdDate(FitNdRange(DateTime.Now));
+            return ToNdDate(HostToSintran(DateTime.Now));
         }
 
         /// <summary>

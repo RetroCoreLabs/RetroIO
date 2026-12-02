@@ -94,6 +94,26 @@ namespace RetroIO.Tests.FileSources
             Assert.That(error.Path, Is.EqualTo("/BAD.TXT.xat"));
         }
 
+        /// <summary>
+        /// A side file copied between two host folders keeps every value as it was written: a number
+        /// stays a JSON number, so ndmonlib can read the host times and the dates of the copy.
+        /// </summary>
+        [Test]
+        public async Task FolderToFolder_TheSideFileKeepsItsNumbers()
+        {
+            File.WriteAllText(Path.Combine(_folder, "A.TXT"), "x");
+            string text = "{\n\t\"ndfs.host_created\":\t1796209893,\n\t\"ndfs.date_created\":\t3137651425,\n\t\"own\":\t\"text\"\n}";
+            File.WriteAllText(Path.Combine(_folder, "A.TXT.xat"), text);
+            using IFileSource folder = new LocalFolderFileSource(_folder, false);
+            FileCopyResult result = await FileCopy.CopyWithPropertiesAsync(folder, "/A.TXT", folder, "/B.TXT");
+            Assert.That(result.SideFilePath, Is.EqualTo("/B.TXT.xat"));
+            Assert.That(result.Carried, Is.EquivalentTo(new[] { NdfsPropertyBagKeys.HostCreated, NdfsPropertyBagKeys.DateCreated, "own" }));
+            using System.Text.Json.JsonDocument json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_folder, "B.TXT.xat")));
+            Assert.That(json.RootElement.GetProperty(NdfsPropertyBagKeys.HostCreated).GetRawText(), Is.EqualTo("1796209893"));
+            Assert.That(json.RootElement.GetProperty(NdfsPropertyBagKeys.DateCreated).GetRawText(), Is.EqualTo("3137651425"));
+            Assert.That(json.RootElement.GetProperty("own").GetRawText(), Is.EqualTo("\"text\""));
+        }
+
         [Test]
         public async Task CarryProperties_AfterTheCallerWroteTheFileItself()
         {
