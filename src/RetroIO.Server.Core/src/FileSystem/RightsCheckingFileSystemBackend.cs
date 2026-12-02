@@ -447,7 +447,16 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         FileStream stream = _inner.OpenFile(caller, path, mode, access);
         if (made)
         {
-            RecordOwnerOfNewFile(caller, path, stream);
+            try
+            {
+                RecordOwnerOfNewFile(caller, path, stream);
+            }
+            catch
+            {
+                // The caller never gets the stream, so nobody else would close it.
+                stream.Dispose();
+                throw;
+            }
         }
 
         return stream;

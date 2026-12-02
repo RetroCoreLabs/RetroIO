@@ -198,6 +198,19 @@ public sealed class DiskImageOwnerTests
         Assert.That(image.Files.ContainsKey("/bob/A"), Is.True, "the file itself was stored");
     }
 
+    [Test]
+    public void AStorageThatFailsToStoreTheOwnerAtOpen_LeavesNoStreamOpen()
+    {
+        // Side files: the owner is stored when the file is opened, and the stream is not handed out.
+        using MemorySource folder = new MemorySource(false, true) { FailSideFiles = true };
+        RightsCheckingFileSystemBackend backend = Serve(folder, "/homes");
+
+        Assert.Throws<IOException>(() => backend.OpenFile(Bob, "/homes/bob/A", FileMode.Create, FileAccess.Write));
+
+        // An open stream keeps its temporary file; closing it deletes the file.
+        Assert.That(Directory.GetFiles(_directory, "*", SearchOption.AllDirectories), Is.Empty);
+    }
+
     /// <summary>
     /// Files in memory. It can keep the owner and the rights word on the file, or say it keeps side files.
     /// </summary>
@@ -217,6 +230,8 @@ public sealed class DiskImageOwnerTests
         public Dictionary<string, Dictionary<string, string>> Properties { get; } = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
 
         public bool FailProperties { get; set; }
+
+        public bool FailSideFiles { get; set; }
 
         public FileSourceDescription Describe()
         {
@@ -278,6 +293,11 @@ public sealed class DiskImageOwnerTests
 
         public Task WriteAsync(string path, Stream content, IReadOnlyDictionary<string, string>? properties = null, CancellationToken cancellationToken = default)
         {
+            if (FailSideFiles && path != "/bob/A")
+            {
+                return Task.FromException(new FileSourceException(FileSourceError.Other, path, "the write of the side file failed"));
+            }
+
             using MemoryStream bytes = new MemoryStream();
             content.CopyTo(bytes);
             Files[path] = bytes.ToArray();
