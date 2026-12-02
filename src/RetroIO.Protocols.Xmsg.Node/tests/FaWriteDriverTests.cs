@@ -821,7 +821,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 if (type == (int)FaMessageType.ShortAck)
                 {
                     Assert.Equal(expectedAck, counter);
-                    expectedAck = (byte)(expectedAck + 1);
+                    // Seven bits: D100's acknowledgements run 07A2 0002 7E00 / 7F00 / 0000 / 0100
+                    // (live listing 2026-12-01, Flags 1 0109 to 010F). This expected 80 after 7F,
+                    // which no captured frame shows.
+                    expectedAck = (expectedAck + 1) & 0x7F;
                     ackCount++;
                     continue;
                 }

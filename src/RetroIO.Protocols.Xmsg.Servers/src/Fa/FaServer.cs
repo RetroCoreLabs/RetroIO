@@ -1861,7 +1861,10 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             FaServerSession session, XmsgFrame incoming, IXmsgServerTransport transport)
         {
             byte counter = session.NextShortAckCounter;
-            session.NextShortAckCounter = (byte)(counter + 1);
+
+            // Seven bits on the wire: 00 follows 7F. D100's own acknowledgements run
+            // 07A2 0002 7E00 / 7F00 / 0000 / 0100 (live listing 2026-12-01, Flags 1 0109 to 010F).
+            session.NextShortAckCounter = (byte)((counter + 1) & 0x7F);
 
             byte[] ackBody = session.Conversation.BuildShortAck(counter, true);
 

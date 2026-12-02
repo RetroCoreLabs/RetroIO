@@ -218,5 +218,34 @@ namespace RetroIO.Protocols.Xmsg.Tests
             return bodies;
         }
 
+        /// <summary>
+        /// The short acknowledgement counter is seven bits wide: 7E, 7F, 00, 01.
+        /// </summary>
+        /// <remarks>
+        /// D100's own acknowledgements, live listing 2026-12-01 (Flags 1 0109, 010B, 010D, 010F):
+        /// <code>
+        /// 07A2 0002 7E00 922A
+        /// 07A2 0002 7F00 922A
+        /// 07A2 0002 0000 922A
+        /// 07A2 0002 0100 922A
+        /// </code>
+        /// In the same run ours (Flags 1 010C, 010E, 0110) went out as 7F00, 8000, 8100.
+        /// </remarks>
+        [Fact]
+        public void AckCounter_WrapsAt7F_AsD100Does()
+        {
+            byte[] fromD100 = { 0x7E, 0x7F, 0x00, 0x01 };
+            FaClientConversation conversation = new FaClientConversation(0x0068);
+
+            for (int i = 1; i < 0x7E; i++)
+            {
+                Assert.Equal(i, conversation.NextAckCounter());
+            }
+
+            for (int i = 0; i < fromD100.Length; i++)
+            {
+                Assert.Equal(fromD100[i], conversation.NextAckCounter());
+            }
+        }
     }
 }

@@ -635,6 +635,30 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// Our server's short acknowledgement counter is seven bits wide, as D100's server's is.
+        /// </summary>
+        /// <remarks>
+        /// D100's server acknowledging one long listing, 2026-12-01 (Flags 1 0109 to 010F):
+        /// <c>07A2 0002 7E00 922A</c>, <c>7F00</c>, <c>0000</c>, <c>0100</c>.
+        /// </remarks>
+        [Fact]
+        public void ShortAcknowledgementCounter_WrapsAt7F_AsD100Does()
+        {
+            XmsgServerHost host = BuildHost(out FaServer server);
+            host.Route(BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));   // takes acknowledgement 01
+
+            for (int i = 2; i <= 0x81; i++)
+            {
+                IReadOnlyList<XmsgFrame> replies = host.Route(BuildSessionFrame(
+                    BuildFunctionRequest((ushort)(i - 1), FaSpecialFunction.DirectoryEntry), (ushort)(i * 2)));
+
+                Assert.Equal(2, replies.Count);
+                Assert.Equal(i & 0x7F, BodyOf(replies[0])[FaExchangeCodec.SessionHeaderOffset]);
+            }
+        }
+
+        /// <summary>
         /// The file server appears in the registered-server listing alongside the TAD server, which
         /// is what <c>list servers</c> reads.
         /// </summary>
