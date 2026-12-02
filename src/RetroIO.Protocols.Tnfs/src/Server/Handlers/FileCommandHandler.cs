@@ -301,6 +301,7 @@ public class FileCommandHandler
             // Open the file
             FileStream fs = _fileSystem.OpenFile(session.Caller, fullPath, fileMode, access);
             session.FileDescriptors[fd] = fs;
+            session.AppendDescriptors[fd] = (flags & TnfsConstants.TNFS_O_APPEND) != 0;
 
             stopwatch.Stop();
             _logger.LogDebug("OPEN: Success - fd={Fd}, path={Path}, CanRead={CanRead}, Length={Length}",
@@ -520,6 +521,12 @@ public class FileCommandHandler
         var stopwatch = Stopwatch.StartNew();
         try
         {
+            // An append open writes at the end every time (POSIX O_APPEND).
+            if (session.AppendDescriptors[fd])
+            {
+                fs.Seek(0, SeekOrigin.End);
+            }
+
             // Write to file
             fs.Write(data.Slice(3, size));
             int bytesWritten = size;
@@ -601,6 +608,7 @@ public class FileCommandHandler
         {
             session.FileDescriptors[fd]?.Dispose();
             session.FileDescriptors[fd] = null;
+            session.AppendDescriptors[fd] = false;
 
             stopwatch.Stop();
             _logger.LogDebug("CLOSE: Success - fd={Fd}", fd);

@@ -146,6 +146,15 @@ public sealed class TnfsSession
     public FileStream?[] FileDescriptors { get; init; } = new FileStream?[TnfsConstants.MAX_FD_PER_CONN];
 
     /// <summary>
+    /// Which open files were opened with the append flag (0x0008), by file descriptor number.
+    /// </summary>
+    /// <remarks>
+    /// tnfsd hands the open flags to the POSIX open call, and there an append open puts every write
+    /// at the end of the file, wherever the file position is.
+    /// </remarks>
+    public bool[] AppendDescriptors { get; init; } = new bool[TnfsConstants.MAX_FD_PER_CONN];
+
+    /// <summary>
     /// Open directory handles.
     /// Index is the TNFS directory handle number.
     /// </summary>
@@ -198,6 +207,7 @@ public sealed class TnfsSession
                     // Ignore errors during cleanup
                 }
                 FileDescriptors[i] = null;
+                AppendDescriptors[i] = false;
             }
         }
     }

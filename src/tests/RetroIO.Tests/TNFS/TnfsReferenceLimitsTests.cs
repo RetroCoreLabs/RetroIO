@@ -105,6 +105,27 @@ public class TnfsReferenceLimitsTests
     }
 
     /// <summary>
+    /// An open with the append flag writes at the end of the file, as POSIX O_APPEND does in tnfsd.
+    /// </summary>
+    [Test]
+    public void Write_OnAnAppendOpen_GoesToTheEnd()
+    {
+        List<byte> body = new List<byte>();
+        body.AddRange(BitConverter.GetBytes((ushort)(TnfsConstants.TNFS_O_RDWR | TnfsConstants.TNFS_O_APPEND)));
+        body.AddRange(BitConverter.GetBytes((ushort)0));
+        body.AddRange(Encoding.ASCII.GetBytes("/big.bin"));
+        body.Add(0x00);
+        TnfsMessage open = _fileHandler.HandleOpen(Build(_session.SessionId, TnfsConstants.TNFS_OPEN, body.ToArray()));
+        Assert.That((TnfsReturnCode)open.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS));
+        byte fd = open.Data.Span[0];
+
+        TnfsMessage write = _fileHandler.HandleWrite(Build(_session.SessionId, TnfsConstants.TNFS_WRITE, new byte[] { fd, 1, 0, 0x41 }));
+
+        Assert.That((TnfsReturnCode)write.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS));
+        Assert.That(_session.FileDescriptors[fd]!.Length, Is.EqualTo(4001));
+    }
+
+    /// <summary>
     /// A new TCP connection over the configured limit is closed, and the transport reports the same limit.
     /// </summary>
     [Test]
