@@ -166,7 +166,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             Assert.Contains("120 s", abandoned[0]);
         }
 
-        private static FaDriverCalls Calls(List<string> abandoned)
+        private static FaDriverCalls Calls(List<string> abandoned, bool closesFile = false)
         {
             return new FaDriverCalls
             {
@@ -178,7 +178,23 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
                 ReleasePending = () => false,
                 OurPort = () => 0x0212,
                 Abandon = abandoned.Add,
+                GiveUp = abandoned.Add,
+                CloseOpenFile = () => closesFile,
             };
+        }
+
+        /// <summary>
+        /// A cancelled write closes its file before it ends; anything else gives up at once.
+        /// </summary>
+        [Fact]
+        public void ACancel_ClosesAnOpenFile_OrGivesUp()
+        {
+            List<string> abandoned = new List<string>();
+            new FaJob(Calls(abandoned, closesFile: true), "write").TakeCancel();
+            Assert.Empty(abandoned);
+
+            new FaJob(Calls(abandoned), "list").TakeCancel();
+            Assert.Single(abandoned);
         }
     }
 }

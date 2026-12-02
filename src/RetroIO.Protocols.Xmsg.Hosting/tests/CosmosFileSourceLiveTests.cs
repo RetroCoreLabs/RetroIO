@@ -151,6 +151,27 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         }
 
         [LiveD100Fact]
+        public async Task ACancelledListing_SaysGoodbye_AndTheNextListingWorks()
+        {
+            using TempFolder state = new TempFolder();
+            CosmosFileSourceKind kind = NewKind(state);
+            using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
+            try
+            {
+                // Open the link first, so the cancel falls in the walk and not in the connecting.
+                await source.ListAsync("/");
+                using System.Threading.CancellationTokenSource stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.ListAsync("/D100", stop.Token));
+
+                Assert.NotEmpty(await source.ListAsync("/D100"));
+            }
+            finally
+            {
+                DumpLog(kind, nameof(ACancelledListing_SaysGoodbye_AndTheNextListingWorks));
+            }
+        }
+
+        [LiveD100Fact]
         public async Task Write_Read_Delete_RoundTrip()
         {
             using TempFolder state = new TempFolder();

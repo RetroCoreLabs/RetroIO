@@ -87,6 +87,13 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         public required Func<ushort> OurPort { get; init; }
 
         public required Action<string> Abandon { get; init; }
+
+        public required Action<string> GiveUp { get; init; }
+
+        /// <summary>
+        /// Gets the call that closes a file being written, or returns false when none is open.
+        /// </summary>
+        public required Func<bool> CloseOpenFile { get; init; }
     }
 
     /// <summary>
@@ -132,6 +139,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private int _connectAttempts;
         private bool _peerAnswered;
         private volatile bool _cancelled;
+        private bool _cancelTaken;
         private bool _finished;
 
         public FaJob(FaDriverCalls driver, string what, Func<DateTime>? utcNow = null)
@@ -237,14 +245,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 link.Write("[cosmos] " + _what);
             }
 
-            if (_cancelled)
+            if (_cancelled && !_cancelTaken)
             {
-                _driver.Abandon("the caller stopped waiting.");
+                TakeCancel();
             }
-            else
-            {
-                AbandonWhenSilent();
-            }
+
+            AbandonWhenSilent();
 
             RetryConnectLetter(link);
 
@@ -319,13 +325,30 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         }
 
         /// <summary>
+        /// Puts the conversation down after the caller stopped waiting.
+        /// </summary>
+        /// <remarks>
+        /// A file being written is closed first, and the conversation goes on until that is done:
+        /// left open it can be neither rewritten nor deleted on the machine until its file server
+        /// restarts (measured on D100, see FaWriteDriver.AbandonButCloseFile).
+        /// </remarks>
+        internal void TakeCancel()
+        {
+            _cancelTaken = true;
+            if (!_driver.CloseOpenFile())
+            {
+                _driver.GiveUp("the caller stopped waiting.");
+            }
+        }
+
+        /// <summary>
         /// Abandons the conversation when it has stood still for longer than <see cref="SilenceLimit"/>.
         /// </summary>
         internal void AbandonWhenSilent()
         {
             if (_utcNow() - _lastProgress > SilenceLimit)
             {
-                _driver.Abandon("the conversation did not move forward for " + SilenceLimit.TotalSeconds + " s.");
+                _driver.GiveUp("the conversation did not move forward for " + SilenceLimit.TotalSeconds + " s.");
             }
         }
 

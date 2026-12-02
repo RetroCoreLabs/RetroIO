@@ -308,6 +308,60 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// A read given up after the connection gives the server's seat back with the goodbye.
+        /// </summary>
+        [Fact]
+        public void GiveUp_AfterTheConnection_SendsTheGoodbyeOnce()
+        {
+            RecordingTransport transport = new RecordingTransport();
+            FaReadDriver driver = BuildDriver();
+            driver.BuildNext(transport);
+            driver.OnFrame(FrameForPort(BuildConnectionConfirm(), OurSessionPort));
+
+            driver.GiveUp("the caller stopped waiting.");
+
+            Assert.True(driver.ReleasePending);
+            Assert.Single(driver.BuildNext(transport));
+            Assert.Equal("0782", Convert.ToHexString(transport.Bodies[transport.Bodies.Count - 1], 0, 2));
+            Assert.False(driver.ReleasePending);
+            Assert.Empty(driver.BuildNext(transport));
+        }
+
+        /// <summary>
+        /// Before the server has answered, nothing is owed.
+        /// </summary>
+        [Fact]
+        public void GiveUp_BeforeTheConnection_SendsNothing()
+        {
+            FaReadDriver driver = BuildDriver();
+            driver.BuildNext(new RecordingTransport());
+
+            driver.GiveUp("the caller stopped waiting.");
+
+            Assert.False(driver.ReleasePending);
+        }
+
+        /// <summary>
+        /// A listing given up after the connection says goodbye too.
+        /// </summary>
+        [Fact]
+        public void GiveUp_OnAListing_SendsTheGoodbye()
+        {
+            RecordingTransport transport = new RecordingTransport();
+            FaReadSource source = new FaReadSource(100, "D100", "*");
+            source.LetterEchoWord = LetterEchoWord;
+            FaCommandDriver driver = FaCommandDriver.ForListing(source, FaListSpecBlock.Build("(SYSTEM)"));
+            driver.BuildNext(transport);
+            driver.OnFrame(FrameForPort(BuildConnectionConfirm(), OurSessionPort));
+
+            driver.GiveUp("the caller stopped waiting.");
+
+            Assert.True(driver.ReleasePending);
+            Assert.Single(driver.BuildNext(transport));
+            Assert.Equal("0782", Convert.ToHexString(transport.Bodies[transport.Bodies.Count - 1], 0, 2));
+        }
+
+        /// <summary>
         /// The port the recording transport hands out, so a test can address a frame at us.
         /// </summary>
         private const ushort OurSessionPort = 0x02F7;

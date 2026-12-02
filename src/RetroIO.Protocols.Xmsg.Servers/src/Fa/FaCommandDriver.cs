@@ -292,6 +292,23 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         }
 
         /// <summary>
+        /// Gives up with a reason while the server is still there, and owes it the goodbye.
+        /// </summary>
+        /// <param name="reason">
+        /// Why, for example that the caller stopped waiting.
+        /// </param>
+        /// <remarks>
+        /// The seat belongs to the conversation, so it is given back with the goodbye as after a
+        /// refusal (DOC\CARVE-FA-SEAT-LEAK-2026-08-18.md). Nothing is owed before the server has
+        /// answered the connect letter. <c>ReleasePending</c> says the goodbye is still to be sent.
+        /// </remarks>
+        public void GiveUp(string reason)
+        {
+            Abandon(reason);
+            _releaseOwed = IsConnected && !_finishedSent && !_closed;
+        }
+
+        /// <summary>
         /// Says what is to be sent next.
         /// </summary>
         /// <returns>
