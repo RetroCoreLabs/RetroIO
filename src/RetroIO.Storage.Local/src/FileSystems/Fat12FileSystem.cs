@@ -324,8 +324,7 @@ namespace RetroIO.Storage.Local.FileSystems
         public byte GetFileAttributes(string path)
         {
             EnsureInitialized();
-            var (parent, name) = ResolveParentAndName(path);
-            RawEntry? entry = FindEntryInDirectory(parent, name);
+            RawEntry? entry = FindEntryByPath(path);
             if (!entry.HasValue || entry.Value.Entry.IsDirectory)
             {
                 throw new FileNotFoundException("File not found: " + path);
@@ -349,8 +348,7 @@ namespace RetroIO.Storage.Local.FileSystems
         public void SetFileAttributes(string path, byte attributes)
         {
             EnsureInitialized();
-            var (parent, name) = ResolveParentAndName(path);
-            RawEntry? entry = FindEntryInDirectory(parent, name);
+            RawEntry? entry = FindEntryByPath(path);
             if (!entry.HasValue || entry.Value.Entry.IsDirectory)
             {
                 throw new FileNotFoundException("File not found: " + path);
@@ -486,6 +484,20 @@ namespace RetroIO.Storage.Local.FileSystems
         public FileMetadata? GetMetadata(string path)
         {
             EnsureInitialized();
+
+            // The root directory has no directory entry of its own; it is always there.
+            if (SplitPath(path).Length == 0)
+            {
+                return new FileMetadata
+                {
+                    Name = "/",
+                    Path = "/",
+                    IsDirectory = true,
+                    FileType = "DIR",
+                    UrnIdentifier = UrnIdentifier.Encode("/")
+                };
+            }
+
             RawEntry? raw = FindEntryByPath(path);
             if (raw == null)
             {
@@ -740,8 +752,14 @@ namespace RetroIO.Storage.Local.FileSystems
             return (cursor, segments[segments.Length - 1]);
         }
 
+        // The directory entry a path names, or null. The root directory has none.
         private RawEntry? FindEntryByPath(string path)
         {
+            if (SplitPath(path).Length == 0)
+            {
+                return null;
+            }
+
             (DirCursor parent, string name) = ResolveParentAndName(path);
             return FindEntryInDirectory(parent, name);
         }
