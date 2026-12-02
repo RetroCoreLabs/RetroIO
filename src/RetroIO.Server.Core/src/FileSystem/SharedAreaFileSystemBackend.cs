@@ -174,6 +174,10 @@ public sealed class SharedAreaFileSystemBackend : IFileSystemBackend
     public FileSystemCapabilities GetAttributeCapabilities() => _inner.GetAttributeCapabilities();
 
     /// <inheritdoc/>
+    public bool CanHoldProperty(ISecurityContext caller, string path, string propertyKey) =>
+        _inner.CanHoldProperty(caller, Map(caller, path), propertyKey);
+
+    /// <inheritdoc/>
     public IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path) =>
         _inner.GetObjectProperties(caller, Map(caller, path));
 

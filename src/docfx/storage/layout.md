@@ -85,6 +85,9 @@ existing setup gets it after the update, with no change to its files:
 - The owner of a file is the user who made it. A file from before has the owner of the user folder it
   is in (`users/<USER>/...`, or the home folder pattern); a file in no user's folder has **no owner**,
   so only administrators may change it.
+- A storage with no place for an owner stores none: a disk image of a CP/M, Commodore, DragonDOS,
+  Disk BASIC or FAT disk. There the user whose home folder the file lies in counts as its owner, whoever
+  made it, and a file in no user's folder has no owner. Nothing extra is written into the image.
 - Administrators and the server's own work pass every check.
 
 To keep the old behaviour (everyone may do everything), switch the check off for the storage in the

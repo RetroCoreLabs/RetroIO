@@ -128,6 +128,7 @@ namespace RetroIO.Storage.Core.FileSources
                 Kind = _driver.FileSystemType,
                 Name = _name.Length > 0 ? _name : _driver.VolumeLabel,
                 IsReadOnly = _readOnly,
+                KeepsSideFiles = false,
                 Abilities = abilities,
                 Properties = _driver is IExtendedAttributeSupport xat ? xat.GetCapabilities() : FileSystemCapabilities.Basic,
                 Information = VolumeInfoBuilder.Build(_driver, _imagePath, _readOnly),

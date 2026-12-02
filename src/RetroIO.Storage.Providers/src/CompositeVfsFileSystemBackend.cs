@@ -508,6 +508,16 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
     public RetroIO.Storage.Core.FileSystemCapabilities GetAttributeCapabilities()
         => RetroIO.Storage.Core.FileSystemCapabilities.Basic;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The composite's own side files lie on the disc the path is on, so that disc answers.
+    /// </remarks>
+    public bool CanHoldProperty(ISecurityContext caller, string path, string propertyKey)
+    {
+        IFileSystemBackend? backend = Route(path);
+        return backend != null && backend.CanHoldProperty(caller, path, propertyKey);
+    }
+
     /// <summary>
     /// Gets the property bag of a file or directory from its .xat file.
     /// </summary>

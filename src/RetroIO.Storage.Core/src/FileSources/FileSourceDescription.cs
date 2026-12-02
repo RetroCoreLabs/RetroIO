@@ -56,6 +56,13 @@ namespace RetroIO.Storage.Core.FileSources
         public FileSystemCapabilities Properties { get; init; } = FileSystemCapabilities.Basic;
 
         /// <summary>
+        /// Gets a value indicating whether the server may put a side file (.xat) on the source for what
+        /// the source itself has no place for, such as the owner of a file. False for a disk image: a
+        /// file nobody on the old machine made is not written into it.
+        /// </summary>
+        public bool KeepsSideFiles { get; init; } = true;
+
+        /// <summary>
         /// Gets read-only information about the source as titled groups of label and value pairs
         /// (directory name, users and quotas, whether it can boot, the disk layout ...), to be shown
         /// as they are; null when there is nothing beyond the above.

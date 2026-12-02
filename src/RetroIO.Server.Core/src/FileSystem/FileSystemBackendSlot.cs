@@ -135,6 +135,9 @@ public sealed class FileSystemBackendSlot : IFileSystemBackend
     public FileSystemCapabilities GetAttributeCapabilities() => Backend.GetAttributeCapabilities();
 
     /// <inheritdoc/>
+    public bool CanHoldProperty(ISecurityContext caller, string path, string propertyKey) => Backend.CanHoldProperty(caller, path, propertyKey);
+
+    /// <inheritdoc/>
     public IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path) => Backend.GetObjectProperties(caller, path);
 
     /// <inheritdoc/>

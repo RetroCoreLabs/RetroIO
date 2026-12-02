@@ -28,7 +28,9 @@ namespace RetroIO.Server.Core.FileSystem;
 /// The rules, when on:
 ///  - administrators and the server's own work (the system caller) pass every check;
 ///  - the owner of a file is the user who created it, stored under <see cref="FileRights.OwnerPropertyKey"/>;
-///    a file from before has the owner of the home folder it sits in, or no owner when it is in none;
+///    a file from before has the owner of the home folder it sits in, or no owner when it is in none, and
+///    so has every file on a storage with no place for an owner (a disk image of a format that keeps
+///    none): nothing is stored there for it (decided by Ronny, 2026-12-02);
 ///  - the rights word is stored under <see cref="FileRights.PropertyKey"/>; a file without one gets
 ///    <see cref="FileRights.SintranDefault"/>;
 ///  - a file with no rights word but an Acorn access byte (set by the Econet server) is checked with the
@@ -445,7 +447,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
         FileStream stream = _inner.OpenFile(caller, path, mode, access);
         if (made)
         {
-            RecordOwner(caller, path);
+            RecordOwnerOfNewFile(caller, path, stream);
         }
 
         return stream;
@@ -467,6 +469,12 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     public FileSystemCapabilities GetAttributeCapabilities()
     {
         return _inner.GetAttributeCapabilities();
+    }
+
+    /// <inheritdoc/>
+    public bool CanHoldProperty(ISecurityContext caller, string path, string propertyKey)
+    {
+        return _inner.CanHoldProperty(caller, path, propertyKey);
     }
 
     /// <inheritdoc/>
@@ -775,8 +783,27 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
     }
 
     /// <summary>
+    /// Stores the creator of a file that was just opened as a new one. A storage that keeps the
+    /// properties on the file itself cannot take them before the file is there, so when its stream
+    /// stores the file at close, the owner is stored right after that.
+    /// </summary>
+    private void RecordOwnerOfNewFile(ISecurityContext caller, string path, FileStream stream)
+    {
+        if (stream is IStoredOnCloseStream storedOnClose && _inner.GetAttributeCapabilities().SupportsExtendedAttributes)
+        {
+            storedOnClose.AfterStored = () => RecordOwner(caller, path);
+            return;
+        }
+
+        RecordOwner(caller, path);
+    }
+
+    /// <summary>
     /// Stores the creator of a new file or folder as its owner. On a SINTRAN pack nothing is stored:
-    /// the owner there is the user folder the file is in (<see cref="ForSintranPack"/>).
+    /// the owner there is the user folder the file is in (<see cref="ForSintranPack"/>). The same goes
+    /// for every storage with no place for an owner: the user whose home folder the file lies in counts
+    /// as its owner (<see cref="HomeOwnerOf"/>), and a file in no home folder has none. A storage that
+    /// can hold the owner and fails to store it throws.
     /// </summary>
     private void RecordOwner(ISecurityContext caller, string path)
     {
@@ -789,13 +816,17 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
 
         // Asked of the storage's keys, not of the file: on a disk image the new file is written into
         // the image only when its stream closes, so it cannot be read back yet.
-        if (Array.IndexOf(_inner.GetAttributeCapabilities().SupportedPropertyKeys, FileRights.SintranAccessPropertyKey) >= 0)
+        if (!_inner.CanHoldProperty(SystemSecurityContext.Instance, path, FileRights.OwnerPropertyKey))
         {
             _cache.TryRemove(path, out _);
             return;
         }
 
-        IDictionary<string, object>? stored = _inner.GetObjectProperties(SystemSecurityContext.Instance, path);
+        // A storage with the properties on the file takes changes, and may refuse a key it decides
+        // itself (a block count, a file type), so it is given the owner alone.
+        IDictionary<string, object>? stored = _inner.GetAttributeCapabilities().SupportsExtendedAttributes
+            ? null
+            : _inner.GetObjectProperties(SystemSecurityContext.Instance, path);
         Dictionary<string, object> bag = stored == null
             ? new Dictionary<string, object>()
             : new Dictionary<string, object>(stored);

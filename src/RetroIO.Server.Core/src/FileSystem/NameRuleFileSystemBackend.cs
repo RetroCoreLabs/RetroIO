@@ -146,6 +146,9 @@ public sealed class NameRuleFileSystemBackend : IFileSystemBackend
     public FileSystemCapabilities GetAttributeCapabilities() => _inner.GetAttributeCapabilities();
 
     /// <inheritdoc/>
+    public bool CanHoldProperty(ISecurityContext caller, string path, string propertyKey) => _inner.CanHoldProperty(caller, path, propertyKey);
+
+    /// <inheritdoc/>
     public IDictionary<string, object>? GetObjectProperties(ISecurityContext caller, string path) => _inner.GetObjectProperties(caller, path);
 
     /// <inheritdoc/>

@@ -303,6 +303,41 @@ public interface IFileSystemBackend
     void DeleteObjectProperties(ISecurityContext caller, string path);
 
     /// <summary>
+    /// Tells whether a property can be stored for the file or folder at a path, so a caller can ask
+    /// before it writes instead of trying and reading the refusal.
+    /// </summary>
+    /// <remarks>
+    /// The answer belongs to the storage behind the path. The default reads
+    /// <see cref="GetAttributeCapabilities"/>: a storage that keeps the properties on the object holds the
+    /// keys it describes as changeable, and one that does not keeps every key in the .xat file. The file
+    /// does not need to exist yet.
+    /// </remarks>
+    /// <param name="path">
+    /// A path in the backend's own form.
+    /// </param>
+    /// <param name="propertyKey">
+    /// The key of the property.
+    /// </param>
+    /// <returns>
+    /// True when the storage has a place for the property.
+    /// </returns>
+    /// <param name="caller">
+    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
+    /// behind this one; no rights are checked with it yet.
+    /// </param>
+    bool CanHoldProperty(ISecurityContext caller, string path, string propertyKey)
+    {
+        RetroIO.Storage.Core.FileSystemCapabilities capabilities = GetAttributeCapabilities();
+        if (!capabilities.SupportsExtendedAttributes)
+        {
+            return true;
+        }
+
+        RetroIO.Storage.Core.OptionDescription? description = capabilities.Describe(propertyKey);
+        return description != null && description.CanChange;
+    }
+
+    /// <summary>
     /// Gives the free and the total space of the storage that holds a path, when the storage knows it.
     /// </summary>
     /// <remarks>

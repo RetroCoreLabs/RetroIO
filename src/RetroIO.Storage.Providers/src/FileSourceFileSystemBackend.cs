@@ -48,6 +48,7 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     private readonly long _maxBytes;
     private readonly FileSystemCapabilities _properties;
     private readonly bool _holdsProperties;
+    private readonly bool _keepsSideFiles;
     private readonly bool _readOnly;
 
     /// <summary>
@@ -76,6 +77,7 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
         _maxBytes = maxBytes;
         _properties = source.Describe().Properties;
         _holdsProperties = _properties.SupportsExtendedAttributes && _properties.SupportedPropertyKeys.Length > 0;
+        _keepsSideFiles = source.Describe().KeepsSideFiles;
         _readOnly = source.Describe().IsReadOnly;
         Directory.CreateDirectory(_tempFolder);
     }
@@ -284,6 +286,22 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     /// <inheritdoc/>
     public FileSystemCapabilities GetAttributeCapabilities() => _holdsProperties ? _properties : FileSystemCapabilities.Basic;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A source that holds properties holds the ones it describes as changeable. One that does not holds
+    /// any property in the side file, unless it has no place for side files either (a disk image).
+    /// </remarks>
+    public bool CanHoldProperty(ISecurityContext caller, string path, string propertyKey)
+    {
+        if (!_holdsProperties)
+        {
+            return _keepsSideFiles;
+        }
+
+        OptionDescription? description = _properties.Describe(propertyKey);
+        return description != null && description.CanChange;
+    }
+
     /// <summary>
     /// Gives the source's own free and total space, from its description.
     /// </summary>
@@ -467,7 +485,7 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     /// <summary>
     /// A temporary file that is sent to the source when it closes.
     /// </summary>
-    private sealed class WriteBackStream : FileStream
+    private sealed class WriteBackStream : FileStream, IStoredOnCloseStream
     {
         private readonly FileSourceFileSystemBackend _owner;
         private readonly string _sourcePath;
@@ -486,6 +504,8 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
             }
         }
 
+        public Action? AfterStored { get; set; }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing && !_sent)
@@ -497,6 +517,7 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
                 // The temporary file is deleted by Send, also when the source refuses the write;
                 // a refusal is then thrown to the server, never dropped.
                 _owner.Send(_sourcePath, _temp);
+                AfterStored?.Invoke();
                 return;
             }
 
