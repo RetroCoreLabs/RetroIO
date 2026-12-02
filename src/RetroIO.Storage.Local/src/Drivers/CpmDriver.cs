@@ -1543,14 +1543,7 @@ namespace RetroIO.Storage.Local.Drivers
         // 0 for the root, n for "/USERn"; anything else is not a folder.
         private static int UserOfFolder(string path)
         {
-            string trimmed = path.Trim('/');
-            if (trimmed.Length == 0)
-            {
-                return 0;
-            }
-
-            if (trimmed.StartsWith(UserFolderPrefix, StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(trimmed.AsSpan(UserFolderPrefix.Length), out int user) && user >= 1 && user <= 15)
+            if (TryUserOfFolder(path, out int user))
             {
                 return user;
             }
@@ -1558,9 +1551,31 @@ namespace RetroIO.Storage.Local.Drivers
             throw new DirectoryNotFoundException("A CP/M disk has the root and USER1 to USER15 only: " + path);
         }
 
-        // "/NAME.TYP" is user 0; "/USERn/NAME.TYP" is user n.
+        // The same, false when the path is not a folder.
+        private static bool TryUserOfFolder(string path, out int user)
+        {
+            string trimmed = path.Trim('/');
+            user = 0;
+            if (trimmed.Length == 0)
+            {
+                return true;
+            }
+
+            return trimmed.StartsWith(UserFolderPrefix, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(trimmed.AsSpan(UserFolderPrefix.Length), out user) && user >= 1 && user <= 15;
+        }
+
+        // "/NAME.TYP" is user 0; "/USERn/NAME.TYP" is user n. Null when there is no such file, a folder that does not
+        // exist included.
         private static CpmFile? Find(CpmFileSystem fs, string path)
         {
+            string trimmed = path.Trim('/');
+            int slash = trimmed.IndexOf('/');
+            if (slash >= 0 && !TryUserOfFolder(trimmed.Substring(0, slash), out _))
+            {
+                return null;
+            }
+
             ParsePath(path, out int user, out string name);
             return fs.Find(user, name);
         }

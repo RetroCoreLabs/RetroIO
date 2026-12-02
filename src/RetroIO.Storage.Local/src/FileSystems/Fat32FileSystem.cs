@@ -761,16 +761,29 @@ namespace RetroIO.Storage.Local.FileSystems
             return (cluster, segments[segments.Length - 1]);
         }
 
-        // The directory entry a path names, or null. The root directory has none.
+        // The directory entry a path names, or null. The root directory has none, and neither has a path with a folder
+        // in it that is missing or is a file.
         private RawEntry? FindEntryByPath(string path)
         {
-            if (SplitPath(path).Length == 0)
+            string[] segments = SplitPath(path);
+            if (segments.Length == 0)
             {
                 return null;
             }
 
-            (uint parentCluster, string name) = ResolveParentAndName(path);
-            return FindEntryInDirectory(parentCluster, name);
+            uint cluster = _rootDirCluster;
+            for (int i = 0; i < segments.Length - 1; i++)
+            {
+                RawEntry? folder = FindEntryInDirectory(cluster, segments[i]);
+                if (!folder.HasValue || !folder.Value.Entry.IsDirectory)
+                {
+                    return null;
+                }
+
+                cluster = folder.Value.Entry.StartCluster;
+            }
+
+            return FindEntryInDirectory(cluster, segments[segments.Length - 1]);
         }
 
         private static string[] SplitPath(string path)

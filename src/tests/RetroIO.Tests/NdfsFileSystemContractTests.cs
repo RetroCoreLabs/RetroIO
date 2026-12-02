@@ -84,6 +84,15 @@ namespace RetroIO.Tests
         }
 
         [Test]
+        public void GetMetadata_BelowAUserThatDoesNotExist_GivesNull()
+        {
+            // IBlockFileSystem.GetMetadata: null if the path does not exist, a missing user included.
+            Assert.That(_fs.GetMetadata("/NOSUCH/X:DAT"), Is.Null);
+            Assert.That(_fs.GetMetadata("/NOSUCH/DEEPER/X:DAT"), Is.Null);
+            Assert.That(_fs.GetMetadata("/SYSTEM/NOPE:DAT"), Is.Null);
+        }
+
+        [Test]
         public void Initialize_OnADeviceWithoutAnNdfsMasterBlock_ThrowsInvalidOperationException()
         {
             // IBlockFileSystem.Initialize documents InvalidOperationException. This threw InvalidDataException.
