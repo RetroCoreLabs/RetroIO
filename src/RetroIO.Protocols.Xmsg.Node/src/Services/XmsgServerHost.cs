@@ -191,9 +191,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
                     {
                         return byName.Handle(incoming, this);
                     }
+
+                    if (name.Length > 0 && incoming.SubHeader.SourcePort != 0)
+                    {
+                        return ReturnLetter(incoming);
+                    }
                 }
 
-                // XSGSY (list-route) and unknown letters are not server-routed here.
+                // XSGSY (list-route) and letters with no name are not server-routed here.
                 return Array.Empty<XmsgFrame>();
             }
 
@@ -205,6 +210,42 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
             }
 
             return Array.Empty<XmsgFrame>();
+        }
+
+        /// <summary>
+        /// Sends a letter to a name nobody has here back to its sender, as XROUT does.
+        /// </summary>
+        /// <param name="incoming">
+        /// The letter.
+        /// </param>
+        /// <returns>
+        /// The returned letter.
+        /// </returns>
+        /// <remarks>
+        /// The whole letter comes back with the status XRUNN (2) in place of the service byte, as a
+        /// message of its own with a new Flags 1, frame flags 86 and role 60, and with the ASKER's
+        /// system and port as source as well as destination. Measured on D100 2026-12-01, the frame
+        /// is in <c>FaJobReturnedLetterTests</c>. One such frame has been captured, so the flags and
+        /// the role of other letters are not known to differ.
+        /// </remarks>
+        private IReadOnlyList<XmsgFrame> ReturnLetter(XmsgFrame incoming)
+        {
+            XmsgSubHeader asker = incoming.SubHeader!;
+            byte[] body = (byte[])incoming.GetBodyBytes().Clone();
+            body[1] = (byte)XroutError.XRUNN;
+            IReadOnlyList<XmsgFrame> frames = BuildFragmentedBodyDatagram(
+                incoming.Header.SourceNode, asker.SourceSystem, asker.SourcePort, asker.SourcePort,
+                frameFlags: 0x86, role: 0x60, body, XmsgAnsweredFlags1.None);
+            for (int i = 0; i < frames.Count; i++)
+            {
+                XmsgSubHeader? sub = frames[i].SubHeader;
+                if (sub != null)
+                {
+                    sub.SourceSystem = asker.SourceSystem;
+                }
+            }
+
+            return frames;
         }
 
         /// <summary>

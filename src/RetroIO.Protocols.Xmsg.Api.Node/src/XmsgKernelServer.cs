@@ -489,8 +489,9 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                 // (XroutLetter). The letter starts at frame offset 28: serial, service, length,
                 // the parameter blocks, then the sender's data (XroutLetterFramingTests).
                 //
-                // NOT DONE: when the name is unknown or full, a SINTRAN XROUT answers the sender
-                // with an XROUT error; this returns nothing. Listed in BUGS.md.
+                // An unknown name never comes here; the node sends that letter back
+                // (XmsgServerHost.ReturnLetter). NOT DONE: when the name is full, a SINTRAN XROUT
+                // answers the sender with an XROUT error; this returns nothing. Listed in BUGS.md.
                 directory.ForwardLetter(sender, WholeLetter(incoming));
             }
             else
