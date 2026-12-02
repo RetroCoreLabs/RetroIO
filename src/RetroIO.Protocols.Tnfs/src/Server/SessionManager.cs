@@ -21,6 +21,7 @@ namespace RetroIO.Protocols.Tnfs.Server;
 public sealed class SessionManager : IDisposable
 {
     private readonly ConcurrentDictionary<ushort, TnfsSession> _sessions = new();
+    private readonly object _createGate = new object();
     private readonly ILogger<SessionManager> _logger;
     private readonly TimeSpan _sessionTimeout;
     private readonly int _maxSessionsPerIP;
@@ -112,65 +113,73 @@ public sealed class SessionManager : IDisposable
     /// </returns>
     public TnfsSession CreateSession(IPAddress clientIP, string rootPath, Guid userId = default, string username = "UNKNOWN", bool isAdmin = false, ISecurityContext? caller = null, TnfsFolderView? folders = null, string mountPath = "/", bool readOnly = false)
     {
-        // Check if we need to recycle a session from this IP
-        var existingSessions = _sessions.Values
-            .Where(s => s.ClientIP.Equals(clientIP))
-            .ToList();
+        ushort sessionId;
+        TnfsSession session;
 
-        if (existingSessions.Count >= _maxSessionsPerIP)
+        // The limits are counted and the session added as one step, so mounts that come at the same
+        // time cannot all see the last free place.
+        lock (_createGate)
         {
-            // Find oldest session for this IP and recycle it
-            var oldest = existingSessions.OrderBy(s => s.LastContact).First();
-            _logger.LogInformation("Recycling session 0x{SessionId:X4} for IP {IP} (max sessions per IP reached)",
-                oldest.SessionId, clientIP);
+            // Check if we need to recycle a session from this IP
+            var existingSessions = _sessions.Values
+                .Where(s => s.ClientIP.Equals(clientIP))
+                .ToList();
 
-            RemoveSession(oldest.SessionId);
-        }
+            if (existingSessions.Count >= _maxSessionsPerIP)
+            {
+                // Find oldest session for this IP and recycle it
+                var oldest = existingSessions.OrderBy(s => s.LastContact).First();
+                _logger.LogInformation("Recycling session 0x{SessionId:X4} for IP {IP} (max sessions per IP reached)",
+                    oldest.SessionId, clientIP);
 
-        // Total limit (tnfsd MAX_SESSIONS). tnfsd drops expired sessions while it scans for a free slot, so
-        // do the same before refusing. The per-address recycle above frees a slot first when it applies.
-        if (_sessions.Count >= _maxSessions)
-        {
-            CleanupExpiredSessions(null);
-        }
+                RemoveSession(oldest.SessionId);
+            }
 
-        if (_sessions.Count >= _maxSessions)
-        {
-            _logger.LogWarning("Refusing a new session for IP {IP}: {Max} sessions are open", clientIP, _maxSessions);
-            throw new TnfsSessionLimitException($"The session table is full ({_maxSessions} sessions)");
-        }
+            // Total limit (tnfsd MAX_SESSIONS). tnfsd drops expired sessions while it scans for a free slot, so
+            // do the same before refusing. The per-address recycle above frees a slot first when it applies.
+            if (_sessions.Count >= _maxSessions)
+            {
+                CleanupExpiredSessions(null);
+            }
 
-        // Generate unique session ID
-        ushort sessionId = GenerateSessionId();
+            if (_sessions.Count >= _maxSessions)
+            {
+                _logger.LogWarning("Refusing a new session for IP {IP}: {Max} sessions are open", clientIP, _maxSessions);
+                throw new TnfsSessionLimitException($"The session table is full ({_maxSessions} sessions)");
+            }
 
-        var session = new TnfsSession
-        {
-            SessionId = sessionId,
-            ClientIP = clientIP,
-            RootPath = rootPath,
-            UserId = userId,
-            Username = username,
-            IsAdmin = isAdmin,
-            // Who is asking, made once here and passed with every storage call of the session.
-            Caller = caller ?? TnfsSession.MakeCaller(userId, username, isAdmin, null),
-            Folders = folders,
-            MountPath = mountPath,
-            IsReadOnly = readOnly,
-            CreatedAt = DateTime.UtcNow,
-            LastContact = DateTime.UtcNow
-        };
+            // Generate unique session ID
+            sessionId = GenerateSessionId();
 
-        // Initialize directory handles
-        for (int i = 0; i < session.DirectoryHandles.Length; i++)
-        {
-            session.DirectoryHandles[i] = new DirectoryHandle();
-        }
+            session = new TnfsSession
+            {
+                SessionId = sessionId,
+                ClientIP = clientIP,
+                RootPath = rootPath,
+                UserId = userId,
+                Username = username,
+                IsAdmin = isAdmin,
+                // Who is asking, made once here and passed with every storage call of the session.
+                Caller = caller ?? TnfsSession.MakeCaller(userId, username, isAdmin, null),
+                Folders = folders,
+                MountPath = mountPath,
+                IsReadOnly = readOnly,
+                CreatedAt = DateTime.UtcNow,
+                LastContact = DateTime.UtcNow
+            };
 
-        if (!_sessions.TryAdd(sessionId, session))
-        {
-            // Extremely unlikely - SessionId collision
-            _logger.LogError("Failed to add session 0x{SessionId:X4} - collision?", sessionId);
-            throw new InvalidOperationException($"Session ID collision: 0x{sessionId:X4}");
+            // Initialize directory handles
+            for (int i = 0; i < session.DirectoryHandles.Length; i++)
+            {
+                session.DirectoryHandles[i] = new DirectoryHandle();
+            }
+
+            if (!_sessions.TryAdd(sessionId, session))
+            {
+                // Extremely unlikely - SessionId collision
+                _logger.LogError("Failed to add session 0x{SessionId:X4} - collision?", sessionId);
+                throw new InvalidOperationException($"Session ID collision: 0x{sessionId:X4}");
+            }
         }
 
         _logger.LogInformation("Created session 0x{SessionId:X4} for user={User} ({UserId}), IP={IP}, root={Root}",

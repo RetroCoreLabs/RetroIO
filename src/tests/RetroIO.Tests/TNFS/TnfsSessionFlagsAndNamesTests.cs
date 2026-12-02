@@ -112,6 +112,42 @@ public class TnfsSessionFlagsAndNamesTests
     /// A MOUNT that cannot get a session because the table is full is answered with ENFILE, and does not throw.
     /// </summary>
     [Test]
+    public void MountsAtTheSameTime_DoNotPassTheTotalLimit()
+    {
+        const int threadCount = 16;
+        const int limit = 4;
+        for (int round = 0; round < 100; round++)
+        {
+            using SessionManager manager = new SessionManager(NullLogger<SessionManager>.Instance, null, 100, limit);
+            using System.Threading.Barrier start = new System.Threading.Barrier(threadCount);
+            System.Threading.Thread[] threads = new System.Threading.Thread[threadCount];
+            for (int i = 0; i < threadCount; i++)
+            {
+                threads[i] = new System.Threading.Thread(() =>
+                {
+                    start.SignalAndWait();
+                    try
+                    {
+                        manager.CreateSession(IPAddress.Loopback, "/");
+                    }
+                    catch (TnfsSessionLimitException)
+                    {
+                        // Expected for all but the first four.
+                    }
+                });
+                threads[i].Start();
+            }
+
+            for (int i = 0; i < threadCount; i++)
+            {
+                threads[i].Join();
+            }
+
+            Assert.That(manager.SessionCount, Is.EqualTo(limit), "round " + round);
+        }
+    }
+
+    [Test]
     public void Mount_WhenTheSessionTableIsFull_AnswersEnfile()
     {
         using SessionManager manager = new SessionManager(NullLogger<SessionManager>.Instance, null, 100, 1);
