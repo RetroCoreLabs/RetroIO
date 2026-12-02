@@ -225,6 +225,12 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         protected abstract bool SendsSabmOnConnect { get; }
 
         /// <summary>
+        /// Test seam: called on the thread that attaches a line, just after the line's reader thread has started. A test
+        /// holds it there while the reader works, to force the order of events. Null outside tests.
+        /// </summary>
+        internal Action? ReaderStartedForTest { get; set; }
+
+        /// <summary>
         /// Gets the logger, for subclasses.
         /// </summary>
         protected ILogger Logger => _logger;
@@ -820,12 +826,18 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 IsBackground = true,
                 Name = "HdlcSwitchPort" + Id + "." + connection.Number,
             };
-            connection.Reader.Start();
 
+            // Our SABM goes out before the reader starts. Until 2026-12-02 the reader started first: when the peer's SABM was
+            // already on the line, the reader answered it and the link was up, and this thread then sent our SABM into that
+            // link, which reset it, took it down again and cleared the calls placed in between. Now the peer's SABM always
+            // finds ours outstanding, which is the crossing of X.25 2.4.4.5.1.
             if (SendsSabmOnConnect)
             {
                 _station.Connect();
             }
+
+            connection.Reader.Start();
+            ReaderStartedForTest?.Invoke();
         }
 
         private void ReadUntilClosed(HdlcConnection connection)

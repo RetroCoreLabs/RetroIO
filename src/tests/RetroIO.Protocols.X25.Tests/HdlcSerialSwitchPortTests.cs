@@ -347,6 +347,42 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         /// <summary>
+        /// The peer's SABM is already on the line when the port opens it, and the port's reader answers it before the thread
+        /// that opens the line goes on. The link must come up once and stay up: the call placed as soon as both ends say
+        /// "up" is accepted (added 2026-12-02: before, the port then sent its own SABM into the link that was already up,
+        /// which reset it, and the call was lost; see the test above, which failed now and then).
+        /// </summary>
+        [Test]
+        public void ThePeersSabmIsAnsweredWhileTheLineOpens_TheLinkComesUpOnce()
+        {
+            using Ends e = new Ends();
+
+            // T1 is long so that no SABM is sent again because of a slow machine.
+            PortConfig dteConfig = Config(1, PortMode.Dte);
+            dteConfig.LapbT1Ms = 30000;
+            PortConfig dceConfig = Config(0, PortMode.Dce);
+            dceConfig.LapbT1Ms = 30000;
+            e.Dte = new HdlcSerialSwitchPort(dteConfig, e.Rec.DteLog, e.Cable.OpenA);
+            e.Dce = new HdlcSerialSwitchPort(dceConfig, e.Rec.DceLog, e.Cable.OpenB);
+            e.Rec.Hook(e.Dce, e.Rec.DceIn, e.Rec.DceOut, e.Rec.AtDce, e.Rec.ClearedAtDce);
+            e.Rec.Hook(e.Dte, e.Rec.DteIn, e.Rec.DteOut, e.Rec.AtDte, e.Rec.ClearedAtDte);
+            bool upInTheHook = false;
+            e.Dte.ReaderStartedForTest = () => upInTheHook = SpinWait.SpinUntil(() => e.Dte.PeerConnected, 10000);
+
+            Assert.That(e.Dce.Start(), Is.True, e.Rec.DceLog.All());
+            Assert.That(e.Dte.Start(), Is.True, e.Rec.DteLog.All());
+            Assert.That(upInTheHook, Is.True, "the link did not come up while the line was being opened");
+            WaitUp(e);
+
+            Call(e.Dte, e.Dce);
+            Call(e.Dce, e.Dte);
+            Assert.That(e.Dte.GetLinkSnapshot().LinkUps, Is.EqualTo(1), "DTE link ups\n" + e.Rec.DteLog.All());
+            Assert.That(e.Dce.GetLinkSnapshot().LinkUps, Is.EqualTo(1), "DCE link ups\n" + e.Rec.DceLog.All());
+            Assert.That(e.Dte.GetLinkSnapshot().LinkResets, Is.EqualTo(0), "DTE link resets\n" + e.Rec.DteLog.All());
+            Assert.That(e.Dce.GetLinkSnapshot().LinkResets, Is.EqualTo(0), "DCE link resets\n" + e.Rec.DceLog.All());
+        }
+
+        /// <summary>
         /// A frame lost on the line is sent again and arrives once, in order.
         /// </summary>
         [Test]

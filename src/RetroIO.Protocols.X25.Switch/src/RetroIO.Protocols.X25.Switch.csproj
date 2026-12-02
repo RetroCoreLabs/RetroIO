@@ -24,6 +24,11 @@
     <ProjectReference Include="..\..\RetroIO.Protocols.X25.Routing\src\RetroIO.Protocols.X25.Routing.csproj" />
   </ItemGroup>
 
+  <!-- The X.25 tests use the internal test seam of HdlcSwitchPortBase (ReaderStartedForTest). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroIO.Protocols.X25.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
