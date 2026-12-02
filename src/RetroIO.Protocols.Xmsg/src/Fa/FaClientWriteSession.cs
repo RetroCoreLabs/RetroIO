@@ -88,6 +88,12 @@ namespace RetroIO.Protocols.Xmsg.Fa
         /// </remarks>
         private bool _fileOpenOnPeer;
 
+        // How many ladder steps an abandoned write jumped over. The sequence counts the exchanges
+        // that took place, so the steps left out do not count. Measured on D100 2026-12-02: after a
+        // jump from step 29 the close request went out as 001E and D100 echoed 001E, while this
+        // type expected 200 and stopped with the file open.
+        private int _skippedSteps;
+
         /// <summary>
         /// Starts a session for a file of a given size in blocks.
         /// </summary>
@@ -168,7 +174,7 @@ namespace RetroIO.Protocols.Xmsg.Fa
                     throw new InvalidOperationException("The write ladder is finished.");
                 }
 
-                return FaWriteLadder.SequenceForStep(_step);
+                return FaWriteLadder.SequenceForStep(_step - _skippedSteps);
             }
         }
 
@@ -376,7 +382,7 @@ namespace RetroIO.Protocols.Xmsg.Fa
 
             int previous = _step - 1;
             return operation == _ladder[previous]
-                && sequence == FaWriteLadder.SequenceForStep(previous);
+                && sequence == FaWriteLadder.SequenceForStep(previous - _skippedSteps);
         }
 
         /// <summary>
@@ -488,6 +494,8 @@ namespace RetroIO.Protocols.Xmsg.Fa
 
             if (epilogue < 0) { return false; }
 
+            // A request already sent has used its number even though its step is left unfinished.
+            _skippedSteps = epilogue - (_requestSent ? _step + 1 : _step);
             _step = epilogue;
             _dataOwed = false;
             _requestSent = false;

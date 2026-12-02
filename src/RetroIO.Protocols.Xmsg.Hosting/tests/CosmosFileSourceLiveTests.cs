@@ -172,6 +172,31 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         }
 
         [LiveD100Fact]
+        public async Task ACancelledWrite_ClosesItsFile_SoItCanBeDeleted()
+        {
+            using TempFolder state = new TempFolder();
+            CosmosFileSourceKind kind = NewKind(state);
+            using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
+            string path = "/D100/RIOCUT:TXT";
+            try
+            {
+                // Never write over a file that is already there.
+                FileSourceException free = await Assert.ThrowsAsync<FileSourceException>(() => source.OpenReadAsync(path));
+                Assert.Equal(FileSourceError.NotFound, free.Error);
+
+                using System.Threading.CancellationTokenSource stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(8));
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.WriteAsync(path, new MemoryStream(new byte[400000]), null, stop.Token));
+
+                // A file left open answers FILE ALREADY OPEN here.
+                await source.DeleteAsync(path);
+            }
+            finally
+            {
+                DumpLog(kind, nameof(ACancelledWrite_ClosesItsFile_SoItCanBeDeleted));
+            }
+        }
+
+        [LiveD100Fact]
         public async Task Write_Read_Delete_RoundTrip()
         {
             using TempFolder state = new TempFolder();

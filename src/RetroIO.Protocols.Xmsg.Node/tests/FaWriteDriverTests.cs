@@ -463,6 +463,61 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// A write closed early goes on with the next number, the one the server echoes, and
+        /// declares the end of the content that was sent.
+        /// </summary>
+        /// <remarks>
+        /// The answers echo the numbers read from the requests that went out, as D100 does. An
+        /// answer made from the driver's own number cannot see the two differ.
+        /// </remarks>
+        [Fact]
+        public void AWriteClosedEarly_TakesTheNumberTheServerEchoes_AndEndsWhereTheContentEnded()
+        {
+            FaWriteDriver driver = BuildDriver(new byte[FaWriteLadder.ContentBytesPerBlock * 20]);
+            RecordingTransport transport = new RecordingTransport();
+            driver.BuildNext(transport);
+            driver.OnFrame(FrameWithBody(BuildConfirm()));
+            int blocks = 0;
+            bool abandoned = false;
+            byte[]? endOfFile = null;
+            for (int guard = 0; guard < 200 && !driver.Done && driver.Failure.Length == 0; guard++)
+            {
+                bool request = driver.NextAction() == FaClientAction.SendRequest;
+                if (request && !abandoned && blocks == 3)
+                {
+                    abandoned = true;
+                    Assert.True(driver.AbandonButCloseFile());
+                }
+
+                driver.BuildNext(transport);
+                if (!request)
+                {
+                    continue;
+                }
+
+                byte[] body = transport.Bodies[transport.Bodies.Count - 1];
+                Assert.True(FaExchangeCodec.TryReadOperation(body, out FaOperation operation, out ushort sequence));
+                if (operation == FaWriteLadder.BlockOperation)
+                {
+                    blocks++;
+                }
+
+                if (operation == FaOperation.SiiiSpecial)
+                {
+                    endOfFile = body;
+                }
+
+                AnswerRequest(driver, operation, sequence);
+            }
+
+            Assert.Equal(string.Empty, driver.Failure);
+            Assert.True(driver.Done);
+            byte[] expected = FaWriteRequests.SetEndOfFile(3 * FaWriteLadder.ContentBytesPerBlock);
+            Assert.NotNull(endOfFile);
+            Assert.EndsWith(Convert.ToHexString(expected), Convert.ToHexString(endOfFile));
+        }
+
+        /// <summary>
         /// The content goes out as two messages of a whole block each.
         /// </summary>
         [Fact]

@@ -744,8 +744,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 case FaOperation.SiiiSpecial:
                     // The TRUE length, not the padded one. It carries the last byte INDEX, which
                     // is why the length is passed rather than the index - the builder subtracts.
+                    //
+                    // A write closed early ends where its content ended; the whole length would
+                    // declare bytes that were never sent.
+                    long sent = (long)_nextBlock * FaWriteLadder.ContentBytesPerBlock;
                     return _conversation.BuildRequest(
-                        operation, FaWriteRequests.SetEndOfFile(_content.Length));
+                        operation, FaWriteRequests.SetEndOfFile(sent > 0 && sent < _content.Length ? sent : _content.Length));
 
                 case FaOperation.CloseFile:
                     return _conversation.BuildRequest(operation, FaWriteRequests.CloseFile());
