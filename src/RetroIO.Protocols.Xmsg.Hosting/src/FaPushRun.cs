@@ -60,6 +60,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         private bool _started;
         private bool _reported;
 
+        // Why the push failed, kept here because closing the open file clears the driver's failure
+        // so that the close can run. Without it a push that failed with its file open ended as
+        // "finished: N bytes written", and the sync ledger recorded the file as carried.
+        private string _failureBeforeClose = string.Empty;
+
         /// <summary>
         /// Set when the push threw, so it stops instead of throwing again every tick.
         /// </summary>
@@ -160,6 +165,14 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         }
 
         /// <summary>
+        /// Gets the driver, for the tests.
+        /// </summary>
+        internal FaWriteDriver Driver
+        {
+            get { return _driver; }
+        }
+
+        /// <summary>
         /// Gets whether the push has finished, either way.
         /// </summary>
         public bool Finished
@@ -186,7 +199,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         /// </remarks>
         public bool Failed
         {
-            get { return _crashed || _driver.Failure.Length > 0; }
+            get { return _crashed || Failure.Length > 0; }
         }
 
         /// <summary>
@@ -200,7 +213,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         /// </remarks>
         public string Failure
         {
-            get { return _driver.Failure; }
+            get { return _failureBeforeClose.Length > 0 ? _failureBeforeClose : _driver.Failure; }
         }
 
         /// <summary>
@@ -525,7 +538,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
                 + $" (attempt {_connectAttempts} of {MaxConnectAttempts})");
         }
 
-        private bool ReportIfFinished()
+        internal bool ReportIfFinished()
         {
             if (!Finished)
             {
@@ -550,10 +563,14 @@ namespace RetroIO.Protocols.Xmsg.Hosting
                 // So the content is abandoned but the epilogue is not: SetEndOfFile, CloseFile,
                 // ReleaseFileEntry go out exactly as a finished write sends them. The file ends
                 // up short rather than absent, which the machine can recover from on its own.
+                string why = _driver.Failure;
                 if (_driver.FileOpenOnPeer && _driver.AbandonButCloseFile())
                 {
+                    // The first reason is the useful one; the close can fail too.
+                    if (_failureBeforeClose.Length == 0) { _failureBeforeClose = why; }
+
                     Log?.Invoke(
-                        $"[push] *** FAILED *** {_driver.Failure}");
+                        $"[push] *** FAILED *** {why}");
                     Log?.Invoke(
                         "[push] the file is open on the peer - sending the close anyway, "
                         + "because an abandoned write leaves it stuck until the file server "
@@ -564,9 +581,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting
 
             _reported = true;
 
-            if (_driver.Failure.Length > 0)
+            if (Failure.Length > 0)
             {
-                Log?.Invoke($"[push] *** FAILED *** {_driver.Failure}");
+                Log?.Invoke($"[push] *** FAILED *** {Failure}");
             }
             else
             {
