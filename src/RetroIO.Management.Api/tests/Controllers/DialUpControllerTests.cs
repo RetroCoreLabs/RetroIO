@@ -162,7 +162,7 @@ public class DialUpControllerTests
         }
         else
         {
-            Assert.That(server.Start, Throws.ArgumentException);
+            Assert.That(server.Start, Throws.InstanceOf<System.ArgumentOutOfRangeException>());
         }
     }
 

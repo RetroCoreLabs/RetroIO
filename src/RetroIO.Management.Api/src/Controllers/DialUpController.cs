@@ -87,8 +87,8 @@ public class DialUpController : ControllerBase
             return BadRequest(ApiResponse<DialUpSettingsDto>.Fail("The network '" + request.Network + "' is not an IPv4 address such as 10.42.0.0."));
         }
 
-        // 27, not the 29 DialUpServer.Start checks for: callers' addresses begin at 15 in the subnet, so a /28 or /29
-        // has none and the router refuses it, and the service would not start.
+        // The same limit as DialUpServer.Start: callers' addresses begin at 15 in the subnet, so a /28 or /29
+        // has none, and the service would not start.
         if (request.PrefixLength < 8 || request.PrefixLength > 27)
         {
             return BadRequest(ApiResponse<DialUpSettingsDto>.Fail("The prefix length must be 8 to 27."));

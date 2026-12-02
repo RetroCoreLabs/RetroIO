@@ -157,7 +157,7 @@ public sealed class DialUpServer : IDisposable
     /// Builds the subnet, the router and the NAT, and starts listening.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when the prefix length is outside 8 to 29.
+    /// Thrown when the prefix length is outside 8 to 27.
     /// </exception>
     /// <exception cref="FormatException">
     /// Thrown when the configured network is not a dotted IPv4 address.
@@ -165,9 +165,11 @@ public sealed class DialUpServer : IDisposable
     public void Start()
     {
         int prefix = _config.PrefixLength;
-        if (prefix < 8 || prefix > 29)
+
+        // Callers' addresses begin at 15 in the subnet: a /28 ends with its broadcast address there, so it has none.
+        if (prefix < 8 || prefix > 27)
         {
-            throw new ArgumentOutOfRangeException(nameof(DialUpServerConfiguration.PrefixLength), prefix, "The subnet prefix must be 8 to 29.");
+            throw new ArgumentOutOfRangeException(nameof(DialUpServerConfiguration.PrefixLength), prefix, "The subnet prefix must be 8 to 27.");
         }
 
         uint mask = 0xFFFFFFFFu << (32 - prefix);

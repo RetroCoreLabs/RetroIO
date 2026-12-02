@@ -62,6 +62,36 @@ public sealed class DialUpServerTests
         Assert.That(config.PrefixLength, Is.EqualTo(24));
     }
 
+    /// <summary>
+    /// The smallest network the server takes is the smallest one with an address for a caller (callers begin at
+    /// 15), and the start check itself refuses a smaller one, naming the limit.
+    /// </summary>
+    /// <param name="prefixLength">
+    /// The prefix length.
+    /// </param>
+    /// <param name="starts">
+    /// Whether the server starts.
+    /// </param>
+    [TestCase(7, false)]
+    [TestCase(8, true)]
+    [TestCase(27, true)]
+    [TestCase(28, false)]
+    [TestCase(29, false)]
+    public void APrefixLength_WithoutRoomForCallers_IsRefusedByTheStartCheck(int prefixLength, bool starts)
+    {
+        DialUpServerConfiguration config = new DialUpServerConfiguration { Port = 0, PrefixLength = prefixLength };
+        using DialUpServer server = new DialUpServer(config, _idp);
+        if (starts)
+        {
+            Assert.DoesNotThrow(server.Start);
+        }
+        else
+        {
+            ArgumentOutOfRangeException error = Assert.Throws<ArgumentOutOfRangeException>(server.Start)!;
+            Assert.That(error.Message, Does.Contain("8 to 27"));
+        }
+    }
+
     [Test]
     public void AUserWithTheRight_LogsIn_AndGetsAnAddressFromThePool()
     {
