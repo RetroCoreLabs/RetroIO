@@ -81,6 +81,9 @@ namespace RetroIO.Protocols.Xmsg.Api
         // invented - the failure only becomes possible once a caller sets a real one.
         private int _maximumMessageSpace;
 
+        // The port number is the high nine bits of a port word.
+        private const int MaxPortNumber = 0x1FF;
+
         private int _nextPortNumber;
         private int _nextMessageId;
         private XmsgMessageIdentifier _taskCurrent;
@@ -220,18 +223,27 @@ namespace RetroIO.Protocols.Xmsg.Api
         /// which makes it the task's default port.
         /// </param>
         /// <returns>
-        /// Always the completed status.
+        /// The completed status, or XENOP when every port number is in use.
         /// </returns>
         /// <remarks>
-        /// Port numbers count up from 1 for the life of the kernel. The port's magic number is
-        /// built from this system's number and a port word minted from the port number.
+        /// Port numbers count up from 1 and go round after 511, the last that fits the nine bits of
+        /// a port word, leaving out the ports that are open. Which closed number SINTRAN takes next
+        /// is not known. The port's magic number is built from this system's number and a port word
+        /// minted from the port number.
         /// </remarks>
         public XmsgStatus OpenPort(out XmsgPortNumber port)
         {
             lock (_gate)
             {
-                Port created = new Port(_nextPortNumber, _ports.Next(_nextPortNumber), _systemNumber);
-                _nextPortNumber++;
+                int number;
+                ushort word;
+                if (!TakePortWord(out number, out word))
+                {
+                    port = default;
+                    return XmsgStatus.Failure(XmsgError.XENOP);
+                }
+
+                Port created = new Port(number, word, _systemNumber);
 
                 // XMSG inserts a newly opened port at the TOP of the list, which is what makes it the
                 // task's default port (appendix A section 3.1).
@@ -240,6 +252,53 @@ namespace RetroIO.Protocols.Xmsg.Api
                 port = new XmsgPortNumber(created.Number);
                 return XmsgStatus.Completed;
             }
+        }
+
+        /// <summary>
+        /// Gets or sets the question whether a port word is already taken on this system by
+        /// something outside this kernel. Unset means nothing else is.
+        /// </summary>
+        public XmsgPortWordTaken? PortWordTaken { get; set; }
+
+        private bool TakePortWord(out int number, out ushort word)
+        {
+            XmsgPortWordTaken? taken = PortWordTaken;
+            for (int tries = 0; tries < MaxPortNumber; tries++)
+            {
+                number = _nextPortNumber;
+                _nextPortNumber = number == MaxPortNumber ? 1 : number + 1;
+                if (IsPortNumberOpen(number))
+                {
+                    continue;
+                }
+
+                // The random part has 126 values; a number that finds none free is passed over.
+                for (int draw = 0; draw < XmsgRandomGenerator.CycleLength; draw++)
+                {
+                    word = _ports.Next(number);
+                    if (taken == null || !taken(word))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            number = 0;
+            word = 0;
+            return false;
+        }
+
+        private bool IsPortNumberOpen(int number)
+        {
+            for (int i = 0; i < _portList.Count; i++)
+            {
+                if (_portList[i].Number == number)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

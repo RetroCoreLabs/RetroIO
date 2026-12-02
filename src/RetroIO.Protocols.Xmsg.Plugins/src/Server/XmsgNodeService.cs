@@ -251,6 +251,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 ExtraServers = new IXmsgServer[] { bridge },
             });
 
+            // The programs' ports are drawn by the bridge's kernel, the sessions' by the node.
+            bridge.Kernel.PortWordTaken = node.Host.ServerHost.OwnsPort;
+
             // A restart opens a NEW network connection and sends the XMSG INIT first, as a restarting
             // SINTRAN does (hub capture 2026-11-21, DOC/captures/2026-11-21-xmsg-restart-d102-over-
             // ethernet-hub.pcap). Measured live against D100 the same day: after it D100 counted from

@@ -22,6 +22,64 @@ namespace RetroIO.Protocols.Xmsg.Api.Tests
     public sealed class XmsgKernelTests
     {
         /// <summary>
+        /// Opening and closing ports goes on for ever; the numbers are used again.
+        /// </summary>
+        [Fact]
+        public void OpenPort_After511OpenedAndClosed_StillOpens()
+        {
+            XmsgKernel kernel = NewKernel();
+            for (int i = 0; i < 600; i++)
+            {
+                XmsgPortNumber port;
+                Assert.False(kernel.OpenPort(out port).IsError);
+                Assert.False(kernel.ClosePort(port).IsError);
+            }
+        }
+
+        /// <summary>
+        /// With every port number open the next open is refused with XENOP, and works again after
+        /// a close.
+        /// </summary>
+        [Fact]
+        public void OpenPort_WithAll511Open_IsRefusedWithXenop()
+        {
+            XmsgKernel kernel = NewKernel();
+            XmsgPortNumber port = default;
+            for (int i = 0; i < 511; i++)
+            {
+                Assert.False(kernel.OpenPort(out port).IsError);
+            }
+
+            XmsgPortNumber none;
+            Assert.Equal((int)XmsgError.XENOP, kernel.OpenPort(out none).Value);
+
+            kernel.ClosePort(port);
+            Assert.False(kernel.OpenPort(out none).IsError);
+        }
+
+        /// <summary>
+        /// A port word something else on the system has is not given to a new port.
+        /// </summary>
+        [Fact]
+        public void OpenPort_DoesNotTakeAWordThatIsTaken()
+        {
+            XmsgKernel plain = NewKernel();
+            XmsgPortNumber port;
+            XmsgMagicNumber magic;
+            plain.OpenPort(out port);
+            plain.ConvertPortToMagic(port, out magic);
+            ushort first = magic.PortWord;
+
+            XmsgKernel kernel = NewKernel();
+            kernel.PortWordTaken = word => word == first;
+            kernel.OpenPort(out port);
+            kernel.ConvertPortToMagic(port, out magic);
+
+            Assert.NotEqual(first, magic.PortWord);
+            Assert.Equal(first >> 7, magic.PortWord >> 7);
+        }
+
+        /// <summary>
         /// A newly opened port becomes the default port, so the port list is newest-first.
         /// </summary>
         /// <remarks>
