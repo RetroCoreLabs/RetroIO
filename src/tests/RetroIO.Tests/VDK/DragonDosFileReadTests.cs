@@ -20,7 +20,7 @@ namespace RetroIO.Tests.VDK
         [Test]
         public void ReadFile_RealVdkImage_ShouldSucceed()
         {
-            string testImagePath = TestData.FromVariable(TestData.TestImagesVariable, "vdk/6809TUT1.vdk");
+            string testImagePath = TestData.Dragon("vdk/6809TUT1.VDK");
 
             if (!File.Exists(testImagePath))
             {
@@ -73,7 +73,7 @@ namespace RetroIO.Tests.VDK
         [Test]
         public void ReadFile_AllFiles_ShouldSucceed()
         {
-            string testImagePath = TestData.FromVariable(TestData.TestImagesVariable, "vdk/6809TUT1.vdk");
+            string testImagePath = TestData.Dragon("vdk/6809TUT1.VDK");
 
             if (!File.Exists(testImagePath))
             {

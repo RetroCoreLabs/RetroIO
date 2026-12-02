@@ -15,6 +15,9 @@ rem The downloaded test set (src\eng\fetch-test-images) needs no variable.
 rem Personal test-image collection: folders d81, dsk, vdk, img, ndfs, ...
 set RETROIO_TEST_IMAGES=
 
+rem Dragon and CoCo images: folders vdk, dsk and dmk
+set RETROIO_DRAGON_TEST_IMAGES=
+
 rem Real ND and Sun hard-disk images: sun2-sunos-3.2.img, SUN2.img, 1325.img
 set RETROIO_HDD_IMAGES=
 

@@ -40,6 +40,9 @@ namespace RetroIO.Tests
         /// <summary>Folder holding the personal test-image collection (d81, dsk, vdk, img, ndfs, ...).</summary>
         public const string TestImagesVariable = "RETROIO_TEST_IMAGES";
 
+        /// <summary>Folder holding the Dragon and CoCo images (folders vdk, dsk and dmk).</summary>
+        public const string DragonImagesVariable = "RETROIO_DRAGON_TEST_IMAGES";
+
         /// <summary>Folder holding the real ND and Sun hard-disk images (sun2-sunos-3.2.img, SUN2.img, 1325.img).</summary>
         public const string HddImagesVariable = "RETROIO_HDD_IMAGES";
 
@@ -75,6 +78,24 @@ namespace RetroIO.Tests
             }
 
             return Path.Combine(root, tail);
+        }
+
+        /// <summary>
+        /// Returns a path inside the folder with the Dragon and CoCo images.
+        /// </summary>
+        /// <param name="relative">
+        /// The file inside it, with forward slashes.
+        /// </param>
+        /// <returns>
+        /// The path in the folder <see cref="DragonImagesVariable"/> names, or in the one
+        /// <see cref="TestImagesVariable"/> names when the first is not set.
+        /// </returns>
+        public static string Dragon(string relative)
+        {
+            string variable = string.IsNullOrEmpty(Environment.GetEnvironmentVariable(DragonImagesVariable))
+                ? TestImagesVariable
+                : DragonImagesVariable;
+            return FromVariable(variable, relative);
         }
 
         /// <summary>
