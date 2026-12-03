@@ -444,6 +444,34 @@ public sealed class ManagementApiClient : IDisposable
     public Task<ApiResponse<ServerActionResponse>?> StopServerAsync() =>
         PostAsync<ServerActionResponse>("stop server", "/api/v1/server/stop");
 
+    /// <summary>
+    /// Lists the protocol servers hosted in RetroServer, each with its Enabled switch and whether it runs now.
+    /// </summary>
+    /// <returns>
+    /// The list envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<List<ProtocolServerStateDto>>?> GetProtocolServersAsync() =>
+        GetAsync<List<ProtocolServerStateDto>>("get protocol servers", "/api/v1/server/protocols");
+
+    /// <summary>
+    /// Switches one protocol server on or off. Enabled is saved in its config file and the server is started or stopped
+    /// at once, while RetroServer keeps running (as an exe or as a Windows service).
+    /// </summary>
+    /// <param name="name">
+    /// The protocol's short name: tnfs, econet, drivewire, xmsghub, xmsgnode or dialup.
+    /// </param>
+    /// <param name="enabled">
+    /// True to switch it on, false to switch it off.
+    /// </param>
+    /// <returns>
+    /// The protocol's state after the change, or null on failure. A name that is not hosted gives a failed envelope.
+    /// </returns>
+    public Task<ApiResponse<ProtocolServerStateDto>?> SetProtocolEnabledAsync(string name, bool enabled) =>
+        PutAsync<SetProtocolEnabledRequest, ProtocolServerStateDto>(
+            "set protocol enabled",
+            "/api/v1/server/protocols/" + Uri.EscapeDataString(name) + "/enabled",
+            new SetProtocolEnabledRequest { Enabled = enabled });
+
     // ============================ users ============================
 
     /// <summary>
@@ -1056,7 +1084,7 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<StartupSettingsDto, StartupSettingsDto>("update start-up settings", "/api/v1/startup", settings);
 
     /// <summary>
-    /// Gets the general server settings (server-settings.json): AutoStart, LogLevel and MaxLogEntries.
+    /// Gets the general server settings (server-settings.json): LogLevel and MaxLogEntries.
     /// </summary>
     /// <returns>
     /// Settings envelope, or null on failure.
@@ -1066,7 +1094,7 @@ public sealed class ManagementApiClient : IDisposable
 
     /// <summary>
     /// Changes the general server settings. LogLevel and MaxLogEntries take effect at once, in the log
-    /// buffer the Logs page reads. AutoStart is saved but nothing in the server uses it yet.
+    /// buffer the Logs page reads. Whether a protocol server runs is not set here: see <see cref="SetProtocolEnabledAsync"/>.
     /// </summary>
     /// <param name="request">
     /// The values to change; a property left null keeps its current value.

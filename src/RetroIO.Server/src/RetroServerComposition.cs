@@ -13,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RetroIO.Management.Api;
+using RetroIO.Management.Api.Services;
 using RetroIO.Protocols.DriveWire.Server;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Protocols.Tnfs.Server;
@@ -99,9 +100,18 @@ public static class RetroServerComposition
         // storage is made before any server takes a call.
         services.AddHostedService(sp => new SharedStorageStart(sp.GetRequiredService<RetroIO.Server.Core.FileSystem.IFileSystemBackend>()));
 
-        // Both must be on: the host switch (code) and the Enabled switch in tnfs-config.json (the admin page).
-        if (opts.EnableTnfs && tnfsConfig.Enabled)
+        // The on/off switch of each protocol server (Ronny, 2026-12-03): the host code switch below (RetroServerOptions)
+        // decides whether a protocol is part of this process at all; Enabled in the protocol's config decides whether it
+        // runs. A protocol that is part of the process is always registered, and its switch starts it only when Enabled
+        // is on, so the admin tool can start and stop it later without restarting RetroServer.
+        ProtocolServerSwitches switches = new ProtocolServerSwitches();
+        services.AddSingleton(switches);
+        int firstIndex;
+
+        // The host switch (code) puts TNFS in the process; Enabled in tnfs-config.json (the admin page) makes it run.
+        if (opts.EnableTnfs)
         {
+            firstIndex = services.Count;
             services.AddTnfsServer(o =>
             {
                 o.RootDirectory = tnfsConfig.RootDirectory;
@@ -117,6 +127,10 @@ public static class RetroServerComposition
                 o.AllowAnonymous = tnfsConfig.AllowAnonymous;
                 o.UseStorageLayout = tnfsOnLayout;
             });
+            ProtocolServerSwitchRegistration.Wrap(
+                services, switches, firstIndex, ProtocolServerSwitches.Tnfs, tnfsConfig.Enabled, retroFsPath,
+                ProtocolConfigurationLoader.TnfsConfigurationFileName, TnfsServerConfiguration.GetDefault,
+                c => c.Enabled, (c, on) => c.Enabled = on);
 
             // Its metrics and log, for the management API (api/v1/telemetry).
             services.AddSingleton<RetroIO.Telemetry.ITelemetrySource>(sp => sp.GetRequiredService<TnfsServerStatistics>().Telemetry);
@@ -125,20 +139,21 @@ public static class RetroServerComposition
             services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(
                 sp => new RetroIO.Telemetry.TelemetryLoggerProvider("RetroIO.Protocols.Tnfs.Server", sp.GetRequiredService<TnfsServerStatistics>().Telemetry));
 
-            if (opts.PrintBanners)
+            if (opts.PrintBanners && tnfsConfig.Enabled)
             {
                 ServerHostingBanners.PrintTnfsConfiguration(tnfsConfig);
             }
         }
 
-        // Both must be on: the host switch (code) and the Enabled switch in econet-config.json (the admin page).
-        if (opts.EnableEconet && econetConfig.Enabled)
+        // The host switch (code) puts Econet in the process; Enabled in econet-config.json (the admin page) makes it run.
+        if (opts.EnableEconet)
         {
             // When econet-config declares Discs[], serve each as its own VFS mount (composite
             // backend). No-op otherwise, which leaves the shared single-root backend in place.
             // MUST run before AddEconetFileServer so its default EconetFileSystem does not win.
             services.AddEconetVfsDiscs(econetConfig, Path.Combine(retroFsPath, "econet-vfs-cache"));
 
+            firstIndex = services.Count;
             services.AddEconetFileServer(o =>
             {
                 o.RootDirectory = econetConfig.RootDirectory;
@@ -154,6 +169,10 @@ public static class RetroServerComposition
                 o.RemoteManagement = econetConfig.RemoteManagement;
                 o.WireProfileOverrides = econetConfig.ToWireProfileOverrides();
             });
+            ProtocolServerSwitchRegistration.Wrap(
+                services, switches, firstIndex, ProtocolServerSwitches.Econet, econetConfig.Enabled, retroFsPath,
+                ProtocolConfigurationLoader.EconetConfigurationFileName, EconetServerConfiguration.GetDefault,
+                c => c.Enabled, (c, on) => c.Enabled = on);
 
             // Its metrics and log, for the management API (api/v1/telemetry).
             services.AddSingleton<RetroIO.Telemetry.ITelemetrySource>(sp => sp.GetRequiredService<EconetServerStatistics>().Telemetry);
@@ -162,7 +181,7 @@ public static class RetroServerComposition
             services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(
                 sp => new RetroIO.Telemetry.TelemetryLoggerProvider("RetroIO.Protocols.Econet", sp.GetRequiredService<EconetServerStatistics>().Telemetry));
 
-            if (opts.PrintBanners)
+            if (opts.PrintBanners && econetConfig.Enabled)
             {
                 ServerHostingBanners.PrintEconetConfiguration(econetConfig);
             }
@@ -173,8 +192,9 @@ public static class RetroServerComposition
             DriveWireServerConfiguration driveWireConfig =
                 ProtocolConfigurationLoader.LoadDriveWireConfiguration(retroFsPath, configuration);
 
-            if (driveWireConfig.Enabled)
+            // Always registered; Enabled in drivewire-config.json makes it run (see the switches above).
             {
+                firstIndex = services.Count;
                 services.AddDriveWireServer(o =>
                 {
                     o.Port = driveWireConfig.Port;
@@ -188,6 +208,10 @@ public static class RetroServerComposition
                         o.Drives.Add(new DriveWireDriveOptions { Drive = drive.Drive, Path = drive.Path, ReadOnly = drive.ReadOnly });
                     }
                 });
+                ProtocolServerSwitchRegistration.Wrap(
+                    services, switches, firstIndex, ProtocolServerSwitches.DriveWire, driveWireConfig.Enabled, retroFsPath,
+                    ProtocolConfigurationLoader.DriveWireConfigurationFileName, DriveWireServerConfiguration.GetDefault,
+                    c => c.Enabled, (c, on) => c.Enabled = on);
 
                 // Its metrics and log, for the management API (api/v1/telemetry).
                 services.AddSingleton<RetroIO.Telemetry.ITelemetrySource>(sp => sp.GetRequiredService<DriveWireServerService>().Telemetry);
@@ -199,7 +223,7 @@ public static class RetroServerComposition
                     typeof(RetroIO.Protocols.DriveWire.Server.DriveWireSession).FullName!,
                     () => sp.GetRequiredService<DriveWireServerService>().Telemetry));
 
-                if (opts.PrintBanners)
+                if (opts.PrintBanners && driveWireConfig.Enabled)
                 {
                     ServerHostingBanners.PrintDriveWireConfiguration(driveWireConfig);
                 }
@@ -211,8 +235,9 @@ public static class RetroServerComposition
             XmsgHubServerConfiguration hubConfig =
                 ProtocolConfigurationLoader.LoadXmsgHubConfiguration(retroFsPath, configuration);
 
-            if (hubConfig.Enabled)
+            // Always registered; Enabled in xmsghub-config.json makes it run (see the switches above).
             {
+                firstIndex = services.Count;
                 services.AddXmsgHub(o =>
                 {
                     o.Port = hubConfig.Port;
@@ -223,12 +248,16 @@ public static class RetroServerComposition
                     o.LogBufferSize = hubConfig.LogBufferSize;
                     o.StatusIntervalSeconds = hubConfig.StatusIntervalSeconds;
                 });
+                ProtocolServerSwitchRegistration.Wrap(
+                    services, switches, firstIndex, ProtocolServerSwitches.XmsgHub, hubConfig.Enabled, retroFsPath,
+                    ProtocolConfigurationLoader.XmsgHubConfigurationFileName, XmsgHubServerConfiguration.GetDefault,
+                    c => c.Enabled, (c, on) => c.Enabled = on);
 
                 // Its metrics and log, for the management API (api/v1/telemetry).
                 services.AddSingleton<RetroIO.Telemetry.ITelemetrySource>(
                     sp => sp.GetRequiredService<RetroIO.Protocols.Xmsg.Hub.Server.XmsgHubService>().Telemetry);
 
-                if (opts.PrintBanners)
+                if (opts.PrintBanners && hubConfig.Enabled)
                 {
                     ServerHostingBanners.PrintXmsgHubConfiguration(hubConfig);
                 }
@@ -240,11 +269,16 @@ public static class RetroServerComposition
             DialUpServerConfiguration dialUpConfig =
                 ProtocolConfigurationLoader.LoadDialUpConfiguration(retroFsPath, configuration);
 
-            if (dialUpConfig.Enabled)
+            // Always registered; Enabled in dialup-config.json makes it run (see the switches above).
             {
+                firstIndex = services.Count;
                 services.AddSingleton(dialUpConfig);
                 services.AddSingleton<RetroIO.Server.DialUp.DialUpHostedService>();
                 services.AddHostedService(sp => sp.GetRequiredService<RetroIO.Server.DialUp.DialUpHostedService>());
+                ProtocolServerSwitchRegistration.Wrap(
+                    services, switches, firstIndex, ProtocolServerSwitches.DialUp, dialUpConfig.Enabled, retroFsPath,
+                    ProtocolConfigurationLoader.DialUpConfigurationFileName, DialUpServerConfiguration.GetDefault,
+                    c => c.Enabled, (c, on) => c.Enabled = on);
                 // Its metrics and log, for the management API (api/v1/telemetry).
                 services.AddSingleton<RetroIO.Telemetry.ITelemetrySource>(
                     sp => sp.GetRequiredService<RetroIO.Server.DialUp.DialUpHostedService>().Server.Telemetry);
@@ -256,7 +290,7 @@ public static class RetroServerComposition
             XmsgNodeServerConfiguration nodeConfig =
                 ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration);
 
-            if (nodeConfig.Enabled)
+            // Always registered; Enabled in xmsgnode-config.json makes it run (see the switches above).
             {
                 // The file server's files: built here, where the storage settings are resolved (a folder,
                 // TNFS, or a mounts.json volume - the same rules as the Econet discs). A setting that
@@ -350,6 +384,7 @@ public static class RetroServerComposition
                     }
                 }
 
+                firstIndex = services.Count;
                 services.AddXmsgNode(o =>
                 {
                     o.FilePacks = filePacks;
@@ -397,12 +432,16 @@ public static class RetroServerComposition
                     // The node's sequence and seed state lives under the data folder, never beside the exe.
                     o.StateDirectory = System.IO.Path.Combine(retroFsPath, "xmsg");
                 });
+                ProtocolServerSwitchRegistration.Wrap(
+                    services, switches, firstIndex, ProtocolServerSwitches.XmsgNode, nodeConfig.Enabled, retroFsPath,
+                    ProtocolConfigurationLoader.XmsgNodeConfigurationFileName, XmsgNodeServerConfiguration.GetDefault,
+                    c => c.Enabled, (c, on) => c.Enabled = on);
 
                 // Its metrics and log, for the management API (api/v1/telemetry).
                 services.AddSingleton<RetroIO.Telemetry.ITelemetrySource>(
                     sp => sp.GetRequiredService<RetroIO.Protocols.Xmsg.Plugins.Server.XmsgNodeService>().Telemetry);
 
-                if (opts.PrintBanners)
+                if (opts.PrintBanners && nodeConfig.Enabled)
                 {
                     ServerHostingBanners.PrintXmsgNodeConfiguration(nodeConfig);
                 }

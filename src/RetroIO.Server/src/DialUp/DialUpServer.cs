@@ -61,7 +61,12 @@ public sealed class DialUpServer : IDisposable
     private readonly byte[] _receive = new byte[LineBufferSize];
     private readonly byte[] _send = new byte[LineBufferSize];
     private readonly byte[] _upstream = new byte[MaxPacket];
-    private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+    /// <summary>
+    /// Ends the current run. A new one is made by every <see cref="Start"/>, so a stopped server can be started again
+    /// (the admin tool switching dial-up off and on); it used to be made once, and a stopped server could never run again.
+    /// </summary>
+    private CancellationTokenSource _stop = new CancellationTokenSource();
+    private bool _running;
 
     private IpRouter? _router;
     private NatEthernetBackend? _nat;
@@ -162,8 +167,20 @@ public sealed class DialUpServer : IDisposable
     /// <exception cref="FormatException">
     /// Thrown when the configured network is not a dotted IPv4 address.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// Thrown when the server was disposed.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the server is already running.
+    /// </exception>
     public void Start()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_running)
+        {
+            throw new InvalidOperationException("The dial-up server is already running.");
+        }
+
         int prefix = _config.PrefixLength;
 
         // Callers' addresses begin at 15 in the subnet: a /28 ends with its broadcast address there, so it has none.
@@ -197,12 +214,28 @@ public sealed class DialUpServer : IDisposable
             hostLoopback: true,
             nameServer: null,
             findHostNameServer: true);
+        if (_stop.IsCancellationRequested)
+        {
+            _stop.Dispose();
+            _stop = new CancellationTokenSource();
+        }
+
+        // Running from here, so a failure below (the port in use) is cleaned up by Stop: the NAT is stopped again.
+        _running = true;
         _router.OnUpstream += ToNat;
         _nat.OnPacketReceived += FromNat;
-        _nat.Start();
+        try
+        {
+            _nat.Start();
+            _listener = new TcpListener(IPAddress.Parse(_config.BindAddress), _config.Port);
+            _listener.Start();
+        }
+        catch
+        {
+            Stop();
+            throw;
+        }
 
-        _listener = new TcpListener(IPAddress.Parse(_config.BindAddress), _config.Port);
-        _listener.Start();
         ListeningPort = ((IPEndPoint)_listener.LocalEndpoint).Port;
 
         _accept = Task.Run(AcceptLoop);
@@ -215,18 +248,17 @@ public sealed class DialUpServer : IDisposable
     }
 
     /// <summary>
-    /// Hangs up every call and stops.
+    /// Hangs up every call and stops listening. The server can be started again with <see cref="Start"/>.
     /// </summary>
-    public void Dispose()
+    public void Stop()
     {
-        if (_disposed)
+        if (!_running)
         {
             return;
         }
 
-        _disposed = true;
+        _running = false;
         _stop.Cancel();
-        _telemetry.Dispose();
         try
         {
             _listener?.Stop();
@@ -248,11 +280,41 @@ public sealed class DialUpServer : IDisposable
 
         _nat?.Stop();
 
+        if (_router != null)
+        {
+            _router.OnUpstream -= ToNat;
+        }
+
+        if (_nat != null)
+        {
+            _nat.OnPacketReceived -= FromNat;
+        }
+
         while (_incoming.TryDequeue(out Socket? waiting))
         {
             waiting.Dispose();
         }
 
+        _listener = null;
+        _pump = null;
+        _accept = null;
+        ListeningPort = 0;
+        _telemetry.Log(LogLevel.Information, "stopped");
+    }
+
+    /// <summary>
+    /// Hangs up every call and stops, for good.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Stop();
+        _telemetry.Dispose();
         _stop.Dispose();
     }
 

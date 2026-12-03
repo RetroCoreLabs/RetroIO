@@ -55,13 +55,22 @@ public class DriveWireControllerTests
         ServiceCollection services = new ServiceCollection();
         services.AddLogging();
         services.AddDriveWireServer(o => o.Port = 0);
+        // Since 2026-12-03 the manager drives each protocol server through its on/off switch, as RetroServer registers
+        // it; the switch here is on and saves nowhere.
+        ProtocolServerSwitches switches = new ProtocolServerSwitches();
+        ProtocolServerSwitch driveWireSwitch = new ProtocolServerSwitch(
+            ProtocolServerSwitches.DriveWire, true, () => true, _ => { }, sp => sp.GetRequiredService<DriveWireServerService>());
+        switches.Add(driveWireSwitch);
+        services.AddSingleton(switches);
         using ServiceProvider provider = services.BuildServiceProvider();
         DriveWireServerService server = provider.GetRequiredService<DriveWireServerService>();
         List<IHostedService> hosted = new List<IHostedService>(provider.GetServices<IHostedService>());
         Assert.That(hosted, Has.Count.EqualTo(1));
         Assert.That(hosted[0], Is.SameAs(server), "the hosted service is the same object the API reports on");
+        driveWireSwitch.Attach(provider);
+        Assert.That(driveWireSwitch.Server, Is.SameAs(server), "the switch drives that same object");
 
-        await server.StartAsync(CancellationToken.None);
+        await driveWireSwitch.StartAsync(CancellationToken.None);
         IPEndPoint first = await server.WaitUntilListeningAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
         await AssertAnswersTimeAsync(first);
 

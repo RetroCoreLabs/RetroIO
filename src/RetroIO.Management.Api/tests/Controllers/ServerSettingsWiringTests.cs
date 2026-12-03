@@ -52,7 +52,7 @@ public sealed class ServerSettingsWiringTests
     [Test]
     public void AtStart_TheFileIsReadAndAppliedToTheLogBuffer()
     {
-        ServerSettingsFile.Save(_folder, new ServerSettingsDto { AutoStart = false, LogLevel = "Warning", MaxLogEntries = 5 });
+        ServerSettingsFile.Save(_folder, new ServerSettingsDto { LogLevel = "Warning", MaxLogEntries = 5 });
 
         InMemoryLogProvider logs = BuildLogBuffer(1000);
 
@@ -122,15 +122,14 @@ public sealed class ServerSettingsWiringTests
         using ManagementApiClient client = new ManagementApiClient(http);
 
         ApiResponse<ServerSettingsDto>? saved = await client.UpdateServerSettingsAsync(
-            new UpdateServerSettingsRequest { AutoStart = true, LogLevel = "Debug", MaxLogEntries = 42 });
+            new UpdateServerSettingsRequest { LogLevel = "Debug", MaxLogEntries = 42 });
         ApiResponse<ServerSettingsDto>? read = await client.GetServerSettingsAsync();
 
         Assert.That(handler.Calls, Is.EqualTo("PUT /api/v1/settings/server;GET /api/v1/settings/server;"));
         Assert.That(saved, Is.Not.Null);
         Assert.That(saved!.Success, Is.True);
         Assert.That(read, Is.Not.Null);
-        Assert.That(read!.Data!.AutoStart, Is.True);
-        Assert.That(read.Data.LogLevel, Is.EqualTo("Debug"));
+        Assert.That(read!.Data!.LogLevel, Is.EqualTo("Debug"));
         Assert.That(read.Data.MaxLogEntries, Is.EqualTo(42));
         Assert.That(logs.MaxEntries, Is.EqualTo(42), "applied in the server");
     }

@@ -150,8 +150,7 @@ public class SettingsControllerTests
         var response = okResult!.Value as ApiResponse<ServerSettingsDto>;
         Assert.That(response, Is.Not.Null);
         Assert.That(response!.Success, Is.True);
-        Assert.That(response.Data!.AutoStart, Is.False);
-        Assert.That(response.Data.LogLevel, Is.EqualTo("Information"));
+        Assert.That(response.Data!.LogLevel, Is.EqualTo("Information"));
         Assert.That(response.Data.MaxLogEntries, Is.EqualTo(1000));
     }
 
@@ -161,7 +160,6 @@ public class SettingsControllerTests
         // Arrange
         var request = new UpdateServerSettingsRequest
         {
-            AutoStart = true,
             LogLevel = "Debug",
             MaxLogEntries = 2000
         };
@@ -177,8 +175,7 @@ public class SettingsControllerTests
         var response = okResult!.Value as ApiResponse<ServerSettingsDto>;
         Assert.That(response, Is.Not.Null);
         Assert.That(response!.Success, Is.True);
-        Assert.That(response.Data!.AutoStart, Is.True);
-        Assert.That(response.Data.LogLevel, Is.EqualTo("Debug"));
+        Assert.That(response.Data!.LogLevel, Is.EqualTo("Debug"));
         Assert.That(response.Data.MaxLogEntries, Is.EqualTo(2000));
     }
 

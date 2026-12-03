@@ -11,6 +11,8 @@ using System.IO;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using RetroIO.Identity;
 using RetroIO.Server.DialUp;
@@ -60,6 +62,40 @@ public sealed class DialUpServerTests
         Assert.That(config.BindAddress, Is.EqualTo("127.0.0.1"));
         Assert.That(config.Network, Is.EqualTo("10.42.0.0"));
         Assert.That(config.PrefixLength, Is.EqualTo(24));
+    }
+
+    /// <summary>
+    /// The admin tool switching dial-up off and on again (Enabled, 2026-12-03) stops the hosted service and starts it
+    /// again in the same process: the port is closed while it is off, and a call is answered again after. The server was
+    /// disposed on stop and could never run again.
+    /// </summary>
+    /// <returns>
+    /// A task that completes when the test is done.
+    /// </returns>
+    [Test]
+    public async Task StoppedAndStartedAgain_TheServiceAnswersACallAgain()
+    {
+        DialUpServerConfiguration config = new DialUpServerConfiguration { Enabled = true, Port = 0, MaxCalls = 4 };
+        using DialUpHostedService service = new DialUpHostedService(config, _idp, NullLogger<DialUpHostedService>.Instance);
+
+        await service.StartAsync(CancellationToken.None);
+        using (TcpClient first = Dial(service.Server))
+        {
+            Assert.That(LogIn(first, "caller", Password), Does.Contain("Your address is"), "answered before the stop");
+        }
+
+        int firstPort = service.Server.ListeningPort;
+        await service.StopAsync(CancellationToken.None);
+        using (TcpClient refused = new TcpClient())
+        {
+            Assert.Throws<SocketException>(() => refused.Connect("127.0.0.1", firstPort), "the port is closed while it is off");
+        }
+
+        await service.StartAsync(CancellationToken.None);
+        using TcpClient again = Dial(service.Server);
+        string text = LogIn(again, "caller", Password);
+
+        Assert.That(text, Does.Contain("Your address is"), Lines(text));
     }
 
     /// <summary>

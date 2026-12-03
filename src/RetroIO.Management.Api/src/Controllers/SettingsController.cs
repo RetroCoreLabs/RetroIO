@@ -112,6 +112,8 @@ public class SettingsController : ControllerBase
             }
 
             SaveTnfsSettings(settings);
+            // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
+            ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.Tnfs, settings.Enabled);
 
             return Ok(ApiResponse<TnfsSettingsDto>.Ok(settings, "TNFS settings updated successfully"));
         }
@@ -170,6 +172,8 @@ public class SettingsController : ControllerBase
             }
 
             SaveEconetSettings(settings);
+            // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
+            ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.Econet, settings.Enabled);
             return Ok(ApiResponse<EconetSettingsDto>.Ok(settings, "Econet settings updated successfully"));
         }
         catch (Exception ex)
@@ -212,7 +216,7 @@ public class SettingsController : ControllerBase
     /// <remarks>
     /// LogLevel (the lowest level the Logs page's in-memory buffer keeps) and MaxLogEntries (how many
     /// entries it keeps) take effect at once, and are read again when the server starts. They do not
-    /// change the console or other log outputs. AutoStart is saved but nothing in the server uses it.
+    /// change the console or other log outputs.
     /// A LogLevel that is not a level name, or a MaxLogEntries below 1, is refused (400) and nothing is saved.
     /// </remarks>
     [HttpPut("server")]
@@ -229,14 +233,12 @@ public class SettingsController : ControllerBase
 
             var settings = LoadServerSettings();
 
-            if (request.AutoStart.HasValue) settings.AutoStart = request.AutoStart.Value;
             if (request.LogLevel != null) settings.LogLevel = request.LogLevel;
             if (request.MaxLogEntries.HasValue) settings.MaxLogEntries = request.MaxLogEntries.Value;
 
             SaveServerSettings(settings);
 
             // LogLevel and MaxLogEntries take effect at once in the log buffer the Logs page reads.
-            // AutoStart is only saved: nothing in the server uses it (see ServerSettingsDto.AutoStart).
             if (_logProvider != null)
             {
                 string? notApplied = ServerSettingsFile.Apply(settings, _logProvider);

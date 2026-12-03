@@ -51,7 +51,9 @@ public sealed class DialUpHostedService : IHostedService, IDisposable
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        _server.Dispose();
+        // Stop, not Dispose: the admin tool can switch dial-up on again in the same process, and a disposed server
+        // cannot start. Dispose (at the end of the process) lets it go for good.
+        _server.Stop();
         return Task.CompletedTask;
     }
 

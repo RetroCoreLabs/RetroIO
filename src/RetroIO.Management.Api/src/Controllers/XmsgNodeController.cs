@@ -7,6 +7,7 @@
 
 using System.Net;
 using Microsoft.AspNetCore.Mvc;
+using RetroIO.Management.Api.Services;
 using RetroIO.Management.Contracts;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
@@ -50,7 +51,8 @@ public class XmsgNodeController : ControllerBase
     }
 
     /// <summary>
-    /// Writes the node settings to xmsgnode-config.json. They apply after RetroServer restarts.
+    /// Writes the node settings to xmsgnode-config.json. Enabled applies at once (the node is started or stopped); the
+    /// others apply after RetroServer restarts.
     /// </summary>
     /// <param name="request">
     /// The settings. <see cref="XmsgNodeSettingsDto.NewProgramToken"/> null keeps the stored token, empty removes it.
@@ -233,6 +235,8 @@ public class XmsgNodeController : ControllerBase
         };
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName, config);
+        // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
+        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.XmsgNode, config.Enabled);
         return Ok(ApiResponse<XmsgNodeSettingsDto>.Ok(ToDto(config)));
     }
 

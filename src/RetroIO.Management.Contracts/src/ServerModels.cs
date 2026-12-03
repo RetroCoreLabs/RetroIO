@@ -44,3 +44,36 @@ public class ServerActionResponse
     /// </summary>
     public string Message { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// One protocol server hosted in RetroServer, with its on/off switch and whether it runs now.
+/// </summary>
+public class ProtocolServerStateDto
+{
+    /// <summary>
+    /// Gets or sets the protocol's short name: tnfs, econet, drivewire, xmsghub, xmsgnode or dialup.
+    /// </summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets whether the protocol's config has it switched on (Enabled in its config file).
+    /// </summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the server is running now.
+    /// </summary>
+    public bool Running { get; set; }
+}
+
+/// <summary>
+/// A request to switch one protocol server on or off. The value is saved as Enabled in the protocol's config file and the
+/// server is started or stopped at once, without restarting RetroServer.
+/// </summary>
+public class SetProtocolEnabledRequest
+{
+    /// <summary>
+    /// Gets or sets true to switch the server on, false to switch it off.
+    /// </summary>
+    public bool Enabled { get; set; }
+}

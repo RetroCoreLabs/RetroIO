@@ -20,6 +20,7 @@ public class ServerController : ControllerBase
 {
     private readonly IServerManager _serverManager;
     private readonly ILogger<ServerController> _logger;
+    private readonly ProtocolServerSwitches? _switches;
 
     /// <summary>
     /// Creates the controller.
@@ -30,10 +31,93 @@ public class ServerController : ControllerBase
     /// <param name="logger">
     /// The logger for error messages.
     /// </param>
-    public ServerController(IServerManager serverManager, ILogger<ServerController> logger)
+    /// <param name="switches">
+    /// The on/off switches of the protocol servers hosted in this process, or null when there are none.
+    /// </param>
+    public ServerController(IServerManager serverManager, ILogger<ServerController> logger, ProtocolServerSwitches? switches = null)
     {
         _serverManager = serverManager;
         _logger = logger;
+        _switches = switches;
+    }
+
+    /// <summary>
+    /// Lists the protocol servers hosted in this process, each with its Enabled switch and whether it runs now.
+    /// </summary>
+    /// <returns>
+    /// One entry per protocol server; empty when the management API runs without them.
+    /// </returns>
+    [HttpGet("protocols")]
+    public ActionResult<ApiResponse<List<ProtocolServerStateDto>>> GetProtocols()
+    {
+        List<ProtocolServerStateDto> list = new List<ProtocolServerStateDto>();
+        ProtocolServerSwitch[] all = _switches?.GetAll() ?? Array.Empty<ProtocolServerSwitch>();
+        for (int i = 0; i < all.Length; i++)
+        {
+            list.Add(ToDto(all[i]));
+        }
+
+        return Ok(ApiResponse<List<ProtocolServerStateDto>>.Ok(list));
+    }
+
+    /// <summary>
+    /// Switches one protocol server on or off: Enabled is saved in its config file and the server is started or stopped
+    /// at once, while RetroServer keeps running.
+    /// </summary>
+    /// <param name="name">
+    /// The protocol's short name: tnfs, econet, drivewire, xmsghub, xmsgnode or dialup.
+    /// </param>
+    /// <param name="request">
+    /// The new value.
+    /// </param>
+    /// <returns>
+    /// The protocol's state after the change, or 404 when that protocol is not hosted in this process.
+    /// </returns>
+    [HttpPut("protocols/{name}/enabled")]
+    public async Task<ActionResult<ApiResponse<ProtocolServerStateDto>>> SetProtocolEnabled(
+        string name, [FromBody] SetProtocolEnabledRequest request)
+    {
+        if (request == null)
+        {
+            return BadRequest(ApiResponse<ProtocolServerStateDto>.Fail("No value was sent."));
+        }
+
+        ProtocolServerSwitch? found = _switches?.Find(name);
+        if (found == null)
+        {
+            return NotFound(ApiResponse<ProtocolServerStateDto>.Fail($"No protocol server called '{name}' is hosted here."));
+        }
+
+        try
+        {
+            await found.SetEnabledAsync(request.Enabled, HttpContext?.RequestAborted ?? CancellationToken.None);
+            return Ok(ApiResponse<ProtocolServerStateDto>.Ok(
+                ToDto(found), $"{found.Name} {(request.Enabled ? "switched on" : "switched off")}"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error switching {Name} {State}", found.Name, request.Enabled ? "on" : "off");
+            return StatusCode(500, ApiResponse<ProtocolServerStateDto>.Fail($"Could not switch {found.Name}: {ex.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// Builds the state of one protocol server.
+    /// </summary>
+    /// <param name="protocolSwitch">
+    /// Its switch.
+    /// </param>
+    /// <returns>
+    /// The state.
+    /// </returns>
+    private static ProtocolServerStateDto ToDto(ProtocolServerSwitch protocolSwitch)
+    {
+        return new ProtocolServerStateDto
+        {
+            Name = protocolSwitch.Name,
+            Enabled = protocolSwitch.IsEnabled,
+            Running = protocolSwitch.IsRunning,
+        };
     }
 
     /// <summary>

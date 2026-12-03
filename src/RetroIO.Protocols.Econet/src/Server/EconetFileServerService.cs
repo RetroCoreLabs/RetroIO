@@ -142,6 +142,11 @@ public sealed class EconetFileServerService : BackgroundService
         }
         finally
         {
+            // Unhooked again, so a stop and a new start (the admin tool switching Econet off and on) hooks the handler
+            // once, not once per start: hooked twice, every request was handled and answered twice.
+            for (int i = 0; i < _transports.Length; i++)
+                _transports[i].OnMessageReceived -= OnMessageReceived;
+
             _logger.LogInformation("Econet file server stopped");
         }
     }

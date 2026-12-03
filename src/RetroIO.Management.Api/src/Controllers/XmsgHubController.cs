@@ -7,6 +7,7 @@
 
 using System.Net;
 using Microsoft.AspNetCore.Mvc;
+using RetroIO.Management.Api.Services;
 using RetroIO.Management.Contracts;
 using RetroIO.Protocols.Xmsg.Hub;
 using RetroIO.Protocols.Xmsg.Hub.Server;
@@ -263,8 +264,8 @@ public class XmsgHubController : ControllerBase
     /// The settings as saved, with <c>RestartRequired</c> set when they differ from what the running server uses.
     /// </returns>
     /// <remarks>
-    /// The server reads the file when it starts, so a change takes effect after a restart of RetroServer, the same as
-    /// editing the file by hand. A bad port or address is refused here, before it can stop the hub from starting.
+    /// Enabled takes effect at once: the hub is started or stopped to match. The other settings are read when RetroServer
+    /// starts, so a change to them takes effect after a restart of RetroServer, the same as editing the file by hand. A bad port or address is refused here, before it can stop the hub from starting.
     /// </remarks>
     [HttpPut("settings")]
     public ActionResult<ApiResponse<XmsgHubSettingsDto>> PutSettings([FromBody] XmsgHubSettingsDto request)
@@ -308,6 +309,8 @@ public class XmsgHubController : ControllerBase
 
         PathHelper.EnsureDirectory(_retroFsPath);
         ProtocolConfigurationLoader.SaveXmsgHubConfiguration(_retroFsPath, config);
+        // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
+        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.XmsgHub, config.Enabled);
         return Ok(ApiResponse<XmsgHubSettingsDto>.Ok(ToDto(config)));
     }
 
@@ -358,9 +361,10 @@ public class XmsgHubController : ControllerBase
         }
         else
         {
+            // Enabled needs no restart: it starts and stops the hub at once (2026-12-03). The other settings are the
+            // ones the hub was built with when RetroServer started, and it uses them on every start until the next one.
             XmsgHubOptions running = _hub.Options;
-            dto.RestartRequired = !config.Enabled
-                || config.Port != running.Port
+            dto.RestartRequired = config.Port != running.Port
                 || !string.Equals(config.BindAddress, running.BindAddress, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(config.Uplink ?? string.Empty, running.Uplink ?? string.Empty, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(config.CaptureFile ?? string.Empty, running.CaptureFile ?? string.Empty, StringComparison.Ordinal)

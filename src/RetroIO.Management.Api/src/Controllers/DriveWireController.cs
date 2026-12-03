@@ -6,6 +6,7 @@
 //
 
 using Microsoft.AspNetCore.Mvc;
+using RetroIO.Management.Api.Services;
 using RetroIO.Management.Contracts;
 using RetroIO.Protocols.DriveWire.Drives;
 using RetroIO.Protocols.DriveWire.Server;
@@ -141,7 +142,8 @@ public class DriveWireController : ControllerBase
     }
 
     /// <summary>
-    /// Writes the DriveWire settings to drivewire-config.json. They apply after RetroServer restarts.
+    /// Writes the DriveWire settings to drivewire-config.json. Enabled applies at once (the server is started or stopped);
+    /// the others apply after RetroServer restarts.
     /// </summary>
     /// <param name="request">
     /// The settings; every field is written.
@@ -208,6 +210,8 @@ public class DriveWireController : ControllerBase
         }
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.DriveWireConfigurationFileName, config);
+        // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
+        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.DriveWire, config.Enabled);
         return Ok(ApiResponse<DriveWireSettingsDto>.Ok(ToDto(config)));
     }
 

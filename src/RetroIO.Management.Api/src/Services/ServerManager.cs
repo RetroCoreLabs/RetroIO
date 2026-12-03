@@ -6,12 +6,7 @@
 //
 
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using RetroIO.Management.Contracts;
-using RetroIO.Protocols.DriveWire.Server;
-using RetroIO.Protocols.Xmsg.Hub.Server;
-using RetroIO.Protocols.Econet.Server;
-using RetroIO.Protocols.Tnfs.Server;
 
 namespace RetroIO.Management.Api.Services;
 
@@ -24,8 +19,8 @@ namespace RetroIO.Management.Api.Services;
 /// never run. It could not do better: the management API was its own process and had no protocol
 /// servers to drive.
 ///
-/// Now that the API is hosted alongside them, it drives the real <see cref="TnfsServerService"/>
-/// and <see cref="EconetFileServerService"/> background services. Stopping closes their listening
+/// Now that the API is hosted alongside them, it drives the real protocol servers (TNFS, Econet,
+/// DriveWire, the XMSG hub and node, dial-up) through their on/off switches. Stopping closes their listening
 /// sockets; the host process itself keeps running so the API stays reachable to start them again.
 ///
 /// The host starts these services at boot, so this reports running from construction rather than
@@ -37,7 +32,7 @@ public class ServerManager : IServerManager
     private readonly IServiceProvider _services;
     private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
-    private BackgroundService[]? _protocolServices;
+    private ProtocolServerSwitch[]? _protocolServices;
     private DateTime? _startedAt;
     private bool _isRunning;
 
@@ -70,36 +65,27 @@ public class ServerManager : IServerManager
     }
 
     /// <summary>
-    /// Finds the protocol background services, once.
+    /// Finds the protocol servers' on/off switches, once.
     /// </summary>
     /// <returns>
-    /// The TNFS, Econet, DriveWire and XMSG hub services hosted in this process. Empty when the API is hosted on its
-    /// own, in which case start and stop have nothing to drive and say so.
+    /// The switches of the TNFS, Econet, DriveWire, XMSG hub, XMSG node and dial-up servers hosted in this process. Empty
+    /// when the API is hosted on its own, in which case start and stop have nothing to drive and say so.
     /// </returns>
     /// <remarks>
     /// Only the protocol servers are picked out. The management API's own background pusher must
     /// keep running, or stopping the protocols would also close the channel used to start them
-    /// again.
+    /// again. Since 2026-12-03 the host runs each protocol server through its switch (see
+    /// <see cref="ProtocolServerSwitch"/>), so the switches are what is driven here.
     /// </remarks>
-    private BackgroundService[] GetProtocolServices()
+    private ProtocolServerSwitch[] GetProtocolServices()
     {
         if (_protocolServices != null)
         {
             return _protocolServices;
         }
 
-        List<BackgroundService> found = new List<BackgroundService>();
-
-        foreach (IHostedService service in _services.GetServices<IHostedService>())
-        {
-            if (service is TnfsServerService || service is EconetFileServerService || service is DriveWireServerService
-                || service is XmsgHubService)
-            {
-                found.Add((BackgroundService)service);
-            }
-        }
-
-        _protocolServices = found.ToArray();
+        ProtocolServerSwitches? switches = _services.GetService<ProtocolServerSwitches>();
+        _protocolServices = switches == null ? Array.Empty<ProtocolServerSwitch>() : switches.GetAll();
 
         _logger.LogInformation(
             "ServerManager is driving {Count} protocol service(s)", _protocolServices.Length);
@@ -134,7 +120,7 @@ public class ServerManager : IServerManager
     }
 
     /// <summary>
-    /// Starts the TNFS, Econet, DriveWire and XMSG hub protocol services hosted in this process.
+    /// Starts the protocol servers hosted in this process whose config has them switched on (Enabled).
     /// </summary>
     /// <remarks>
     /// Only one start or stop runs at a time. An exception from a service is logged and turned
@@ -156,13 +142,14 @@ public class ServerManager : IServerManager
                 return Failed("Server is already running");
             }
 
-            BackgroundService[] protocols = GetProtocolServices();
+            ProtocolServerSwitch[] protocols = GetProtocolServices();
 
             if (protocols.Length == 0)
             {
                 return Failed("No protocol servers are hosted in this process");
             }
 
+            // Only the ones switched on in their config: Enabled is the one switch (Ronny, 2026-12-03).
             for (int i = 0; i < protocols.Length; i++)
             {
                 await protocols[i].StartAsync(CancellationToken.None);
@@ -186,7 +173,7 @@ public class ServerManager : IServerManager
     }
 
     /// <summary>
-    /// Stops the TNFS, Econet, DriveWire and XMSG hub protocol services hosted in this process.
+    /// Stops every protocol server hosted in this process. Their Enabled settings are not changed.
     /// </summary>
     /// <remarks>
     /// Only one start or stop runs at a time. The host process and the management API keep
@@ -210,8 +197,9 @@ public class ServerManager : IServerManager
                 return Failed("Server is not running");
             }
 
-            BackgroundService[] protocols = GetProtocolServices();
+            ProtocolServerSwitch[] protocols = GetProtocolServices();
 
+            // Stops the server behind each switch; Enabled in the config files is left as it is.
             for (int i = 0; i < protocols.Length; i++)
             {
                 await protocols[i].StopAsync(CancellationToken.None);

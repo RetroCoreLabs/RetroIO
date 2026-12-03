@@ -125,16 +125,12 @@ public class UpdateTnfsSettingsRequest
 /// <summary>
 /// The general server settings as the management API returns them.
 /// </summary>
+/// <remarks>
+/// There is no AutoStart here any more (removed 2026-12-03, Ronny's decision): whether a protocol server runs is the
+/// Enabled setting in that protocol's own config, switched with PUT api/v1/server/protocols/{name}/enabled.
+/// </remarks>
 public class ServerSettingsDto
 {
-    /// <summary>
-    /// Gets or sets whether the server starts automatically.
-    /// </summary>
-    /// <remarks>
-    /// Saved, but nothing in the server reads it: what "start automatically" was meant to start is not
-    /// recorded anywhere (see BUGS.md). The protocol servers start with the host whatever this says.
-    /// </remarks>
-    public bool AutoStart { get; set; }
     /// <summary>
     /// Gets or sets the lowest log level the management API's log buffer (the Logs page) keeps, as a
     /// level name. The default is <c>Information</c>. It takes effect at once and at every start.
@@ -152,10 +148,6 @@ public class ServerSettingsDto
 /// </summary>
 public class UpdateServerSettingsRequest
 {
-    /// <summary>
-    /// Gets or sets whether the server starts automatically, or null to keep the current value.
-    /// </summary>
-    public bool? AutoStart { get; set; }
     /// <summary>
     /// Gets or sets the new log level, or null to keep the current one.
     /// </summary>

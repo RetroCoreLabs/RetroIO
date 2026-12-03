@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.OpenApi.Models;
 using RetroIO.Management.Api.Authentication;
@@ -95,7 +96,6 @@ public static class ManagementApiExtensions
         {
             serverSettings = new ServerSettingsDto
             {
-                AutoStart = false,
                 LogLevel = ServerSettingsFile.DefaultLogLevel,
                 MaxLogEntries = maxLogEntries
             };
@@ -214,6 +214,10 @@ public static class ManagementApiExtensions
         }
 
         services.AddSingleton<IServerManager, ServerManager>();
+
+        // The protocol servers' on/off switches. RetroServer's composition registers the filled list first; a host that
+        // runs the API on its own gets an empty one, so the protocols endpoint answers with nothing to switch.
+        services.TryAddSingleton<ProtocolServerSwitches>();
 
         // Only added if the host has not already supplied one. A host that runs the protocol
         // servers registers its own backend, and that one must win.

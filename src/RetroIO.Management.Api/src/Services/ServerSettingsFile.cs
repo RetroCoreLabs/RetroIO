@@ -12,7 +12,7 @@ using RetroIO.Management.Contracts;
 namespace RetroIO.Management.Api.Services;
 
 /// <summary>
-/// Reads, writes and applies server-settings.json, the general server settings (AutoStart, LogLevel,
+/// Reads, writes and applies server-settings.json, the general server settings (LogLevel and
 /// MaxLogEntries).
 /// </summary>
 /// <remarks>
@@ -20,7 +20,9 @@ namespace RetroIO.Management.Api.Services;
 /// the server used it, so a change there did nothing. The server now reads it at start
 /// (<see cref="ManagementApiExtensions.AddRetroManagementApi"/>) and a change through the API is
 /// applied at once. LogLevel and MaxLogEntries drive the in-memory log buffer the Logs page reads.
-/// AutoStart is stored but not used: see the AutoStart property of <see cref="ServerSettingsDto"/>.
+/// The AutoStart it once held was removed on 2026-12-03: each protocol's Enabled in its own config is
+/// the switch for that server. A file that still has an AutoStart field is read without error and the
+/// field is dropped at the next save.
 /// </remarks>
 public static class ServerSettingsFile
 {
@@ -96,7 +98,6 @@ public static class ServerSettingsFile
         {
             return new ServerSettingsDto
             {
-                AutoStart = false,
                 LogLevel = DefaultLogLevel,
                 MaxLogEntries = DefaultMaxLogEntries
             };
@@ -155,7 +156,7 @@ public static class ServerSettingsFile
     }
 
     /// <summary>
-    /// Applies LogLevel and MaxLogEntries to the in-memory log buffer. AutoStart is not applied.
+    /// Applies LogLevel and MaxLogEntries to the in-memory log buffer.
     /// </summary>
     /// <param name="settings">
     /// The settings.

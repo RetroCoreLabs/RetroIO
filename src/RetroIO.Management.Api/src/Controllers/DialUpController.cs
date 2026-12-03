@@ -6,6 +6,7 @@
 //
 
 using Microsoft.AspNetCore.Mvc;
+using RetroIO.Management.Api.Services;
 using RetroIO.Management.Contracts;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
@@ -51,7 +52,8 @@ public class DialUpController : ControllerBase
     }
 
     /// <summary>
-    /// Writes the dial-up settings to dialup-config.json. They apply after RetroServer restarts.
+    /// Writes the dial-up settings to dialup-config.json. Enabled applies at once (the service is started or stopped);
+    /// the others apply after RetroServer restarts.
     /// </summary>
     /// <param name="request">
     /// The settings; every field is written.
@@ -106,6 +108,8 @@ public class DialUpController : ControllerBase
         };
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.DialUpConfigurationFileName, config);
+        // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
+        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.DialUp, config.Enabled);
         return Ok(ApiResponse<DialUpSettingsDto>.Ok(ToDto(config)));
     }
 

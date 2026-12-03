@@ -139,6 +139,13 @@ public sealed class TnfsServerService : BackgroundService
         }
         finally
         {
+            // Unhooked again, so a stop and a new start (the admin tool switching TNFS off and on) hooks the handler once,
+            // not once per start: hooked twice, every request was handled and answered twice.
+            for (int i = 0; i < transportList.Count; i++)
+            {
+                transportList[i].OnMessageReceived -= HandleMessageAsync;
+            }
+
             _logger.LogInformation("TNFS Server stopped");
         }
     }
