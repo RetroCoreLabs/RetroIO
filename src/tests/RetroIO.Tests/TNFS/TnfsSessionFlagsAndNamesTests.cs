@@ -316,8 +316,9 @@ public class TnfsSessionFlagsAndNamesTests
     // ---- Row 4: long directory entry names -------------------------------------------------------------------
 
     /// <summary>
-    /// READDIR returns a name of 255, 256 or 300 characters whole, followed by one terminator byte. Before the fix
-    /// the name plus terminator did not fit the 256 byte buffer and the reply was EIO.
+    /// READDIR sends a name of 255 characters whole and cuts 256 or 300 to 255, followed by one terminator
+    /// byte, and does not fail. Before an earlier fix the name plus terminator did not fit a 256 byte buffer and
+    /// the reply was EIO.
     /// </summary>
     /// <param name="length">
     /// The length of the entry name.
@@ -325,7 +326,7 @@ public class TnfsSessionFlagsAndNamesTests
     [TestCase(255)]
     [TestCase(256)]
     [TestCase(300)]
-    public void ReadDir_LongName_IsReturnedWhole(int length)
+    public void ReadDir_LongName_IsCutTo255(int length)
     {
         string name = new string('n', length);
         _mockFS.AddFile("/tmp/tnfs/test/" + name, new byte[1]);
@@ -341,16 +342,20 @@ public class TnfsSessionFlagsAndNamesTests
         TnfsMessage read = dirs.HandleReadDir(Build(session.SessionId, TnfsConstants.TNFS_READDIR, new byte[] { open.Data.Span[0] }));
 
         Assert.That((TnfsReturnCode)read.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS), "readdir");
-        Assert.That(read.Data.Length, Is.EqualTo(length + 1), "name plus terminator");
-        Assert.That(Encoding.ASCII.GetString(read.Data.Span.Slice(0, length)), Is.EqualTo(name));
-        Assert.That(read.Data.Span[length], Is.EqualTo(0), "terminator");
+        // tnfsd (src/directory.c, tnfs_readdir) copies the name with strlcpy into MAX_FILENAME_LEN (256)
+        // bytes, so at most 255 name bytes go out, and the reply is still a success.
+        int sent = length < 255 ? length : 255;
+        Assert.That(read.Data.Length, Is.EqualTo(sent + 1), "name plus terminator");
+        Assert.That(Encoding.ASCII.GetString(read.Data.Span.Slice(0, sent)), Is.EqualTo(name.Substring(0, sent)));
+        Assert.That(read.Data.Span[sent], Is.EqualTo(0), "terminator");
     }
 
     /// <summary>
-    /// READDIRX returns a name of 300 characters whole too: the reply is 13 fixed bytes, the name and a terminator.
+    /// READDIRX cuts a name of 300 characters to 255, as tnfsd does when it loads the list for READDIRX
+    /// (src/directory.c, strlcpy into MAX_FILENAME_LEN): 13 fixed bytes, 255 name bytes and a terminator.
     /// </summary>
     [Test]
-    public void ReadDirX_LongName_IsReturnedWhole()
+    public void ReadDirX_LongName_IsCutTo255()
     {
         string name = new string('x', 300);
         _mockFS.AddFile("/tmp/tnfs/test/" + name, new byte[1]);
@@ -366,8 +371,8 @@ public class TnfsSessionFlagsAndNamesTests
         TnfsMessage read = dirs.HandleReadDirX(Build(session.SessionId, TnfsConstants.TNFS_READDIRX, new byte[] { open.Data.Span[0] }));
 
         Assert.That((TnfsReturnCode)read.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS), "readdirx");
-        Assert.That(read.Data.Length, Is.EqualTo(13 + 300 + 1));
-        Assert.That(Encoding.ASCII.GetString(read.Data.Span.Slice(13, 300)), Is.EqualTo(name));
+        Assert.That(read.Data.Length, Is.EqualTo(13 + 255 + 1));
+        Assert.That(Encoding.ASCII.GetString(read.Data.Span.Slice(13, 255)), Is.EqualTo(name.Substring(0, 255)));
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------

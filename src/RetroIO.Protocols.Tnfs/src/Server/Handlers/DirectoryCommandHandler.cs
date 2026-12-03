@@ -227,7 +227,7 @@ public sealed class DirectoryCommandHandler
         }
 
         string entryPath = dirHandle.Enumerator.Current;
-        string entryName = dirHandle.IsVirtualRoot ? entryPath : _fileSystem.GetFileName(entryPath);
+        string entryName = CutName(dirHandle.IsVirtualRoot ? entryPath : _fileSystem.GetFileName(entryPath));
 
         try
         {
@@ -300,7 +300,7 @@ public sealed class DirectoryCommandHandler
         }
 
         string entryPath = dirHandle.Enumerator.Current;
-        string entryName = dirHandle.IsVirtualRoot ? entryPath : _fileSystem.GetFileName(entryPath);
+        string entryName = CutName(dirHandle.IsVirtualRoot ? entryPath : _fileSystem.GetFileName(entryPath));
 
         try
         {
@@ -359,6 +359,26 @@ public sealed class DirectoryCommandHandler
             _logger.LogError(ex, "READDIRX: Error reading entry '{Path}'", entryPath);
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.EIO);
         }
+    }
+
+    /// <summary>
+    /// Cuts an entry name to the longest name tnfsd sends.
+    /// </summary>
+    /// <param name="name">
+    /// The entry name.
+    /// </param>
+    /// <returns>
+    /// The name, at most 255 characters long.
+    /// </returns>
+    /// <remarks>
+    /// tnfsd (src/directory.c) copies each name with strlcpy into a buffer of MAX_FILENAME_LEN (256)
+    /// bytes, in tnfs_readdir and when it loads the list for READDIRX, and still answers success. Names
+    /// go out as ASCII, one byte per character, so 255 characters are 255 bytes.
+    /// </remarks>
+    private static string CutName(string name)
+    {
+        int longest = TnfsConstants.MAX_FILENAME_LEN - 1;
+        return name.Length > longest ? name.Substring(0, longest) : name;
     }
 
     /// <summary>
