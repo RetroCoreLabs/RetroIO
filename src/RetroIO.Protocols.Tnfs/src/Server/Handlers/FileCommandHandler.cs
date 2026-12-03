@@ -298,6 +298,14 @@ public class FileCommandHandler
             FileAccess access = ConvertToFileAccess(flags);
             FileMode fileMode = ConvertToFileMode(flags);
 
+            // tnfsd passes O_CREAT and O_EXCL to the POSIX open call, which fails with EEXIST when the
+            // name is already there; the storage only says IOException, so the name is checked here.
+            if (fileMode == FileMode.CreateNew
+                && (_fileSystem.FileExists(session.Caller, fullPath) || _fileSystem.DirectoryExists(session.Caller, fullPath)))
+            {
+                return TnfsMessage.CreateResponse(request, TnfsReturnCode.EEXIST);
+            }
+
             // Open the file
             FileStream fs = _fileSystem.OpenFile(session.Caller, fullPath, fileMode, access);
             session.FileDescriptors[fd] = fs;

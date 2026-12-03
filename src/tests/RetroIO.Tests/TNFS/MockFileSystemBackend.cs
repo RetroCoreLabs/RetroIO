@@ -254,6 +254,10 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
     {
         string normalized = NormalizePath(path);
 
+        // As on a real disk, CreateNew refuses a name that is already there.
+        if (mode == FileMode.CreateNew && _entries.ContainsKey(normalized))
+            throw new IOException("The file '" + path + "' already exists.");
+
         if (mode == FileMode.Create || mode == FileMode.CreateNew || mode == FileMode.OpenOrCreate)
         {
             if (!_entries.TryGetValue(normalized, out MockEntry? created) || created.IsDirectory)

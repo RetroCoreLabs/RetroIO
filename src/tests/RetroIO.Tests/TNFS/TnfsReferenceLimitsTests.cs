@@ -105,6 +105,25 @@ public class TnfsReferenceLimitsTests
     }
 
     /// <summary>
+    /// An exclusive create (O_CREAT and O_EXCL) of a name that is there is EEXIST, as tnfsd's POSIX open
+    /// answers, and the file is left as it was.
+    /// </summary>
+    [Test]
+    public void Open_ExclusiveCreateOfAnExistingFile_IsEexist()
+    {
+        List<byte> body = new List<byte>();
+        body.AddRange(BitConverter.GetBytes((ushort)(TnfsConstants.TNFS_O_RDWR | TnfsConstants.TNFS_O_CREAT | TnfsConstants.TNFS_O_EXCL)));
+        body.AddRange(BitConverter.GetBytes((ushort)0x1A4));
+        body.AddRange(Encoding.ASCII.GetBytes("/big.bin"));
+        body.Add(0x00);
+
+        TnfsMessage open = _fileHandler.HandleOpen(Build(_session.SessionId, TnfsConstants.TNFS_OPEN, body.ToArray()));
+
+        Assert.That((TnfsReturnCode)open.Header.Status, Is.EqualTo(TnfsReturnCode.EEXIST));
+        Assert.That(_mockFS.GetFileInfo(RetroIO.Storage.Core.SystemSecurityContext.Instance, "/tmp/tnfs/big.bin")!.Length, Is.EqualTo(4000));
+    }
+
+    /// <summary>
     /// An open with the append flag writes at the end of the file, as POSIX O_APPEND does in tnfsd.
     /// </summary>
     [Test]
