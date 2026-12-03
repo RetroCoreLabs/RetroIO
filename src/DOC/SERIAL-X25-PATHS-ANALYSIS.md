@@ -265,6 +265,11 @@ Reasons: path B is the one with the explicit X.25 rules and the tests that faile
 serial line can only be DTE and never starts the link itself. Path C already has a set role and its
 own tests, and belongs to the switch, not the runtime.
 
+## Plan for one path
+
+The plan for one serial X.25 component shared by the runtime and the switch, with other doubled code
+found on the way, is in [SERIAL-X25-ONE-PATH-PLAN.md](SERIAL-X25-ONE-PATH-PLAN.md).
+
 ## Open questions for Ronny
 
 1. Does anyone run SINTRAN (not X.25) traffic over a plain serial HDLC line through the runtime?
