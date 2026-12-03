@@ -109,6 +109,34 @@ public sealed class ProtocolServerSwitchTests
         Assert.That(ReadTnfsConfig().Enabled, Is.True, "switched on: saved in tnfs-config.json");
     }
 
+    /// <summary>
+    /// After TNFS is switched off and on again, each request is answered once: two MOUNTs in a row get the
+    /// reply to the first and then the reply to the second, not two replies to the first.
+    /// </summary>
+    [Test]
+    public async Task SwitchedOffAndOnAgain_EachRequestIsAnsweredOnce()
+    {
+        WriteTnfsConfig(enabled: true);
+        await using WebApplication app = await StartServerAsync();
+        using ManagementApiClient client = MakeClient(app);
+        Assert.That(await WaitUntilAsync(true), Is.True, "TNFS is switched on at start, so its port answers");
+
+        await client.SetProtocolEnabledAsync("tnfs", false);
+        Assert.That(await WaitUntilAsync(false), Is.True);
+        await client.SetProtocolEnabledAsync("tnfs", true);
+        Assert.That(await WaitUntilAsync(true), Is.True);
+
+        using TcpClient tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, _tcpPort);
+        NetworkStream stream = tcp.GetStream();
+        stream.ReadTimeout = (int)Deadline.TotalMilliseconds;
+        stream.Write(Mount(1));
+        stream.Write(Mount(2));
+
+        Assert.That(ReadReplySequence(stream), Is.EqualTo(1), "the first reply answers the first MOUNT");
+        Assert.That(ReadReplySequence(stream), Is.EqualTo(2), "the second reply answers the second MOUNT, not the first again");
+    }
+
     [Test]
     public async Task SwitchedOffOnTheTnfsSettingsPage_TheServerStopsToo()
     {
@@ -245,6 +273,25 @@ public sealed class ProtocolServerSwitchTests
         {
             return false;
         }
+    }
+
+    private static byte[] Mount(byte sequence)
+    {
+        // Length (2, little-endian), then session 0, sequence, MOUNT, version 1.2, mount point "/", no user, no password.
+        byte[] message = new byte[] { 0x00, 0x00, sequence, 0x00, 0x02, 0x01, (byte)'/', 0x00, 0x00, 0x00 };
+        byte[] framed = new byte[message.Length + 2];
+        framed[0] = (byte)message.Length;
+        Array.Copy(message, 0, framed, 2, message.Length);
+        return framed;
+    }
+
+    private static int ReadReplySequence(NetworkStream stream)
+    {
+        byte[] lengthBytes = new byte[2];
+        stream.ReadExactly(lengthBytes);
+        byte[] reply = new byte[lengthBytes[0] | (lengthBytes[1] << 8)];
+        stream.ReadExactly(reply);
+        return reply[2];
     }
 
     private static int FreeTcpPort()
