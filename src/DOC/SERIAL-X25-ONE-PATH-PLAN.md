@@ -260,9 +260,11 @@ Each step builds and its tests pass before the next starts. One suite run per st
 
 ## Not verified
 
-- Whether the hardware box takes escaped bytes below 0x20 (paths A and B send them). Ronny has
-  decided to leave escaping as it is, so this only matters if a line is moved from one setting to the
-  other.
+(The hardware box question is settled: Ronny, 2026-12-04, says the box decodes byte stuffing by the
+specification, with or without escaped low bytes. Escaping control bytes only matters where a TCP or
+serial path in between might act on control codes, which is why the per-line escaping setting stays.)
+
+
 - Whether anything uses 7 data bits or parity on purpose on a switch serial port.
 - Whether any program outside RetroIO and RetroX25 makes a `SerialLink` or a `SerialLapbLink`.
 - That no code reopens a path A or path B port after the device goes away (not found in the code read).
