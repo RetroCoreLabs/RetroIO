@@ -46,13 +46,13 @@ public class TnfsSessionFlagsAndNamesTests
     // ---- Row 1: session limits -------------------------------------------------------------------------------
 
     /// <summary>
-    /// config.h MAX_SESSIONS and MAX_SESSIONS_PER_IP are both 4096.
+    /// config.h MAX_SESSIONS is 4096 and MAX_SESSIONS_PER_IP is 16 (tnfsd master, read 2026-12-03).
     /// </summary>
     [Test]
     public void SessionConstants_MatchConfigH()
     {
         Assert.That(TnfsConstants.MAX_SESSIONS, Is.EqualTo(4096), "config.h MAX_SESSIONS");
-        Assert.That(TnfsConstants.MAX_SESSIONS_PER_IP, Is.EqualTo(4096), "config.h MAX_SESSIONS_PER_IP");
+        Assert.That(TnfsConstants.MAX_SESSIONS_PER_IP, Is.EqualTo(16), "config.h MAX_SESSIONS_PER_IP");
     }
 
     /// <summary>

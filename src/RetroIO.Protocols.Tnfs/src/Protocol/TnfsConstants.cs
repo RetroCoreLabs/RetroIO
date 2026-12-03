@@ -174,13 +174,15 @@ public static class TnfsConstants
     /// </remarks>
     public const int MAX_SESSIONS = 4096;
     /// <summary>
-    /// Limit on the number of sessions from one IP address, 4096.
+    /// Limit on the number of sessions from one IP address, 16.
     /// </summary>
     /// <remarks>
-    /// Taken from tnfsd config.h MAX_SESSIONS_PER_IP (4096). The TNFS specification text gives no number.
+    /// Taken from tnfsd config.h MAX_SESSIONS_PER_IP (16 on master, read 2026-12-03; its comment: "Must stay
+    /// well below MAX_SESSIONS or MOUNT never recycles"). An earlier reading here had 4096. The TNFS
+    /// specification text gives no number.
     /// SessionManager reads this value as its default and enforces it.
     /// </remarks>
-    public const int MAX_SESSIONS_PER_IP = 4096;
+    public const int MAX_SESSIONS_PER_IP = 16;
     /// <summary>
     /// Limit on the number of TCP connections, 4096.
     /// </summary>

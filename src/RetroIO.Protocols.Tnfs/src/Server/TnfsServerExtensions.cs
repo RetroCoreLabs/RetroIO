@@ -204,7 +204,7 @@ public class TnfsServerOptions
     public int MaxSessions { get; set; } = Protocol.TnfsConstants.MAX_SESSIONS;
 
     /// <summary>
-    /// Gets or sets the most sessions one IP address may hold (default: 4096, the reference daemon's MAX_SESSIONS_PER_IP).
+    /// Gets or sets the most sessions one IP address may hold (default: 16, the reference daemon's MAX_SESSIONS_PER_IP).
     /// </summary>
     public int MaxSessionsPerIP { get; set; } = Protocol.TnfsConstants.MAX_SESSIONS_PER_IP;
 
