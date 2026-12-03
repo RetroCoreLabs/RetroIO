@@ -124,6 +124,27 @@ public class TnfsReferenceLimitsTests
     }
 
     /// <summary>
+    /// READDIR and CLOSEDIR with data that is not exactly one handle byte are EBADF, as tnfsd's
+    /// tnfs_readdir and tnfs_closedir answer.
+    /// </summary>
+    [TestCase(TnfsConstants.TNFS_READDIR, 0)]
+    [TestCase(TnfsConstants.TNFS_READDIR, 2)]
+    [TestCase(TnfsConstants.TNFS_CLOSEDIR, 0)]
+    [TestCase(TnfsConstants.TNFS_CLOSEDIR, 2)]
+    public void ReadDirAndCloseDir_WithTheWrongLength_AreEbadf(byte command, int length)
+    {
+        TnfsMessage open = _directoryHandler.HandleOpenDir(OpenDir(_session.SessionId, "/test"));
+        byte[] data = new byte[length];
+        if (length > 0)
+            data[0] = open.Data.Span[0];
+
+        TnfsMessage request = Build(_session.SessionId, command, data);
+        TnfsMessage reply = command == TnfsConstants.TNFS_READDIR ? _directoryHandler.HandleReadDir(request) : _directoryHandler.HandleCloseDir(request);
+
+        Assert.That((TnfsReturnCode)reply.Header.Status, Is.EqualTo(TnfsReturnCode.EBADF));
+    }
+
+    /// <summary>
     /// An open with the append flag writes at the end of the file, as POSIX O_APPEND does in tnfsd.
     /// </summary>
     [Test]

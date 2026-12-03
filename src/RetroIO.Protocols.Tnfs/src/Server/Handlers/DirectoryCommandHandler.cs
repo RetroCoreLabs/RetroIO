@@ -223,10 +223,11 @@ public sealed class DirectoryCommandHandler
         }
 
         // Parse directory handle (1 byte)
-        if (request.Data.Length < 1)
+        // tnfsd (src/directory.c, tnfs_readdir) answers EBADF unless the data is exactly the one handle byte.
+        if (request.Data.Length != 1)
         {
             _logger.LogWarning("READDIR: Invalid packet size");
-            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EINVAL);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EBADF);
         }
 
         byte handle = request.Data.Span[0];
@@ -1096,10 +1097,11 @@ public sealed class DirectoryCommandHandler
         }
 
         // Parse directory handle (1 byte)
-        if (request.Data.Length < 1)
+        // tnfsd (src/directory.c, tnfs_closedir) answers EBADF unless the data is exactly the one handle byte.
+        if (request.Data.Length != 1)
         {
             _logger.LogWarning("CLOSEDIR: Invalid packet size");
-            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EINVAL);
+            return TnfsMessage.CreateResponse(request, TnfsReturnCode.EBADF);
         }
 
         byte handle = request.Data.Span[0];
