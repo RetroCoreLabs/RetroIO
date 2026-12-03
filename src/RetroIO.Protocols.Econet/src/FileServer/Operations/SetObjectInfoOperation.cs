@@ -75,25 +75,75 @@ public sealed class SetObjectInfoOperation : IFileServerOperation
         if (parameters.Length < 2)
             return FileServerReply.Error(FileServerErrors.BadPath, "Bad file name");
 
+        // RISC OS PRM, file server protocol, "Set object attributes" (function 19): byte 6 is the
+        // argument, then the values it sets, then the file name ended by CR. The values are as long
+        // as Read object information returns them: load 4, execute 4, attributes 1, date 2.
+        //  - 1 sets load, execute and attributes.
+        //  - 2 sets the load address, 3 the execute address, 4 the attributes.
+        //  - 5 sets the creation date.
+        // The canonical form (96) keeps the layout this server used before: the name first, then
+        // load, execute, length and access. No source for it has been read.
         byte command = parameters[0];
-        string path = AcornPath.ReadCrTerminatedString(parameters.Slice(1));
+        int valueBytes;
+        switch (command)
+        {
+            case 1:
+                valueBytes = 9;
+                break;
+            case 2:
+            case 3:
+                valueBytes = 4;
+                break;
+            case 4:
+                valueBytes = 1;
+                break;
+            case FileServerOpcodes.GetObjectInfoCanonical:
+                valueBytes = 0;
+                break;
+            default:
+                // 5 (creation date) is not kept by this server, and no other argument is listed.
+                return FileServerReply.Error(FileServerErrors.Unsupported, "Not supported");
+        }
+
+        if (parameters.Length < 1 + valueBytes + 1)
+            return FileServerReply.Error(FileServerErrors.BadPath, "Bad file name");
+
+        ReadOnlySpan<byte> values = parameters.Slice(1, valueBytes);
+        string path = AcornPath.ReadCrTerminatedString(parameters.Slice(1 + valueBytes));
         if (!context.Paths.TryResolve(session, path, call.FsRequest.ResolvedCwd(session, context.Configuration.ManyHandles), out string unixPath, out _, out _) ||
             !context.FileSystem.FileExists(session.Caller, unixPath))
         {
             return FileServerReply.Error(FileServerErrors.NotFound, "Not found");
         }
 
-        if (command == 2 || command == 5 || command == FileServerOpcodes.GetObjectInfoCanonical)
+        if (command == FileServerOpcodes.GetObjectInfoCanonical)
         {
             if (parameters.Length >= 12)
             {
-                uint load = (uint)(parameters[1] | (parameters[2] << 8) | (parameters[3] << 16) | (parameters[4] << 24));
-                uint exec = (uint)(parameters[5] | (parameters[6] << 8) | (parameters[7] << 16) | (parameters[8] << 24));
+                uint canonicalLoad = (uint)(parameters[1] | (parameters[2] << 8) | (parameters[3] << 16) | (parameters[4] << 24));
+                uint canonicalExec = (uint)(parameters[5] | (parameters[6] << 8) | (parameters[7] << 16) | (parameters[8] << 24));
                 // Bytes 9 to 11 are the length. They are skipped: the length of a file is the size of the file (no length is stored).
-                byte access = parameters.Length > 12 ? parameters[12] : context.Configuration.DefaultFilePerm;
-                AcornAttributeStore.WriteAttributes(context.FileSystem, session.Caller, unixPath, load, exec, access);
+                byte canonicalAccess = parameters.Length > 12 ? parameters[12] : context.Configuration.DefaultFilePerm;
+                AcornAttributeStore.WriteAttributes(context.FileSystem, session.Caller, unixPath, canonicalLoad, canonicalExec, canonicalAccess);
             }
+
+            return FileServerReply.Success();
         }
+
+        // Start from what the file has, so each argument changes only its own value.
+        AcornAttributeStore.TryReadAttributes(context.FileSystem, session.Caller, unixPath, out uint load, out uint exec, out _, out byte access);
+        if (command == 1 || command == 2)
+            load = (uint)(values[0] | (values[1] << 8) | (values[2] << 16) | (values[3] << 24));
+        if (command == 1)
+            exec = (uint)(values[4] | (values[5] << 8) | (values[6] << 16) | (values[7] << 24));
+        if (command == 3)
+            exec = (uint)(values[0] | (values[1] << 8) | (values[2] << 16) | (values[3] << 24));
+        if (command == 1)
+            access = values[8];
+        if (command == 4)
+            access = values[0];
+
+        AcornAttributeStore.WriteAttributes(context.FileSystem, session.Caller, unixPath, load, exec, access);
 
         return FileServerReply.Success();
     }
