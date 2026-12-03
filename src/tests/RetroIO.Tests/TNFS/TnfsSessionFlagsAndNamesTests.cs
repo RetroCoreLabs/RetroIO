@@ -352,7 +352,9 @@ public class TnfsSessionFlagsAndNamesTests
 
     /// <summary>
     /// READDIRX cuts a name of 300 characters to 255, as tnfsd does when it loads the list for READDIRX
-    /// (src/directory.c, strlcpy into MAX_FILENAME_LEN): 13 fixed bytes, 255 name bytes and a terminator.
+    /// (src/directory.c, _load_directory, strlcpy into MAX_FILENAME_LEN): the 4-byte reply header, 13 fixed
+    /// entry bytes, 255 name bytes and a terminator. The list is made by OPENDIRX, and READDIRX carries the
+    /// handle and a count (tnfs_readdirx).
     /// </summary>
     [Test]
     public void ReadDirX_LongName_IsCutTo255()
@@ -363,16 +365,18 @@ public class TnfsSessionFlagsAndNamesTests
         DirectoryCommandHandler dirs = new DirectoryCommandHandler(manager, NullLogger<DirectoryCommandHandler>.Instance, _mockFS);
         TnfsSession session = manager.CreateSession(IPAddress.Loopback, "/tmp/tnfs");
 
-        List<byte> openBody = new List<byte>(Encoding.ASCII.GetBytes("/test"));
+        // diropt, sortopt, maxresults (2), empty pattern, path.
+        List<byte> openBody = new List<byte> { 0, 0, 0, 0, 0 };
+        openBody.AddRange(Encoding.ASCII.GetBytes("/test"));
         openBody.Add(0x00);
-        TnfsMessage open = dirs.HandleOpenDir(Build(session.SessionId, TnfsConstants.TNFS_OPENDIR, openBody.ToArray()));
-        Assert.That((TnfsReturnCode)open.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS), "opendir");
+        TnfsMessage open = dirs.HandleOpenDirX(Build(session.SessionId, TnfsConstants.TNFS_OPENDIRX, openBody.ToArray()));
+        Assert.That((TnfsReturnCode)open.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS), "opendirx");
 
-        TnfsMessage read = dirs.HandleReadDirX(Build(session.SessionId, TnfsConstants.TNFS_READDIRX, new byte[] { open.Data.Span[0] }));
+        TnfsMessage read = dirs.HandleReadDirX(Build(session.SessionId, TnfsConstants.TNFS_READDIRX, new byte[] { open.Data.Span[0], 0 }));
 
         Assert.That((TnfsReturnCode)read.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS), "readdirx");
-        Assert.That(read.Data.Length, Is.EqualTo(13 + 255 + 1));
-        Assert.That(Encoding.ASCII.GetString(read.Data.Span.Slice(13, 255)), Is.EqualTo(name.Substring(0, 255)));
+        Assert.That(read.Data.Length, Is.EqualTo(4 + 13 + 255 + 1));
+        Assert.That(Encoding.ASCII.GetString(read.Data.Span.Slice(4 + 13, 255)), Is.EqualTo(name.Substring(0, 255)));
     }
 
     // ---- helpers ---------------------------------------------------------------------------------------------

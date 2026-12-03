@@ -267,56 +267,63 @@ public static class TnfsConstants
     public const int TCP_KA_COUNT = 60;
 
     // Directory Options (OPENDIRX)
+    // The values are those of tnfsd src/directory.h. Until 2026-12 the values here were in a different order
+    // (DIR_PATTERN 0x02, NO_SKIPHIDDEN 0x04, NO_SKIPSPECIAL 0x08, NO_FOLDERS 0x10, TRAVERSE 0x20), which did not
+    // match tnfsd or its protocol text.
     /// <summary>
-    /// OPENDIRX directory option flag, 0x01: no folders first.
+    /// OPENDIRX directory option flag, 0x01: do not put folders first; folders are sorted in with the files.
     /// </summary>
     public const byte TNFS_DIROPT_NO_FOLDERSFIRST = 0x01;
     /// <summary>
-    /// OPENDIRX directory option flag, 0x02: directory pattern.
+    /// OPENDIRX directory option flag, 0x02: do not skip hidden entries.
     /// </summary>
-    public const byte TNFS_DIROPT_DIR_PATTERN = 0x02;
+    public const byte TNFS_DIROPT_NO_SKIPHIDDEN = 0x02;
     /// <summary>
-    /// OPENDIRX directory option flag, 0x04: do not skip hidden entries.
+    /// OPENDIRX directory option flag, 0x04: do not skip special entries.
     /// </summary>
-    public const byte TNFS_DIROPT_NO_SKIPHIDDEN = 0x04;
+    public const byte TNFS_DIROPT_NO_SKIPSPECIAL = 0x04;
     /// <summary>
-    /// OPENDIRX directory option flag, 0x08: do not skip special entries.
+    /// OPENDIRX directory option flag, 0x08: the pattern applies to folders as well as files.
     /// </summary>
-    public const byte TNFS_DIROPT_NO_SKIPSPECIAL = 0x08;
+    public const byte TNFS_DIROPT_DIR_PATTERN = 0x08;
     /// <summary>
-    /// OPENDIRX directory option flag, 0x10: no folders.
+    /// OPENDIRX directory option flag, 0x10: list every sub-folder as well (not supported by this server; refused with ENOSYS).
     /// </summary>
-    public const byte TNFS_DIROPT_NO_FOLDERS = 0x10;
+    public const byte TNFS_DIROPT_TRAVERSE = 0x10;
     /// <summary>
-    /// OPENDIRX directory option flag, 0x20: traverse.
+    /// OPENDIRX directory option flag, 0x20: leave folders out.
     /// </summary>
-    public const byte TNFS_DIROPT_TRAVERSE = 0x20;
+    public const byte TNFS_DIROPT_NO_FOLDERS = 0x20;
 
     // Directory Sort Options (OPENDIRX)
+    // Bits, as in tnfsd src/directory.h. With neither SIZE nor MODIFIED the sort is by name. Until 2026-12 the
+    // values here were NONE 0x00, NAME 0x01, SIZE 0x02, MODIFIED 0x03, CASE 0x10, DESCENDING 0x20, which did not
+    // match tnfsd or its protocol text.
     /// <summary>
-    /// OPENDIRX sort option, 0x00: no sorting.
+    /// OPENDIRX sort option flag, 0x01: no sorting.
     /// </summary>
-    public const byte TNFS_DIRSORT_NONE = 0x00;
+    public const byte TNFS_DIRSORT_NONE = 0x01;
     /// <summary>
-    /// OPENDIRX sort option, 0x01: sort by name.
+    /// OPENDIRX sort by name, which has no bit of its own: it is the sort used when neither
+    /// <see cref="TNFS_DIRSORT_SIZE"/> nor <see cref="TNFS_DIRSORT_MODIFIED"/> is set, so its value is 0x00.
     /// </summary>
-    public const byte TNFS_DIRSORT_NAME = 0x01;
+    public const byte TNFS_DIRSORT_NAME = 0x00;
     /// <summary>
-    /// OPENDIRX sort option, 0x02: sort by size.
+    /// OPENDIRX sort option flag, 0x02: names are sorted case-sensitively.
     /// </summary>
-    public const byte TNFS_DIRSORT_SIZE = 0x02;
+    public const byte TNFS_DIRSORT_CASE = 0x02;
     /// <summary>
-    /// OPENDIRX sort option, 0x03: sort by modified time.
+    /// OPENDIRX sort option flag, 0x04: descending order.
     /// </summary>
-    public const byte TNFS_DIRSORT_MODIFIED = 0x03;
+    public const byte TNFS_DIRSORT_DESCENDING = 0x04;
     /// <summary>
-    /// OPENDIRX sort option flag, 0x10: case.
+    /// OPENDIRX sort option flag, 0x08: sort by modified time.
     /// </summary>
-    public const byte TNFS_DIRSORT_CASE = 0x10;
+    public const byte TNFS_DIRSORT_MODIFIED = 0x08;
     /// <summary>
-    /// OPENDIRX sort option flag, 0x20: descending order.
+    /// OPENDIRX sort option flag, 0x10: sort by size.
     /// </summary>
-    public const byte TNFS_DIRSORT_DESCENDING = 0x20;
+    public const byte TNFS_DIRSORT_SIZE = 0x10;
 
     // Directory Status Flags (READDIRX)
     /// <summary>

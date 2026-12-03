@@ -256,7 +256,8 @@ public struct DirectoryHandle
     public bool IsOpen { get; set; }
 
     /// <summary>
-    /// Is directory data loaded/cached?
+    /// True when OPENDIRX built the entry list (tnfsd's "loaded"). READDIRX answers only on such a handle; a
+    /// plain OPENDIR handle also holds a list, for READDIR, TELLDIR and SEEKDIR, but READDIRX answers EOF on it.
     /// </summary>
     public bool IsLoaded { get; set; }
 
@@ -286,23 +287,24 @@ public struct DirectoryHandle
     public DateTime OpenedAt { get; set; }
 
     /// <summary>
-    /// Cached directory entries (for READDIRX).
+    /// The entries of the folder, read when the handle was opened: every name for plain OPENDIR, the filtered
+    /// and sorted list for OPENDIRX. READDIR, READDIRX, TELLDIR and SEEKDIR all work on it.
     /// </summary>
     public DirectoryEntry[]? CachedEntries { get; set; }
 
     /// <summary>
-    /// Current read position in cached entries.
+    /// Index of the next entry in <see cref="CachedEntries"/>; the position TELLDIR gives and SEEKDIR sets.
     /// </summary>
     public int CurrentPosition { get; set; }
 
     /// <summary>
-    /// Directory enumerator (for standard READDIR).
+    /// Directory enumerator. The directory handler no longer sets it: READDIR reads <see cref="CachedEntries"/>.
     /// </summary>
     public IEnumerator<string>? Enumerator { get; set; }
 
     /// <summary>
     /// True when this handle lists the top folder of a session with <see cref="TnfsSession.Folders"/>:
-    /// the enumerator then gives the names of the folders shown there, not paths on the storage.
+    /// the entries are then the names of the folders shown there, not entries on the storage.
     /// </summary>
     public bool IsVirtualRoot { get; set; }
 
@@ -315,6 +317,7 @@ public struct DirectoryHandle
         Enumerator?.Dispose();
         Enumerator = null;
         IsVirtualRoot = false;
+        IsLoaded = false;
         CachedEntries = null;
         CurrentPosition = 0;
     }

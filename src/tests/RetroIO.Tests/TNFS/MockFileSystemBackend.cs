@@ -64,6 +64,12 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
     /// </summary>
     public DateTime FixedAccessTime { get; set; }
 
+    /// <summary>
+    /// Last write times for single files, by path. A file named here reports this time for all three times,
+    /// whatever FileTimesMode says, so a test can give files different times.
+    /// </summary>
+    public Dictionary<string, DateTime> WriteTimes { get; } = new Dictionary<string, DateTime>();
+
     public class MockEntry
     {
         public bool IsDirectory { get; set; }
@@ -229,6 +235,9 @@ public sealed class MockFileSystemBackend : IFileSystemBackend
         string normalized = NormalizePath(path);
         if (!_entries.TryGetValue(normalized, out MockEntry? entry) || entry.IsDirectory)
             return null;
+
+        if (WriteTimes.TryGetValue(normalized, out DateTime written))
+            return new BackendFileInfo(entry.Content.Length, written, written, written);
 
         // Same values the temp file written here used to give: the length, and the time of writing it.
         if (FileTimesMode == MockFileTimes.Unknown)
