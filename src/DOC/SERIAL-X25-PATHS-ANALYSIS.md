@@ -68,7 +68,11 @@ Extra for path C only: its serial settings allow 7 data bits and parity
 (`HdlcSerialSwitchPort.cs:173`-`:185`). Byte-stuffed HDLC needs all 8 bits of every byte, so a
 7-bit setting cannot carry it. **Not verified** whether anything uses 7 bits on purpose.
 
-**Does this match the hardware converter box?** **Not verified.** There is no document of the box
+**Does this match the hardware converter box?** Ronny, 2026-12-04: the box does the byte stuffing by the
+specification, so it decodes an escaped control byte and an unescaped one alike; whether the low bytes are
+escaped does not matter to the box. Escaping the control bytes matters only where a TCP or serial path in
+between might act on control codes (flow control characters, for example); there, escaping them keeps the
+frame intact. The older text below is kept for the record. **Not verified (before 2026-12-04).** There is no document of the box
 in this repository (search of `src` for converter notes found nothing). What would need checking
 against the box's manual or a capture: (1) that it takes 0x7E / 0x7D byte stuffing, not some other
 async framing; (2) whether it checks and strips the FCS-16 and makes its own CRC on the
@@ -276,7 +280,7 @@ found on the way, is in [SERIAL-X25-ONE-PATH-PLAN.md](SERIAL-X25-ONE-PATH-PLAN.m
    If yes, path A's protocol detection must be kept or moved.
 2. Should a serial line still appear in the link manager's list and LAPB status (management,
    monitor, CLI) after a merge?
-3. Is there a manual, a model name or a capture for the byte-stuffed-to-bit-stuffed hardware box?
+3. Answered 2026-12-04: the hardware box decodes byte stuffing by the specification, escaped low bytes or not.
    It decides whether it takes escaped bytes below 0x20 (A and B send them, C does not), what it
    does with the FCS, and which serial settings it needs.
 4. Should path C stay a separate switch port (recommended above), or be part of the same merge?
