@@ -6,6 +6,22 @@ changed or removed. This file only describes what is there, so Ronny can decide.
 Every statement below comes from the source, the git history or the tests, unless it is marked
 **not verified**.
 
+## The difference in one paragraph
+
+There are three pieces of code that run X.25 on a serial port. All three put the same kind of
+bytes on the wire: byte-stuffed HDLC (0x7E flag, 0x7D escape, 16-bit FCS), using the same HDLC
+code and the same LAPB code. None of them sends bit-stuffed HDLC. They differ in who owns them and
+how they are set up: **path A** (`SerialLink`) is the old general link, always X.25 DTE, never
+starts the link itself, and can also carry SINTRAN traffic; **path B** (`SerialLapbLink`) is the
+newer runtime line with a set role, a set "who starts", the DCE restart and 38 tests; **path C**
+(`HdlcSerialSwitchPort`) is a port of the X.25 switch, set up as a switch port. The one byte-level
+difference: paths A and B also escape every byte below 0x20 when sending, path C escapes only 0x7E
+and 0x7D. Any receiver that follows the byte-stuffing rule reads both.
+
+Ronny, 2026-12-03: byte-stuffed HDLC over serial stays supported, because it goes to a hardware
+box that turns it into bit-stuffed HDLC for real machines. No backward compatibility is needed
+(nothing has been released).
+
 ## The short version
 
 - There are two code paths that run X.25 over a serial port inside the X.25 runtime
@@ -21,9 +37,44 @@ Every statement below comes from the source, the git history or the tests, unles
 - Which path a serial line takes is decided by one test, `ProtocolRuntime.IsRunBySerialTransport`:
   a line with a complete `X25Link` block (role and "who sends the first SABM" both set) goes to
   path B; every other line goes to path A.
-- A third serial X.25 path exists outside the runtime: the switch port `HdlcSerialSwitchPort` in
-  `src/RetroIO.Protocols.X25.Switch/src/Ports/`. It is not part of the BUGS row, but it belongs in
-  the same decision (see "Open questions").
+- **Path C, the switch port:** `HdlcSerialSwitchPort` in
+  `src/RetroIO.Protocols.X25.Switch/src/Ports/` (added 2026-11-13 in `f0e8d77`), outside the
+  runtime. Ronny asked for it to be analysed with the other two.
+
+## What goes on the wire
+
+All three use `HdlcEncoder` / `HdlcDecoder` from `src/RetroIO.Hdlc` with the `X25` policy
+(`src/RetroIO.Hdlc/src/HdlcFramerOptions.cs:153`). That policy is:
+
+- flag `0x7E` (`HdlcFramerOptions.cs:49`), escape `0x7D` with the next byte XORed by `0x20`
+  (`HdlcFramerOptions.cs:54`, `:59`); transparency defaults to `OctetStuffed` (`:64`). Bit
+  stuffing exists as an enum value (`:34`) but the options refuse it (`:196`), and none of the
+  three paths asks for it;
+- FCS-16 on every frame (`UseFcs = true`, `:110`): reflected CRC-16-CCITT, generator `0x8408`,
+  good residue `0xF0B8` (`src/RetroIO.Hdlc/src/HdlcFcs.cs:19`, `:54`), as RFC 1662 appendix C;
+- largest frame 4105 bytes before stuffing (`HdlcFramerOptions.cs:159`).
+
+| Path | Code | Send: which bytes are escaped | Receive |
+|---|---|---|---|
+| A `SerialLink` | `src/RetroIO.Link/src/Links/HdlcFramer.cs:73` (`X25` with `DeliverCorruptFrames = true`), encode at `:204` | 0x7E, 0x7D and every byte below 0x20 (`SendAccm = AccmAllControlOctets`, `HdlcFramerOptions.cs:155`) | Any escaped byte is un-escaped (`src/RetroIO.Hdlc/src/HdlcDecoder.cs:273`, `:278`). Bad-FCS frames are passed up marked bad, then counted and dropped. |
+| B `SerialLapbLink` | `src/RetroIO.Protocols.X25.Runtime/src/Routing/SerialLapbLink.cs:74` (`X25` unchanged), decoder `:134`, encode `:407` | Same as A: 0x7E, 0x7D and every byte below 0x20 | Same decoder; bad FCS, runts and aborts dropped. |
+| C `HdlcSerialSwitchPort` | `src/RetroIO.Protocols.X25.Switch/src/Ports/HdlcSwitchPortBase.cs:109` (`X25` with `SendAccm = AccmNone`), encode `:993` | Only 0x7E and 0x7D (the X.25 clause 2.2.2.2 minimum; the comment at `:105` says this matches the C emulator) | Same decoder; bad FCS, runts, overlong and aborts dropped (`:900`, `:907`). |
+
+So all three send byte-stuffed (async) HDLC with FCS-16. A and B send the same bytes; C sends the
+same frames with fewer escapes. A receiver that applies the rule "0x7D means: XOR the next byte
+with 0x20" reads all three the same.
+
+Extra for path C only: its serial settings allow 7 data bits and parity
+(`HdlcSerialSwitchPort.cs:173`-`:185`). Byte-stuffed HDLC needs all 8 bits of every byte, so a
+7-bit setting cannot carry it. **Not verified** whether anything uses 7 bits on purpose.
+
+**Does this match the hardware converter box?** **Not verified.** There is no document of the box
+in this repository (search of `src` for converter notes found nothing). What would need checking
+against the box's manual or a capture: (1) that it takes 0x7E / 0x7D byte stuffing, not some other
+async framing; (2) whether it checks and strips the FCS-16 and makes its own CRC on the
+bit-stuffed side, or passes the FCS through; (3) whether it accepts escaped bytes below 0x20 (paths
+A and B send them; a box built to the RFC 1662 rule will, a box that only expects the X.25 minimum
+may not); (4) the serial speed, 8 data bits, no parity.
 
 ## Why each exists
 
@@ -105,10 +156,24 @@ the generated API pages (`RetroIO.Link.SerialLink.yml` and others).
    line, sends Restart Indication "Network operational" and runs T10 (X.25 4.6.5, 3.3.2, Table D.1).
 7. `Stop()` sends DISC if the link is set up and drops it without waiting (the line is closing).
 
+### Path C: `HdlcSerialSwitchPort`
+
+1. Built by the switch from a `PortConfig` (`SwitchPortFactory`); it opens the serial device
+   itself when the port starts and checks data bits, parity and stop bits.
+2. Framing, LAPB and X.25 live in `HdlcSwitchPortBase`, shared with the TCP switch port
+   `HdlcTcpSwitchPort`; only the line differs.
+3. LAPB is `LapbStation` (the same wrapper path A uses), primary unless the port is DCE
+   (`HdlcSwitchPortBase.cs:208`-`:209`). The X.25 side is DTE unless the port is DCE or between
+   networks (`:180`).
+4. If the device cannot be opened the port stops; if the line drops it tries again every
+   `RedialDelay` ms.
+5. Packets go to the switch's routing, not to the runtime's X.25 engines.
+
 ## What each can do that the other cannot
 
 | Point | Path A `SerialLink` | Path B `SerialLapbLink` |
 |---|---|---|
+| Bytes on the wire | Byte-stuffed HDLC, FCS-16, escapes 0x7E, 0x7D and all bytes below 0x20. | Same as A. |
 | HDLC framing and FCS | Shared HDLC engine through the `HdlcFramer` adapter. Bad FCS dropped. | Shared HDLC engine directly (`HdlcDecoder`, `HdlcFramerOptions.X25`). Bad FCS, runts, aborts dropped. |
 | Wrong-address frames | **Not verified** whether they are dropped; no address test in `SerialLink`. | Dropped and counted (2.3.5.3 e). |
 | LAPB engine | Shared `LapbLayer`, ITU, through `LapbStation`. | Shared `LapbLayer`, ITU, directly. |
@@ -130,6 +195,25 @@ the generated API pages (`RetroIO.Link.SerialLink.yml` and others).
 **Not verified:** whether any config file in use actually sets `X25Link`. A search of the JSON
 files under `src` found no `SerialInterfaces` or `X25Link` entries.
 
+Path C, `HdlcSerialSwitchPort`, on the same points:
+
+| Point | Path C `HdlcSerialSwitchPort` |
+|---|---|
+| Bytes on the wire | Byte-stuffed HDLC, FCS-16, escapes only 0x7E and 0x7D. |
+| HDLC framing and FCS | Shared HDLC engine directly; bad FCS, runts, overlong and aborted frames dropped and counted. |
+| LAPB engine | Shared `LapbLayer` through `LapbStation` (same wrapper as A). |
+| LAPB and X.25 role | From the port's `Mode` (DTE / DCE) and `BetweenNetworks`. |
+| Opens the port | Itself; reopens every `RedialDelay` ms after the device goes away. |
+| Line settings | Baud, data bits (7 or 8), parity, stop bits checked at start. |
+| X.25 engine | The switch's own, with the switch routing table; not the runtime's. |
+| Monitoring | `IMonitoredSwitchPort`, `GetLinkSnapshot` (link ups, resets, counters). |
+| Tests | `HdlcSerialSwitchPortTests` (11 `[Test]`/`[TestCase]` lines) and `SwitchPortFactoryTests`. |
+| Who uses it | A switch config port of the serial HDLC kind (`SwitchPortFactory.cs:69`). |
+
+Path C is not a copy of A or B: it is a switch port, and the switch has its own TCP twin
+(`HdlcTcpSwitchPort`) on the same base class. Merging it with the runtime paths would mean merging
+the switch and the runtime, which is a bigger question than this one.
+
 ## What merging would gain and what would be lost
 
 ### Merge into path B (drop `SerialLink` from the runtime)
@@ -144,9 +228,8 @@ Lost unless carried over:
 - The `ILink` / `ILapbCapable` view of the line: anything that lists links, reads LAPB state or
   injects frames through `LinkManager` would no longer see serial lines. **Not verified** which
   callers (management, CLI, monitor) depend on that for serial lines.
-- Config compatibility: a line that today works from the flat fields would need an `X25Link`
-  block, and `Role`/`InitiateLinkSetup` have no default by design, so old configs would stop
-  running X.25 until edited.
+- Config: a line set up from the flat fields would need an `X25Link` block. No old configs need
+  to keep working (Ronny, 2026-12-03: nothing released, no backward compatibility).
 - `SerialLink` itself is public in `RetroIO.Link` and may be used outside the runtime. **Not
   verified** (nothing in this repository other than the runtime and tests constructs it).
 
@@ -165,17 +248,22 @@ present, which is not obvious from the config.
 
 ## Recommendation
 
-Recommendation, not a decision: make **path B the one X.25 serial path**, but only after:
+Recommendation, not a decision: make **path B the one X.25 serial path in the runtime**, and leave
+**path C as the switch's serial port**. Before path A stops being used for X.25:
 
 1. Path B (or the runtime) can carry SINTRAN payloads on a serial line, or Ronny confirms nobody
    runs SINTRAN over a plain serial HDLC line in the runtime.
 2. The serial line shows up in the same link list and LAPB status that `LinkManager` gives for
    other links, or Ronny confirms that is not needed.
-3. Old configs without `X25Link` get a clear start-up error naming the missing role and set-up
-   choice (not a silent default, since X.25 does not decide them).
+3. A serial line with no `X25Link` block fails at start-up with a clear message naming the missing
+   role and set-up choice (no silent default; no old configs to keep, so no fallback to path A).
+4. All three paths keep byte-stuffed HDLC, as Ronny said. Choose one escape rule for sending (all
+   control bytes, as A and B, or only 0x7E/0x7D, as C) once the hardware box's needs are known, so
+   that every path sends what the box accepts.
 
 Reasons: path B is the one with the explicit X.25 rules and the tests that failed first; path A on a
-serial line can only be DTE and never starts the link itself.
+serial line can only be DTE and never starts the link itself. Path C already has a set role and its
+own tests, and belongs to the switch, not the runtime.
 
 ## Open questions for Ronny
 
@@ -183,9 +271,9 @@ serial line can only be DTE and never starts the link itself.
    If yes, path A's protocol detection must be kept or moved.
 2. Should a serial line still appear in the link manager's list and LAPB status (management,
    monitor, CLI) after a merge?
-3. An old config with no `X25Link` block: should it fail at start-up with a clear message, or keep
-   working on path A?
-4. Should the switch's `HdlcSerialSwitchPort` (a third serial X.25 path, added 2026-11-13 in
-   `f0e8d77`) be part of the same merge, or stay separate as a switch port?
+3. Is there a manual, a model name or a capture for the byte-stuffed-to-bit-stuffed hardware box?
+   It decides whether it takes escaped bytes below 0x20 (A and B send them, C does not), what it
+   does with the FCS, and which serial settings it needs.
+4. Should path C stay a separate switch port (recommended above), or be part of the same merge?
 5. Is `SerialLink` used by any program outside this repository? If so, it stays as a class even if
    the runtime stops using it.
