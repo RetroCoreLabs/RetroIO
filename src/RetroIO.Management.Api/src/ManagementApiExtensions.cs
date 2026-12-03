@@ -50,7 +50,8 @@ public static class ManagementApiExtensions
     /// endpoints return the log of the process that is actually serving.
     /// </param>
     /// <param name="maxLogEntries">
-    /// How many log entries the in-memory buffer keeps.
+    /// How many log entries the in-memory buffer keeps when server-settings.json does not exist. When the
+    /// file exists, its MaxLogEntries is used instead.
     /// </param>
     /// <param name="enableSwagger">
     /// Whether to register the Swagger/OpenAPI generator.
@@ -58,6 +59,11 @@ public static class ManagementApiExtensions
     /// <param name="tokenLifetime">
     /// How long an issued bearer token stays valid. Null means eight hours, long enough for a
     /// working day at the console without leaving a stolen token useful indefinitely.
+    /// </param>
+    /// <param name="serverSettingsFolder">
+    /// The folder server-settings.json is read from. Null means the per-user config folder
+    /// (<see cref="ServerSettingsFile.GetDefaultFolder"/>), the same one the settings page writes to.
+    /// Tests pass a temporary folder.
     /// </param>
     /// <returns>
     /// The same collection, for chaining.
@@ -67,11 +73,40 @@ public static class ManagementApiExtensions
         ILoggingBuilder loggingBuilder,
         int maxLogEntries = 1000,
         bool enableSwagger = true,
-        TimeSpan? tokenLifetime = null)
+        TimeSpan? tokenLifetime = null,
+        string? serverSettingsFolder = null)
     {
         // One buffer shared by the logging pipeline and the Logs controller. Registered as a
         // concrete singleton because LogsController takes the concrete type.
         InMemoryLogProvider logProvider = new InMemoryLogProvider(maxEntries: maxLogEntries);
+
+        // server-settings.json, which the settings page writes. When it exists its LogLevel and
+        // MaxLogEntries win over the host's count; when it does not, the buffer keeps the host's
+        // count at the level the settings page reports as the default (Information), so what the
+        // page shows is what the server does. A value in the file that cannot be used is reported
+        // on the console and the buffer keeps what it had, never a guess.
+        string settingsFolder = serverSettingsFolder ?? ServerSettingsFile.GetDefaultFolder();
+        ServerSettingsDto serverSettings;
+        if (ServerSettingsFile.Exists(settingsFolder))
+        {
+            serverSettings = ServerSettingsFile.Load(settingsFolder);
+        }
+        else
+        {
+            serverSettings = new ServerSettingsDto
+            {
+                AutoStart = false,
+                LogLevel = ServerSettingsFile.DefaultLogLevel,
+                MaxLogEntries = maxLogEntries
+            };
+        }
+
+        string? settingsProblem = ServerSettingsFile.Apply(serverSettings, logProvider);
+        if (settingsProblem != null)
+        {
+            Console.WriteLine(ServerSettingsFile.FileName + ": " + settingsProblem);
+        }
+
         services.AddSingleton(logProvider);
         loggingBuilder.AddProvider(logProvider);
 

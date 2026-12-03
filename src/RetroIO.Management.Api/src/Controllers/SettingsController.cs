@@ -7,6 +7,7 @@
 
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using RetroIO.Management.Api.Services;
 using RetroIO.Management.Contracts;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
@@ -28,6 +29,10 @@ public class SettingsController : ControllerBase
     // Econet settings are read from and written to the SAME file the server reads, in this folder.
     private readonly string _dataPath;
 
+    // The in-memory log buffer the Logs page reads. A change to the server settings' LogLevel or
+    // MaxLogEntries is applied to it at once. Null when the controller is made without one (some tests).
+    private readonly InMemoryLogProvider? _logProvider;
+
     /// <summary>
     /// Creates the controller. ASP.NET's DI calls this with only the logger, so settings land in
     /// the per-user config directory (see <see cref="GetConfigPath"/>).
@@ -45,8 +50,15 @@ public class SettingsController : ControllerBase
     /// real one (<see cref="PathHelper.GetRetroFSPath"/>). Tests MUST pass a temp directory, for the
     /// same reason as above.
     /// </param>
-    public SettingsController(ILogger<SettingsController> logger, string? configPath = null, string? dataPath = null)
+    /// <param name="logProvider">
+    /// The in-memory log buffer, so a change to LogLevel or MaxLogEntries takes effect at once. DI passes
+    /// the one <see cref="ManagementApiExtensions.AddRetroManagementApi"/> registered. Null means a change
+    /// is saved only.
+    /// </param>
+    public SettingsController(ILogger<SettingsController> logger, string? configPath = null, string? dataPath = null,
+        InMemoryLogProvider? logProvider = null)
     {
+        _logProvider = logProvider;
         _logger = logger;
         _configPath = configPath ?? GetConfigPath();
         _dataPath = dataPath ?? PathHelper.GetRetroFSPath();
@@ -176,6 +188,15 @@ public class SettingsController : ControllerBase
         try
         {
             var settings = LoadServerSettings();
+
+            // With no file yet, report what the log buffer is really doing (the host's count) rather
+            // than the file defaults.
+            if (_logProvider != null && !ServerSettingsFile.Exists(_configPath))
+            {
+                settings.LogLevel = _logProvider.MinimumLevel.ToString();
+                settings.MaxLogEntries = _logProvider.MaxEntries;
+            }
+
             return Ok(ApiResponse<ServerSettingsDto>.Ok(settings));
         }
         catch (Exception ex)
@@ -186,13 +207,26 @@ public class SettingsController : ControllerBase
     }
 
     /// <summary>
-    /// Update server settings
+    /// Update server settings (server-settings.json).
     /// </summary>
+    /// <remarks>
+    /// LogLevel (the lowest level the Logs page's in-memory buffer keeps) and MaxLogEntries (how many
+    /// entries it keeps) take effect at once, and are read again when the server starts. They do not
+    /// change the console or other log outputs. AutoStart is saved but nothing in the server uses it.
+    /// A LogLevel that is not a level name, or a MaxLogEntries below 1, is refused (400) and nothing is saved.
+    /// </remarks>
     [HttpPut("server")]
     public ActionResult<ApiResponse<ServerSettingsDto>> UpdateServerSettings([FromBody] UpdateServerSettingsRequest request)
     {
         try
         {
+            // Refused before anything is saved, so the file never holds a value the server cannot use.
+            string? problem = ServerSettingsFile.Validate(request.LogLevel, request.MaxLogEntries);
+            if (problem != null)
+            {
+                return BadRequest(ApiResponse<ServerSettingsDto>.Fail(problem));
+            }
+
             var settings = LoadServerSettings();
 
             if (request.AutoStart.HasValue) settings.AutoStart = request.AutoStart.Value;
@@ -200,6 +234,17 @@ public class SettingsController : ControllerBase
             if (request.MaxLogEntries.HasValue) settings.MaxLogEntries = request.MaxLogEntries.Value;
 
             SaveServerSettings(settings);
+
+            // LogLevel and MaxLogEntries take effect at once in the log buffer the Logs page reads.
+            // AutoStart is only saved: nothing in the server uses it (see ServerSettingsDto.AutoStart).
+            if (_logProvider != null)
+            {
+                string? notApplied = ServerSettingsFile.Apply(settings, _logProvider);
+                if (notApplied != null)
+                {
+                    _logger.LogWarning("Server settings saved but not all applied: {Problem}", notApplied);
+                }
+            }
 
             return Ok(ApiResponse<ServerSettingsDto>.Ok(settings, "Server settings updated successfully"));
         }
@@ -565,29 +610,12 @@ public class SettingsController : ControllerBase
 
     private ServerSettingsDto LoadServerSettings()
     {
-        var serverConfigPath = Path.Combine(_configPath, "server-settings.json");
-
-        if (!System.IO.File.Exists(serverConfigPath))
-        {
-            // Return defaults
-            return new ServerSettingsDto
-            {
-                AutoStart = false,
-                LogLevel = "Information",
-                MaxLogEntries = 1000
-            };
-        }
-
-        var json = System.IO.File.ReadAllText(serverConfigPath);
-        return JsonSerializer.Deserialize<ServerSettingsDto>(json) ?? new ServerSettingsDto();
+        return ServerSettingsFile.Load(_configPath);
     }
 
     private void SaveServerSettings(ServerSettingsDto settings)
     {
-        Directory.CreateDirectory(_configPath);
-        var serverConfigPath = Path.Combine(_configPath, "server-settings.json");
-        var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-        System.IO.File.WriteAllText(serverConfigPath, json);
+        ServerSettingsFile.Save(_configPath, settings);
     }
 
     private static string GetConfigPath()

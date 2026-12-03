@@ -1056,6 +1056,29 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<StartupSettingsDto, StartupSettingsDto>("update start-up settings", "/api/v1/startup", settings);
 
     /// <summary>
+    /// Gets the general server settings (server-settings.json): AutoStart, LogLevel and MaxLogEntries.
+    /// </summary>
+    /// <returns>
+    /// Settings envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<ServerSettingsDto>?> GetServerSettingsAsync() =>
+        GetAsync<ServerSettingsDto>("get server settings", "/api/v1/settings/server");
+
+    /// <summary>
+    /// Changes the general server settings. LogLevel and MaxLogEntries take effect at once, in the log
+    /// buffer the Logs page reads. AutoStart is saved but nothing in the server uses it yet.
+    /// </summary>
+    /// <param name="request">
+    /// The values to change; a property left null keeps its current value.
+    /// </param>
+    /// <returns>
+    /// The saved settings envelope, or null on failure. A log level that is not a level name, or a
+    /// MaxLogEntries below 1, is refused and nothing is saved.
+    /// </returns>
+    public Task<ApiResponse<ServerSettingsDto>?> UpdateServerSettingsAsync(UpdateServerSettingsRequest request) =>
+        PutAsync<UpdateServerSettingsRequest, ServerSettingsDto>("update server settings", "/api/v1/settings/server", request);
+
+    /// <summary>
     /// Moves today's files into the shared layout under the storage's one root, or lists the moves without
     /// making them (a dry run).
     /// </summary>

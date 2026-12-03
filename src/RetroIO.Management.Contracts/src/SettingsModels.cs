@@ -130,13 +130,19 @@ public class ServerSettingsDto
     /// <summary>
     /// Gets or sets whether the server starts automatically.
     /// </summary>
+    /// <remarks>
+    /// Saved, but nothing in the server reads it: what "start automatically" was meant to start is not
+    /// recorded anywhere (see BUGS.md). The protocol servers start with the host whatever this says.
+    /// </remarks>
     public bool AutoStart { get; set; }
     /// <summary>
-    /// Gets or sets the log level as text. The default is <c>Information</c>.
+    /// Gets or sets the lowest log level the management API's log buffer (the Logs page) keeps, as a
+    /// level name. The default is <c>Information</c>. It takes effect at once and at every start.
     /// </summary>
     public string LogLevel { get; set; } = "Information";
     /// <summary>
-    /// Gets or sets the maximum number of log entries kept.
+    /// Gets or sets how many entries the management API's log buffer (the Logs page) keeps. It takes
+    /// effect at once and at every start.
     /// </summary>
     public int MaxLogEntries { get; set; }
 }

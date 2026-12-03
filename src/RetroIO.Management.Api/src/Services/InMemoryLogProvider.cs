@@ -20,7 +20,10 @@ namespace RetroIO.Management.Api.Services;
 public class InMemoryLogProvider : ILoggerProvider
 {
     private readonly ConcurrentQueue<LogEntryDto> _logEntries = new();
-    private readonly int _maxEntries;
+    // How many entries are kept, and the lowest level that is kept. Both can be changed while the
+    // server runs, through server-settings.json and the management API (api/v1/settings/server).
+    private volatile int _maxEntries;
+    private volatile int _minimumLevel = (int)LogLevel.Trace;
 
     // Guards the pair "queue contents" and "how many entries were ever added", so a reader
     // always sees the two agree.
@@ -36,6 +39,58 @@ public class InMemoryLogProvider : ILoggerProvider
     public InMemoryLogProvider(int maxEntries = 1000)
     {
         _maxEntries = maxEntries;
+    }
+
+    /// <summary>
+    /// Gets or sets how many entries the buffer keeps. Lowering it drops the oldest entries at once.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The value is less than 1.
+    /// </exception>
+    public int MaxEntries
+    {
+        get
+        {
+            return _maxEntries;
+        }
+
+        set
+        {
+            if (value < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The log buffer must keep at least one entry.");
+            }
+
+            lock (_sync)
+            {
+                _maxEntries = value;
+                while (_logEntries.Count > _maxEntries)
+                {
+                    _logEntries.TryDequeue(out _);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the lowest level the buffer keeps. Entries below it are not stored. The default is
+    /// <see cref="LogLevel.Trace"/>, which keeps everything.
+    /// </summary>
+    /// <remarks>
+    /// This is the buffer the management API's Logs page reads. It does not change what the host's
+    /// other log outputs (the console, for example) write; those follow the host's own logging settings.
+    /// </remarks>
+    public LogLevel MinimumLevel
+    {
+        get
+        {
+            return (LogLevel)_minimumLevel;
+        }
+
+        set
+        {
+            _minimumLevel = (int)value;
+        }
     }
 
     /// <summary>
@@ -178,17 +233,18 @@ public class InMemoryLogger : ILogger
     }
 
     /// <summary>
-    /// Returns whether the level is enabled, which is true for every level.
+    /// Returns whether entries of a level are stored: the level is at or above the provider's
+    /// <see cref="InMemoryLogProvider.MinimumLevel"/>, and is not <see cref="LogLevel.None"/>.
     /// </summary>
     /// <param name="logLevel">
     /// The log level.
     /// </param>
     /// <returns>
-    /// Always true.
+    /// True when entries of this level are stored.
     /// </returns>
     public bool IsEnabled(LogLevel logLevel)
     {
-        return true;
+        return logLevel != LogLevel.None && logLevel >= _provider.MinimumLevel;
     }
 
     /// <summary>
