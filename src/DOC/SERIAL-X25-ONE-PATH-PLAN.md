@@ -360,3 +360,13 @@ line, and moving it is a separate choice.
 Suggestion: **do finding 1 (XOT header) first** as a warm-up: it is small, has tests, and fixes a
 known source of bugs. **Then option B**, in the order of steps above, with the RetroX25 dialog fix
 (step 5) brought forward if Ronny wants RetroX25 users on the tested path soon.
+
+## Ronny's answers (2026-12-03)
+
+1. Scope: **serial and TCP**. One component runs framing and LAPB over any byte stream, for the
+   runtime and the switch (option B, way 2 of question 1).
+2. Old code: **remove** the old link-manager serial link and the runtime's own serial LAPB class
+   once everything passes on the new component (step 6).
+3. Data bits: **8 data bits, no parity only**. Anything else is refused at start with the setting named.
+4. XOT header: **fix first**. The four hand-built copies use the shared encoder before the serial
+   work starts.
