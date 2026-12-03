@@ -68,8 +68,9 @@ namespace RetroIO.Storage.Ndfs.PropertyBags
                 throw new ArgumentNullException(nameof(json));
 
             var jsonDict = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json);
+            // The text "null" is valid JSON but holds no bag: it is damaged XAT JSON like any other.
             if (jsonDict == null)
-                throw new InvalidOperationException("Failed to deserialize XAT JSON");
+                throw new JsonException("The XAT JSON holds no object");
 
             var propertyBag = new Dictionary<string, object>();
 

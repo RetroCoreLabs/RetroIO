@@ -238,6 +238,17 @@ public sealed class AcornAttributeStoreOwnerTests
     }
 
     [Test]
+    public void XatRead_FileHoldingJsonNull_ReadsAsNoBagAndIsMovedToBad()
+    {
+        _fileSystem.AddFile("/disc/FILE.xat", Encoding.UTF8.GetBytes("null"));
+
+        IDictionary<string, object>? bag = XatSidecar.Read(_fileSystem, SystemSecurityContext.Instance, FilePath);
+
+        Assert.That(bag, Is.Null);
+        Assert.That(_fileSystem.FileExists(SystemSecurityContext.Instance, "/disc/FILE.xat.bad"), Is.True);
+    }
+
+    [Test]
     public void XatRead_EmptyFile_ReadsAsNoBagAndIsMovedToBad()
     {
         _fileSystem.AddFile("/disc/FILE.xat", new byte[0]);
