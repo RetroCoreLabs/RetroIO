@@ -231,12 +231,13 @@ namespace RetroIO.Protocols.X25.Switch
         public uint SerialBaud { get; set; } = 9600;
 
         /// <summary>
-        /// Serial data bits, 7 or 8 (HDLC-serial transport only). The default is 8.
+        /// Serial data bits (HDLC-serial transport only). The default is 8, and 8 is the only value the port takes.
         /// </summary>
         public int SerialDataBits { get; set; } = 8;
 
         /// <summary>
-        /// Serial parity: <c>none</c>, <c>odd</c> or <c>even</c> (HDLC-serial transport only). The default is <c>none</c>.
+        /// Serial parity (HDLC-serial transport only). The default is <c>none</c>, and <c>none</c> is the only value the
+        /// port takes.
         /// </summary>
         public string SerialParity { get; set; } = "none";
 
@@ -250,6 +251,29 @@ namespace RetroIO.Protocols.X25.Switch
         /// The default is <c>rtscts</c>, the same default the C emulator has.
         /// </summary>
         public string SerialFlow { get; set; } = "rtscts";
+
+        /// <summary>
+        /// Whether this end sends the first SABM when the serial line opens (<c>starts_link = yes</c>) or waits for the
+        /// peer's (<c>starts_link = no</c>). HDLC-serial transport only. Null until set; there is no default, and a
+        /// serial port without it is refused at start.
+        /// </summary>
+        /// <remarks>
+        /// X.25 2.4.4.1: "Either the DTE or the DCE may initiate data link set-up", so both are correct and which one a
+        /// line needs depends on the peer. Before this key the serial port always sent it.
+        /// </remarks>
+        public bool? HdlcStartsLink { get; set; }
+
+        /// <summary>
+        /// Whether the sender escapes every octet below 0x20 as well as the flag 0x7E and the escape 0x7D
+        /// (<c>escape_control = yes</c>), or only the flag and the escape (<c>escape_control = no</c>). HDLC-serial
+        /// transport only. Null until set; there is no default, and a serial port without it is refused at start.
+        /// </summary>
+        /// <remarks>
+        /// Both are byte stuffing by the specification and a receiver undoes either. Escaping the control octets only
+        /// matters where something on the path acts on control codes, such as flow-control characters. Before this
+        /// key the serial port escaped only the flag and the escape.
+        /// </remarks>
+        public bool? HdlcEscapeControlOctets { get; set; }
 
         /// <summary>
         /// LAPB T1, the retransmission and poll timer, in milliseconds (HDLC transports). Zero means the

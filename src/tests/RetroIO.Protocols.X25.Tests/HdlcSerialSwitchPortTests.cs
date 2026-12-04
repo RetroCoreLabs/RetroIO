@@ -251,6 +251,10 @@ namespace RetroIO.Protocols.X25.Tests
                 LciCount = 16,
                 DefaultWindowSize = 7,
                 LapbT1Ms = 500,
+
+                // What the serial port always did before these two keys existed (plan step 2 writes them in).
+                HdlcStartsLink = true,
+                HdlcEscapeControlOctets = false,
             };
         }
 
@@ -468,11 +472,36 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         /// <summary>
+        /// starts_link decides whether the port sends the first SABM when the line opens (X.25 2.4.4.1): with yes the
+        /// SABM is on the line as soon as Start returns, with no nothing is sent and the port waits for the peer.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void StartsLink_DecidesWhetherTheFirstSabmIsSent(bool startsLink)
+        {
+            using Ends e = new Ends();
+            PortConfig config = Config(1, PortMode.Dte);
+            config.HdlcStartsLink = startsLink;
+            e.Dte = new HdlcSerialSwitchPort(config, e.Rec.DteLog, e.Cable.OpenA);
+
+            Assert.That(e.Dte.Start(), Is.True, e.Rec.DteLog.All());
+
+            // The SABM goes out on the thread that attaches the line, inside Start, so there is nothing to wait for.
+            HdlcLinkSnapshot snapshot = e.Dte.GetLinkSnapshot();
+            Assert.That(snapshot.FramesOut, startsLink ? Is.EqualTo(1) : Is.EqualTo(0));
+            Assert.That(snapshot.LapbState, Is.EqualTo(startsLink ? "Connecting" : "Disconnected"));
+        }
+
+        /// <summary>
         /// Settings that cannot work are refused when the port is made, naming the port and the key.
         /// </summary>
         [TestCase("device", "", "needs 'device")]
         [TestCase("databits", "9", "databits")]
+        [TestCase("databits", "7", "databits = 7 is not usable (only 8)")]
         [TestCase("parity", "mark", "parity")]
+        [TestCase("parity", "even", "parity = even is not usable (only none)")]
+        [TestCase("starts_link", "", "needs 'starts_link = yes'")]
+        [TestCase("escape_control", "", "needs 'escape_control = yes'")]
         [TestCase("stopbits", "3", "stopbits")]
         [TestCase("flow", "xonxoff", "flow")]
         [TestCase("baud", "10", "baud")]
@@ -487,6 +516,8 @@ namespace RetroIO.Protocols.X25.Tests
                 case "stopbits": c.SerialStopBits = int.Parse(value); break;
                 case "flow": c.SerialFlow = value; break;
                 case "baud": c.SerialBaud = uint.Parse(value); break;
+                case "starts_link": c.HdlcStartsLink = null; break;
+                case "escape_control": c.HdlcEscapeControlOctets = null; break;
             }
 
             InvalidDataException ex = Assert.Throws<InvalidDataException>(() => new HdlcSerialSwitchPort(c))!;

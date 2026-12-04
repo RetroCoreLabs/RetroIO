@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Buffers;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Threading;
@@ -14,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RetroIO.Link;
 using RetroIO.Link.Hdlc;
+using RetroIO.Link.Lines;
 using RetroIO.Link.Lapb;
 using RetroIO.Link.Models;
 using RetroIO.Protocols.X25.Models;
@@ -36,16 +36,15 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// straight in TCP with a length header, no LAPB, and one TCP connection for each call.
     /// </para>
     /// <para><b>Layers, bottom to top</b></para>
-    /// <list type="number">
-    /// <item><description>The stream: <see cref="Stream"/> from a subclass. This class only reads and writes bytes.</description></item>
-    /// <item><description>HDLC framing: <see cref="HdlcEncoder"/> and <see cref="HdlcDecoder"/> from <c>RetroIO.Hdlc</c>.
-    /// A frame with a bad FCS is thrown away and counted; LAPB recovers it by its own timers.</description></item>
-    /// <item><description>LAPB: <see cref="LapbStation"/>, the same station every other link in RetroIO uses. This
-    /// class does not carry a second LAPB.</description></item>
-    /// <item><description>X.25: one <see cref="X25Layer"/> for the whole port (a trunk is one link, so there is one
-    /// packet layer, and the logical channel numbers on the wire are the channel numbers the engine uses; nothing is
-    /// renumbered).</description></item>
-    /// </list>
+    /// <para>
+    /// Layers, bottom to top:
+    ///  - The stream: <see cref="Stream"/> from a subclass. This class only reads and writes bytes.
+    ///  - HDLC framing and LAPB: one <see cref="HdlcLapbLine"/>, the same line the runtime's serial transport uses
+    ///    (src/DOC/SERIAL-X25-ONE-PATH-PLAN.md). A frame with a bad FCS, too short, aborted or with a wrong address is
+    ///    thrown away and counted; LAPB recovers it by its own timers. This class carries no framing or LAPB of its own.
+    ///  - X.25: one <see cref="X25Layer"/> for the whole port (a trunk is one link, so there is one packet layer, and the
+    ///    logical channel numbers on the wire are the channel numbers the engine uses; nothing is renumbered).
+    /// </para>
     /// <para><b>Roles</b></para>
     /// <para>
     /// <see cref="PortConfig.Mode"/> says DCE or DTE, as for the XOT port. DCE or DTE decides the LAPB address pair
@@ -66,13 +65,12 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// </para>
     /// <para><b>Threads and locks</b></para>
     /// <para>
-    /// The LAPB station has its own lock and its own timer thread, and raises its events inside that lock. If the
-    /// port handled those events at once it would take the one lock shared by every port (<see cref="PortLock"/>)
-    /// while holding the station's lock, and another port doing the opposite would wait for it in a circle. So
-    /// the station's events (information received, state changed, link reset) are only put in a queue, and the queue
-    /// is worked off by <c>Drain</c>, which takes the shared lock and holds no station lock. Drain runs from the
-    /// reader thread after each frame and from the 100 ms tick. The order of events is kept. Sending goes the
-    /// other way round (shared lock, then station lock), which is the safe order.
+    /// The line raises its events with its own lock released, but a send made under the one lock shared by every port
+    /// (<see cref="PortLock"/>) can raise them on that thread. So the line's events (packet received, link up or down,
+    /// link reset) are only put in a queue, and the queue is worked off by <c>Drain</c>, which takes the shared lock.
+    /// Drain runs from the reader thread after each read and from the 100 ms tick, which also gives the line its time
+    /// for T1, T2 and T3. The order of events is kept. Sending goes shared lock, then line lock, which is the safe
+    /// order.
     /// </para>
     /// <para><b>What a monitor reads</b></para>
     /// <para>
@@ -101,22 +99,12 @@ namespace RetroIO.Protocols.X25.Switch.Ports
 
         private const byte CallRequestType = 0x0B;
 
-        /// <summary>
-        /// The framing rules: 0x7E flags, only the flag and the escape octets are stuffed (as the C emulator
-        /// does, and the minimum X.25 clause 2.2.2.2 asks for), and a 16 bit FCS on every frame. A receiver
-        /// takes a stuffed control octet as well, so a peer that stuffs more is understood.
-        /// </summary>
-        private static readonly HdlcFramerOptions Framing = HdlcFramerOptions.X25 with
-        {
-            SendAccm = HdlcFramerOptions.AccmNone,
-        };
-
         private readonly object _sync = PortLock.Shared;
         private readonly object _writeSync = new object();
         private readonly PortConfig _config;
         private readonly ILogger _logger;
         private readonly X25Layer _layer;
-        private readonly LapbStation _station;
+        private readonly HdlcLapbLine _line;
         private readonly Timer _ticker;
         private readonly ConcurrentQueue<LinkEvent> _events = new ConcurrentQueue<LinkEvent>();
         private readonly string _mediumName;
@@ -140,8 +128,6 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         private long _lastLinkUpMs;
         private long _wireBytesIn;
         private long _wireBytesOut;
-        private long _fcsErrors;
-        private long _otherBadFrames;
         private string _lastError = string.Empty;
 
         /// <summary>
@@ -156,6 +142,14 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// <param name="mediumName">
         /// The word for the line in log lines and errors, for example <c>TCP</c> or <c>serial</c>.
         /// </param>
+        /// <param name="startsLink">
+        /// True when this end sends the SABM as soon as a line is attached (X.25 2.4.4.1). False when it waits for the
+        /// peer's SABM.
+        /// </param>
+        /// <param name="escapeControlOctets">
+        /// True to escape every octet below 0x20 as well as the flag and the escape when sending; false to escape only
+        /// the flag and the escape. A receiver takes both.
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="config"/> is null.
         /// </exception>
@@ -163,7 +157,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// Thrown when a LAPB value in the configuration cannot work (for example a window of 9, or T2 not less than T1).
         /// The message names the port and the value.
         /// </exception>
-        protected HdlcSwitchPortBase(PortConfig config, ILogger? logger, string mediumName)
+        protected HdlcSwitchPortBase(PortConfig config, ILogger? logger, string mediumName, bool startsLink, bool escapeControlOctets)
         {
             _config = config ?? throw new ArgumentNullException(nameof(config));
             _logger = logger ?? NullLogger.Instance;
@@ -205,24 +199,30 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             _layer.RestartOccurred += OnLayerRestart;
             _layer.RestartTimedOut += OnLayerRestartTimedOut;
 
-            _station = new LapbStation(_logger, "port" + config.Id, lapb.Window, lapb.N2, lapb.T1, lapb.T2, lapb.T3,
-                isPrimary: config.Mode != PortMode.Dce);
-            _station.DataReceived += (sender, info) => _events.Enqueue(new LinkEvent(LinkEventKind.Information, info, LapbState.Disconnected));
-            _station.StateChanged += (sender, e) => _events.Enqueue(new LinkEvent(LinkEventKind.State, null, e.NewState));
-            _station.LinkReset += (sender, e) => _events.Enqueue(new LinkEvent(LinkEventKind.LinkReset, null, LapbState.Disconnected));
-            _station.ErrorOccurred += (sender, reason) => _logger.LogError("Port {Id}: LAPB link failure: {Reason}", Id, reason);
-            _station.FrameToTransmit += OnStationFrame;
+            HdlcLapbLineOptions lineOptions = new HdlcLapbLineOptions(
+                config.Mode != PortMode.Dce ? HdlcLapbLineRole.Dte : HdlcLapbLineRole.Dce,
+                startsLink)
+            {
+                EscapeControlOctets = escapeControlOctets,
+                T1Ms = lapb.T1,
+                T2Ms = lapb.T2,
+                T3Ms = lapb.T3,
+                N2 = lapb.N2,
+                WindowSize = lapb.Window,
+
+                // A trunk sets its link up again by itself when N2 runs out, as the LAPB station it used before did.
+                ReestablishOnLinkFailure = true,
+            };
+
+            _line = new HdlcLapbLine(_logger, "port" + config.Id, lineOptions, WriteToLine);
+            _line.PacketReceived += (sender, packet) => _events.Enqueue(new LinkEvent(LinkEventKind.Information, packet, false));
+            _line.LinkStateChanged += (sender, up) => _events.Enqueue(new LinkEvent(LinkEventKind.State, null, up));
+            _line.LinkReset += (sender, e) => _events.Enqueue(new LinkEvent(LinkEventKind.LinkReset, null, false));
 
             _ticker = new Timer(OnTick, null, Timeout.Infinite, Timeout.Infinite);
         }
 
         // ------------------------------------------------------------------ what a subclass provides
-
-        /// <summary>
-        /// True when this end sends the SABM as soon as a stream is attached. A dialling end does; a listening
-        /// end waits for the peer's SABM. A serial line has no such difference, so both ends do.
-        /// </summary>
-        protected abstract bool SendsSabmOnConnect { get; }
 
         /// <summary>
         /// Test seam: called on the thread that attaches a line, just after the line's reader thread has started. A test
@@ -374,7 +374,8 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// </returns>
         public HdlcLinkSnapshot GetLinkSnapshot()
         {
-            LapbStatistics s = _station.GetStatistics();
+            LapbStatistics s = _line.GetStatistics();
+            HdlcStatistics framing = _line.HdlcStatistics;
             HdlcConnection? connection = _current;
             bool linkUp;
             lock (_sync)
@@ -384,7 +385,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
 
             return new HdlcLinkSnapshot(
                 medium: _mediumName,
-                lapbState: _station.State.ToString(),
+                lapbState: _line.State.ToString(),
                 lineOpen: connection != null && !connection.Closed,
                 linkUp: linkUp,
                 lastLinkUpMs: Interlocked.Read(ref _lastLinkUpMs),
@@ -398,8 +399,8 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 rejectsSent: s.RejectionsSent,
                 rejectsReceived: s.RejectionsReceived,
                 t1Timeouts: s.T1Timeouts,
-                fcsErrors: Interlocked.Read(ref _fcsErrors),
-                badFramesOther: Interlocked.Read(ref _otherBadFrames),
+                fcsErrors: framing.FcsErrors,
+                badFramesOther: framing.Runts + framing.Overlong + framing.Aborts + _line.InvalidAddressFrames,
                 wireBytesIn: Interlocked.Read(ref _wireBytesIn),
                 wireBytesOut: Interlocked.Read(ref _wireBytesOut));
         }
@@ -479,12 +480,12 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             _ticker.Change(Timeout.Infinite, Timeout.Infinite);
 
             HdlcConnection? current = _current;
-            if (current != null && !current.Closed && _station.State == LapbState.DataTransfer)
+            if (current != null && !current.Closed && _line.State == LapbState.DataTransfer)
             {
                 // Best effort: a peer that sees the DISC knows the link was ended on purpose.
                 try
                 {
-                    _station.Disconnect();
+                    _line.Stop();
                 }
                 catch (Exception)
                 {
@@ -514,7 +515,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         }
 
         /// <summary>
-        /// Stops the port and disposes its timer and its LAPB station.
+        /// Stops the port and disposes its timer and its line.
         /// </summary>
         public void Dispose()
         {
@@ -526,7 +527,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             _disposed = true;
             Stop();
             _ticker.Dispose();
-            _station.Dispose();
+            _line.Dispose();
         }
 
         /// <inheritdoc/>
@@ -818,8 +819,10 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 Id, _config.Mode, _config.Type, _mediumName, how, connection.Number,
                 failedBefore > 0 ? " after " + failedBefore + " failed try(s)" : string.Empty);
 
-            // Whatever the station held from an earlier line is gone with that line.
-            _station.Reset();
+            // Whatever the line held from an earlier line is gone with that line: link state, unsent frames, a half
+            // read frame.
+            _line.Reset();
+            Drain();
 
             connection.Reader = new Thread(() => ReadUntilClosed(connection))
             {
@@ -831,10 +834,9 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             // already on the line, the reader answered it and the link was up, and this thread then sent our SABM into that
             // link, which reset it, took it down again and cleared the calls placed in between. Now the peer's SABM always
             // finds ours outstanding, which is the crossing of X.25 2.4.4.5.1.
-            if (SendsSabmOnConnect)
-            {
-                _station.Connect();
-            }
+            // Sends the SABM when this end starts the link; otherwise waits for the peer's.
+            _line.Start();
+            Drain();
 
             connection.Reader.Start();
             ReaderStartedForTest?.Invoke();
@@ -866,50 +868,21 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             }
 
             CloseConnection(connection, reason);
-            connection.Decoder.Dispose();
         }
 
         /// <summary>
-        /// Takes bytes off the line: unstuffs them into frames, checks each FCS, and gives every good frame to LAPB.
+        /// Takes bytes off the line and gives them to the HDLC and LAPB line, then works off what it raised.
         /// </summary>
         private void ProcessBytes(HdlcConnection connection, byte[] buffer, int count)
         {
-            int offset = 0;
-            while (offset < count)
+            if (connection.Closed || !ReferenceEquals(_current, connection))
             {
-                HdlcDecodeStatus status = connection.Decoder.Decode(new ReadOnlySpan<byte>(buffer, offset, count - offset), out int consumed);
-                offset += consumed;
-
-                if (status == HdlcDecodeStatus.NeedMoreData)
-                {
-                    break;
-                }
-
-                if (status == HdlcDecodeStatus.FrameComplete)
-                {
-                    // The decoder hands the frame over with its FCS (two octets) on the end; LAPB gets address,
-                    // control and information.
-                    ReadOnlySpan<byte> frame = connection.Decoder.Frame;
-                    byte[] body = frame.Slice(0, frame.Length - 2).ToArray();
-                    _station.ReceiveFrame(body, body.Length);
-
-                    // The station's events were only queued while it held its lock; work them off now that
-                    // the lock is free (see the remarks on this class).
-                    Drain();
-                }
-                else if (status == HdlcDecodeStatus.BadFcs)
-                {
-                    // A damaged frame is dropped and counted. LAPB asks for it again (REJ) or its T1
-                    // runs out and it is sent again.
-                    Interlocked.Increment(ref _fcsErrors);
-                    _logger.LogDebug("Port {Id}: frame with a bad FCS dropped", Id);
-                }
-                else if (status == HdlcDecodeStatus.Runt || status == HdlcDecodeStatus.Overlong || status == HdlcDecodeStatus.Aborted)
-                {
-                    Interlocked.Increment(ref _otherBadFrames);
-                    _logger.LogDebug("Port {Id}: HDLC frame dropped ({Status})", Id, status);
-                }
+                // Bytes of a line that has been replaced must not reach the line state of the new one.
+                return;
             }
+
+            _line.Feed(buffer, count);
+            Drain();
         }
 
         private void CloseConnection(HdlcConnection connection, string reason)
@@ -939,7 +912,6 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 // Already closed.
             }
 
-            // The decoder is given back only when its reader thread has finished with it (see ReadUntilClosed).
             Interlocked.Exchange(ref _lastDisconnectedMs, Environment.TickCount64);
             Interlocked.Increment(ref _disconnects);
 
@@ -959,7 +931,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             {
                 // Nobody is there to answer, so nothing is sent; the link goes down at once and the circuits
                 // on it are cleared by the state event that follows.
-                _station.Reset();
+                _line.Reset();
                 Drain();
             }
         }
@@ -974,35 +946,34 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         }
 
         /// <summary>
-        /// Writes one LAPB frame to the line: HDLC framing and FCS around it. Called by the station, with the
-        /// station's lock held.
+        /// Writes one framed HDLC frame (flags, stuffing and FCS already added by the line) to the current stream.
+        /// Called by the line with its own lock released.
         /// </summary>
-        private void OnStationFrame(object? sender, LapbFrameEventArgs e)
+        /// <returns>
+        /// True when the bytes were written; false when there is no line or the write failed.
+        /// </returns>
+        private bool WriteToLine(byte[] frame)
         {
             HdlcConnection? connection = _current;
             if (connection == null || connection.Closed)
             {
-                return;
+                return false;
             }
 
-            ReadOnlySpan<byte> body = new ReadOnlySpan<byte>(e.FrameData, 0, e.Length);
-            int max = HdlcEncoder.GetMaxEncodedLength(body.Length);
-            byte[] rented = ArrayPool<byte>.Shared.Rent(max);
             try
             {
-                int written = HdlcEncoder.Encode(body, rented, Framing);
                 lock (_writeSync)
                 {
-                    connection.Stream.Write(rented, 0, written);
+                    connection.Stream.Write(frame, 0, frame.Length);
                     connection.Stream.Flush();
                 }
 
-                Interlocked.Add(ref _wireBytesOut, written);
+                Interlocked.Add(ref _wireBytesOut, frame.Length);
+                return true;
             }
             catch (Exception ex)
             {
                 // Closing the stream makes the reader thread's read return, and that thread does the tidying up.
-                // Doing it here would change the station's state in the middle of its own callback.
                 _logger.LogDebug("Port {Id}: write failed ({Reason}); the line is being closed", Id, ex.Message);
                 try
                 {
@@ -1012,18 +983,15 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 {
                     // Already closed.
                 }
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(rented);
+
+                return false;
             }
         }
 
         // ------------------------------------------------------------------ the event queue
 
         /// <summary>
-        /// Works off what the LAPB station has queued: information frames, state changes, link resets. Takes the
-        /// shared port lock and holds no station lock.
+        /// Works off what the line has queued: packets, link up or down, link resets. Takes the shared port lock.
         /// </summary>
         private void Drain()
         {
@@ -1037,7 +1005,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                             HandleInformation(ev.Data!);
                             break;
                         case LinkEventKind.State:
-                            HandleState(ev.State);
+                            HandleState(ev.Up);
                             break;
                         case LinkEventKind.LinkReset:
                             HandleLinkReset();
@@ -1069,9 +1037,9 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             _layer.ProcessPacket(packet);
         }
 
-        private void HandleState(LapbState state)
+        private void HandleState(bool up)
         {
-            if (state == LapbState.DataTransfer)
+            if (up)
             {
                 if (_linkUp)
                 {
@@ -1101,7 +1069,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
 
             _linkUp = false;
             _logger.LogWarning("Port {Id} ({Mode} {Type}, HDLC over {Medium}): LAPB link down (state {State}); every call on it is cleared",
-                Id, _config.Mode, _config.Type, _mediumName, state);
+                Id, _config.Mode, _config.Type, _mediumName, _line.State);
             AbortAllCircuits();
             StateChanged?.Invoke(this, false);
             StateChanged?.Invoke(this, _active);
@@ -1112,7 +1080,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             // A reset throws away every frame in flight. If the link is still up after it (the peer sent a SABM
             // on a connected link) the packet layer has lost packets and has to restart. If the reset took the
             // link down (our own re-establish), the state events that follow do the work.
-            if (!_linkUp || _station.State != LapbState.DataTransfer)
+            if (!_linkUp || _line.State != LapbState.DataTransfer)
             {
                 return;
             }
@@ -1162,6 +1130,8 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         {
             try
             {
+                // T1, T2 and T3 of the LAPB line first, then the packet layer's timers.
+                _line.Tick();
                 lock (_sync)
                 {
                     _layer.Tick(Environment.TickCount64);
@@ -1185,7 +1155,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             }
 
             byte[] onWire = packet.ToArray();
-            if (!_station.SendData(onWire))
+            if (!_line.SendPacket(onWire))
             {
                 return X25SendResult.LinkDown;
             }
@@ -1273,18 +1243,21 @@ namespace RetroIO.Protocols.X25.Switch.Ports
 
         private readonly struct LinkEvent
         {
-            public LinkEvent(LinkEventKind kind, byte[]? data, LapbState state)
+            public LinkEvent(LinkEventKind kind, byte[]? data, bool up)
             {
                 Kind = kind;
                 Data = data;
-                State = state;
+                Up = up;
             }
 
             public LinkEventKind Kind { get; }
 
             public byte[]? Data { get; }
 
-            public LapbState State { get; }
+            /// <summary>
+            /// For a state event: true when the link came up, false when it went down.
+            /// </summary>
+            public bool Up { get; }
         }
 
         /// <summary>
@@ -1296,14 +1269,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             {
                 Number = number;
                 Stream = stream;
-                Decoder = new HdlcDecoder(Framing);
             }
-
-            /// <summary>
-            /// Gets the framing state of this line's byte stream. Each line has its own, so the bytes of a new
-            /// connection never meet the half frame of the old one.
-            /// </summary>
-            public HdlcDecoder Decoder { get; }
 
             public int Number { get; }
 

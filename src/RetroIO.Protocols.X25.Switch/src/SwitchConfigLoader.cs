@@ -182,6 +182,8 @@ namespace RetroIO.Protocols.X25.Switch
                 pc.SerialParity = ini.GetString(section, "parity", "none");
                 pc.SerialStopBits = ini.GetInt(section, "stopbits", 1);
                 pc.SerialFlow = ini.GetString(section, "flow", "rtscts");
+                pc.HdlcStartsLink = ReadYesNoOrUnset(ini, section, "starts_link");
+                pc.HdlcEscapeControlOctets = ReadYesNoOrUnset(ini, section, "escape_control");
                 pc.LapbT1Ms = ini.GetInt(section, "lapb_t1", 0);
                 pc.LapbT2Ms = ini.GetInt(section, "lapb_t2", 0);
                 pc.LapbT3Ms = ini.GetInt(section, "lapb_t3", 0);
@@ -853,6 +855,19 @@ namespace RetroIO.Protocols.X25.Switch
                 default:
                     throw new InvalidDataException("[" + section + "] " + key + " = " + value + " is not yes or no");
             }
+        }
+
+        // yes/no for a setting that has no default: a key that is left out or left empty stays unset (null), so the part that needs it
+        // can refuse to start and name the key. Anything else than yes or no is refused here.
+        private static bool? ReadYesNoOrUnset(IniConfig ini, string section, string key)
+        {
+            string? value = ini.Get(section, key);
+            if (string.IsNullOrEmpty(value))
+            {
+                return null;
+            }
+
+            return ReadYesNo(ini, section, key);
         }
 
         private static void LoadUsers(IniConfig ini, SwitchConfig sw)

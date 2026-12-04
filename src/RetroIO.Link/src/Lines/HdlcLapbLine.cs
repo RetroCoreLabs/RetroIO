@@ -10,6 +10,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using RetroIO.Link.Hdlc;
+using RetroIO.Link.Lapb;
+using RetroIO.Link.Models;
 using RetroIO.Protocols.Xmsg.Hdlc;
 using RetroIO.Protocols.Xmsg.Live;
 
@@ -76,6 +78,11 @@ namespace RetroIO.Link.Lines
         private readonly Queue<byte[]> _outbox = new Queue<byte[]>();
         private readonly Queue<byte[]> _inbox = new Queue<byte[]>();
         private readonly Queue<bool> _stateEvents = new Queue<bool>();
+        private readonly LapbStatistics _statistics = new LapbStatistics();
+        private readonly Queue<FrameNote> _frameEvents = new Queue<FrameNote>();
+        private readonly Queue<LapbStateChangedEventArgs> _lapbStateEvents = new Queue<LapbStateChangedEventArgs>();
+        private LapbState _lastMapped = LapbState.Disconnected;
+        private int _linkResetsToRaise;
         private bool _flushing;
         private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
         private bool _lastUp;
@@ -133,6 +140,8 @@ namespace RetroIO.Link.Lines
             _lapb.OnTransmit += OnLapbTransmit;
             _lapb.OnInformation += OnLapbInformation;
             _lapb.OnLinkFailure += OnLapbLinkFailure;
+            _lapb.OnLinkReset += OnLapbLinkReset;
+            _statistics.WindowSize = options.ToLapbOptions().WindowSize;
 
             // The decoder drops frames with a bad FCS, runts and aborts, as clause 2.3.5.3 requires
             // (DeliverCorruptFrames is off by default).
@@ -149,6 +158,47 @@ namespace RetroIO.Link.Lines
         /// usable. Raised with no lock held.
         /// </summary>
         public event EventHandler<bool>? LinkStateChanged;
+
+        /// <summary>
+        /// Raised when LAPB reset the link: the sequence numbers went back to zero and the frames in flight
+        /// were lost, for example because the peer sent a SABM on a link that was already set up. The link
+        /// may still be up after it, in which case the packet layer has lost packets and must restart
+        /// (X.25 4.6.2). Raised with no lock held.
+        /// </summary>
+        public event EventHandler? LinkReset;
+
+        /// <summary>
+        /// Raised with each LAPB frame (address, control and information, no FCS) that the line took off the wire
+        /// with a good FCS and a good address, or that was given to <see cref="InjectFrame"/>. For frame views and
+        /// packet histories. Raised with no lock held.
+        /// </summary>
+        public event EventHandler<LapbFrameEventArgs>? FrameReceived;
+
+        /// <summary>
+        /// Raised with each LAPB frame (address, control and information, no FCS) handed to the line for sending.
+        /// Raised with no lock held.
+        /// </summary>
+        public event EventHandler<LapbFrameEventArgs>? FrameTransmitted;
+
+        /// <summary>
+        /// Raised when <see cref="State"/> moves, with the old and the new state. Raised with no lock held.
+        /// </summary>
+        public event EventHandler<LapbStateChangedEventArgs>? LapbStateChanged;
+
+        /// <summary>
+        /// The link state in the three-state view of the link layer: disconnected, connecting (a SABM is out
+        /// and not yet answered, or crossing SABMs are not settled), data transfer, or disconnecting.
+        /// </summary>
+        public LapbState State
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return MapState();
+                }
+            }
+        }
 
         /// <summary>
         /// True when the data link is set up in both directions and packets can be sent.
@@ -193,6 +243,187 @@ namespace RetroIO.Link.Lines
                     return _decoder.Statistics;
                 }
             }
+        }
+
+        /// <summary>
+        /// The LAPB counters and the sequence variables V(S), V(R) and V(A), as a copy.
+        /// </summary>
+        /// <returns>
+        /// A new object holding the values at this moment.
+        /// </returns>
+        public LapbStatistics GetStatistics()
+        {
+            lock (_gate)
+            {
+                return new LapbStatistics
+                {
+                    VS = (byte)_lapb.SendVariable,
+                    VR = (byte)_lapb.ReceiveVariable,
+                    VA = (byte)_lapb.AcknowledgeVariable,
+                    WindowSize = _statistics.WindowSize,
+                    UnackedFrameCount = _lapb.Outstanding,
+                    IFramesSent = _statistics.IFramesSent,
+                    IFramesReceived = _statistics.IFramesReceived,
+                    SFramesSent = _statistics.SFramesSent,
+                    SFramesReceived = _statistics.SFramesReceived,
+                    UFramesSent = _statistics.UFramesSent,
+                    UFramesReceived = _statistics.UFramesReceived,
+                    Retransmissions = _lapb.Retransmissions,
+                    RejectionsSent = _lapb.RejectionsSent,
+                    RejectionsReceived = _lapb.RejectionsReceived,
+                    T1Timeouts = _lapb.T1Timeouts,
+                    T2Timeouts = _lapb.T2Timeouts,
+                    LinkResets = _lapb.LinkResets,
+                };
+            }
+        }
+
+        /// <summary>
+        /// Sets the frame counters, the LAPB counters and the HDLC decoder counters back to zero. The link state and
+        /// the sequence variables are not touched, so this can be called while the link is up.
+        /// </summary>
+        public void ResetStatistics()
+        {
+            lock (_gate)
+            {
+                _lapb.ResetCounters();
+                _decoder.ResetStatistics();
+                _statistics.IFramesSent = 0;
+                _statistics.IFramesReceived = 0;
+                _statistics.SFramesSent = 0;
+                _statistics.SFramesReceived = 0;
+                _statistics.UFramesSent = 0;
+                _statistics.UFramesReceived = 0;
+                System.Threading.Interlocked.Exchange(ref _invalidAddressFrames, 0);
+            }
+        }
+
+        /// <summary>
+        /// Drops the link to disconnected without telling the peer, throws away the frames not yet written
+        /// and any half frame read so far. Used when the line under it went away or was replaced by a new
+        /// one, so nothing from the old line reaches the new one. The counters are kept.
+        /// </summary>
+        public void Reset()
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _lapb.ForceDisconnected();
+                _outbox.Clear();
+                _decoder.Reset();
+                NoteStateChange();
+            }
+
+            Flush();
+        }
+
+        /// <summary>
+        /// Sends a SABM now to set the link up (X.25 2.4.4.1), whatever the options say about who starts. For a caller
+        /// that sets the link up on its own command rather than when the line opens.
+        /// </summary>
+        public void Connect()
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _lapb.Connect(_clock());
+                NoteStateChange();
+            }
+
+            Flush();
+        }
+
+        /// <summary>
+        /// Sends a DISC to end the link (X.25 2.4.4.3) and waits for the peer's answer as LAPB does; unlike
+        /// <see cref="Stop"/> it does not drop the link at once, because the line stays open.
+        /// </summary>
+        public void Disconnect()
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _lapb.Disconnect(_clock());
+                NoteStateChange();
+            }
+
+            Flush();
+        }
+
+        /// <summary>
+        /// Handles one LAPB frame (address, control and information, no FCS) as if it had come off the wire with a
+        /// good FCS. For tests and tools.
+        /// </summary>
+        /// <param name="frame">
+        /// The frame.
+        /// </param>
+        /// <param name="length">
+        /// How many octets of <paramref name="frame"/> are the frame.
+        /// </param>
+        public void InjectFrame(byte[] frame, int length)
+        {
+            if (frame == null || length < 2 || length > frame.Length)
+            {
+                _logger.LogWarning("HdlcLapbLine[{Name}]: injected frame too short, not used", _name);
+                return;
+            }
+
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                HandleBody(new ReadOnlySpan<byte>(frame, 0, length));
+                NoteStateChange();
+            }
+
+            Flush();
+        }
+
+        /// <summary>
+        /// Writes one LAPB frame (address, control and information, no FCS) to the line as it is, with framing and
+        /// FCS added, outside the LAPB state machine. For tests and tools: LAPB does not know the frame was sent.
+        /// </summary>
+        /// <param name="frame">
+        /// The frame.
+        /// </param>
+        /// <param name="length">
+        /// How many octets of <paramref name="frame"/> are the frame.
+        /// </param>
+        public void SendFrame(byte[] frame, int length)
+        {
+            if (frame == null || length < 2 || length > frame.Length)
+            {
+                _logger.LogWarning("HdlcLapbLine[{Name}]: frame to send too short, not sent", _name);
+                return;
+            }
+
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                byte[] copy = new byte[length];
+                Array.Copy(frame, 0, copy, 0, length);
+                QueueForWire(copy);
+            }
+
+            Flush();
         }
 
         /// <summary>
@@ -401,7 +632,28 @@ namespace RetroIO.Link.Lines
                 return;
             }
 
-            LapbFrame frame = new LapbFrame(frameWithFcs.Slice(0, bodyLength).ToArray());
+            HandleBody(frameWithFcs.Slice(0, bodyLength));
+        }
+
+        /// <summary>
+        /// Gives one frame with a good address (address, control, information) to LAPB. Called with the lock held.
+        /// </summary>
+        private void HandleBody(ReadOnlySpan<byte> body)
+        {
+            byte[] bytes = body.ToArray();
+            LapbFrame frame;
+            try
+            {
+                frame = new LapbFrame(bytes);
+            }
+            catch (ArgumentException ex)
+            {
+                _logger.LogDebug("HdlcLapbLine[{Name}]: frame LAPB cannot read dropped: {Reason}", _name, ex.Message);
+                return;
+            }
+
+            CountFrame(bytes[1], received: true);
+            _frameEvents.Enqueue(new FrameNote(bytes, received: true));
             _lapb.OnFrameReceived(frame, _clock());
         }
 
@@ -409,6 +661,16 @@ namespace RetroIO.Link.Lines
         {
             // Called from inside the layer, so only queued here. The FCS and the flags are added by
             // the encoder (X.25 2.2.7.4 and 2.2.1).
+            CountFrame(lapbBody.Length > 1 ? lapbBody[1] : (byte)0, received: false);
+            QueueForWire(lapbBody);
+        }
+
+        /// <summary>
+        /// Frames one LAPB frame and queues it for the line, and queues the frame event. Called with the lock held.
+        /// </summary>
+        private void QueueForWire(byte[] lapbBody)
+        {
+            _frameEvents.Enqueue(new FrameNote(lapbBody, received: false));
             _outbox.Enqueue(HdlcEncoder.Encode(lapbBody, _framing));
         }
 
@@ -422,12 +684,61 @@ namespace RetroIO.Link.Lines
             _logger.LogWarning("HdlcLapbLine[{Name}]: data link failed: {Reason}", _name, reason);
         }
 
+        private void OnLapbLinkReset()
+        {
+            _logger.LogWarning("HdlcLapbLine[{Name}]: link reset (sequence numbers back to zero, frames in flight lost)", _name);
+            _linkResetsToRaise++;
+        }
+
+        private void CountFrame(byte control, bool received)
+        {
+            LapbFrameType type = LapbFrameUtils.DetectFrameType(control);
+            if (type == LapbFrameType.Information)
+            {
+                if (received) { _statistics.IFramesReceived++; } else { _statistics.IFramesSent++; }
+            }
+            else if (type == LapbFrameType.Supervisory)
+            {
+                if (received) { _statistics.SFramesReceived++; } else { _statistics.SFramesSent++; }
+            }
+            else
+            {
+                if (received) { _statistics.UFramesReceived++; } else { _statistics.UFramesSent++; }
+            }
+        }
+
+        /// <summary>
+        /// Maps the layer's state onto the link layer's three-state view. Called with the lock held.
+        /// </summary>
+        /// <remarks>
+        /// Connected is not yet data transfer while our own SABM still waits for its UA (the layer's IsUp).
+        /// X.25 2.4.5.11.1: with crossing SABMs a station enters information transfer on the UA to its SABM
+        /// or when T1 runs out. The switch's LAPB station maps it the same way.
+        /// </remarks>
+        private LapbState MapState()
+        {
+            return _lapb.State switch
+            {
+                LapbLayerState.Connected => _lapb.IsUp ? LapbState.DataTransfer : LapbState.Connecting,
+                LapbLayerState.SabmSent => LapbState.Connecting,
+                LapbLayerState.DiscSent => LapbState.Disconnecting,
+                _ => LapbState.Disconnected,
+            };
+        }
+
         /// <summary>
         /// Queues a link state event when <see cref="LapbLayer.IsUp"/> changed since the last look.
         /// Called with the lock held after every step that can change it.
         /// </summary>
         private void NoteStateChange()
         {
+            LapbState mapped = MapState();
+            if (mapped != _lastMapped)
+            {
+                _lapbStateEvents.Enqueue(new LapbStateChangedEventArgs { OldState = _lastMapped, NewState = mapped });
+                _lastMapped = mapped;
+            }
+
             bool up = _lapb.IsUp;
             if (up != _lastUp)
             {
@@ -470,6 +781,9 @@ namespace RetroIO.Link.Lines
                     byte[]? packet = null;
                     bool hasState = false;
                     bool state = false;
+                    bool linkReset = false;
+                    LapbStateChangedEventArgs? lapbState = null;
+                    FrameNote? frameNote = null;
 
                     lock (_gate)
                     {
@@ -477,6 +791,19 @@ namespace RetroIO.Link.Lines
                         {
                             hasState = true;
                             state = _stateEvents.Dequeue();
+                        }
+                        else if (_lapbStateEvents.Count > 0)
+                        {
+                            lapbState = _lapbStateEvents.Dequeue();
+                        }
+                        else if (_linkResetsToRaise > 0)
+                        {
+                            _linkResetsToRaise--;
+                            linkReset = true;
+                        }
+                        else if (_frameEvents.Count > 0)
+                        {
+                            frameNote = _frameEvents.Dequeue();
                         }
                         else if (_inbox.Count > 0)
                         {
@@ -496,6 +823,34 @@ namespace RetroIO.Link.Lines
                     if (hasState)
                     {
                         Raise(LinkStateChanged, state);
+                    }
+                    else if (lapbState != null)
+                    {
+                        Raise(LapbStateChanged, lapbState);
+                    }
+                    else if (frameNote != null)
+                    {
+                        EventHandler<LapbFrameEventArgs>? frameHandler = frameNote.Received ? FrameReceived : FrameTransmitted;
+                        if (frameHandler != null)
+                        {
+                            Raise(frameHandler, LapbStation.Describe(frameNote.Body, frameNote.Body.Length,
+                                frameNote.Received ? FrameDirection.Receive : FrameDirection.Transmit));
+                        }
+                    }
+                    else if (linkReset)
+                    {
+                        EventHandler? handler = LinkReset;
+                        if (handler != null)
+                        {
+                            try
+                            {
+                                handler(this, EventArgs.Empty);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogError(ex, "HdlcLapbLine[{Name}]: a link reset handler threw", _name);
+                            }
+                        }
                     }
                     else if (packet != null)
                     {
@@ -548,6 +903,22 @@ namespace RetroIO.Link.Lines
                 // A handler that throws must not stop the read thread of the serial port.
                 _logger.LogError(ex, "HdlcLapbLine[{Name}]: an event handler threw", _name);
             }
+        }
+
+        /// <summary>
+        /// One frame waiting to be shown to the frame listeners.
+        /// </summary>
+        private sealed class FrameNote
+        {
+            public FrameNote(byte[] body, bool received)
+            {
+                Body = body;
+                Received = received;
+            }
+
+            public byte[] Body { get; }
+
+            public bool Received { get; }
         }
     }
 }

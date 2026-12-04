@@ -22,12 +22,17 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// The framing, LAPB and X.25 are the same as for <see cref="HdlcTcpSwitchPort"/>, and live in
     /// <see cref="HdlcSwitchPortBase"/>. Only the line differs: here it is the serial device named by
     /// <c>device</c> in the configuration (<c>COM3</c> on Windows, <c>/dev/ttyUSB0</c> on Linux), opened with
-    /// <c>baud</c>, <c>databits</c>, <c>parity</c>, <c>stopbits</c> and <c>flow</c>.
+    /// <c>baud</c>, <c>stopbits</c> and <c>flow</c>, with 8 data bits and no parity (the only line settings it takes:
+    /// <c>databits</c> and <c>parity</c> other than 8 and none are refused, because the octets of a frame need all
+    /// 8 bits).
     /// </para>
     /// <para>
-    /// A serial line has no listening end and no dialling end, so both ends send a SABM when the device is
-    /// open and the LAPB layer settles two that cross. <c>mode</c> still says DCE or DTE, which decides the LAPB
-    /// address pair as for TCP, so one end of a cable is <c>mode = dce</c> and the other <c>mode = dte</c>.
+    /// A serial line has no listening end and no dialling end, so who sends the first SABM is set with
+    /// <c>starts_link = yes</c> or <c>no</c>; when both ends start, the LAPB layer settles two that cross. Whether
+    /// control octets are escaped as well as the flag and the escape is set with <c>escape_control = yes</c> or
+    /// <c>no</c>. Neither key has a default: a port without them is refused with the key named. <c>mode</c> says DCE
+    /// or DTE, which decides the LAPB address pair as for TCP, so one end of a cable is <c>mode = dce</c> and the
+    /// other <c>mode = dte</c>.
     /// </para>
     /// <para>
     /// A device that cannot be opened when the port starts stops the port: <see cref="HdlcSwitchPortBase.Start"/>
@@ -55,7 +60,8 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// Where the port reports what happens to its link. Null reports nothing.
         /// </param>
         /// <exception cref="InvalidDataException">
-        /// Thrown when a serial setting cannot work (for example 9 data bits). The message names the port and the key.
+        /// Thrown when a serial setting cannot work (for example 7 data bits) or a setting with no default is missing.
+        /// The message names the port and the key.
         /// </exception>
         public HdlcSerialSwitchPort(PortConfig config, ILogger? logger = null)
             : this(config, logger, OpenRealDevice)
@@ -76,15 +82,15 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// Opens the line for the configuration, or throws if it cannot. Called when the port starts and again each
         /// time the line has been lost.
         /// </param>
+        /// <exception cref="InvalidDataException">
+        /// Thrown when a serial setting cannot work (for example 7 data bits) or a setting with no default is missing.
+        /// The message names the port and the key.
+        /// </exception>
         public HdlcSerialSwitchPort(PortConfig config, ILogger? logger, Func<PortConfig, Stream> openDevice)
-            : base(config, logger, "serial")
+            : base(Validated(config), logger, "serial", config.HdlcStartsLink.GetValueOrDefault(), config.HdlcEscapeControlOctets.GetValueOrDefault())
         {
             _openDevice = openDevice ?? throw new ArgumentNullException(nameof(openDevice));
-            Validate(config);
         }
-
-        /// <inheritdoc/>
-        protected override bool SendsSabmOnConnect => true;
 
         /// <inheritdoc/>
         protected override void OpenLine()
@@ -154,9 +160,20 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         }
 
         /// <summary>
-        /// Checks the serial settings of a configuration. A value that cannot work is refused with the key named, not
-        /// changed to something else.
+        /// Checks the serial settings of a configuration before the base class builds the line. A value that cannot
+        /// work, or a missing value that has no default, is refused with the key named, not changed to something else.
         /// </summary>
+        private static PortConfig Validated(PortConfig c)
+        {
+            if (c == null)
+            {
+                throw new ArgumentNullException(nameof(c));
+            }
+
+            Validate(c);
+            return c;
+        }
+
         private static void Validate(PortConfig c)
         {
             string who = "Port " + c.Id + ": ";
@@ -170,14 +187,26 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 throw new InvalidDataException(who + "baud = " + c.SerialBaud + " is not usable (300 to 921600)");
             }
 
-            if (c.SerialDataBits != 7 && c.SerialDataBits != 8)
+            // Ronny, 2026-12-03: 8 data bits and no parity only. Every octet of an HDLC frame, the FCS included, uses all
+            // 8 bits, so 7 bits cannot carry it, and parity has no use on a line that checks each frame with its FCS.
+            if (c.SerialDataBits != 8)
             {
-                throw new InvalidDataException(who + "databits = " + c.SerialDataBits + " is not usable (7 or 8)");
+                throw new InvalidDataException(who + "databits = " + c.SerialDataBits + " is not usable (only 8)");
             }
 
-            if (ParseParity(c.SerialParity) == null)
+            if (c.SerialParity != "none")
             {
-                throw new InvalidDataException(who + "parity = " + c.SerialParity + " is not usable (none, odd or even)");
+                throw new InvalidDataException(who + "parity = " + c.SerialParity + " is not usable (only none)");
+            }
+
+            if (!c.HdlcStartsLink.HasValue)
+            {
+                throw new InvalidDataException(who + "an hdlc-serial port needs 'starts_link = yes' (this end sends the first SABM) or 'starts_link = no' (it waits for the peer's); there is no default");
+            }
+
+            if (!c.HdlcEscapeControlOctets.HasValue)
+            {
+                throw new InvalidDataException(who + "an hdlc-serial port needs 'escape_control = yes' (escape every octet below 0x20 too) or 'escape_control = no' (escape only 0x7E and 0x7D); there is no default");
             }
 
             if (c.SerialStopBits != 1 && c.SerialStopBits != 2)
@@ -191,17 +220,6 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             }
         }
 
-        private static Parity? ParseParity(string text)
-        {
-            switch (text)
-            {
-                case "none": return Parity.None;
-                case "odd": return Parity.Odd;
-                case "even": return Parity.Even;
-                default: return null;
-            }
-        }
-
         /// <summary>
         /// Opens the real UART.
         /// </summary>
@@ -212,7 +230,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 PortName = c.SerialDevice,
                 BaudRate = (int)c.SerialBaud,
                 DataBits = c.SerialDataBits,
-                Parity = ParseParity(c.SerialParity) ?? Parity.None,
+                Parity = Parity.None,
                 StopBits = c.SerialStopBits == 2 ? StopBits.Two : StopBits.One,
                 Handshake = c.SerialFlow == "rtscts" ? Handshake.RequestToSend : Handshake.None,
                 ReadTimeout = Timeout.Infinite,

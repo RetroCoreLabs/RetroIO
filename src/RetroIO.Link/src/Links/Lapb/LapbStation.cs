@@ -447,7 +447,7 @@ namespace RetroIO.Link.Lapb
         /// history relates an I-frame to the X.25 packet it carried by matching N(S), and a view
         /// that is handed only the address and control shows a link with no traffic on it.
         /// </remarks>
-        private static LapbFrameEventArgs Describe(byte[] frame, int length, FrameDirection direction)
+        internal static LapbFrameEventArgs Describe(byte[] frame, int length, FrameDirection direction)
         {
             byte control = length > 1 ? frame[1] : (byte)0;
             LapbFrameType type = LapbFrameUtils.DetectFrameType(control);

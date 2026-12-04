@@ -123,6 +123,82 @@ namespace RetroIO.Protocols.X25.Tests
             line.Dispose();
         }
 
+        /// <summary>
+        /// A 1024 octet data packet (1027 octets with its header) crosses in one I frame. N1 for an X.25 line is 4100;
+        /// the LAPB library's own figure, the ND network's 622, would have refused this frame with an FRMR.
+        /// </summary>
+        [Test]
+        public void ADataPacketOf1024Octets_Crosses()
+        {
+            HdlcLapbLine? dte = null;
+            HdlcLapbLine dce = new HdlcLapbLine(NullLogger.Instance, "dce",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, true) { EscapeControlOctets = false },
+                bytes => { dte!.Feed(bytes, bytes.Length); return true; });
+            dte = new HdlcLapbLine(NullLogger.Instance, "dte",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, false) { EscapeControlOctets = false },
+                bytes => { dce.Feed(bytes, bytes.Length); return true; });
+            List<byte[]> atDte = new List<byte[]>();
+            dte.PacketReceived += (s, p) => atDte.Add(p);
+            dte.Start();
+            dce.Start();
+
+            byte[] packet = new byte[1027];
+            packet[0] = 0x10;
+            packet[1] = 0x01;
+            for (int i = 3; i < packet.Length; i++)
+            {
+                packet[i] = (byte)i;
+            }
+
+            Assert.That(dce.SendPacket(packet), Is.True);
+            Assert.That(atDte.Count, Is.EqualTo(1));
+            Assert.That(atDte[0], Is.EqualTo(packet));
+            Assert.That(dte.IsUp, Is.True, "no FRMR took the link down");
+            dce.Dispose();
+            dte.Dispose();
+        }
+
+        /// <summary>
+        /// The counters count the frames each way, and Reset drops the link without a frame and keeps the counters.
+        /// </summary>
+        [Test]
+        public void Counters_CountTheFrames_AndResetDropsTheLinkSilently()
+        {
+            HdlcLapbLine? dte = null;
+            int writtenByDce = 0;
+            HdlcLapbLine dce = new HdlcLapbLine(NullLogger.Instance, "dce",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, true) { EscapeControlOctets = true },
+                bytes => { writtenByDce++; dte!.Feed(bytes, bytes.Length); return true; });
+            dte = new HdlcLapbLine(NullLogger.Instance, "dte",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, false) { EscapeControlOctets = true },
+                bytes => { dce.Feed(bytes, bytes.Length); return true; });
+            dte.Start();
+            dce.Start();
+            Assert.That(dce.SendPacket(new byte[] { 0x10, 0x01, 0x00, 0x05 }), Is.True);
+
+            RetroIO.Link.LapbStatistics atDce = dce.GetStatistics();
+            RetroIO.Link.LapbStatistics atDte = dte.GetStatistics();
+            Assert.That(atDce.UFramesSent, Is.EqualTo(1), "the SABM");
+            Assert.That(atDce.UFramesReceived, Is.EqualTo(1), "the UA");
+            Assert.That(atDce.IFramesSent, Is.EqualTo(1));
+            Assert.That(atDte.IFramesReceived, Is.EqualTo(1));
+            Assert.That(atDce.VS, Is.EqualTo(1));
+            Assert.That(dce.State, Is.EqualTo(RetroIO.Link.Lapb.LapbState.DataTransfer));
+
+            List<bool> states = new List<bool>();
+            dce.LinkStateChanged += (s, up) => states.Add(up);
+            int before = writtenByDce;
+            dce.Reset();
+
+            Assert.That(dce.IsUp, Is.False);
+            Assert.That(dce.State, Is.EqualTo(RetroIO.Link.Lapb.LapbState.Disconnected));
+            Assert.That(writtenByDce, Is.EqualTo(before), "nothing is sent on a reset: the line is gone");
+            Assert.That(states, Is.EqualTo(new List<bool> { false }));
+            Assert.That(dce.GetStatistics().IFramesSent, Is.EqualTo(1), "the counters are kept");
+            dce.Dispose();
+            dte.Dispose();
+        }
+
         private static bool Contains(byte[] haystack, byte[] needle)
         {
             for (int i = 0; i + needle.Length <= haystack.Length; i++)

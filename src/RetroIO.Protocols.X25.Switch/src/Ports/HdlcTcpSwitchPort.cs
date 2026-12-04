@@ -65,7 +65,13 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// Where the port reports what happens to its link. Null reports nothing.
         /// </param>
         public HdlcTcpSwitchPort(PortConfig config, ILogger? logger = null)
-            : base(config, logger, "TCP")
+            : base(config, logger, "TCP",
+
+                  // A DTE port sends the SABM and a DCE port waits for it (a DCE normally listens and a DTE dials, as in
+                  // the C emulator's threaded switch). A TCP trunk escapes only the flag and the escape octets, as the C emulator does and the
+                  // minimum X.25 clause 2.2.2.2 asks for. Both are what this port has always done; it has no keys for them.
+                  startsLink: config != null && config.Mode != PortMode.Dce,
+                  escapeControlOctets: false)
         {
         }
 
@@ -73,9 +79,6 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// The port the listener actually bound to. Zero until a listening port has started.
         /// </summary>
         public ushort BoundPort { get; private set; }
-
-        /// <inheritdoc/>
-        protected override bool SendsSabmOnConnect => PortSettings.Mode != PortMode.Dce;
 
         /// <inheritdoc/>
         protected override void OpenLine()

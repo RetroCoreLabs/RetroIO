@@ -139,6 +139,16 @@ namespace RetroIO.Link.Lines
         public int? WindowSize { get; set; }
 
         /// <summary>
+        /// Whether LAPB sets the link up again by itself when N2 tries have run out, instead of
+        /// leaving it down. False unless set.
+        /// </summary>
+        /// <remarks>
+        /// The runtime's serial lines leave the link down; the switch's trunk ports set it up again, as their
+        /// LAPB station always did.
+        /// </remarks>
+        public bool ReestablishOnLinkFailure { get; set; }
+
+        /// <summary>
         /// Builds the LAPB options for this side: the ITU-T X.25 dialect, addressed for
         /// <see cref="Role"/>, with each timer and window value that was set.
         /// </summary>
@@ -161,10 +171,14 @@ namespace RetroIO.Link.Lines
                 t3: T3Ms ?? library.T3,
                 n2: N2 ?? library.N2,
                 windowSize: WindowSize ?? library.WindowSize,
-                reestablishOnLinkFailure: false,
+                reestablishOnLinkFailure: ReestablishOnLinkFailure,
                 variant: RetroIO.Protocols.Xmsg.Live.LapbVariant.Itu,
                 isDte: Role.GetValueOrDefault() == HdlcLapbLineRole.Dte,
-                maxInformationLength: library.MaxInformationLength,
+
+                // N1 for a line that carries X.25. The library's own value is the ND network's 622, which
+                // would refuse (FRMR, reason Y) an I frame holding a 1024 octet data packet. 4100 is the
+                // largest X.25 packet, the same figure XOT allows (RFC 1613) and the switch's station used.
+                maxInformationLength: RetroIO.Link.Lapb.LapbStation.X25InformationLength,
                 t2: T2Ms ?? library.T2);
         }
     }

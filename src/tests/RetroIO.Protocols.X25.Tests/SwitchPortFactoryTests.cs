@@ -35,7 +35,7 @@ namespace RetroIO.Protocols.X25.Tests
         [TestCase(PortTransport.HdlcSerial, typeof(HdlcSerialSwitchPort))]
         public void ATransportThatCanRun_GivesTheClassThatRunsIt(PortTransport transport, Type expected)
         {
-            using IDisposable? port = SwitchPortFactory.Create(new PortConfig { Id = 2, Transport = transport, Mode = PortMode.Dce, Host = "127.0.0.1", Port = 0, SerialDevice = "COM-FACTORY-TEST" }) as IDisposable;
+            using IDisposable? port = SwitchPortFactory.Create(new PortConfig { Id = 2, Transport = transport, Mode = PortMode.Dce, Host = "127.0.0.1", Port = 0, SerialDevice = "COM-FACTORY-TEST", HdlcStartsLink = true, HdlcEscapeControlOctets = false }) as IDisposable;
 
             Assert.That(port, Is.InstanceOf(expected));
         }
@@ -90,6 +90,7 @@ namespace RetroIO.Protocols.X25.Tests
         {
             string ini = "[switch]\ndnic = 2340\n\n[port.0]\ntype = trunk\ntransport = hdlc-serial\nmode = dte\n" +
                 "device = COM3\nbaud = 19200\ndatabits = 7\nparity = even\nstopbits = 2\nflow = none\n" +
+                "starts_link = no\nescape_control = yes\n" +
                 "lapb_t1 = 2500\nlapb_t2 = 200\nlapb_t3 = 20000\nlapb_n2 = 6\nlapb_k = 4\n";
 
             PortConfig port = Load(ini).Ports[0];
@@ -101,11 +102,28 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(port.SerialParity, Is.EqualTo("even"));
             Assert.That(port.SerialStopBits, Is.EqualTo(2));
             Assert.That(port.SerialFlow, Is.EqualTo("none"));
+            Assert.That(port.HdlcStartsLink, Is.False);
+            Assert.That(port.HdlcEscapeControlOctets, Is.True);
             Assert.That(port.LapbT1Ms, Is.EqualTo(2500));
             Assert.That(port.LapbT2Ms, Is.EqualTo(200));
             Assert.That(port.LapbT3Ms, Is.EqualTo(20000));
             Assert.That(port.LapbN2, Is.EqualTo(6));
             Assert.That(port.LapbK, Is.EqualTo(4));
+        }
+
+        /// <summary>
+        /// A value of starts_link or escape_control that is not yes or no is refused with the key named.
+        /// </summary>
+        [TestCase("starts_link")]
+        [TestCase("escape_control")]
+        public void TheLoader_RefusesAYesNoKeyThatIsNeither(string key)
+        {
+            string ini = "[switch]\ndnic = 2340\n\n[port.0]\ntype = trunk\ntransport = hdlc-serial\nmode = dte\ndevice = COM3\n" +
+                key + " = maybe\n";
+
+            InvalidDataException ex = Assert.Throws<InvalidDataException>(() => Load(ini))!;
+
+            Assert.That(ex.Message, Does.Contain(key + " = maybe"));
         }
 
         /// <summary>
@@ -120,6 +138,8 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(port.SerialParity, Is.EqualTo("none"));
             Assert.That(port.SerialStopBits, Is.EqualTo(1));
             Assert.That(port.SerialFlow, Is.EqualTo("rtscts"));
+            Assert.That(port.HdlcStartsLink, Is.Null, "who starts the link has no default");
+            Assert.That(port.HdlcEscapeControlOctets, Is.Null, "the escaping has no default");
             Assert.That(port.LapbT1Ms, Is.EqualTo(0), "zero means the default of 3000");
             Assert.That(port.LapbK, Is.EqualTo(0), "zero means the default of 7");
         }
