@@ -200,6 +200,13 @@
   <Folder Name="/src/RetroIO.Protocols.Xmsg/tests/">
     <Project Path="RetroIO.Protocols.Xmsg/tests/RetroIO.Protocols.Xmsg.Tests.csproj" />
   </Folder>
+  <Folder Name="/src/RetroIO.Sdlc/" />
+  <Folder Name="/src/RetroIO.Sdlc/src/">
+    <Project Path="RetroIO.Sdlc/src/RetroIO.Sdlc.csproj" />
+  </Folder>
+  <Folder Name="/src/RetroIO.Sdlc/tests/">
+    <Project Path="RetroIO.Sdlc/tests/RetroIO.Sdlc.Tests.csproj" />
+  </Folder>
   <Folder Name="/src/RetroIO.Security.Firewall/" />
   <Folder Name="/src/RetroIO.Security.Firewall/src/">
     <Project Path="RetroIO.Security.Firewall/src/RetroIO.Security.Firewall.csproj" />

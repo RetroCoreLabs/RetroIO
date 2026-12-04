@@ -5,6 +5,12 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- New package `RetroIO.Sdlc`: **IBM SDLC** on top of `RetroIO.Hdlc`. A decoder that names every
+  SDLC command and response, modulo 8 and 128 (address kind, poll/final, N(S)/N(R), FRMR field
+  decoded, plain-words text), and primary and secondary station logic in normal response mode
+  (connect, window, RR/RNR/REJ, checkpoint retransmission, reply time-out and retry, XID, TEST,
+  SIM/RIM, DISC/RD/DM, FRMR), driven by a time the caller passes in: no threads, no timers. Per IBM
+  GA27-3093-3.
 - Management API: **the dial-up settings can be read and changed** (`GET` and `PUT`
   `/api/v1/dialup/settings`, `ManagementApiClient.GetDialUpSettingsAsync` and
   `UpdateDialUpSettingsAsync`, `DialUpSettingsDto`): every key of `dialup-config.json`, applied at

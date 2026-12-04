@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>RetroIO.Sdlc</PackageId>
+    <AssemblyName>RetroIO.Sdlc</AssemblyName>
+    <RootNamespace>RetroIO.Sdlc</RootNamespace>
+    <Description>IBM SDLC data link control on top of RetroIO.Hdlc: a decoder that names every SDLC command and response (modulo 8 and 128, FRMR decoded), and primary and secondary station logic in normal response mode, driven by a time you pass in. Per IBM GA27-3093-3.</Description>
+    <PackageTags>retroio;sdlc;ibm;sna;hdlc;3274;3705</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroIO.Hdlc\src\RetroIO.Hdlc.csproj" />
+  </ItemGroup>
+</Project>
