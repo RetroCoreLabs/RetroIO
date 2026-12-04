@@ -236,6 +236,14 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 ReadTimeout = Timeout.Infinite,
                 WriteTimeout = 5000,
                 DtrEnable = true,
+
+                // RTS on as well when there is no flow control (with rtscts the driver drives RTS and it cannot be set),
+                // as every other RetroIO serial opener does. With DTR on and RTS off, closing this port left an ESP32-S2
+                // gateway board (Arduino core USB serial) in its ROM download mode: on 2026-12-04 the test
+                // ACallCrossesTheSerialTrunk_AndDataRoundTrips (RetroX25) passed and the board was gone afterwards, while
+                // five tests opening the same board with both on left it running. The core restarts into download mode
+                // when the lines go RTS only, both on, DTR only, both off in a row (USBCDC.cpp _onLineState, core 3.3.12).
+                RtsEnable = c.SerialFlow != "rtscts",
             };
 
             try
