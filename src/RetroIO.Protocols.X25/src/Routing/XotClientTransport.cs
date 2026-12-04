@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using RetroIO.Link.Framing;
 using RetroIO.Link.Models;
 using RetroIO.Protocols.X25.Models;
 
@@ -789,12 +790,10 @@ namespace RetroIO.Protocols.X25.Transport
                 //
                 // XotServerTransport.SendPacket already took this lock; only the client half was
                 // missed, and the tests dial OUT, so they took the unprotected path every time.
-                var frame = new byte[4 + x25Packet.Length];
-                frame[0] = 0x00;
-                frame[1] = 0x00;
-                frame[2] = (byte)((x25Packet.Length >> 8) & 0xFF);
-                frame[3] = (byte)(x25Packet.Length & 0xFF);
-                Buffer.BlockCopy(x25Packet, 0, frame, 4, x25Packet.Length);
+                // The header comes from the one shared XOT encoder (RFC 1613 section 4).
+                var frame = new byte[XotFrameCodec.HeaderSize + x25Packet.Length];
+                XotFrameCodec.WriteHeader(frame, x25Packet.Length);
+                Buffer.BlockCopy(x25Packet, 0, frame, XotFrameCodec.HeaderSize, x25Packet.Length);
 
                 lock (_sendLock)
                 {
@@ -824,15 +823,14 @@ namespace RetroIO.Protocols.X25.Transport
                 while (!cancellationToken.IsCancellationRequested && _stream != null && _tcpClient?.Connected == true)
                 {
                     // Read XOT header (4 bytes: version + length)
-                    var headerBytes = ReadExact(_stream, 4);
+                    var headerBytes = ReadExact(_stream, XotFrameCodec.HeaderSize);
                     if (headerBytes == null)
                         break; // Connection closed
 
-                    var version = (headerBytes[0] << 8) | headerBytes[1];
-                    var length = (headerBytes[2] << 8) | headerBytes[3];
+                    string? badHeader = XotFrameCodec.CheckHeader(headerBytes, out int length);
 
-                    _logger.LogDebug("Received XOT packet from {Address}:{Port}: version={Version}, length={Length}",
-                                   _remoteAddress, _remotePort, version, length);
+                    _logger.LogDebug("Received XOT header from {Address}:{Port}: length={Length}",
+                                   _remoteAddress, _remotePort, length);
 
                     // A wrong header ends the connection. RFC 1613 has no flag or marker to find
                     // the next frame boundary with, so once these four octets are not a header,
@@ -840,17 +838,10 @@ namespace RetroIO.Protocols.X25.Transport
                     // the loop and read the next four bytes as another header - and in the
                     // over-length case those four bytes were the start of a payload that had never
                     // been consumed, so every packet after it was rubbish.
-                    if (version != 0)
+                    if (badHeader != null)
                     {
-                        _logger.LogError("XOT version 0x{Version:X4} from {Address}:{Port}, expected 0x0000 - closing the connection",
-                            version, _remoteAddress, _remotePort);
-                        break;
-                    }
-
-                    if (length > 4100 || length < 3)
-                    {
-                        _logger.LogError("XOT length {Length} from {Address}:{Port} is not a legal X.25 packet length (3..4100) - closing the connection",
-                            length, _remoteAddress, _remotePort);
+                        _logger.LogError("{Reason} from {Address}:{Port} - closing the connection",
+                            badHeader, _remoteAddress, _remotePort);
                         break;
                     }
 

@@ -12,6 +12,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using RetroIO.Link.Framing;
 using RetroIO.Link.Lapb;
 using RetroIO.Link.Models;
 using RetroIO.Link.Physical;
@@ -640,9 +641,9 @@ namespace RetroIO.Protocols.X25.Runtime.Layers
             var buffer = new byte[4096];
 
             // Bytes read but not yet a whole XOT frame. One frame is at most 4 header octets plus
-            // MaxXotPacketLength; a chunk of up to 4096 octets is added to what is left of the
+            // XotFrameCodec.FrameMaxPayload; a chunk of up to 4096 octets is added to what is left of the
             // frame before it, so twice that is always enough.
-            var frameBuffer = new byte[2 * (XotHeaderLength + MaxXotPacketLength)];
+            var frameBuffer = new byte[2 * (XotHeaderLength + XotFrameCodec.FrameMaxPayload)];
             var frameLength = 0;
             var framesUsable = true;
 
@@ -707,14 +708,9 @@ namespace RetroIO.Protocols.X25.Runtime.Layers
         
         /// <summary>
         /// Length of the XOT header in octets: 2 for the version, 2 for the packet length (RFC 1613).
+        /// Taken from the one shared XOT encoder.
         /// </summary>
-        private const int XotHeaderLength = 4;
-
-        /// <summary>
-        /// Longest X.25 packet a XOT frame may carry. The same limit the XOT client and server
-        /// transports apply.
-        /// </summary>
-        private const int MaxXotPacketLength = 4100;
+        private const int XotHeaderLength = XotFrameCodec.HeaderSize;
 
         /// <summary>
         /// Adds freshly read TCP bytes to the pending XOT bytes, cuts out every whole frame, and
@@ -749,13 +745,11 @@ namespace RetroIO.Protocols.X25.Runtime.Layers
             int start = 0;
             while (pendingLength - start >= XotHeaderLength)
             {
-                int version = (pending[start] << 8) | pending[start + 1];
-                int length = (pending[start + 2] << 8) | pending[start + 3];
-
-                if (version != 0 || length < 3 || length > MaxXotPacketLength)
+                string? badHeader = XotFrameCodec.CheckHeader(pending.AsSpan(start, XotHeaderLength), out int length);
+                if (badHeader != null)
                 {
-                    _logger.LogError("PhysicalLayer: bad XOT header from {Remote} (version 0x{Version:X4}, length {Length}); no more calls are decoded on this connection",
-                        remoteMachineId, version, length);
+                    _logger.LogError("PhysicalLayer: bad XOT header from {Remote} ({Reason}); no more calls are decoded on this connection",
+                        remoteMachineId, badHeader);
                     pendingLength = 0;
                     return false;
                 }

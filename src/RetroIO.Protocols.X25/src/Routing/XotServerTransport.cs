@@ -8,6 +8,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
+using RetroIO.Link.Framing;
 using RetroIO.Link.Models;
 using RetroIO.Protocols.X25.Models;
 
@@ -782,15 +783,14 @@ namespace RetroIO.Protocols.X25.Transport
                 while (!cancellationToken.IsCancellationRequested && _tcpClient.Connected)
                 {
                     // Read XOT header (4 bytes: version + length)
-                    var headerBytes = ReadExact(_stream, 4);
+                    var headerBytes = ReadExact(_stream, XotFrameCodec.HeaderSize);
                     if (headerBytes == null)
                         break; // Connection closed
 
-                    var version = (headerBytes[0] << 8) | headerBytes[1];
-                    var length = (headerBytes[2] << 8) | headerBytes[3];
+                    string? badHeader = XotFrameCodec.CheckHeader(headerBytes, out int length);
 
-                    _logger.LogDebug("Received XOT packet from {ClientEndpoint}: version={Version}, length={Length}", 
-                                   _clientEndpoint, version, length);
+                    _logger.LogDebug("Received XOT header from {ClientEndpoint}: length={Length}",
+                                   _clientEndpoint, length);
 
                     // A wrong header ends the connection. RFC 1613 has no flag or marker to find
                     // the next frame boundary with, so once these four octets are not a header,
@@ -798,17 +798,10 @@ namespace RetroIO.Protocols.X25.Transport
                     // the loop and read the next four bytes as another header - and in the
                     // over-length case those four bytes were the start of a payload that had never
                     // been consumed, so every packet after it was rubbish.
-                    if (version != 0)
+                    if (badHeader != null)
                     {
-                        _logger.LogError("XOT version 0x{Version:X4} from {ClientEndpoint}, expected 0x0000 - closing the connection",
-                            version, _clientEndpoint);
-                        break;
-                    }
-
-                    if (length > 4100 || length < 3)
-                    {
-                        _logger.LogError("XOT length {Length} from {ClientEndpoint} is not a legal X.25 packet length (3..4100) - closing the connection",
-                            length, _clientEndpoint);
+                        _logger.LogError("{Reason} from {ClientEndpoint} - closing the connection",
+                            badHeader, _clientEndpoint);
                         break;
                     }
 
@@ -879,12 +872,9 @@ namespace RetroIO.Protocols.X25.Transport
             {
                 if (!_tcpClient.Connected) return false;
 
-                // XOT header: 2 bytes version (0x0000) + 2 bytes length (big-endian)
-                var header = new byte[4];
-                header[0] = 0x00;
-                header[1] = 0x00;
-                header[2] = (byte)((x25Packet.Length >> 8) & 0xFF);
-                header[3] = (byte)(x25Packet.Length & 0xFF);
+                // XOT header: 2 bytes version (0x0000) + 2 bytes length (big-endian), from the one shared XOT encoder.
+                var header = new byte[XotFrameCodec.HeaderSize];
+                XotFrameCodec.WriteHeader(header, x25Packet.Length);
 
                 lock (_stream)
                 {

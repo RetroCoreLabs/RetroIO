@@ -33,8 +33,12 @@ namespace RetroIO.Link.Framing
     public sealed class XotFrameCodec : FrameCodecBase
     {
         // RFC 1613 header layout.
-        private const int HeaderSize = 4;
         private const int Version = 0x0000;
+
+        /// <summary>
+        /// Length of the XOT header in octets: 2 for the version, 2 for the packet length (RFC 1613).
+        /// </summary>
+        public const int HeaderSize = 4;
 
         /// <summary>
         /// Maximum payload (X.25 packet) size in bytes: the largest data packet, a header of 4 octets (modulo 128; 3 for
@@ -142,10 +146,7 @@ namespace RetroIO.Link.Framing
             byte[] rented = ArrayPool<byte>.Shared.Rent(total);
             try
             {
-                rented[0] = 0x00;                          // version high
-                rented[1] = 0x00;                          // version low
-                rented[2] = (byte)(frame.Length >> 8);     // length high
-                rented[3] = (byte)(frame.Length & 0xFF);   // length low
+                WriteHeader(rented.AsSpan(0, HeaderSize), frame.Length);
                 frame.CopyTo(rented.AsSpan(HeaderSize));
                 Transport.Send(rented.AsSpan(0, total));
             }
@@ -153,6 +154,81 @@ namespace RetroIO.Link.Framing
             {
                 ArrayPool<byte>.Shared.Return(rented);
             }
+        }
+
+        /// <summary>
+        /// Writes the 4-octet XOT header for a packet of the given length: version 0, then the length,
+        /// both big-endian 16-bit values (RFC 1613 section 4).
+        /// </summary>
+        /// <remarks>
+        /// The one place an XOT header is built. Every XOT sender in RetroIO calls this, so the layout
+        /// and the length rule cannot drift apart between copies.
+        /// </remarks>
+        /// <param name="destination">
+        /// Where the header goes; at least <see cref="HeaderSize"/> octets.
+        /// </param>
+        /// <param name="payloadLength">
+        /// The length of the X.25 packet that follows the header.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <paramref name="payloadLength"/> is shorter than <see cref="FrameMinPayload"/> or longer
+        /// than <see cref="FrameMaxPayload"/>, or <paramref name="destination"/> is shorter than the header.
+        /// </exception>
+        public static void WriteHeader(Span<byte> destination, int payloadLength)
+        {
+            if (payloadLength > FrameMaxPayload || payloadLength < FrameMinPayload)
+            {
+                throw new ArgumentException(
+                    $"XOT payload {payloadLength} is not a legal X.25 packet length ({FrameMinPayload}..{FrameMaxPayload}).",
+                    nameof(payloadLength));
+            }
+
+            if (destination.Length < HeaderSize)
+            {
+                throw new ArgumentException("The destination is shorter than an XOT header.", nameof(destination));
+            }
+
+            destination[0] = 0x00;                          // version high
+            destination[1] = 0x00;                          // version low
+            destination[2] = (byte)(payloadLength >> 8);    // length high
+            destination[3] = (byte)(payloadLength & 0xFF);  // length low
+        }
+
+        /// <summary>
+        /// Checks a received 4-octet XOT header and gives the packet length it declares.
+        /// </summary>
+        /// <remarks>
+        /// The one place an XOT header is read. A version other than 0, or a length that is not a legal
+        /// X.25 packet length, is refused; RFC 1613 says the TCP connection must then be closed, since
+        /// nothing after a bad header is at a known offset.
+        /// </remarks>
+        /// <param name="header">
+        /// The first <see cref="HeaderSize"/> octets of the frame.
+        /// </param>
+        /// <param name="length">
+        /// The declared packet length; set even when the header is refused, for the log.
+        /// </param>
+        /// <returns>
+        /// <c>null</c> when the header is good; otherwise what is wrong with it, for the log.
+        /// </returns>
+        public static string? CheckHeader(ReadOnlySpan<byte> header, out int length)
+        {
+            int version = (header[0] << 8) | header[1];
+            length = (header[2] << 8) | header[3];
+
+            if (version != Version)
+            {
+                return $"XOT version 0x{version:X4}, expected 0x0000 (RFC 1613)";
+            }
+
+            if (length > FrameMaxPayload || length < FrameMinPayload)
+            {
+                // RFC 1613: "Values must be legal X.25 packet lengths. If the Length field has
+                // an illegal value, then the TCP connection MUST be closed."
+                return $"XOT length {length} is not a legal X.25 packet length ({FrameMinPayload}..{FrameMaxPayload})";
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -189,20 +265,10 @@ namespace RetroIO.Link.Framing
         {
             while (!_failed && _rxLen >= HeaderSize)
             {
-                int version = (_rx[0] << 8) | _rx[1];
-                int length = (_rx[2] << 8) | _rx[3];
-
-                if (version != Version)
+                string? bad = CheckHeader(_rx.AsSpan(0, HeaderSize), out int length);
+                if (bad != null)
                 {
-                    Fail($"XOT version 0x{version:X4}, expected 0x0000 (RFC 1613)");
-                    return;
-                }
-
-                if (length > FrameMaxPayload || length < FrameMinPayload)
-                {
-                    // RFC 1613: "Values must be legal X.25 packet lengths. If the Length field has
-                    // an illegal value, then the TCP connection MUST be closed."
-                    Fail($"XOT length {length} is not a legal X.25 packet length ({FrameMinPayload}..{FrameMaxPayload})");
+                    Fail(bad);
                     return;
                 }
 

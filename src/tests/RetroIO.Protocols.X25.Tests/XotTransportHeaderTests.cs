@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Link.Framing;
 using System;
 using System.Net;
 using System.Net.Sockets;
@@ -175,6 +176,64 @@ namespace RetroIO.Protocols.X25.Tests
                 client.Stop();
                 listener.Stop();
             }
+        }
+
+        /// <summary>
+        /// The client refuses to send a packet that is not a legal X.25 length (RFC 1613: the length
+        /// must be a legal X.25 packet length) instead of writing a frame a conforming peer must close
+        /// the connection on; a legal packet after it goes out with the shared header.
+        /// </summary>
+        [Test]
+        public void Client_IllegalLengthPacket_IsNotSent_AndALegalOneIs()
+        {
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            XotClientTransport client = new XotClientTransport(Logger, new XotClientConfig { Name = "pin" });
+            try
+            {
+                Assert.That(client.Start(), Is.True);
+                XotClientCircuit? circuit = client.ConnectToXotGateway("127.0.0.1", port);
+                Assert.That(circuit, Is.Not.Null);
+
+                using TcpClient peer = listener.AcceptTcpClient();
+                NetworkStream stream = peer.GetStream();
+                stream.ReadTimeout = 5000;
+
+                Assert.That(client.SendX25Packet(circuit!, new byte[] { 0x10, 0x01 }), Is.False, "a 2-octet packet is not a legal X.25 packet");
+                Assert.That(client.SendX25Packet(circuit!, new byte[] { 0x10, 0x01, 0x07 }), Is.True);
+
+                // The first thing on the wire is the legal packet: nothing of the refused one went out.
+                byte[] got = new byte[7];
+                stream.ReadExactly(got);
+                Assert.That(got, Is.EqualTo(new byte[] { 0x00, 0x00, 0x00, 0x03, 0x10, 0x01, 0x07 }));
+            }
+            finally
+            {
+                client.Stop();
+                listener.Stop();
+            }
+        }
+
+        /// <summary>
+        /// The shared XOT header code: version 0 and the big-endian length on the way out, and on the way
+        /// in a wrong version or an illegal length is refused with the reason (RFC 1613 section 4).
+        /// </summary>
+        [Test]
+        public void SharedHeader_WritesAndChecks_AsRfc1613Says()
+        {
+            byte[] header = new byte[XotFrameCodec.HeaderSize];
+            XotFrameCodec.WriteHeader(header, 0x0123);
+            Assert.That(header, Is.EqualTo(new byte[] { 0x00, 0x00, 0x01, 0x23 }));
+            Assert.That(XotFrameCodec.CheckHeader(header, out int length), Is.Null);
+            Assert.That(length, Is.EqualTo(0x0123));
+
+            Assert.That(XotFrameCodec.CheckHeader(new byte[] { 0x00, 0x01, 0x00, 0x03 }, out _), Does.Contain("version"));
+            Assert.That(XotFrameCodec.CheckHeader(new byte[] { 0x00, 0x00, 0x00, 0x02 }, out _), Does.Contain("length"));
+            Assert.That(XotFrameCodec.CheckHeader(new byte[] { 0x00, 0x00, 0x10, 0x05 }, out _), Does.Contain("length"));
+            Assert.Throws<ArgumentException>(() => XotFrameCodec.WriteHeader(header, 2));
+            Assert.Throws<ArgumentException>(() => XotFrameCodec.WriteHeader(header, XotFrameCodec.FrameMaxPayload + 1));
         }
 
         /// <summary>

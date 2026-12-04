@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using RetroIO.Link.Framing;
 using RetroIO.Link.Models;
 using RetroIO.Protocols.X25.Models;
 
@@ -283,13 +284,14 @@ namespace RetroIO.Protocols.X25.Transport
         /// <returns>True when the frame was written.</returns>
         public bool SendPacket(byte[] x25Packet)
         {
-            byte[] frame = new byte[4 + x25Packet.Length];
-            frame[2] = (byte)((x25Packet.Length >> 8) & 0xFF);
-            frame[3] = (byte)(x25Packet.Length & 0xFF);
-            Buffer.BlockCopy(x25Packet, 0, frame, 4, x25Packet.Length);
-
             try
             {
+                // The header comes from the one shared XOT encoder (RFC 1613 section 4). A packet that is
+                // not a legal X.25 length is refused there and not sent, as RFC 1613 asks.
+                byte[] frame = new byte[XotFrameCodec.HeaderSize + x25Packet.Length];
+                XotFrameCodec.WriteHeader(frame, x25Packet.Length);
+                Buffer.BlockCopy(x25Packet, 0, frame, XotFrameCodec.HeaderSize, x25Packet.Length);
+
                 lock (_sendLock)
                 {
                     if (_closedByUs || !_tcp.Connected)
@@ -322,26 +324,18 @@ namespace RetroIO.Protocols.X25.Transport
             {
                 while (!_closedByUs)
                 {
-                    byte[]? header = ReadExact(4);
+                    byte[]? header = ReadExact(XotFrameCodec.HeaderSize);
                     if (header == null)
                     {
                         break;
                     }
 
-                    int version = (header[0] << 8) | header[1];
-                    int length = (header[2] << 8) | header[3];
-
                     // A wrong header ends the connection: RFC 1613 has no marker to find the next
                     // frame with, so after a bad header nothing is at a known place.
-                    if (version != 0)
+                    string? badHeader = XotFrameCodec.CheckHeader(header, out int length);
+                    if (badHeader != null)
                     {
-                        _logger.LogError("XOT peer {Name}: version 0x{Version:X4} from {Remote}, expected 0x0000 - closing the connection", _owner.Name, version, RemoteText);
-                        break;
-                    }
-
-                    if (length > 4100 || length < 3)
-                    {
-                        _logger.LogError("XOT peer {Name}: length {Length} from {Remote} is not a legal X.25 packet length (3..4100) - closing the connection", _owner.Name, length, RemoteText);
+                        _logger.LogError("XOT peer {Name}: {Reason} from {Remote} - closing the connection", _owner.Name, badHeader, RemoteText);
                         break;
                     }
 
