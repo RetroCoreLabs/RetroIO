@@ -1,0 +1,165 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+using RetroIO.Link.Lines;
+
+namespace RetroIO.Protocols.X25.Tests
+{
+    /// <summary>
+    /// The one framing-and-LAPB line in RetroIO.Link that the runtime and the switch are to share
+    /// (plan src/DOC/SERIAL-X25-ONE-PATH-PLAN.md, step "add the component, used by nothing").
+    /// </summary>
+    /// <remarks>
+    /// These tests were written before the class existed; their first run failed to build because
+    /// HdlcLapbLine and HdlcLapbLineOptions did not exist yet.
+    /// </remarks>
+    [TestFixture]
+    public sealed class HdlcLapbLineTests
+    {
+        /// <summary>
+        /// Two lines wired back to back, one DCE that starts the link and one DTE that waits: the link
+        /// comes up on both, and a packet sent on one arrives whole on the other.
+        /// </summary>
+        [Test]
+        public void TwoLinesBackToBack_ComeUp_AndAPacketCrosses()
+        {
+            HdlcLapbLine? dte = null;
+            HdlcLapbLine dce = new HdlcLapbLine(NullLogger.Instance, "dce",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, true) { EscapeControlOctets = true },
+                bytes => { dte!.Feed(bytes, bytes.Length); return true; });
+            dte = new HdlcLapbLine(NullLogger.Instance, "dte",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, false) { EscapeControlOctets = false },
+                bytes => { dce.Feed(bytes, bytes.Length); return true; });
+
+            List<byte[]> atDte = new List<byte[]>();
+            dte.PacketReceived += (s, p) => atDte.Add(p);
+
+            dte.Start();
+            dce.Start();
+
+            Assert.That(dce.IsUp, Is.True, "the DCE sent SABM and the DTE answered UA");
+            Assert.That(dte.IsUp, Is.True);
+
+            byte[] packet = { 0x10, 0x01, 0x00, 0x01, 0x02, 0x03 };
+            Assert.That(dce.SendPacket(packet), Is.True);
+            Assert.That(atDte.Count, Is.EqualTo(1));
+            Assert.That(atDte[0], Is.EqualTo(packet));
+            dce.Dispose();
+            dte.Dispose();
+        }
+
+        /// <summary>
+        /// The escaping setting decides what goes on the wire: with it on, an octet below 0x20 in the
+        /// data is sent as 0x7D followed by the octet XOR 0x20; with it off, the octet goes out as it is.
+        /// The flag 0x7E and the escape 0x7D are escaped either way.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Escaping_FollowsTheSetting(bool escapeControlOctets)
+        {
+            HdlcLapbLine? far = null;
+            List<byte[]> written = new List<byte[]>();
+            HdlcLapbLine near = new HdlcLapbLine(NullLogger.Instance, "near",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, true) { EscapeControlOctets = escapeControlOctets },
+                bytes => { written.Add(bytes); far!.Feed(bytes, bytes.Length); return true; });
+            far = new HdlcLapbLine(NullLogger.Instance, "far",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, false) { EscapeControlOctets = true },
+                bytes => { near.Feed(bytes, bytes.Length); return true; });
+            far.Start();
+            near.Start();
+            written.Clear();
+
+            // 0x11 is a control octet (XON), 0x7E the flag.
+            Assert.That(near.SendPacket(new byte[] { 0x10, 0x01, 0x00, 0x11, 0x7E }), Is.True);
+
+            byte[] frame = written[0];
+            Assert.That(Contains(frame, new byte[] { 0x7D, 0x5E }), Is.True, "the flag is always escaped");
+            Assert.That(Contains(frame, new byte[] { 0x7D, 0x31 }), Is.EqualTo(escapeControlOctets), "0x11 escaped only when the setting is on");
+            Assert.That(Contains(frame, new byte[] { 0x00, 0x11 }), Is.EqualTo(!escapeControlOctets), "0x11 sent as it is when the setting is off");
+            near.Dispose();
+            far.Dispose();
+        }
+
+        /// <summary>
+        /// Role, who starts the link and the escaping have no default: a line with any of them missing
+        /// is refused when it is made.
+        /// </summary>
+        [Test]
+        public void ALineWithASettingMissing_IsRefused()
+        {
+            Assert.Throws<ArgumentException>(() => new HdlcLapbLine(NullLogger.Instance, "x",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, true), bytes => true), "no escaping setting");
+            Assert.Throws<ArgumentException>(() => new HdlcLapbLine(NullLogger.Instance, "x",
+                new HdlcLapbLineOptions { InitiateLinkSetup = true, EscapeControlOctets = true }, bytes => true), "no role");
+            Assert.Throws<ArgumentException>(() => new HdlcLapbLine(NullLogger.Instance, "x",
+                new HdlcLapbLineOptions { Role = HdlcLapbLineRole.Dte, EscapeControlOctets = true }, bytes => true), "no start-up choice");
+        }
+
+        /// <summary>
+        /// A frame with an address other than A or B is dropped and counted (X.25 2.3.5.3 e).
+        /// </summary>
+        [Test]
+        public void AFrameWithAnotherAddress_IsDroppedAndCounted()
+        {
+            HdlcLapbLine line = new HdlcLapbLine(NullLogger.Instance, "x",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, false) { EscapeControlOctets = true }, bytes => true);
+
+            // Address 0x05, SABM 0x3F, then the FCS of those two octets, between flags.
+            byte[] body = { 0x05, 0x3F };
+            ushort fcs = Fcs(body);
+            byte[] frame = { 0x7E, 0x05, 0x3F, (byte)(fcs & 0xFF), (byte)(fcs >> 8), 0x7E };
+            line.Feed(frame, frame.Length);
+
+            Assert.That(line.InvalidAddressFrames, Is.EqualTo(1));
+            Assert.That(line.IsUp, Is.False);
+            line.Dispose();
+        }
+
+        private static bool Contains(byte[] haystack, byte[] needle)
+        {
+            for (int i = 0; i + needle.Length <= haystack.Length; i++)
+            {
+                bool all = true;
+                for (int j = 0; j < needle.Length; j++)
+                {
+                    if (haystack[i + j] != needle[j])
+                    {
+                        all = false;
+                        break;
+                    }
+                }
+
+                if (all)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // FCS-16 as X.25 2.2.7.4 gives it: reflected CRC-16-CCITT, polynomial 0x8408, start 0xFFFF, ones complement.
+        private static ushort Fcs(byte[] data)
+        {
+            ushort crc = 0xFFFF;
+            for (int i = 0; i < data.Length; i++)
+            {
+                crc ^= data[i];
+                for (int b = 0; b < 8; b++)
+                {
+                    crc = (crc & 1) != 0 ? (ushort)((crc >> 1) ^ 0x8408) : (ushort)(crc >> 1);
+                }
+            }
+
+            return (ushort)~crc;
+        }
+    }
+}
