@@ -12,7 +12,7 @@ There are three pieces of code that run X.25 on a serial port. All three put the
 bytes on the wire: byte-stuffed HDLC (0x7E flag, 0x7D escape, 16-bit FCS), using the same HDLC
 code and the same LAPB code. None of them sends bit-stuffed HDLC. They differ in who owns them and
 how they are set up: **path A** (`SerialLink`) is the old general link, always X.25 DTE, never
-starts the link itself, and can also carry SINTRAN traffic; **path B** (`SerialLapbLink`) is the
+starts the link itself, and can also carry XMSG traffic (the code calls it "SINTRAN"); **path B** (`SerialLapbLink`) is the
 newer runtime line with a set role, a set "who starts", the DCE restart and 38 tests; **path C**
 (`HdlcSerialSwitchPort`) is a port of the X.25 switch, set up as a switch port. The one byte-level
 difference: paths A and B also escape every byte below 0x20 when sending, path C escapes only 0x7E
@@ -94,7 +94,7 @@ may not); (4) the serial speed, 8 data bits, no parity.
 
 Why it exists: it is the serial member of the `ILink` family. Everything the link manager offers
 (`ILink` payload events, `ILapbCapable` LAPB state, counters, the protocol detector that tells
-X.25 from SINTRAN payloads by `ProtocolMode`) works on it the same way as on a TCP LAPB link or an
+X.25 from XMSG payloads (called SINTRAN in the code) by `ProtocolMode`) works on it the same way as on a TCP LAPB link or an
 XOT link.
 
 ### Path B: `SerialTransport` + `SerialLapbLink`
@@ -136,7 +136,7 @@ the generated API pages (`RetroIO.Link.SerialLink.yml` and others).
 4. Bytes read go to the framer. A frame with a bad FCS is logged, counted and dropped; a good
    frame goes to `LapbStation`.
 5. Each in-order I frame comes up as an opaque payload (`PayloadReceived`). The runtime's protocol
-   detector decides X.25 or SINTRAN from `ProtocolMode`; X.25 goes to the engine from
+   detector decides X.25 or XMSG (called SINTRAN in the code) from `ProtocolMode`; X.25 goes to the engine from
    `EndpointForLink`, whose X.25 role comes from `LinkManager.GetX25Role`.
 6. Sends go `SendData` -> LAPB I frame -> framer (FCS, byte stuffing) -> port.
 7. When LAPB changes state the runtime only logs it and raises a status event
@@ -188,7 +188,7 @@ the generated API pages (`RetroIO.Link.SerialLink.yml` and others).
 | X.25 role | `LinkManager.GetX25Role`, but the runtime builds `SerialLinkConfig` without `X25Role`, so it is always **DTE**; the config file cannot change it. BUGS already has "DTE cause on a link manager link". | `X25Link.Role`, set in config. |
 | Restart when link comes up | None. | Fresh engine; DCE sends Restart Indication with T10. |
 | Outgoing calls | Through the link payload send. **Not verified** end to end on a serial line. | `PlaceCallOnSerial` through the line's engine; the transport's own `PlaceCall` throws `NotSupportedException`. |
-| SINTRAN (non-X.25) payloads | Yes, via `ProtocolMode` and the detector. | No: every I frame is treated as an X.25 packet. |
+| XMSG payloads (called SINTRAN in the code) | Yes, via `ProtocolMode` and the detector. | No: every I frame is treated as an X.25 packet. |
 | SLIP framing | Yes, as a sibling (`CodecLink`). | No. |
 | Monitoring | `ILapbCapable`: LAPB state, sequence numbers, LAPB statistics, frame events, inject/send raw frames. | `IsUp`, HDLC counters, wrong-address count, transport counters. |
 | Opens the port | Itself. | Runtime physical layer. |
@@ -228,7 +228,7 @@ Gain:
 - The "DTE always" problem on serial lines goes away.
 
 Lost unless carried over:
-- SINTRAN payloads over a plain serial HDLC line (`ProtocolMode`).
+- XMSG payloads over a plain serial HDLC line, told apart from X.25 frame by frame (`ProtocolMode`).
 - The `ILink` / `ILapbCapable` view of the line: anything that lists links, reads LAPB state or
   injects frames through `LinkManager` would no longer see serial lines. **Not verified** which
   callers (management, CLI, monitor) depend on that for serial lines.
@@ -255,8 +255,8 @@ present, which is not obvious from the config.
 Recommendation, not a decision: make **path B the one X.25 serial path in the runtime**, and leave
 **path C as the switch's serial port**. Before path A stops being used for X.25:
 
-1. Path B (or the runtime) can carry SINTRAN payloads on a serial line, or Ronny confirms nobody
-   runs SINTRAN over a plain serial HDLC line in the runtime.
+1. Path B (or the runtime) can carry XMSG payloads on a serial line, or Ronny confirms nobody
+   runs XMSG over a plain serial HDLC line in the runtime.
 2. The serial line shows up in the same link list and LAPB status that `LinkManager` gives for
    other links, or Ronny confirms that is not needed.
 3. A serial line with no `X25Link` block fails at start-up with a clear message naming the missing
@@ -276,7 +276,7 @@ found on the way, is in [SERIAL-X25-ONE-PATH-PLAN.md](SERIAL-X25-ONE-PATH-PLAN.m
 
 ## Open questions for Ronny
 
-1. Does anyone run SINTRAN (not X.25) traffic over a plain serial HDLC line through the runtime?
+1. Answered 2026-12-03: X.25 and XMSG are never on one line at the same time, so the frame-by-frame check that tells them apart is dropped. This says nothing against SINTRAN machines using X.25: a SINTRAN machine may use X.25, X.21, XMSG and maybe IBM HDLC.
    If yes, path A's protocol detection must be kept or moved.
 2. Should a serial line still appear in the link manager's list and LAPB status (management,
    monitor, CLI) after a merge?
