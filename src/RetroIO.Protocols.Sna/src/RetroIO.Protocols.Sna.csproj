@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>RetroIO.Protocols.Sna</PackageId>
+    <AssemblyName>RetroIO.Protocols.Sna</AssemblyName>
+    <RootNamespace>RetroIO.Protocols.Sna</RootNamespace>
+    <Description>IBM SNA decoding: transmission headers (FID0 to FID4 and FID F), request/response headers with every bit named, request and response names, sense codes, XID formats 0 to 3 and BIND fields, with a plain-words text form. Per IBM GA27-3136-5.</Description>
+    <PackageTags>retroio;sna;ibm;sdlc;bind;xid;3274;3705</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

@@ -11,6 +11,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   (connect, window, RR/RNR/REJ, checkpoint retransmission, reply time-out and retry, XID, TEST,
   SIM/RIM, DISC/RD/DM, FRMR), driven by a time the caller passes in: no threads, no timers. Per IBM
   GA27-3093-3.
+- New package `RetroIO.Protocols.Sna`: **IBM SNA decoding**. Transmission headers (FID2 and FID4
+  field by field, FID0/1/3/F read), request/response headers with every bit named, the names of
+  every request and response in the manual's code tables, sense codes, XID formats 0 to 3, BIND
+  fields (RU sizes, LU names, LU 2 screen size), and a plain-words text form of a whole PIU. Per IBM
+  GA27-3136-5 (XID format 3 per GA27-3136-10).
 - Management API: **the dial-up settings can be read and changed** (`GET` and `PUT`
   `/api/v1/dialup/settings`, `ManagementApiClient.GetDialUpSettingsAsync` and
   `UpdateDialUpSettingsAsync`, `DialUpSettingsDto`): every key of `dialup-config.json`, applied at

@@ -42,6 +42,13 @@
   <Folder Name="/src/RetroIO.Protocols.Econet/src/">
     <Project Path="RetroIO.Protocols.Econet/src/RetroIO.Protocols.Econet.csproj" />
   </Folder>
+  <Folder Name="/src/RetroIO.Protocols.Sna/" />
+  <Folder Name="/src/RetroIO.Protocols.Sna/src/">
+    <Project Path="RetroIO.Protocols.Sna/src/RetroIO.Protocols.Sna.csproj" />
+  </Folder>
+  <Folder Name="/src/RetroIO.Protocols.Sna/tests/">
+    <Project Path="RetroIO.Protocols.Sna/tests/RetroIO.Protocols.Sna.Tests.csproj" />
+  </Folder>
   <Folder Name="/src/RetroIO.Protocols.Tnfs/" />
   <Folder Name="/src/RetroIO.Protocols.Tnfs/src/">
     <Project Path="RetroIO.Protocols.Tnfs/src/RetroIO.Protocols.Tnfs.csproj" />
