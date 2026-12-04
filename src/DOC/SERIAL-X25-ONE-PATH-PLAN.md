@@ -20,9 +20,11 @@ Ronny at the end (see "Open questions").
   that turns it into bit-stuffed HDLC for real machines.
 - Escaping stays as it is per path: paths A and B escape every byte below 0x20 as well, path C only
   0x7E and 0x7D. So the one component needs an escaping setting per line.
-- X.25 and XMSG are never on the same serial line. Path A's "protocol detection" (telling X.25 from
-  SINTRAN payloads on one line) is not a feature to keep.
-- No backward compatibility: configs and APIs may change outright.
+- X.25 and XMSG are never on the same serial line at the same time. So the old link's per-frame
+  check that tells X.25 frames from XMSG frames on one line (the code calls XMSG traffic "SINTRAN";
+  the check looks for the 0x21 0x13 markers, `src/RetroIO.Link/src/Abstractions/ProtocolDetectionMode.cs:21`-`:26`)
+  is not a feature to keep. This says nothing about which protocols SINTRAN uses: a SINTRAN machine
+  may use X.25, X.21, XMSG and maybe IBM HDLC, and X.25 lines to SINTRAN machines are fully in scope.
 
 ## What the one component is
 
@@ -171,7 +173,7 @@ Ronny decides (open question 1).
 
 | Behaviour | Where | Why |
 |---|---|---|
-| Telling X.25 from SINTRAN payloads on one serial line | A, via `ProtocolMode` (`ProtocolRuntime.cs:583`, detector at `:2826`) | Ronny: X.25 and XMSG are never on the same serial line |
+| Telling X.25 frames from XMSG frames on one serial line (the code names XMSG traffic "SINTRAN") | A, via `ProtocolMode` (`ProtocolRuntime.cs:583`, detector at `:2826`) | Ronny: X.25 and XMSG are never on one line at the same time. SINTRAN machines using X.25 are not affected |
 | Serial line always X.25 DTE, role cannot be set | A: `SerialLinkConfig` built without an X.25 role (`ProtocolRuntime.cs:567`-`:584`) | a role is now required |
 | Line never starts LAPB itself | A: nothing calls `Connect` (see the paths analysis) | "who sends the first SABM" is now required |
 | Two owners chosen by whether `X25Link` is present | `ProtocolRuntime.cs:527`, `:1310`-`:1313` | one component, one way |
