@@ -10,8 +10,8 @@
 //
 // WHY THIS FILE EXISTS
 //
-// HdlcFramer has three production callers - SerialLink, TcpLapbLink and XotLink
-// (Cisco mode) - and until 2026-09-06 it had NO tests of its own at all. It is
+// HdlcFramer had three production callers - SerialLink, TcpLapbLink and XotLink
+// (Cisco mode); since 2026-12-04 only XotLink is left - and until 2026-09-06 it had NO tests of its own at all. It is
 // one of five separate HDLC framing implementations in this repository, and it
 // is about to be merged into a single shared class.
 //

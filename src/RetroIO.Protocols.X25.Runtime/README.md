@@ -123,7 +123,7 @@ flowchart LR
 |---|---|
 | The runtime | `ProtocolRuntime`, `RuntimeConfig`, `TimerManager` |
 | Physical layer | `PhysicalLayer`, `PhysicalLayerConfig`, `PhysicalLayerStatistics`, `StationType` |
-| Serial | `SerialTransport`, `SerialTransportConfig`, `SerialInterfaceConfig`, `MockSerialEventArgs`, `SerialLapbLink`, `SerialX25LinkOptions`, `SerialX25LinkRole` |
+| Serial | `SerialTransport`, `SerialTransportConfig`, `SerialInterfaceConfig`, `MockSerialEventArgs`; the line itself is `HdlcLapbLine` and `HdlcLapbLineOptions` in `RetroIO.Link` |
 | Configuration | `LapbConfig`, `X25Config`, `TimerConfig`, `LoggingConfig` |
 | Routing configuration | `X25RoutingConfig`, `X25RouteEntry`, `RouteType`, `TcpLapbInterfaceConfig` |
 | Reachability | `KnownHostEntry`, `HostReachability` |

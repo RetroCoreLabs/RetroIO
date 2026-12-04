@@ -37,7 +37,8 @@ namespace RetroIO.Link
 
     /// <summary>
     /// Handles HDLC byte-stuffing, frame detection, and FCS calculation/validation.
-    /// Used by SerialLink, TcpLapbLink and XotLink for physical layer framing.
+    /// Used by XotLink (its LAPB framing mode) for physical layer framing. SerialLink, its other user, was removed
+    /// on 2026-12-04, and TcpLapbLink now runs on the shared HdlcLapbLine.
     /// </summary>
     /// <remarks>
     /// <para>

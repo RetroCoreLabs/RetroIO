@@ -382,14 +382,6 @@ namespace RetroIO.Protocols.X25.Runtime
         #region Public API - Link Management (New Multi-Link Architecture)
 
         /// <summary>
-        /// Create a serial link with per-link LAPB state machine
-        /// </summary>
-        public SerialLink CreateSerialLink(SerialLinkConfig config)
-        {
-            return _linkManager.CreateSerialLink(config);
-        }
-
-        /// <summary>
         /// Create a TCP-LAPB link (HDLC byte-stuffing over TCP) with per-link LAPB state machine
         /// </summary>
         public TcpLapbLink CreateTcpLapbLink(TcpLapbLinkConfig config)
@@ -495,7 +487,8 @@ namespace RetroIO.Protocols.X25.Runtime
 
         /// <summary>
         /// Initialize links from RuntimeConfig.
-        /// Creates SerialLink, TcpLapbLink, and XotLink instances from configuration.
+        /// Creates the SLIP serial links, the TcpLapbLink and the XotLink instances from configuration. HDLC (X.25)
+        /// serial lines are not built here: the serial transport runs them.
         /// </summary>
         public void InitializeLinksFromConfig()
         {
@@ -532,61 +525,34 @@ namespace RetroIO.Protocols.X25.Runtime
 
                     try
                     {
-                        if (serialConfig.Framing == FramingType.Slip)
+                        // SLIP over serial: codec-based link with LAPB (FCS owned by the bridge).
+                        var transportConfig = new SerialLinkConfig
                         {
-                            // SLIP over serial: codec-based link with LAPB (FCS owned by the bridge).
-                            var transportConfig = new SerialLinkConfig
-                            {
-                                Name = serialConfig.Name,
-                                PortName = serialConfig.PortName,
-                                BaudRate = serialConfig.BaudRate,
-                                DataBits = serialConfig.DataBits,
-                                Parity = serialConfig.Parity,
-                                StopBits = serialConfig.StopBits
-                            };
-                            var transport = new SerialLinkTransport(_logger, transportConfig);
-                            var codecConfig = new CodecLinkConfig
-                            {
-                                Name = serialConfig.Name,
-                                Framing = FramingType.Slip,
-                                RemoteMachineId = serialConfig.RemoteMachineId,
-                                WindowSize = serialConfig.LapbWindowSize,
-                                MaxRetries = serialConfig.LapbMaxRetries,
-                                T1TimeoutMs = serialConfig.LapbT1TimeoutMs,
-                                T2TimeoutMs = serialConfig.LapbT2TimeoutMs,
-                                T3TimeoutMs = serialConfig.LapbT3TimeoutMs,
-                                IsPrimary = serialConfig.IsPrimary,
-                                LapbAutoConnect = serialConfig.LapbAutoConnect,
-                                ProtocolMode = new ProtocolModeConfig { Mode = serialConfig.ProtocolMode }
-                            };
-                            _linkManager.CreateCodecLink(codecConfig, transport);
-                            _logger.LogInformation("LinkManager: Created SLIP serial link '{Name}' on {Port}",
-                                serialConfig.Name, serialConfig.PortName);
-                        }
-                        else
+                            Name = serialConfig.Name,
+                            PortName = serialConfig.PortName,
+                            BaudRate = serialConfig.BaudRate,
+                            DataBits = serialConfig.DataBits,
+                            Parity = serialConfig.Parity,
+                            StopBits = serialConfig.StopBits
+                        };
+                        var transport = new SerialLinkTransport(_logger, transportConfig);
+                        var codecConfig = new CodecLinkConfig
                         {
-                            var linkConfig = new SerialLinkConfig
-                            {
-                                Name = serialConfig.Name,
-                                PortName = serialConfig.PortName,
-                                BaudRate = serialConfig.BaudRate,
-                                DataBits = serialConfig.DataBits,
-                                Parity = serialConfig.Parity,
-                                StopBits = serialConfig.StopBits,
-                                RemoteMachineId = serialConfig.RemoteMachineId,
-                                WindowSize = serialConfig.LapbWindowSize,
-                                MaxRetries = serialConfig.LapbMaxRetries,
-                                T1TimeoutMs = serialConfig.LapbT1TimeoutMs,
-                                T2TimeoutMs = serialConfig.LapbT2TimeoutMs,
-                                T3TimeoutMs = serialConfig.LapbT3TimeoutMs,
-                                IsPrimary = serialConfig.IsPrimary,
-                                ProtocolMode = new ProtocolModeConfig { Mode = serialConfig.ProtocolMode }
-                            };
-
-                            var link = _linkManager.CreateSerialLink(linkConfig);
-                            _logger.LogInformation("LinkManager: Created serial link '{Name}' on {Port}",
-                                serialConfig.Name, serialConfig.PortName);
-                        }
+                            Name = serialConfig.Name,
+                            Framing = FramingType.Slip,
+                            RemoteMachineId = serialConfig.RemoteMachineId,
+                            WindowSize = serialConfig.LapbWindowSize,
+                            MaxRetries = serialConfig.LapbMaxRetries,
+                            T1TimeoutMs = serialConfig.LapbT1TimeoutMs,
+                            T2TimeoutMs = serialConfig.LapbT2TimeoutMs,
+                            T3TimeoutMs = serialConfig.LapbT3TimeoutMs,
+                            IsPrimary = serialConfig.IsPrimary,
+                            LapbAutoConnect = serialConfig.LapbAutoConnect,
+                            ProtocolMode = new ProtocolModeConfig { Mode = serialConfig.ProtocolMode }
+                        };
+                        _linkManager.CreateCodecLink(codecConfig, transport);
+                        _logger.LogInformation("LinkManager: Created SLIP serial link '{Name}' on {Port}",
+                            serialConfig.Name, serialConfig.PortName);
                     }
                     catch (Exception ex)
                     {

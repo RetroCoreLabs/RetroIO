@@ -124,13 +124,6 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         [Test]
-        public void SerialLink_RepeatedStatus_RaisesNoEvent()
-        {
-            using SerialLink link = new SerialLink(_logger, new SerialLinkConfig { Name = "S" });
-            Assert.That(CountEventsForRepeatedStatus(link), Is.EqualTo(0));
-        }
-
-        [Test]
         public void TcpLapbLink_RepeatedStatus_RaisesNoEvent()
         {
             using TcpLapbLink link = new TcpLapbLink(_logger, new TcpLapbLinkConfig { Name = "T" });

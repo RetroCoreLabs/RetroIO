@@ -47,29 +47,6 @@ namespace RetroIO.Protocols.X25.Tests
         #region Link Creation Tests
 
         [Test]
-        public void CreateSerialLink_ValidConfig_ReturnsLink()
-        {
-            // Arrange
-            var config = new SerialLinkConfig
-            {
-                Name = "Serial0",
-                PortName = "COM99", // Non-existent port
-                BaudRate = 115200,
-                RemoteMachineId = "MACHINE1"
-            };
-
-            // Act
-            var link = _linkManager.CreateSerialLink(config);
-
-            // Assert
-            Assert.That(link, Is.Not.Null);
-            Assert.That(link.Name, Is.EqualTo("Serial0"));
-            Assert.That(link.Type, Is.EqualTo(LinkType.Serial));
-            Assert.That(link.RemoteMachineId, Is.EqualTo("MACHINE1"));
-            Assert.That(_linkManager.LinkCount, Is.EqualTo(1));
-        }
-
-        [Test]
         public void CreateTcpLapbLink_ValidConfig_ReturnsLink()
         {
             // Arrange

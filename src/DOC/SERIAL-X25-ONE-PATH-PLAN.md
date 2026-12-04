@@ -1,6 +1,6 @@
 # One serial X.25 path for the runtime and the switch: plan
 
-**Next (2026-12-04):** step 5 (RetroX25); then step 6.
+**Next (2026-12-04):** step 5 (RetroX25), then the full suite. Step 6 is done.
 Steps 1 to 4, the switch's serial and TCP ports and the runtime's TCP LAPB link (`TcpLapbLink`) run on the shared line now.
 
 Written 2026-12-03 as an analysis, before any code was changed; the code has been changed step by step since (see Next). It builds on

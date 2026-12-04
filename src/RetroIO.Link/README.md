@@ -18,7 +18,8 @@ hand me the payloads, tell me when the link goes up or down, and take payloads I
 
 The second reason is that **each link needs its own independent LAPB state machine**. An earlier
 design shared one, which works until you have two links — and then a timer expiring on one resets
-the other. `SerialLink` and `TcpLapbLink` each own theirs.
+the other. Each `TcpLapbLink`, and each HDLC serial line the runtime and the switch run, owns its own
+`HdlcLapbLine` (framing plus LAPB over any byte stream, in `src/Lines/`).
 
 The third is the XOT exception, and it is a real interoperability matter: XOT has **no LAPB**, by
 RFC 1613. But Cisco equipment can be configured to put a whole LAPB frame inside the XOT envelope,
@@ -40,15 +41,14 @@ so `XotLinkConfig` has both modes and you must pick the one the peer uses.
 |---|---|---|
 | .NET SDK as pinned in `global.json` | Everything | |
 | `RetroIO.Lapb` | The LAPB-capable links | The engine lives there, the event surface here |
-| A serial port or USB-serial adapter | `SerialLink` only | Use `TestLink` or mock mode otherwise |
+| A serial port or USB-serial adapter | SLIP serial links (`SerialLinkTransport`) | Use `TestLink` or mock mode otherwise. HDLC serial lines are run by the runtime's serial transport and the switch on `HdlcLapbLine` |
 | A reachable TCP peer | `TcpLapbLink`, `XotLink` | |
 
 ## The link kinds
 
 | Kind | Framing | LAPB? | Transport | Use for |
 |---|---|---|---|---|
-| `SerialLink` | HDLC byte stuffing | **yes**, its own | A real UART | A cable to vintage hardware |
-| `TcpLapbLink` | HDLC byte stuffing | **yes**, its own | TCP | A trunk over TCP; testing a serial link without a cable |
+| `TcpLapbLink` | HDLC byte stuffing | **yes**, its own `HdlcLapbLine` | TCP | A trunk over TCP; testing a serial link without a cable |
 | `XotLink` | XOT length header | **no** (RFC 1613) | TCP | Cisco and DTE interop. One connection per circuit |
 | `XotLink` with `UseLapbFraming` | XOT header + a whole LAPB frame | inside the envelope | TCP | A Cisco configured that way |
 | `CodecLink` | SLIP or HDLC, your choice | yes | any byte transport | Anything that does not fit the above |
@@ -63,7 +63,6 @@ flowchart TB
     MGR["LinkManager<br/>holds many links, routes between them"]
 
     subgraph LINKS["ILink implementations"]
-        SER["SerialLink"]
         TCP["TcpLapbLink"]
         XOT["XotLink"]
         TEST["TestLink"]
@@ -78,11 +77,9 @@ flowchart TB
     end
 
     UP --> MGR --> DET
-    MGR --> SER
     MGR --> TCP
     MGR --> XOT
     MGR --> TEST
-    SER --> LAPB
     TCP --> LAPB
     LAPB --> CODEC
     XOT -->|"no LAPB"| CODEC
@@ -95,7 +92,7 @@ flowchart TB
     classDef sock  fill:#3F51B5,stroke:#283593,stroke-width:2px,color:#fff
 
     class UP,DET,MGR core
-    class SER,TCP,XOT,TEST link
+    class TCP,XOT,TEST link
     class LAPB link
     class CODEC frame
     class ST,TT sock

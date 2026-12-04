@@ -61,26 +61,6 @@ namespace RetroIO.Link
         #region Link Management
 
         /// <summary>
-        /// Create and add a serial link
-        /// </summary>
-        public SerialLink CreateSerialLink(SerialLinkConfig config)
-        {
-            lock (_lock)
-            {
-                if (_links.ContainsKey(config.Name))
-                {
-                    throw new InvalidOperationException($"Link '{config.Name}' already exists");
-                }
-
-                var link = new SerialLink(_logger, config);
-                AddLink(link, config.RemoteMachineId, config.X25Role);
-
-                _logger.LogInformation("LinkManager: Created serial link '{Name}'", config.Name);
-                return link;
-            }
-        }
-
-        /// <summary>
         /// Create and add a TCP-LAPB link
         /// </summary>
         public TcpLapbLink CreateTcpLapbLink(TcpLapbLinkConfig config)
