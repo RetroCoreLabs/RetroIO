@@ -648,7 +648,7 @@ namespace RetroIO.Protocols.X25.Runtime
         /// serial link the link manager builds from the fields above, and the two must not be
         /// enabled on one port: both would open it.
         /// </remarks>
-        public RetroIO.Protocols.X25.Runtime.Transport.SerialX25LinkOptions? X25Link { get; set; }
+        public RetroIO.Link.Lines.HdlcLapbLineOptions? X25Link { get; set; }
     }
 
     /// <summary>

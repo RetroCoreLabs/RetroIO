@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Link.Lines;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -533,7 +534,7 @@ namespace RetroIO.Protocols.X25.Runtime
         private X25Endpoint SerialEndpointFor(SerialTransport serial)
         {
             return FindEndpoint(serial)
-                ?? EndpointFor(serial, serial.Name, serial.SendPacket, isDte: serial.LinkRole == SerialX25LinkRole.Dte);
+                ?? EndpointFor(serial, serial.Name, serial.SendPacket, isDte: serial.LinkRole == HdlcLapbLineRole.Dte);
         }
 
         /// <summary>
@@ -596,7 +597,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 return;
             }
 
-            if (serial.LinkRole != SerialX25LinkRole.Dce)
+            if (serial.LinkRole != HdlcLapbLineRole.Dce)
             {
                 return;
             }

@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Link.Lines;
 using Microsoft.Extensions.Logging;
 using RetroIO.Link.Models;
 using RetroIO.Protocols.X25.Models;
@@ -25,7 +26,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
         private TransportStatus _status = TransportStatus.Stopped;
         private readonly TransportStatistics _statistics;
         private readonly Func<long>? _clock;
-        private SerialLapbLink? _link;
+        private HdlcLapbLine? _link;
         private System.Threading.Timer? _linkTimer;
 
         /// <summary>
@@ -387,7 +388,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
         /// <summary>
         /// Gets the role of this side of the line, or null when no complete X.25 data link configuration is set.
         /// </summary>
-        public SerialX25LinkRole? LinkRole
+        public HdlcLapbLineRole? LinkRole
         {
             get { return _config.X25Link != null && _config.X25Link.IsComplete ? _config.X25Link.Role : null; }
         }
@@ -403,7 +404,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
         /// <summary>
         /// Gets the data link of this transport, or null when it is not configured or not started.
         /// </summary>
-        public SerialLapbLink? Link
+        public HdlcLapbLine? Link
         {
             get { return _link; }
         }
@@ -420,7 +421,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
         /// </returns>
         public bool SendPacket(byte[] packet)
         {
-            SerialLapbLink? link = _link;
+            HdlcLapbLine? link = _link;
             return link != null && link.SendPacket(packet);
         }
 
@@ -459,7 +460,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
 
             // The same bytes go to the data link, which takes the frames apart. The raw event above
             // is raised first and stays what it was.
-            SerialLapbLink? link = _link;
+            HdlcLapbLine? link = _link;
             if (link != null)
             {
                 try
@@ -483,7 +484,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
         /// </remarks>
         private void StartLink()
         {
-            SerialX25LinkOptions? options = _config.X25Link;
+            HdlcLapbLineOptions? options = _config.X25Link;
             if (options == null || !options.IsComplete)
             {
                 _logger.LogInformation(
@@ -497,7 +498,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
                 return;
             }
 
-            SerialLapbLink link = new SerialLapbLink(_logger, Name, options, WriteToLine, _clock);
+            HdlcLapbLine link = new HdlcLapbLine(_logger, Name, options, WriteToLine, _clock);
             link.PacketReceived += OnLinkPacketReceived;
             link.LinkStateChanged += OnLinkStateChanged;
             _link = link;
@@ -514,7 +515,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
             _linkTimer = null;
             timer?.Dispose();
 
-            SerialLapbLink? link = _link;
+            HdlcLapbLine? link = _link;
             _link = null;
             if (link != null)
             {
@@ -528,7 +529,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
 
         private void OnLinkTimer(object? state)
         {
-            SerialLapbLink? link = _link;
+            HdlcLapbLine? link = _link;
             if (link == null)
             {
                 return;
@@ -648,7 +649,7 @@ namespace RetroIO.Protocols.X25.Runtime.Transport
         /// is not read for this: its values mix X.25's DTE and DCE with LAPB's primary and secondary,
         /// which are not the same thing, and the X.25 text assigns no meaning to "primary".
         /// </remarks>
-        public SerialX25LinkOptions? X25Link { get; set; }
+        public HdlcLapbLineOptions? X25Link { get; set; }
 
         /// <summary>
         /// True (the default): the runtime answers every incoming call at once. False: each call is

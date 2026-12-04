@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Link.Lines;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using RetroIO.Protocols.X25.Runtime;
@@ -40,7 +41,7 @@ namespace RetroIO.Protocols.X25.Tests
             _runtime = null;
         }
 
-        private static RuntimeConfig ConfigWithOneSerialLine(SerialX25LinkOptions? options)
+        private static RuntimeConfig ConfigWithOneSerialLine(HdlcLapbLineOptions? options)
         {
             SerialInterfaceConfig serial = new SerialInterfaceConfig
             {
@@ -61,7 +62,7 @@ namespace RetroIO.Protocols.X25.Tests
         public void ASerialLineWithX25LinkOptions_IsOpenedByTheRuntime_AndItsTransportIsActiveAfterStart()
         {
             // The same options the serial incoming call tests use: a DCE that waits for the peer.
-            _runtime = new ProtocolRuntime(NullLogger.Instance, ConfigWithOneSerialLine(new SerialX25LinkOptions(SerialX25LinkRole.Dce, false)));
+            _runtime = new ProtocolRuntime(NullLogger.Instance, ConfigWithOneSerialLine(new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true }));
 
             SerialTransport transport = (SerialTransport)_runtime.TransportInterfaces[InterfaceName];
 
@@ -90,7 +91,7 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void ASerialLineTheRuntimeOpens_GetsNoLinkFromTheLinkManager()
         {
-            _runtime = new ProtocolRuntime(NullLogger.Instance, ConfigWithOneSerialLine(new SerialX25LinkOptions(SerialX25LinkRole.Dce, false)));
+            _runtime = new ProtocolRuntime(NullLogger.Instance, ConfigWithOneSerialLine(new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true }));
 
             _runtime.InitializeLinksFromConfig();
 

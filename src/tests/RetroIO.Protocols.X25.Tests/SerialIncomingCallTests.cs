@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using RetroIO.Link.Lines;
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -84,7 +85,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// Builds a runtime with one mock serial interface, starts it, and captures every byte the
         /// runtime writes to the line.
         /// </summary>
-        private void Build(SerialX25LinkOptions? options, bool answerAutomatically = true, bool withRoute = true)
+        private void Build(HdlcLapbLineOptions? options, bool answerAutomatically = true, bool withRoute = true)
         {
             SerialInterfaceConfig serial = new SerialInterfaceConfig
             {
@@ -134,7 +135,7 @@ namespace RetroIO.Protocols.X25.Tests
                 // above can only be attached after the constructor, so a SABM sent at that start
                 // would not be seen. The transport is stopped and started again so the capture sees
                 // the start-up from its first byte. The stop itself may send a DISC (a side that sent
-                // a SABM is no longer disconnected, SerialLapbLink.Stop), so what the stop wrote is
+                // a SABM is no longer disconnected, HdlcLapbLine.Stop), so what the stop wrote is
                 // dropped from the capture before the new start.
                 Assert.That(_transport.Status, Is.EqualTo(TransportStatus.Active), "the runtime must have opened the line and started the transport");
                 _transport.Stop();
@@ -156,14 +157,14 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(_transport.Start(), Is.True, "the serial transport must start");
         }
 
-        private static SerialX25LinkOptions Dce(bool initiate = false)
+        private static HdlcLapbLineOptions Dce(bool initiate = false)
         {
-            return new SerialX25LinkOptions(SerialX25LinkRole.Dce, initiate);
+            return new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, initiate) { EscapeControlOctets = true };
         }
 
-        private static SerialX25LinkOptions Dte(bool initiate = false)
+        private static HdlcLapbLineOptions Dte(bool initiate = false)
         {
-            return new SerialX25LinkOptions(SerialX25LinkRole.Dte, initiate);
+            return new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, initiate) { EscapeControlOctets = true };
         }
 
         private void Inject(byte[] wire)
@@ -708,10 +709,25 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(_transport.Link, Is.Null);
         }
 
+        /// <summary>
+        /// The escaping (every control octet, or only the flag and the escape) has no default either: a line
+        /// with role and start-up set but no escaping is not started.
+        /// </summary>
+        [Test]
+        public void WithNoEscapingSet_TheTransportDoesNotGuessIt()
+        {
+            Build(new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, false));
+
+            Inject(Frame(AddressB, Sabm));
+
+            Assert.That(SentFrames(), Is.Empty, "EscapeControlOctets has no default, so the link is not started");
+            Assert.That(_transport.Link, Is.Null);
+        }
+
         [Test]
         public void WithOnlyTheRoleSet_TheTransportDoesNotGuessTheSetupChoice()
         {
-            Build(new SerialX25LinkOptions { Role = SerialX25LinkRole.Dce });
+            Build(new HdlcLapbLineOptions { Role = HdlcLapbLineRole.Dce, EscapeControlOctets = true });
 
             Inject(Frame(AddressB, Sabm));
 
@@ -951,8 +967,8 @@ namespace RetroIO.Protocols.X25.Tests
         {
             long now = 0;
             List<byte[]> written = new List<byte[]>();
-            SerialX25LinkOptions options = new SerialX25LinkOptions(SerialX25LinkRole.Dte, true) { T1Ms = 3000 };
-            SerialLapbLink link = new SerialLapbLink(
+            HdlcLapbLineOptions options = new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, true) { T1Ms = 3000, EscapeControlOctets = true };
+            HdlcLapbLine link = new HdlcLapbLine(
                 NullLogger.Instance, "t1", options, bytes => { written.Add(bytes); return true; }, () => now);
             link.Start();
             Assert.That(written.Count, Is.EqualTo(1));
@@ -972,8 +988,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void ALinkWithNoRole_IsRefused()
         {
-            Assert.Throws<ArgumentException>(() => new SerialLapbLink(
-                NullLogger.Instance, "x", new SerialX25LinkOptions(), bytes => true));
+            Assert.Throws<ArgumentException>(() => new HdlcLapbLine(
+                NullLogger.Instance, "x", new HdlcLapbLineOptions(), bytes => true));
         }
 
         [Test]
