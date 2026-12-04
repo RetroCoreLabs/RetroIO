@@ -72,20 +72,39 @@ namespace RetroIO.Protocols.X25.Tests
                 "the runtime must open the serial line itself when it starts");
         }
 
-        [Test]
-        public void ASerialLineTheLinkManagerOpens_IsNotOpenedASecondTimeByTheRuntime()
+        /// <summary>
+        /// An X.25 serial line with a setting missing, or with other than 8 data bits and no parity, stops
+        /// the start with that setting named (one-serial-path plan, step 4). Until 2026-12-04 a line with no
+        /// X25Link settings went to the old link-manager serial link instead.
+        /// </summary>
+        [TestCase("none", "X25Link is not set")]
+        [TestCase("role", "X25Link.Role")]
+        [TestCase("start", "X25Link.InitiateLinkSetup")]
+        [TestCase("escape", "X25Link.EscapeControlOctets")]
+        [TestCase("bits", "DataBits")]
+        [TestCase("parity", "Parity")]
+        public void AnX25SerialLineWithASettingMissing_StopsTheStart_AndNamesIt(string missing, string named)
         {
-            // No X25Link options: this line belongs to the link manager (see InitializeLinksFromConfig).
-            _runtime = new ProtocolRuntime(NullLogger.Instance, ConfigWithOneSerialLine(null));
+            HdlcLapbLineOptions? options = missing == "none" ? null : new HdlcLapbLineOptions
+            {
+                Role = missing == "role" ? null : HdlcLapbLineRole.Dce,
+                InitiateLinkSetup = missing == "start" ? null : false,
+                EscapeControlOctets = missing == "escape" ? null : true,
+            };
+            RuntimeConfig config = ConfigWithOneSerialLine(options);
+            if (missing == "bits")
+            {
+                config.Routing.SerialInterfaces[0].DataBits = 7;
+            }
 
-            Assert.That(_runtime.PhysicalLayer.IsSerialInterfaceActive(InterfaceName), Is.False,
-                "the runtime must not open a line the link manager opens");
+            if (missing == "parity")
+            {
+                config.Routing.SerialInterfaces[0].Parity = System.IO.Ports.Parity.Even;
+            }
 
-            _runtime.InitializeLinksFromConfig();
-
-            Assert.That(_runtime.GetLink(InterfaceName), Is.Not.Null, "the link manager owns this line");
-            Assert.That(_runtime.PhysicalLayer.IsSerialInterfaceActive(InterfaceName), Is.False,
-                "still opened by one part of the program only");
+            InvalidOperationException? refused = Assert.Throws<InvalidOperationException>(() => _runtime = new ProtocolRuntime(NullLogger.Instance, config));
+            Assert.That(refused!.Message, Does.Contain(named));
+            Assert.That(refused.Message, Does.Contain(InterfaceName));
         }
 
         [Test]

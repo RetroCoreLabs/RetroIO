@@ -56,7 +56,9 @@ namespace RetroIO.Protocols.X25.Tests
                 Parity = System.IO.Ports.Parity.None,
                 StopBits = System.IO.Ports.StopBits.One,
                 RemoteMachineId = "100",
-                Description = "Test serial interface"
+                Description = "Test serial interface",
+                // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
+                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
             
             // Add routing table entry to route address 100 to the TestSerial interface

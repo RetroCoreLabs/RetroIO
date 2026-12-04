@@ -518,15 +518,15 @@ namespace RetroIO.Protocols.X25.Runtime
                         continue;
                     }
 
-                    // One owner per port. An interface with complete X25Link options is run by the
-                    // serial transport (HDLC, LAPB and the line's own X.25 engine in
-                    // SerialTransport); a link built here from the same entry would open the same
-                    // port and answer the same frames a second time.
-                    // The same test the runtime uses to open the port itself (OpenSerialPortsRunByTransports),
-                    // so the two can never both claim one line.
-                    if (IsRunBySerialTransport(serialConfig))
+                    // One owner per port. Every HDLC (X.25) serial line is run by the serial transport
+                    // (the shared HdlcLapbLine and the line's own X.25 engine), since 2026-12-04 for every
+                    // such line (the one-serial-path plan, step 4); a link built here from the same entry
+                    // would open the same port and answer the same frames a second time. A line whose
+                    // settings are incomplete has already stopped the start (OpenSerialPortsRunByTransports).
+                    // Only SLIP lines are still built here.
+                    if (serialConfig.Framing != FramingType.Slip)
                     {
-                        _logger.LogInformation("LinkManager: serial interface '{Name}' has X25Link options and is run by the serial transport; no link is created for it", serialConfig.Name);
+                        _logger.LogInformation("LinkManager: serial interface '{Name}' is an X.25 line and is run by the serial transport; no link is created for it", serialConfig.Name);
                         continue;
                     }
 
@@ -1309,7 +1309,56 @@ namespace RetroIO.Protocols.X25.Runtime
         /// </returns>
         private static bool IsRunBySerialTransport(SerialInterfaceConfig serialConfig)
         {
-            return serialConfig.X25Link != null && serialConfig.X25Link.IsComplete;
+            return serialConfig.Framing != FramingType.Slip;
+        }
+
+        /// <summary>
+        /// Checks the settings of an X.25 serial line and names the first one that is missing or not allowed.
+        /// </summary>
+        /// <remarks>
+        /// Role, who starts the link and the escaping have no default (one-serial-path plan). Byte-stuffed
+        /// HDLC needs all 8 bits of every octet, so only 8 data bits with no parity are allowed (Ronny,
+        /// 2026-12-03).
+        /// </remarks>
+        /// <param name="serialConfig">
+        /// The configured serial line.
+        /// </param>
+        /// <returns>
+        /// <c>null</c> when the line can run; otherwise what is wrong, naming the setting.
+        /// </returns>
+        internal static string? CheckX25SerialLine(SerialInterfaceConfig serialConfig)
+        {
+            if (serialConfig.X25Link == null)
+            {
+                return "X25Link is not set (it needs Role, InitiateLinkSetup and EscapeControlOctets)";
+            }
+
+            if (!serialConfig.X25Link.Role.HasValue)
+            {
+                return "X25Link.Role is not set (Dte or Dce; there is no default)";
+            }
+
+            if (!serialConfig.X25Link.InitiateLinkSetup.HasValue)
+            {
+                return "X25Link.InitiateLinkSetup is not set (true or false; there is no default)";
+            }
+
+            if (!serialConfig.X25Link.EscapeControlOctets.HasValue)
+            {
+                return "X25Link.EscapeControlOctets is not set (true or false; there is no default)";
+            }
+
+            if (serialConfig.DataBits != 8)
+            {
+                return $"DataBits is {serialConfig.DataBits}; byte-stuffed HDLC needs 8";
+            }
+
+            if (serialConfig.Parity != System.IO.Ports.Parity.None)
+            {
+                return $"Parity is {serialConfig.Parity}; byte-stuffed HDLC needs None";
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -1336,8 +1385,15 @@ namespace RetroIO.Protocols.X25.Runtime
 
                 if (!IsRunBySerialTransport(serialConfig))
                 {
-                    _logger.LogInformation("Serial line '{Name}' has no complete X25Link options; the link manager opens it, not the runtime", serialConfig.Name);
+                    _logger.LogInformation("Serial line '{Name}' is a SLIP line; the link manager opens it, not the runtime", serialConfig.Name);
                     continue;
+                }
+
+                // An X.25 line with a setting missing or not allowed stops the start, with the setting named.
+                string? problem = CheckX25SerialLine(serialConfig);
+                if (problem != null)
+                {
+                    throw new InvalidOperationException($"Serial line '{serialConfig.Name}': {problem}.");
                 }
 
                 lines.Add(serialConfig);

@@ -85,7 +85,9 @@ namespace RetroIO.Protocols.X25.Runtime
                 PortName = "COM1",
                 BaudRate = 9600,
                 RemoteMachineId = "100",
-                Description = "Connection to remote X.25 switch at machine ID 100"
+                Description = "Connection to remote X.25 switch at machine ID 100",
+                // Every X.25 serial line states its role, who starts the link and the escaping (no defaults).
+                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
             });
             
             // Add routing table entries
@@ -129,7 +131,9 @@ namespace RetroIO.Protocols.X25.Runtime
                 PortName = "COM1",
                 BaudRate = 9600,
                 RemoteMachineId = "100",
-                Description = "Primary serial link to X.25 network A (machine 100)"
+                Description = "Primary serial link to X.25 network A (machine 100)",
+                // Every X.25 serial line states its role, who starts the link and the escaping (no defaults).
+                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
             });
             
             config.Routing.SerialInterfaces.Add(new SerialInterfaceConfig
@@ -139,7 +143,9 @@ namespace RetroIO.Protocols.X25.Runtime
                 PortName = "COM2",
                 BaudRate = 19200,
                 RemoteMachineId = "150",
-                Description = "Secondary serial link to X.25 network B (machine 150)"
+                Description = "Secondary serial link to X.25 network B (machine 150)",
+                // Every X.25 serial line states its role, who starts the link and the escaping (no defaults).
+                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
             });
 
             // XOT interfaces
@@ -643,10 +649,9 @@ namespace RetroIO.Protocols.X25.Runtime
         /// (<c>SerialTransport</c>), or null for none.
         /// </summary>
         /// <remarks>
-        /// Null (the value when nothing is set) means that transport reports raw bytes only; it is
-        /// not read as DTE or DCE. This is a second way to run X.25 over the same port, beside the
-        /// serial link the link manager builds from the fields above, and the two must not be
-        /// enabled on one port: both would open it.
+        /// Required for every enabled X.25 (HDLC) serial line since 2026-12-04: a line without it, or with
+        /// role, start-up or escaping unset, stops the runtime's start with the setting named. The old
+        /// link-manager serial link is no longer used for X.25 lines.
         /// </remarks>
         public RetroIO.Link.Lines.HdlcLapbLineOptions? X25Link { get; set; }
     }

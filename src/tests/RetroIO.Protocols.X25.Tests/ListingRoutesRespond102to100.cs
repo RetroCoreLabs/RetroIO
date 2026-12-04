@@ -66,7 +66,9 @@ namespace RetroIO.Protocols.X25.Tests
                 BaudRate = 9600,
                 RemoteMachineId = "100",
                 Enabled = true,
-                Description = "Mock serial connection to machine 100 for response routing"
+                Description = "Mock serial connection to machine 100 for response routing",
+                // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
+                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
             
             // Configure route for 100.* (responses go back to machine 100)

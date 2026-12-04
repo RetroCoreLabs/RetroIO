@@ -167,7 +167,9 @@ namespace RetroIO.Protocols.X25.Tests
                 PortName = "COM1",
                 BaudRate = 9600,
                 RemoteMachineId = "100",
-                Description = "Test serial connection"
+                Description = "Test serial connection",
+                // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
+                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
 
             // Add routing for serial interface
@@ -355,7 +357,9 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Serial0",
                 Enabled = false, // Disabled for testing
                 PortName = "COM99",
-                RemoteMachineId = "100"
+                RemoteMachineId = "100",
+                // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
+                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
 
             // XOT interface

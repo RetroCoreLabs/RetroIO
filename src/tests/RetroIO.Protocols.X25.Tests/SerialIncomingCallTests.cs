@@ -697,16 +697,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void WithNoLinkOptions_TheTransportReportsRawBytesOnlyAndRunsNoX25()
         {
-            Build(null);
-            int raw = 0;
-            _transport.DataReceived += (s, e) => raw++;
-
-            Inject(Frame(AddressB, Sabm));
-
-            Assert.That(raw, Is.EqualTo(1), "the raw byte event is unchanged");
-            Assert.That(SentFrames(), Is.Empty, "no role was given, so no role is guessed and no UA is sent");
-            Assert.That(_transport.LinkRole, Is.Null);
-            Assert.That(_transport.Link, Is.Null);
+            // Since 2026-12-04 (one-serial-path plan, step 4) a line with a setting missing does not start at
+            // all: the runtime stops with the setting named, so no role, start-up choice or escaping is ever
+            // guessed and nothing is sent. Before, the line started and its transport stayed silent.
+            InvalidOperationException? refused = Assert.Throws<InvalidOperationException>(() => Build(null));
+            Assert.That(refused!.Message, Does.Contain("X25Link is not set"));
         }
 
         /// <summary>
@@ -716,23 +711,21 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void WithNoEscapingSet_TheTransportDoesNotGuessIt()
         {
-            Build(new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, false));
-
-            Inject(Frame(AddressB, Sabm));
-
-            Assert.That(SentFrames(), Is.Empty, "EscapeControlOctets has no default, so the link is not started");
-            Assert.That(_transport.Link, Is.Null);
+            // Since 2026-12-04 (one-serial-path plan, step 4) a line with a setting missing does not start at
+            // all: the runtime stops with the setting named, so no role, start-up choice or escaping is ever
+            // guessed and nothing is sent. Before, the line started and its transport stayed silent.
+            InvalidOperationException? refused = Assert.Throws<InvalidOperationException>(() => Build(new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, false)));
+            Assert.That(refused!.Message, Does.Contain("X25Link.EscapeControlOctets"));
         }
 
         [Test]
         public void WithOnlyTheRoleSet_TheTransportDoesNotGuessTheSetupChoice()
         {
-            Build(new HdlcLapbLineOptions { Role = HdlcLapbLineRole.Dce, EscapeControlOctets = true });
-
-            Inject(Frame(AddressB, Sabm));
-
-            Assert.That(SentFrames(), Is.Empty, "InitiateLinkSetup has no default, so the link is not started");
-            Assert.That(_transport.Link, Is.Null);
+            // Since 2026-12-04 (one-serial-path plan, step 4) a line with a setting missing does not start at
+            // all: the runtime stops with the setting named, so no role, start-up choice or escaping is ever
+            // guessed and nothing is sent. Before, the line started and its transport stayed silent.
+            InvalidOperationException? refused = Assert.Throws<InvalidOperationException>(() => Build(new HdlcLapbLineOptions { Role = HdlcLapbLineRole.Dce, EscapeControlOctets = true }));
+            Assert.That(refused!.Message, Does.Contain("X25Link.InitiateLinkSetup"));
         }
 
         // ------------------------------------------------------------------ disconnect and loss
@@ -841,10 +834,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void PlaceCall_WithNoX25LinkConfigured_IsRefused()
         {
-            Build(null);
-
-            Assert.That(_transport.PlaceCall(new X25CallRequest("300", LocalMachineId)), Is.False);
-            Assert.That(SentFrames(), Is.Empty);
+            // Since 2026-12-04 (one-serial-path plan, step 4) a line with a setting missing does not start at
+            // all: the runtime stops with the setting named, so no role, start-up choice or escaping is ever
+            // guessed and nothing is sent. Before, the line started and its transport stayed silent.
+            InvalidOperationException? refused = Assert.Throws<InvalidOperationException>(() => Build(null));
+            Assert.That(refused!.Message, Does.Contain("X25Link is not set"));
         }
 
         // ------------------------------------------------------------------ waiting for the program's answer (2026-11-17)
