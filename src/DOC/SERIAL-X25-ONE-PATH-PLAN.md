@@ -1,6 +1,9 @@
 # One serial X.25 path for the runtime and the switch: plan
 
-Written 2026-12-03. Analysis only: no code has been changed, moved or removed. It builds on
+**Next (2026-12-04):** step 5 (RetroX25); then step 6.
+Steps 1 to 4, the switch's serial and TCP ports and the runtime's TCP LAPB link (`TcpLapbLink`) run on the shared line now.
+
+Written 2026-12-03 as an analysis, before any code was changed; the code has been changed step by step since (see Next). It builds on
 [SERIAL-X25-PATHS-ANALYSIS.md](SERIAL-X25-PATHS-ANALYSIS.md), which describes the three paths as they
 are today. Names used here:
 
@@ -202,6 +205,14 @@ path B: that is open question 2.
 - `HdlcSwitchPortBase.cs`: depends on open question 1.
 - The switch port config gains an escaping key (today fixed at "only flag and escape") and a "who
   starts" key (today fixed at "this end").
+- Done that way (2026-12-04): the keys are `starts_link = yes|no` and `escape_control = yes|no`, read
+  only for `hdlc-serial`, with no default; a serial port without them is refused with the key named, and so
+  is a serial port with other than 8 data bits or no parity. The TCP switch port has no keys for them and
+  keeps what it always did, stated in its constructor: a DTE port starts the link, a DCE port waits, and
+  only the flag and the escape are escaped. In RetroX25, `SerialHdlcLoopbackTests` and the two refusal
+  tests (`EmbeddedSwitchRefusalTests`, `SwitchProgramRefusalTests`) build `hdlc-serial` ports without the
+  two keys: the refusal tests now stop on the missing key before they reach the device; step 5 writes the
+  keys in.
 
 ### RetroIO, tests
 

@@ -11,6 +11,7 @@ using System.Net.Sockets;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using RetroIO.Link.Lapb;
+using RetroIO.Link.Lines;
 using RetroIO.Link.Models;
 
 namespace RetroIO.Link
@@ -20,12 +21,21 @@ namespace RetroIO.Link
     /// Implements both ILink and ILapbCapable interfaces.
     /// Each TcpLapbLink has its own independent LAPB state machine.
     /// </summary>
+    /// <remarks>
+    /// The framing and LAPB are one <see cref="HdlcLapbLine"/>, the same line the runtime's serial transport and the
+    /// switch's HDLC ports use (src/DOC/SERIAL-X25-ONE-PATH-PLAN.md, "serial and TCP"). This class only runs the TCP
+    /// connection, listening or dialling, and gives the line the bytes. It escapes every control octet as well as the
+    /// flag and the escape, as it always did, and it sets the link up only when <see cref="Connect"/> is called.
+    /// </remarks>
     public class TcpLapbLink : ILink, ILapbCapable, IDisposable
     {
         private readonly ILogger _logger;
         private readonly TcpLapbLinkConfig _config;
-        private readonly HdlcFramer _hdlcFramer;
-        private readonly LapbStation _lapbInstance;
+        private readonly HdlcLapbLine _line;
+        private readonly Timer _ticker;
+
+        // Frames the line dropped for a bad FCS that are already in _statistics.Errors.
+        private long _fcsErrorsCounted;
 
         private TcpListener? _listener;
         private TcpClient? _tcpClient;
@@ -43,6 +53,12 @@ namespace RetroIO.Link
         private readonly byte[] _receiveBuffer = new byte[4096];
 
         /// <summary>
+        /// How often the line's LAPB timers are given the time, in milliseconds (the LAPB station this link used before
+        /// ticked as often).
+        /// </summary>
+        private const int TickIntervalMs = 100;
+
+        /// <summary>
         /// Create a new TCP-LAPB link
         /// </summary>
         public TcpLapbLink(ILogger logger, TcpLapbLinkConfig config)
@@ -53,25 +69,29 @@ namespace RetroIO.Link
             if (string.IsNullOrWhiteSpace(config.Name))
                 throw new ArgumentException("Link name is required", nameof(config));
 
-            // Create components
-            _hdlcFramer = new HdlcFramer(logger, config.Name);
-            _lapbInstance = new LapbStation(
-                logger,
-                config.Name,
-                config.WindowSize,
-                config.MaxRetries,
-                config.T1TimeoutMs,
-                config.T2TimeoutMs,
-                config.T3TimeoutMs,
-                config.IsPrimary);
+            // The line: framing, FCS and LAPB. It does not start the link by itself; Connect does.
+            HdlcLapbLineOptions lineOptions = new HdlcLapbLineOptions(
+                config.IsPrimary ? HdlcLapbLineRole.Dte : HdlcLapbLineRole.Dce,
+                initiateLinkSetup: false)
+            {
+                EscapeControlOctets = true,
+                T1Ms = config.T1TimeoutMs,
+                T2Ms = config.T2TimeoutMs,
 
-            // Wire up events
-            _hdlcFramer.FrameReceived += OnHdlcFrameReceived;
-            _hdlcFramer.BytesToSend += OnHdlcBytesToSend;
-            _lapbInstance.FrameToTransmit += OnLapbFrameToTransmit;
-            _lapbInstance.FrameReceived += OnLapbFrameReceived;
-            _lapbInstance.DataReceived += OnLapbDataReceived;
-            _lapbInstance.StateChanged += OnLapbStateChanged;
+                // Zero meant "no idle timer" to the LAPB station this link used before.
+                T3Ms = config.T3TimeoutMs > 0 ? config.T3TimeoutMs : int.MaxValue,
+                N2 = config.MaxRetries,
+                WindowSize = config.WindowSize,
+                ReestablishOnLinkFailure = true,
+            };
+            _line = new HdlcLapbLine(logger, config.Name, lineOptions, WriteToTcp);
+            _line.FrameTransmitted += OnLineFrameTransmitted;
+            _line.FrameReceived += OnLineFrameReceived;
+            _line.PacketReceived += OnLinePacketReceived;
+            _line.LapbStateChanged += OnLineLapbStateChanged;
+
+            // The line's T1, T2 and T3 run on the time it is given; this gives it the time.
+            _ticker = new Timer(OnTick, null, TickIntervalMs, TickIntervalMs);
 
             _statistics = new LinkStatistics
             {
@@ -187,9 +207,9 @@ namespace RetroIO.Link
                     _reconnectTimer = null;
 
                     // Disconnect LAPB if connected
-                    if (_lapbInstance.State == LapbState.DataTransfer)
+                    if (_line.State == LapbState.DataTransfer)
                     {
-                        _lapbInstance.Disconnect();
+                        _line.Disconnect();
                     }
 
                     // Close TCP
@@ -206,9 +226,8 @@ namespace RetroIO.Link
                     }
                     _receiveThread = null;
 
-                    // Reset LAPB
-                    _lapbInstance.Reset();
-                    _hdlcFramer.Reset();
+                    // Reset LAPB and the framing
+                    _line.Reset();
 
                     SetStatus(LinkStatus.Stopped, "TCP connection closed");
 
@@ -233,7 +252,7 @@ namespace RetroIO.Link
         /// </param>
         /// <returns>
         /// <c>false</c> with a logged warning when the link is not Active or LAPB is not in data
-        /// transfer; otherwise the result of the LAPB station send.
+        /// transfer; otherwise whether the line took the packet.
         /// </returns>
         public bool SendData(ReadOnlySpan<byte> payload)
         {
@@ -243,14 +262,14 @@ namespace RetroIO.Link
                 return false;
             }
 
-            if (_lapbInstance.State != LapbState.DataTransfer)
+            if (_line.State != LapbState.DataTransfer)
             {
                 _logger.LogWarning("TcpLapbLink[{Name}]: Cannot send - LAPB not connected", _config.Name);
                 return false;
             }
 
             // Send via LAPB I-frame; the payload is opaque (X.25 or SINTRAN decided above the link)
-            return _lapbInstance.SendData(payload);
+            return _line.SendPacket(payload.ToArray());
         }
 
         /// <summary>
@@ -261,17 +280,23 @@ namespace RetroIO.Link
         /// </returns>
         public LinkStatistics GetStatistics()
         {
+            // A frame with a bad FCS is dropped by the line and counted there; it counts as an error here, as it did
+            // when this link ran its own framer.
+            long fcsErrors = _line.HdlcStatistics.FcsErrors;
+            _statistics.Errors += fcsErrors - _fcsErrorsCounted;
+            _fcsErrorsCounted = fcsErrors;
             _statistics.CurrentStatus = _status;
             return _statistics;
         }
 
         /// <summary>
-        /// Sets the byte, frame and error counters of this link, and of its LAPB station, back to zero.
+        /// Sets the byte, frame and error counters of this link, and of its line, back to zero.
         /// </summary>
         public void ResetStatistics()
         {
             _statistics.ResetCounters();
-            _lapbInstance.ResetStatistics();
+            _line.ResetStatistics();
+            _fcsErrorsCounted = 0;
         }
 
         /// <summary>
@@ -295,19 +320,20 @@ namespace RetroIO.Link
         #region ILapbCapable Implementation
 
         /// <summary>
-        /// Gets the current state of this link's LAPB station.
+        /// Gets the current state of this link's LAPB line.
         /// </summary>
-        public LapbState LapbState => _lapbInstance.State;
+        public LapbState LapbState => _line.State;
 
         /// <summary>
         /// Gets the current LAPB sequence variables.
         /// </summary>
         /// <returns>
-        /// V(S), V(R) and V(A) from the LAPB station.
+        /// V(S), V(R) and V(A) from the LAPB line.
         /// </returns>
         public (byte VS, byte VR, byte VA) GetSequenceNumbers()
         {
-            return _lapbInstance.GetSequenceNumbers();
+            LapbStatistics s = _line.GetStatistics();
+            return (s.VS, s.VR, s.VA);
         }
 
         /// <summary>
@@ -324,7 +350,7 @@ namespace RetroIO.Link
                 return;
             }
 
-            _lapbInstance.Connect();
+            _line.Connect();
         }
 
         /// <summary>
@@ -332,27 +358,27 @@ namespace RetroIO.Link
         /// </summary>
         public void Disconnect()
         {
-            _lapbInstance.Disconnect();
+            _line.Disconnect();
         }
 
         /// <summary>
-        /// Gets the LAPB station's counters and sequence variables.
+        /// Gets the LAPB line's counters and sequence variables.
         /// </summary>
         /// <returns>
-        /// The LAPB statistics from the station.
+        /// The LAPB statistics from the line.
         /// </returns>
         public LapbStatistics GetLapbStatistics()
         {
-            return _lapbInstance.GetStatistics();
+            return _line.GetStatistics();
         }
 
         /// <summary>
-        /// Raised when the LAPB station's state changes.
+        /// Raised when the LAPB line's state changes.
         /// </summary>
         public event EventHandler<LapbStateChangedEventArgs>? LapbStateChanged;
 
         /// <summary>
-        /// Hands a raw frame to the LAPB station as if it had been received (for testing or simulation).
+        /// Hands a raw frame to the LAPB line as if it had been received (for testing or simulation).
         /// </summary>
         /// <param name="frameData">
         /// Frame data (address, control and information fields).
@@ -362,7 +388,7 @@ namespace RetroIO.Link
         /// </param>
         public void InjectFrame(byte[] frameData, int length)
         {
-            _lapbInstance.ReceiveFrame(frameData, length);
+            _line.InjectFrame(frameData, length);
         }
 
         /// <summary>
@@ -376,15 +402,15 @@ namespace RetroIO.Link
         /// </param>
         public void SendFrame(byte[] frame, int length)
         {
-            _lapbInstance.SendFrame(frame, length);
+            _line.SendFrame(frame, length);
         }
 
         /// <summary>
-        /// Raised for every frame handed to the LAPB station.
+        /// Raised for every frame the line took off the wire with a good FCS and address, or was injected.
         /// </summary>
         public event EventHandler<LapbFrameEventArgs>? FrameReceived;
         /// <summary>
-        /// Raised for every frame the LAPB station puts on the wire, before it goes to the HDLC framer.
+        /// Raised for every frame the line puts on the wire, before framing.
         /// </summary>
         public event EventHandler<LapbFrameEventArgs>? FrameTransmitted;
 
@@ -568,8 +594,7 @@ namespace RetroIO.Link
             lock (_lock)
             {
                 CloseConnection();
-                _lapbInstance.Reset();
-                _hdlcFramer.Reset();
+                _line.Reset();
 
                 if (_config.ReconnectDelayMs > 0)
                 {
@@ -599,7 +624,7 @@ namespace RetroIO.Link
                         if (bytesRead > 0)
                         {
                             _statistics.BytesReceived += bytesRead;
-                            _hdlcFramer.ProcessBytes(_receiveBuffer, bytesRead);
+                            _line.Feed(_receiveBuffer, bytesRead);
                         }
                         else
                         {
@@ -644,68 +669,66 @@ namespace RetroIO.Link
 
         #endregion
 
-        #region HDLC Framer Events
+        #region Line Events
 
-        private void OnHdlcFrameReceived(object? sender, FrameEventArgs e)
+        private bool WriteToTcp(byte[] stuffedData)
         {
-            if (!e.FcsValid)
+            NetworkStream? stream = _networkStream;
+            TcpClient? client = _tcpClient;
+            if (stream == null || client == null || !client.Connected)
             {
-                _logger.LogWarning("TcpLapbLink[{Name}]: Frame FCS error discarded", _config.Name);
-                _statistics.Errors++;
-                return;
+                return false;
             }
-
-            _statistics.FramesReceived++;
-
-            // Pass to LAPB for processing
-            _lapbInstance.ReceiveFrame(e.Data, e.Length);
-        }
-
-        private void OnHdlcBytesToSend(object? sender, byte[] stuffedData)
-        {
-            if (_networkStream == null || _tcpClient == null || !_tcpClient.Connected)
-                return;
 
             try
             {
-                _networkStream.Write(stuffedData, 0, stuffedData.Length);
+                stream.Write(stuffedData, 0, stuffedData.Length);
                 _statistics.BytesTransmitted += stuffedData.Length;
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "TcpLapbLink[{Name}]: Error writing to TCP", _config.Name);
                 _statistics.Errors++;
+                return false;
             }
         }
 
-        #endregion
+        private void OnTick(object? state)
+        {
+            try
+            {
+                _line.Tick();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "TcpLapbLink[{Name}]: tick failed", _config.Name);
+            }
+        }
 
-        #region LAPB Events
-
-        private void OnLapbFrameToTransmit(object? sender, LapbFrameEventArgs e)
+        private void OnLineFrameTransmitted(object? sender, LapbFrameEventArgs e)
         {
             _statistics.FramesTransmitted++;
 
             // Fire FrameTransmitted event for monitoring/testing
             FrameTransmitted?.Invoke(this, e);
-
-            // Send through HDLC framer (adds FCS and byte-stuffing)
-            _hdlcFramer.SendFrame(e.FrameData, e.Length);
         }
 
-        private void OnLapbFrameReceived(object? sender, LapbFrameEventArgs e)
+        private void OnLineFrameReceived(object? sender, LapbFrameEventArgs e)
         {
+            _statistics.FramesReceived++;
+
             // Forward to external subscribers for monitoring/testing
             FrameReceived?.Invoke(this, e);
         }
 
-        private void OnLapbDataReceived(object? sender, byte[] data)
+        private void OnLinePacketReceived(object? sender, byte[] data)
         {
             // Deliver the payload opaque; X.25 vs SINTRAN classification happens above the link.
             PayloadReceived?.Invoke(this, data, data.Length);
         }
 
-        private void OnLapbStateChanged(object? sender, LapbStateChangedEventArgs e)
+        private void OnLineLapbStateChanged(object? sender, LapbStateChangedEventArgs e)
         {
             LapbStateChanged?.Invoke(this, e);
 
@@ -737,7 +760,7 @@ namespace RetroIO.Link
         #region IDisposable
 
         /// <summary>
-        /// Stops the link and releases its LAPB station.
+        /// Stops the link and releases its line and its timer.
         /// </summary>
         /// <remarks>
         /// Calling it again does nothing.
@@ -751,7 +774,8 @@ namespace RetroIO.Link
 
             Stop();
 
-            _lapbInstance.Dispose();
+            _ticker.Dispose();
+            _line.Dispose();
 
             _logger.LogInformation("TcpLapbLink[{Name}]: Disposed", _config.Name);
         }
