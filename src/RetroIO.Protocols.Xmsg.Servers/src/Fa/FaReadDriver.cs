@@ -100,6 +100,12 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         private long _fileLength;
 
         /// <summary>
+        /// True once the open reply's length has been read. Kept apart from <see cref="_fileLength"/>
+        /// because zero is a real length: an empty file.
+        /// </summary>
+        private bool _lengthLearned;
+
+        /// <summary>
         /// The content collected so far, padding included. Trimmed by <see cref="Content"/>.
         /// </summary>
         /// <remarks>
@@ -689,7 +695,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// </remarks>
         private void LearnFileLength(byte[] body)
         {
-            if (_fileLength != 0)
+            if (_lengthLearned)
             {
                 return;
             }
@@ -705,11 +711,19 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return;
             }
 
-            if (byteLength <= 0)
+            // Zero is a real length, an empty file, and is sized like any other. D100 answers the
+            // read of an empty file exactly as it answers a short one: block 0 comes as two full
+            // 1024-byte messages, and only the declared length says none of it is the file. Measured
+            // 2026-12-05 with RONNY-R:TXT (empty) beside RONNY:TXT (6 bytes): the same open reply
+            // shape, block request, status reply and data messages. Before this, zero was skipped
+            // like a missing length, the buffer stayed at 0 bytes and the first data message was
+            // refused as "more content than the 0 bytes its open reply declared" (RetroCommander B8).
+            if (byteLength < 0)
             {
                 return;
             }
 
+            _lengthLearned = true;
             _fileLength = byteLength;
 
             int blocks = FaReadLadder.BlockCountForLength(byteLength);

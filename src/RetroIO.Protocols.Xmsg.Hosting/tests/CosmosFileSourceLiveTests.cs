@@ -229,6 +229,60 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
         }
 
+        /// <summary>
+        /// An empty file on D100 reads as no bytes.
+        /// </summary>
+        /// <remarks>
+        /// RONNY-R:TXT is empty on D100 (SINTRAN's @COPY-FILE from it answers SOURCE EMPTY). Reported by the
+        /// RetroCommander session on 2026-12-05 (its BUGS.md B8): the read failed with "the server sent more
+        /// content than the 0 bytes its open reply declared".
+        /// </remarks>
+        [LiveD100Fact]
+        public async Task AnEmptyFile_ReadsAsNoBytes()
+        {
+            using TempFolder state = new TempFolder();
+            CosmosFileSourceKind kind = NewKind(state);
+            using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
+            try
+            {
+                using Stream read = await source.OpenReadAsync("/D100/RONNY-R:TXT");
+                MemoryStream copy = new MemoryStream();
+                await read.CopyToAsync(copy);
+                Assert.Equal(0, copy.Length);
+            }
+            finally
+            {
+                DumpLog(kind, nameof(AnEmptyFile_ReadsAsNoBytes));
+            }
+        }
+
+        /// <summary>
+        /// A short file on D100 reads as exactly its bytes; the known-good read beside the empty one.
+        /// </summary>
+        /// <remarks>
+        /// RONNY:TXT holds 6 bytes on D100 (RetroCommander session, 2026-12-05). Its frame log is the one the empty
+        /// file's log is compared against.
+        /// </remarks>
+        [LiveD100Fact]
+        public async Task AShortFile_ReadsAsItsBytes()
+        {
+            using TempFolder state = new TempFolder();
+            CosmosFileSourceKind kind = NewKind(state);
+            using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
+            try
+            {
+                using Stream read = await source.OpenReadAsync("/D100/RONNY:TXT");
+                MemoryStream copy = new MemoryStream();
+                await read.CopyToAsync(copy);
+                _output.WriteLine("RONNY:TXT is " + copy.Length + " bytes: " + Convert.ToHexString(copy.ToArray()));
+                Assert.Equal(6, copy.Length);
+            }
+            finally
+            {
+                DumpLog(kind, nameof(AShortFile_ReadsAsItsBytes));
+            }
+        }
+
         [LiveD100Fact]
         public async Task WrongPassword_IsLoginRefused()
         {

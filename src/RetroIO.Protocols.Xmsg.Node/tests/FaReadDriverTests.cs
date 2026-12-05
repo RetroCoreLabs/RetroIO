@@ -258,6 +258,30 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// An empty file reads as no bytes, though its block 0 arrives as two full messages.
+        /// </summary>
+        /// <remarks>
+        /// D100 serves an empty file exactly like a short one: the open reply declares the length, here 0, and
+        /// block 0 still comes as two 1024-byte messages (measured 2026-12-05, RONNY-R:TXT empty beside RONNY:TXT
+        /// with 6 bytes). The declared zero used to be skipped like a missing length, the buffer stayed empty, and
+        /// the first message failed the read as "more content than the 0 bytes its open reply declared"
+        /// (RetroCommander BUGS.md B8).
+        /// </remarks>
+        [Fact]
+        public void AnEmptyFileReadsAsNoBytes_ThoughItsBlockArrivesFull()
+        {
+            RecordingTransport transport = new RecordingTransport();
+            FaReadDriver driver = BuildDriver();
+
+            RunToCompletion(driver, transport, Array.Empty<byte>());
+
+            Assert.Equal(string.Empty, driver.Failure);
+            Assert.True(driver.Done);
+            Assert.Equal(0L, driver.FileLength);
+            Assert.Empty(driver.Content());
+        }
+
+        /// <summary>
         /// Another conversation's traffic on the same link does not touch the pull.
         /// </summary>
         /// <remarks>
