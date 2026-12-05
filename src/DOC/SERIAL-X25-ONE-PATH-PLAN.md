@@ -1,9 +1,15 @@
 # One serial X.25 path for the runtime and the switch: plan
 
-**Next (2026-12-04):** step 5 (RetroX25), then the full suite. Step 6 is done.
-Steps 1 to 4, the switch's serial and TCP ports and the runtime's TCP LAPB link (`TcpLapbLink`) run on the shared line now.
+**Finished (2026-12-05). Nothing is outstanding; this file is kept as the record of the analysis and of Ronny's answers.**
 
-Written 2026-12-03 as an analysis, before any code was changed; the code has been changed step by step since (see Next). It builds on
+Done, in order: the XOT header in one place (3176016); the shared line `HdlcLapbLine` (e979d2e); the runtime's
+serial transport and every X.25 serial line on it (ef18df5, 40bf5d5); the switch's serial and TCP trunk ports
+(5fa6c57); the runtime's TCP LAPB link (4b39b78); the old serial classes removed (d227dc2); RetroX25's serial
+window (RetroX25 35c10b8); the full suite run with 0 failures. Finding 3 below, the serial port openers, was
+merged on 2026-12-05 as Ronny chose: one `SerialPortOpener` in `RetroIO.Link` used by `Serial.cs`, the SLIP line
+and the switch serial port; the XMSG serial bridge keeps its own (another product line).
+
+Written 2026-12-03 as an analysis, before any code was changed; the code has been changed step by step since (see above). It builds on
 [SERIAL-X25-PATHS-ANALYSIS.md](SERIAL-X25-PATHS-ANALYSIS.md), which describes the three paths as they
 are today. Names used here:
 
