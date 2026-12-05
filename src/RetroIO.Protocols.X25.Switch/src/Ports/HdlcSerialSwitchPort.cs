@@ -10,6 +10,7 @@ using System.IO;
 using System.IO.Ports;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using RetroIO.Link.Physical;
 
 namespace RetroIO.Protocols.X25.Switch.Ports
 {
@@ -225,36 +226,22 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// </summary>
         private static Stream OpenRealDevice(PortConfig c)
         {
-            SerialPort port = new SerialPort
+            // The shared opener sets DTR on, and RTS on when there is no flow control (with rtscts the driver drives
+            // RTS). With DTR on and RTS off, closing this port left an ESP32-S2 gateway board (Arduino core USB serial)
+            // in its ROM download mode: on 2026-12-04 the test ACallCrossesTheSerialTrunk_AndDataRoundTrips (RetroX25)
+            // passed and the board was gone afterwards, while five tests opening the same board with both on left it
+            // running. SerialPortOpener says why.
+            SerialPort port = SerialPortOpener.Open(new SerialPortSettings
             {
                 PortName = c.SerialDevice,
                 BaudRate = (int)c.SerialBaud,
                 DataBits = c.SerialDataBits,
                 Parity = Parity.None,
                 StopBits = c.SerialStopBits == 2 ? StopBits.Two : StopBits.One,
-                Handshake = c.SerialFlow == "rtscts" ? Handshake.RequestToSend : Handshake.None,
-                ReadTimeout = Timeout.Infinite,
-                WriteTimeout = 5000,
-                DtrEnable = true,
-
-                // RTS on as well when there is no flow control (with rtscts the driver drives RTS and it cannot be set),
-                // as every other RetroIO serial opener does. With DTR on and RTS off, closing this port left an ESP32-S2
-                // gateway board (Arduino core USB serial) in its ROM download mode: on 2026-12-04 the test
-                // ACallCrossesTheSerialTrunk_AndDataRoundTrips (RetroX25) passed and the board was gone afterwards, while
-                // five tests opening the same board with both on left it running. The core restarts into download mode
-                // when the lines go RTS only, both on, DTR only, both off in a row (USBCDC.cpp _onLineState, core 3.3.12).
-                RtsEnable = c.SerialFlow != "rtscts",
-            };
-
-            try
-            {
-                port.Open();
-            }
-            catch (Exception)
-            {
-                port.Dispose();
-                throw;
-            }
+                RtsCts = c.SerialFlow == "rtscts",
+                ReadTimeoutMs = Timeout.Infinite,
+                WriteTimeoutMs = 5000,
+            });
 
             return new SerialPortStream(port);
         }

@@ -116,21 +116,21 @@ namespace RetroIO.Link.Physical
                     else
                     {
                         // Real serial port mode
-                        _serialPort = new SerialPort
+                        // Made by the shared opener so the control lines are set as on every other RetroIO line.
+                        _serialPort = SerialPortOpener.Create(new SerialPortSettings
                         {
                             PortName = _config.PortName,
                             BaudRate = _config.BaudRate,
                             DataBits = _config.DataBits,
                             Parity = _config.Parity,
                             StopBits = _config.StopBits,
-                            Handshake = Handshake.None,
-                            ReadTimeout = 1000,
-                            WriteTimeout = 1000,
-                            ReceivedBytesThreshold = 1,
-                            DtrEnable = _config.DtrEnable,
-                            RtsEnable = _config.RtsEnable
-                        };
-                        
+                            ReadTimeoutMs = 1000,
+                            WriteTimeoutMs = 1000,
+                            Dtr = _config.DtrEnable,
+                            Rts = _config.RtsEnable,
+                        });
+                        _serialPort.ReceivedBytesThreshold = 1;
+
                         _serialPort.Open();
                         _isRunning = true;
                         IsActive = true;

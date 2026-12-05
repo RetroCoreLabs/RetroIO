@@ -9,6 +9,7 @@ using System;
 using System.IO.Ports;
 using System.Threading;
 using Microsoft.Extensions.Logging;
+using RetroIO.Link.Physical;
 
 namespace RetroIO.Link
 {
@@ -128,13 +129,19 @@ namespace RetroIO.Link
 
                 try
                 {
-                    _port = new SerialPort(_portName, _baudRate, _parity, _dataBits, _stopBits)
+                    // The shared opener sets DTR on, and RTS on when there is no RTS/CTS flow control. Before
+                    // 2026-12-05 this line left both off (the SerialPort default), unlike every other RetroIO line.
+                    _port = SerialPortOpener.Open(new SerialPortSettings
                     {
-                        Handshake = _rtsCts ? Handshake.RequestToSend : Handshake.None,
-                        ReadTimeout = 500,
-                        WriteTimeout = 1000
-                    };
-                    _port.Open();
+                        PortName = _portName,
+                        BaudRate = _baudRate,
+                        Parity = _parity,
+                        DataBits = _dataBits,
+                        StopBits = _stopBits,
+                        RtsCts = _rtsCts,
+                        ReadTimeoutMs = 500,
+                        WriteTimeoutMs = 1000,
+                    });
 
                     _running = true;
                     _readerThread = new Thread(ReaderLoop)
