@@ -31,6 +31,8 @@
     href: ../../RetroIO.Protocols.Econet/README.md
   - name: RetroIO.Protocols.Slip
     href: ../../RetroIO.Protocols.Slip/README.md
+  - name: RetroIO.Protocols.Sna
+    href: ../../RetroIO.Protocols.Sna/README.md
   - name: RetroIO.Protocols.Telnet
     href: ../../RetroIO.Protocols.Telnet/README.md
   - name: RetroIO.Protocols.Tn3270
@@ -95,6 +97,8 @@
     href: ../../RetroIO.Protocols.Xmsg/README.md
   - name: RetroIO.Protocols.Zosmf
     href: ../../RetroIO.Protocols.Zosmf/README.md
+  - name: RetroIO.Sdlc
+    href: ../../RetroIO.Sdlc/README.md
   - name: RetroIO.Security.Firewall
     href: ../../RetroIO.Security.Firewall/README.md
   - name: RetroIO.Security.Implementation
