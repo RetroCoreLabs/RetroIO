@@ -232,22 +232,6 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
-    /// A file written before the switches (Link=hdlc, HdlcMode=serial) reads back through the API as its one link.
-    /// </summary>
-    [Test]
-    public void XmsgNode_OldHdlcFile_ReadsAsItsOneLink()
-    {
-        Directory.CreateDirectory(_data);
-        File.WriteAllText(Path.Combine(_data, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName),
-            "{ \"SystemNumber\": 19998, \"PeerSystemNumber\": 100, \"Link\": \"hdlc\", \"HdlcMode\": \"serial\", \"SerialPort\": \"COM3\" }");
-        XmsgNodeSettingsDto read = Data(new XmsgNodeController(retroFsPath: _data).GetSettings());
-        Assert.That(read.EthernetEnabled, Is.False);
-        Assert.That(read.HdlcTcpEnabled, Is.False);
-        Assert.That(read.HdlcSerialEnabled, Is.True);
-        Assert.That(read.SerialPort, Is.EqualTo("COM3"));
-    }
-
-    /// <summary>
     /// A link that cannot work is refused and nothing is saved: no link on for a node switched on, an unknown way
     /// over TCP, a TCP port out of range, a serial line with no port or a speed not in the list.
     /// </summary>

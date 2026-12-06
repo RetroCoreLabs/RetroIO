@@ -56,16 +56,6 @@ public sealed class XmsgNodeServerConfiguration
     public string Ethernet { get; set; } = "tcp:127.0.0.1:5010";
 
     /// <summary>
-    /// The old <see cref="Link"/> value for Ethernet.
-    /// </summary>
-    public const string LinkEthernet = "ethernet";
-
-    /// <summary>
-    /// The old <see cref="Link"/> value for one HDLC line, set by <see cref="HdlcMode"/>.
-    /// </summary>
-    public const string LinkHdlc = "hdlc";
-
-    /// <summary>
     /// The <see cref="HdlcTcpMode"/> value for HDLC over TCP, the node dialling the line.
     /// </summary>
     public const string HdlcTcpConnect = "tcp_client";
@@ -74,11 +64,6 @@ public sealed class XmsgNodeServerConfiguration
     /// The <see cref="HdlcTcpMode"/> value for HDLC over TCP, the node waiting for the line to dial it.
     /// </summary>
     public const string HdlcTcpWait = "tcp_server";
-
-    /// <summary>
-    /// The old <see cref="HdlcMode"/> value for HDLC on a serial port of this computer.
-    /// </summary>
-    public const string HdlcSerial = "serial";
 
     /// <summary>
     /// The serial speeds the node takes, in bits per second. The same list as RetroIO's serial HDLC
@@ -103,21 +88,6 @@ public sealed class XmsgNodeServerConfiguration
     /// or null when the file does not say.
     /// </summary>
     public bool? HdlcSerialEnabled { get; set; }
-
-    /// <summary>
-    /// Gets or sets the OLD single link choice, <c>ethernet</c> or <c>hdlc</c>, read from a file written before the
-    /// three switches existed, or null. Never written: <see cref="ResolveLinks"/> turns it into the switches.
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public string? Link { get; set; }
-
-    /// <summary>
-    /// Gets or sets the OLD way of the one HDLC line, <c>tcp_client</c>, <c>tcp_server</c> or <c>serial</c>, read
-    /// from a file written before the three switches existed, or null. Never written: <see cref="ResolveLinks"/> turns
-    /// it into the switches.
-    /// </summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public string? HdlcMode { get; set; }
 
     /// <summary>
     /// Gets or sets the computer the node dials for <c>tcp_client</c>. Default <c>127.0.0.1</c>.
@@ -265,60 +235,21 @@ public sealed class XmsgNodeServerConfiguration
     }
 
     /// <summary>
-    /// Makes the three link switches definite, and turns the old single link choice into them.
+    /// Makes the three link switches definite.
     /// </summary>
     /// <remarks>
-    /// When the file has none of the switches it is a file from before them: <see cref="Link"/> <c>hdlc</c> means the
-    /// one HDLC line named by <see cref="HdlcMode"/> (serial on for <c>serial</c>, otherwise HDLC over TCP in that way),
-    /// and <c>ethernet</c> or no <see cref="Link"/> at all means Ethernet only - the same behaviour as before. A
-    /// <see cref="Link"/> that is neither turns every link off, so the node refuses to start and says so, as it did.
-    /// When the file has at least one switch, a missing switch is off and the old fields are ignored. Afterwards
-    /// <see cref="Link"/> and <see cref="HdlcMode"/> are null, so a save writes only the switches.
+    /// A file with none of the switches gets the defaults: Ethernet on, both HDLC lines off. When the file has at
+    /// least one switch, a missing switch is off.
     /// </remarks>
     public void ResolveLinks()
     {
         if (EthernetEnabled == null && HdlcTcpEnabled == null && HdlcSerialEnabled == null)
         {
             EthernetEnabled = true;
-            HdlcTcpEnabled = false;
-            HdlcSerialEnabled = false;
-            ApplyOldLinkChoice(Link, HdlcMode);
         }
 
         EthernetEnabled ??= false;
         HdlcTcpEnabled ??= false;
         HdlcSerialEnabled ??= false;
-        Link = null;
-        HdlcMode = null;
-    }
-
-    /// <summary>
-    /// Sets the three link switches from the old single link choice: what an old file or an old override
-    /// (<c>--XmsgNode:Link</c>, <c>--XmsgNode:HdlcMode</c>) meant.
-    /// </summary>
-    /// <param name="link">
-    /// <c>ethernet</c>, <c>hdlc</c>, or null to keep what the switches say now (HDLC when an HDLC line is on).
-    /// </param>
-    /// <param name="hdlcMode">
-    /// <c>tcp_client</c>, <c>tcp_server</c> or <c>serial</c>, or null to keep the way the switches say now.
-    /// </param>
-    /// <remarks>
-    /// The old choice was one link only, so exactly one switch is on afterwards, or none for a link value that is
-    /// neither (the node then refuses to start). A way that is not understood is kept in <see cref="HdlcTcpMode"/>, so
-    /// the node refuses it with a log line rather than guessing.
-    /// </remarks>
-    public void ApplyOldLinkChoice(string? link, string? hdlcMode)
-    {
-        bool hdlcNow = HdlcTcpEnabled == true || HdlcSerialEnabled == true;
-        string chosen = (link ?? (hdlcNow ? LinkHdlc : LinkEthernet)).Trim().ToLowerInvariant();
-        string way = (hdlcMode ?? (HdlcSerialEnabled == true && HdlcTcpEnabled != true ? HdlcSerial : HdlcTcpMode)).Trim().ToLowerInvariant();
-
-        EthernetEnabled = chosen == LinkEthernet;
-        HdlcSerialEnabled = chosen == LinkHdlc && way == HdlcSerial;
-        HdlcTcpEnabled = chosen == LinkHdlc && way != HdlcSerial;
-        if (HdlcTcpEnabled == true)
-        {
-            HdlcTcpMode = way;
-        }
     }
 }

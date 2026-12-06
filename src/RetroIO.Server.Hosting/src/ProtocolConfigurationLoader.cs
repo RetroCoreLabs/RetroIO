@@ -452,8 +452,7 @@ public static class ProtocolConfigurationLoader
     /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort, XmsgNode:HdlcMaxLines, XmsgNode:HdlcIdleSeconds, XmsgNode:ReachedThrough,
     /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:FrameLogEnabled, XmsgNode:FrameLogPath, XmsgNode:FrameLogMaxBytes,
     /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
-    /// override the loaded values. The old keys XmsgNode:Link and XmsgNode:HdlcMode are still taken, and switch on
-    /// exactly the one link they name, before the switch keys apply.
+    /// override the loaded values.
     /// </remarks>
     /// <param name="retroFsPath">
     /// The folder that holds the JSON file.
@@ -477,7 +476,7 @@ public static class ProtocolConfigurationLoader
                 string json = File.ReadAllText(configPath);
                 config = JsonSerializer.Deserialize<XmsgNodeServerConfiguration>(json) ?? XmsgNodeServerConfiguration.GetDefault();
 
-                // A file from before the three link switches keeps its one link (Link and HdlcMode).
+                // A switch the file does not name is off; a file with none gets the defaults.
                 config.ResolveLinks();
             }
             catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
@@ -522,13 +521,7 @@ public static class ProtocolConfigurationLoader
         if (!string.IsNullOrEmpty(ethernet))
             config.Ethernet = ethernet;
 
-        // The old single link choice, as before the three switches: it sets them so that exactly that one link is on.
-        string? link = configuration["XmsgNode:Link"];
-        string? hdlcMode = configuration["XmsgNode:HdlcMode"];
-        if (!string.IsNullOrEmpty(link) || !string.IsNullOrEmpty(hdlcMode))
-            config.ApplyOldLinkChoice(string.IsNullOrEmpty(link) ? null : link, string.IsNullOrEmpty(hdlcMode) ? null : hdlcMode);
-
-        // The switches themselves, after the old choice, so a switch named on the command line wins.
+        // The link switches.
         string? ethernetEnabled = configuration["XmsgNode:EthernetEnabled"];
         if (!string.IsNullOrEmpty(ethernetEnabled) && bool.TryParse(ethernetEnabled, out bool ethernetOn))
             config.EthernetEnabled = ethernetOn;

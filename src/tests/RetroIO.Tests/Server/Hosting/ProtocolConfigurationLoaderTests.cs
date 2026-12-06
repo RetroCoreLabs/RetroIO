@@ -347,7 +347,7 @@ public sealed class ProtocolConfigurationLoaderTests
     }
 
     /// <summary>
-    /// An old HDLC file (Link and HdlcMode) is read as its one line, and the old start-up overrides reach it too.
+    /// An HDLC-over-TCP file is read as its one line, and the start-up overrides move it to the serial port.
     /// </summary>
     [Test]
     public void LoadXmsgNodeConfiguration_HdlcFile_ThenOverrides()
@@ -358,11 +358,12 @@ public sealed class ProtocolConfigurationLoaderTests
         try
         {
             File.WriteAllText(Path.Combine(tempPath, "xmsgnode-config.json"),
-                "{ \"SystemNumber\": 19998, \"PeerSystemNumber\": 100, \"Link\": \"hdlc\", \"HdlcMode\": \"tcp_client\", \"HdlcHost\": \"10.0.0.9\", \"HdlcPort\": 10364 }");
+                "{ \"SystemNumber\": 19998, \"PeerSystemNumber\": 100, \"HdlcTcpEnabled\": true, \"HdlcTcpMode\": \"tcp_client\", \"HdlcHost\": \"10.0.0.9\", \"HdlcPort\": 10364 }");
             IConfiguration config = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["XmsgNode:HdlcMode"] = "serial",
+                    ["XmsgNode:HdlcTcpEnabled"] = "false",
+                    ["XmsgNode:HdlcSerialEnabled"] = "true",
                     ["XmsgNode:SerialPort"] = "COM7",
                     ["XmsgNode:SerialSpeed"] = "921600",
                     ["XmsgNode:FrameLogEnabled"] = "true",
@@ -374,12 +375,10 @@ public sealed class ProtocolConfigurationLoaderTests
 
             XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
 
-            // The old override HdlcMode=serial moves the one old HDLC line to the serial port.
+            // The overrides turn the TCP line off and the serial line on.
             Assert.That(result.EthernetEnabled, Is.False);
             Assert.That(result.HdlcTcpEnabled, Is.False);
             Assert.That(result.HdlcSerialEnabled, Is.True);
-            Assert.That(result.Link, Is.Null);
-            Assert.That(result.HdlcMode, Is.Null);
             Assert.That(result.HdlcHost, Is.EqualTo("10.0.0.9"));
             Assert.That(result.HdlcPort, Is.EqualTo(10364));
             Assert.That(result.SerialPort, Is.EqualTo("COM7"));
@@ -399,18 +398,15 @@ public sealed class ProtocolConfigurationLoaderTests
     }
 
     /// <summary>
-    /// Old files from before the three link switches load to the same one link: Link=hdlc with each old way, and
-    /// Link=ethernet. A Link that is neither switches every link off, so the node refuses to start as it did.
+    /// The link switches load as the file names them, a switch not named is off, and a file with none gets Ethernet
+    /// only. The old single keys Link and HdlcMode are not read any more: a file with only them gets the defaults.
     /// </summary>
-    [TestCase("{ \"Link\": \"hdlc\", \"HdlcMode\": \"serial\", \"SerialPort\": \"COM3\" }", false, false, true, "tcp_client")]
-    [TestCase("{ \"Link\": \"hdlc\", \"HdlcMode\": \"tcp_server\" }", false, true, false, "tcp_server")]
-    [TestCase("{ \"Link\": \"hdlc\", \"HdlcMode\": \"tcp_client\" }", false, true, false, "tcp_client")]
-    [TestCase("{ \"Link\": \"hdlc\" }", false, true, false, "tcp_client")]
-    [TestCase("{ \"Link\": \"ethernet\", \"HdlcMode\": \"serial\" }", true, false, false, "tcp_client")]
-    [TestCase("{ \"Link\": \"x25\" }", false, false, false, "tcp_client")]
-    [TestCase("{ \"EthernetEnabled\": true, \"HdlcSerialEnabled\": true, \"Link\": \"hdlc\" }", true, false, true, "tcp_client")]
+    [TestCase("{ \"Link\": \"hdlc\", \"HdlcMode\": \"serial\", \"SerialPort\": \"COM3\" }", true, false, false, "tcp_client")]
+    [TestCase("{ }", true, false, false, "tcp_client")]
+    [TestCase("{ \"HdlcSerialEnabled\": true, \"SerialPort\": \"COM3\" }", false, false, true, "tcp_client")]
+    [TestCase("{ \"EthernetEnabled\": true, \"HdlcSerialEnabled\": true }", true, false, true, "tcp_client")]
     [TestCase("{ \"HdlcTcpEnabled\": true, \"HdlcTcpMode\": \"tcp_server\" }", false, true, false, "tcp_server")]
-    public void LoadXmsgNodeConfiguration_OldAndNewLinkFiles(string json, bool ethernet, bool tcp, bool serial, string tcpMode)
+    public void LoadXmsgNodeConfiguration_LinkFiles(string json, bool ethernet, bool tcp, bool serial, string tcpMode)
     {
         string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempPath);
@@ -434,7 +430,7 @@ public sealed class ProtocolConfigurationLoaderTests
     }
 
     /// <summary>
-    /// A new file gets the three switches (Ethernet on) and no old Link or HdlcMode; the switch overrides turn
+    /// A new file gets the three switches (Ethernet on); the switch overrides turn
     /// several links on at once.
     /// </summary>
     [Test]

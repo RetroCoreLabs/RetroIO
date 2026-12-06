@@ -976,7 +976,7 @@ public sealed class ManagementApiClient : IDisposable
     /// that is up in the order Ethernet, HDLC over TCP, HDLC serial, and stays on it until it goes down; frames arriving
     /// on any path are taken; when the sending path goes down, frames still waiting for it move to the next path that is
     /// up. That order and failover are RetroIO's own rule, not measured on a real ND machine. With no link on, the node
-    /// does not start. A settings file from before the switches (with Link and HdlcMode) is read as its one link.
+    /// does not start.
     /// The frame log settings say whether the node records every raw frame it sends and receives on every link
     /// (FrameLogEnabled, off by default), the file (FrameLogPath; null means xmsg-frames.log in the node's state
     /// folder), the most bytes in one file (FrameLogMaxBytes, default 10485760) and how many old files are kept
