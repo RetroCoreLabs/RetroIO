@@ -86,36 +86,39 @@ namespace RetroIO.Protocols.Xmsg.Tests
         }
 
         /// <summary>
-        /// Every shared bit of the MON 200B option word and the wire role byte stays in lockstep.
+        /// The role byte follows the send options as a real SINTRAN sends them, measured on SINTRAN III VSX/500 L in
+        /// nd100x on 2026-12-06 (nd-lang 036977fc, docs/measurements/xmsg-remote-hdlc-2026-12-06.md section 3): none
+        /// 00h, XFSEC 84h, XFHIP 10h, both 94h, XROUT's forward (XFFWD and XFSEC) E4h. The old rule, the high byte of
+        /// the option word, gave 02h and 20h.
         /// </summary>
-        /// <remarks>
-        /// XmsgOption (16-bit T-register word, generated from the official constants) and
-        /// XmsgSendOptions (the sub-header role byte) describe ONE bit set in two encodings. This
-        /// test is the anti-drift guard: if either enum is edited, the shift relation must still hold.
-        /// XFSYS (bit 7) is deliberately excluded - it is a call-mode flag that never reaches the wire.
-        /// </remarks>
-        [Fact]
-        public void OptionWord_And_RoleByte_StayInLockstep()
+        [Theory]
+        [InlineData((ushort)0, 0x00)]
+        [InlineData((ushort)XmsgOption.XFSEC, 0x84)]
+        [InlineData((ushort)XmsgOption.XFHIP, 0x10)]
+        [InlineData((ushort)(XmsgOption.XFSEC | XmsgOption.XFHIP), 0x94)]
+        [InlineData((ushort)(XmsgOption.XFFWD | XmsgOption.XFSEC), 0xE4)]
+        public void RoleByte_IsTheMeasuredOne_BothWays(ushort options, int role)
         {
-            Assert.Equal(XmsgSendOptions.Tcm, XmsgOptionConversion.ToRoleByte(XmsgOption.XFTCM));
-            Assert.Equal(XmsgSendOptions.Secure, XmsgOptionConversion.ToRoleByte(XmsgOption.XFSEC));
-            Assert.Equal(XmsgSendOptions.RoutedLetter, XmsgOptionConversion.ToRoleByte(XmsgOption.XFROU));
-            Assert.Equal(XmsgSendOptions.Forward, XmsgOptionConversion.ToRoleByte(XmsgOption.XFFWD));
-            Assert.Equal(XmsgSendOptions.Bounce, XmsgOptionConversion.ToRoleByte(XmsgOption.XFBNC));
-            Assert.Equal(XmsgSendOptions.HighPriority, XmsgOptionConversion.ToRoleByte(XmsgOption.XFHIP));
-            Assert.Equal(XmsgSendOptions.WakeOnStatus, XmsgOptionConversion.ToRoleByte(XmsgOption.XFWAK));
-            Assert.Equal(XmsgSendOptions.WaitForTransfer, XmsgOptionConversion.ToRoleByte(XmsgOption.XFWTF));
+            Assert.True(XmsgOptionConversion.TryToRoleByte((XmsgOption)options, out byte sent));
+            Assert.Equal(role, sent);
+            Assert.True(XmsgOptionConversion.TryFromRoleByte((byte)role, out XmsgOption back));
+            Assert.Equal((XmsgOption)options, back);
 
-            // The observed connect-letter role 0xE4 widens back to the exact option word.
-            XmsgSendOptions connect = XmsgSendOptions.WaitForTransfer | XmsgSendOptions.WakeOnStatus
-                | XmsgSendOptions.HighPriority | XmsgSendOptions.RoutedLetter;
-            Assert.Equal(0xE4, (byte)connect);
-            Assert.Equal(
-                XmsgOption.XFWTF | XmsgOption.XFWAK | XmsgOption.XFHIP | XmsgOption.XFROU,
-                XmsgOptionConversion.FromRoleByte(connect));
+            // The function code and XFSYS, below bit 8, never reach the role byte (MONYQ sent XFSND as 14B).
+            Assert.True(XmsgOptionConversion.TryToRoleByte((XmsgOption)(options | 0x0C | (ushort)XmsgOption.XFSYS), out byte withLow));
+            Assert.Equal(role, withLow);
+        }
 
-            // XFSYS is below the role byte and is dropped on the way out.
-            Assert.Equal(XmsgSendOptions.None, XmsgOptionConversion.ToRoleByte(XmsgOption.XFSYS));
+        /// <summary>
+        /// Options and bytes that were never measured are not given a meaning.
+        /// </summary>
+        [Fact]
+        public void UnmeasuredOptionsAndBytes_AreNotGuessed()
+        {
+            Assert.False(XmsgOptionConversion.TryToRoleByte(XmsgOption.XFWTF, out _));
+            Assert.False(XmsgOptionConversion.TryToRoleByte(XmsgOption.XFROU, out _));
+            Assert.False(XmsgOptionConversion.TryFromRoleByte(0x60, out _));
+            Assert.False(XmsgOptionConversion.TryFromRoleByte(0x02, out _));
         }
     }
 }

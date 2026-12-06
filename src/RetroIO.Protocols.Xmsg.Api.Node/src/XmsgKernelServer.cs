@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 using RetroIO.Protocols.Xmsg;
 using RetroIO.Protocols.Xmsg.Api;
@@ -46,6 +47,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         private readonly Dictionary<uint, SentSecure> _unacked = new Dictionary<uint, SentSecure>();
 
         private readonly XmsgKernel _kernel;
+        private long _unmeasuredRoleBytes;
         private readonly List<XmsgFrame> _outbound;
         private readonly HashSet<ushort> _ownedPorts;
 
@@ -293,7 +295,25 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// <summary>
         /// Gets or sets the role byte stamped on outgoing application datagrams.
         /// </summary>
+        /// <remarks>
+        /// No longer used by the datagram send: the role byte there follows the send options, as measured on a real
+        /// SINTRAN (see <see cref="XmsgOptionConversion"/>). Whether this setting goes is Ronny's to decide.
+        /// </remarks>
         public byte Role { get; set; }
+
+        /// <summary>
+        /// Gets how many datagrams arrived with a role byte that has no measured meaning; each was delivered as not
+        /// secure (see <see cref="XmsgOptionConversion.TryFromRoleByte"/>).
+        /// </summary>
+        public long UnmeasuredRoleBytes
+        {
+            get { return Interlocked.Read(ref _unmeasuredRoleBytes); }
+        }
+
+        /// <summary>
+        /// Gets the last role byte that had no measured meaning, or 0 when none came.
+        /// </summary>
+        public byte LastUnmeasuredRoleByte { get; private set; }
 
 
         /// <summary>
@@ -476,10 +496,20 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             // that, so reading the decoded view would silently deliver nothing.
             byte[] payload = ExtractBody(incoming);
 
-            // The role byte is the send-option high byte, so the options the sender used come back
-            // out of it - which is how a secure message stays secure across the wire.
-            XmsgSendFlags flags = (XmsgSendFlags)XmsgOptionConversion.FromRoleByte(
-                (XmsgSendOptions)incoming.SubHeader.Role);
+            // The options the sender used, from the role byte as a real SINTRAN sends it (measured,
+            // see XmsgOptionConversion): this is how a secure message stays secure across the wire.
+            // A byte that was never measured is delivered with no options and counted: it is not
+            // known to be secure (BUGS.md, the role byte).
+            XmsgSendFlags flags = XmsgSendFlags.None;
+            if (XmsgOptionConversion.TryFromRoleByte(incoming.SubHeader.Role, out XmsgOption sent))
+            {
+                flags = (XmsgSendFlags)sent;
+            }
+            else
+            {
+                Interlocked.Increment(ref _unmeasuredRoleBytes);
+                LastUnmeasuredRoleByte = incoming.SubHeader.Role;
+            }
 
             XroutDirectory? directory = Directory;
             if (incoming.SubHeader.DestinationPort == 0 && directory != null)
@@ -664,7 +694,16 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             // secure bit has never been seen set in any capture (see XmsgSendOptions.Secure).
             // Not proven: that the capture was made with exactly that build of CHATSV; its notes
             // date the secure change (2026-08-18) before the load run.
-            XmsgSendOptions role = XmsgOptionConversion.ToRoleByte((XmsgOption)(flags & ~XmsgSendFlags.Secure));
+            //
+            // CORRECTED 2026-12-06: the role byte is not the option word's high byte with XFSEC
+            // removed. A real SINTRAN sends 84h for XFSEC, 10h for XFHIP, 94h for both and 00h for
+            // none (XmsgOptionConversion, measured); the 84h above is the XFSEC byte itself. A set of
+            // options with no measured byte is refused loudly rather than given a made-up byte.
+            if (!XmsgOptionConversion.TryToRoleByte((XmsgOption)flags, out byte role))
+            {
+                throw new NotSupportedException(
+                    "No role byte is measured for the send options " + flags + "; only none, Secure, HighPriority and both are.");
+            }
 
             IReadOnlyList<XmsgFrame> frames = _transport.BuildFragmentedBodyDatagram(
                 destination.SystemNumber,
@@ -672,7 +711,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                 destination.PortWord,
                 sender.PortWord,
                 FrameFlags,
-                (byte)(role == XmsgSendOptions.None ? (XmsgSendOptions)Role : role),
+                role,
                 userData.ToArray(),
                 // ORIGINATED: the API's Send is a fresh message, not an answer to a received one.
                 XmsgAnsweredFlags1.None);

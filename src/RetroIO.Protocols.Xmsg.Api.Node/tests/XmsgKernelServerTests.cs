@@ -454,7 +454,10 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
                 .WithDatagramSequence(1)
                 .WithProtocol(SintranProtocolId.Tad)
                 .WithFlags2(0x0108)
-                .WithSubHeaderControl(0x10, 0x86, 0x84)
+                // Role 00h: a plain message with no send options, as a real SINTRAN sends it (measured
+                // 2026-12-06, XmsgOptionConversion). 84h would be XFSEC, and a secure message becomes
+                // the port's current message.
+                .WithSubHeaderControl(0x10, 0x86, 0x00)
                 .WithEndpoints(to.SystemNumber, to.PortWord, from.SystemNumber, from.PortWord)
                 .WithControlService(0x01080000)
                 .Build();
