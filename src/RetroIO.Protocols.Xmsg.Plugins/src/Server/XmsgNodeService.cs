@@ -111,6 +111,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private readonly System.Collections.Concurrent.ConcurrentQueue<ushort> _hubConnectionsOpened = new System.Collections.Concurrent.ConcurrentQueue<ushort>();
 
         /// <summary>
+        /// Machines whose HDLC line just came up, to be sent the restart announcement on the node's thread when
+        /// <see cref="XmsgNodeServiceOptions.HdlcAnnounceRestart"/> is on.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentQueue<ushort> _hdlcLinesUp = new System.Collections.Concurrent.ConcurrentQueue<ushort>();
+
+        /// <summary>
         /// Lines to the HDLC listener whose LAPB is up to a machine now.
         /// </summary>
         private int _listenerLinesUp;
@@ -449,6 +455,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                         node.Host.AnnounceRestartAndResetOurs(opened);
                     }
 
+                    while (_hdlcLinesUp.TryDequeue(out ushort lineUp))
+                    {
+                        Telemetry.Log(LogLevel.Information, $"XMSG node {self}: HDLC line to {lineUp} is up; sending the XMSG restart announcement (HdlcAnnounceRestart is on).",
+                            new KeyValuePair<string, string>("peer", lineUp.ToString()));
+                        node.Host.AnnounceRestartAndResetOurs(lineUp);
+                    }
+
                     AddNeighbours(node, self, neighbours, routes);
                     programs.Pump();
                     node.Host.Pump();
@@ -534,7 +547,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// every line.
         /// </para>
         /// <para>
-        /// NO XMSG RESTART ANNOUNCEMENT on HDLC. The RetroXmsg runner measured it against D100 over
+        /// NO XMSG RESTART ANNOUNCEMENT on HDLC unless <see cref="XmsgNodeServiceOptions.HdlcAnnounceRestart"/> is on. The RetroXmsg runner measured it against D100 over
         /// HDLC (2026-08-04): the link went down 400 ms after the announcement and the two sides were
         /// still out of step afterwards. The node relies on the datagram count it keeps in its state
         /// folder instead, which the peer remembers across our restarts.
@@ -620,6 +633,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     Interlocked.Increment(ref _connectionsOpened);
                     Telemetry.Log(LogLevel.Information, $"XMSG node {self}: LAPB is up to {lapb.PeerNode} on {line.Where}; the line is up.",
                         new KeyValuePair<string, string>("peer", lapb.PeerNode.ToString()));
+                    if (_options.HdlcAnnounceRestart)
+                    {
+                        _hdlcLinesUp.Enqueue((ushort)lapb.PeerNode);
+                    }
+
                     if (lapb.PeerNode != peer)
                     {
                         // The routes name the configured peer, so frames for the machine really on

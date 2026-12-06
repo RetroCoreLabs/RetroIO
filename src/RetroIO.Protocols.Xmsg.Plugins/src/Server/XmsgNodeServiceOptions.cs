@@ -109,6 +109,19 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public int HdlcIdleSeconds { get; set; } = 60;
 
         /// <summary>
+        /// Gets or sets a value indicating whether the node sends the XMSG restart announcement (and counts its own
+        /// messages from 0 again) when LAPB comes up on an HDLC line, as it always does on a new Ethernet connection.
+        /// Default false.
+        /// </summary>
+        /// <remarks>
+        /// The two measurements against D100 disagree: the RetroXmsg runner saw the link go down 400 ms after an
+        /// announcement over HDLC (2026-08-04), and the COSMOS file source sent it over HDLC in 3 of 3 runs with
+        /// every message ACKed (2026-12-06). This switch exists so both can be run with this node (RetroServer plan,
+        /// Phase 1); the default stays as it was until the runs decide.
+        /// </remarks>
+        public bool HdlcAnnounceRestart { get; set; }
+
+        /// <summary>
         /// Gets or sets the machines reached through a neighbour: pairs <c>machine:neighbour</c> separated by commas, such
         /// as <c>102:100</c>. Empty for none. Read by <see cref="XmsgReachedThrough.TryParse"/>.
         /// </summary>
