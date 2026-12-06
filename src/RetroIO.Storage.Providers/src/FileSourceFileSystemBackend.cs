@@ -76,7 +76,7 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
         _tempFolder = tempFolder ?? throw new ArgumentNullException(nameof(tempFolder));
         _maxBytes = maxBytes;
         _properties = source.Describe().Properties;
-        _holdsProperties = _properties.SupportsExtendedAttributes && _properties.SupportedPropertyKeys.Length > 0;
+        _holdsProperties = _properties.HoldsForeignProperties;
         _keepsSideFiles = source.Describe().KeepsSideFiles;
         _readOnly = source.Describe().IsReadOnly;
         Directory.CreateDirectory(_tempFolder);

@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +23,31 @@ namespace RetroIO.Storage.Providers.FileSources
     {
         private readonly string _root;
         private readonly bool _readOnly;
+
+        /// <summary>
+        /// The key of the read-only flag: the host refuses to change or delete the file.
+        /// </summary>
+        public const string ReadOnlyKey = "host.read_only";
+
+        /// <summary>
+        /// The key of the hidden flag: file lists of the host leave the file out.
+        /// </summary>
+        public const string HiddenKey = "host.hidden";
+
+        /// <summary>
+        /// The key of the date and time the host made the file, local time.
+        /// </summary>
+        public const string CreatedKey = "host.created";
+
+        /// <summary>
+        /// The key of the date and time the file was last written, local time.
+        /// </summary>
+        public const string LastWrittenKey = "host.last_written";
+
+        /// <summary>
+        /// The key of the date and time the file was last read, local time.
+        /// </summary>
+        public const string LastReadKey = "host.last_read";
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LocalFolderFileSource"/> class.
@@ -70,7 +96,7 @@ namespace RetroIO.Storage.Providers.FileSources
                 // A network share may not tell its size; the sizes are then unknown.
             }
 
-            return new FileSourceDescription { Kind = "local", Name = _root, IsReadOnly = _readOnly, Abilities = abilities, TotalBytes = total, FreeBytes = free };
+            return new FileSourceDescription { Kind = "local", Name = _root, IsReadOnly = _readOnly, Abilities = abilities, TotalBytes = total, FreeBytes = free, Properties = HostProperties(_readOnly) };
         }
 
         /// <inheritdoc/>
@@ -126,7 +152,24 @@ namespace RetroIO.Storage.Providers.FileSources
         /// <inheritdoc/>
         public Task<IReadOnlyDictionary<string, string>> GetPropertiesAsync(string path, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+            string p = NormalizePath(path);
+            return Run(
+                p,
+                false,
+                () =>
+                {
+                    FileSystemInfo info = Existing(p);
+                    FileAttributes attributes = info.Attributes;
+                    Dictionary<string, string> bag = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        [ReadOnlyKey] = OptionDescription.ToText((attributes & FileAttributes.ReadOnly) != 0),
+                        [HiddenKey] = OptionDescription.ToText((attributes & FileAttributes.Hidden) != 0),
+                        [CreatedKey] = OptionDescription.ToText(info.CreationTime),
+                        [LastWrittenKey] = OptionDescription.ToText(info.LastWriteTime),
+                        [LastReadKey] = OptionDescription.ToText(info.LastAccessTime),
+                    };
+                    return (IReadOnlyDictionary<string, string>)bag;
+                });
         }
 
         /// <inheritdoc/>
@@ -239,9 +282,104 @@ namespace RetroIO.Storage.Providers.FileSources
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// <para>
+        /// Every value is checked before anything is changed, so a refused value changes nothing. The
+        /// dates are written last and the read-only flag is cleared first and set last: on Windows a
+        /// read-only file refuses a new date.
+        /// </para>
+        /// <para>
+        /// The hidden flag cannot be changed off Windows: there a file is hidden when its name starts
+        /// with a dot, so hiding it would be a rename.
+        /// </para>
+        /// </remarks>
         public Task SetPropertiesAsync(string path, IReadOnlyDictionary<string, string> changes, CancellationToken cancellationToken = default)
         {
-            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, NormalizePath(path), "A local folder has no changeable file properties."));
+            ArgumentNullException.ThrowIfNull(changes);
+            string p = NormalizePath(path);
+            return Run(
+                p,
+                true,
+                () =>
+                {
+                    FileSystemInfo info = Existing(p);
+                    FileSystemCapabilities described = HostProperties(false);
+                    bool? readOnly = null;
+                    bool? hidden = null;
+                    DateTime? created = null;
+                    DateTime? written = null;
+                    DateTime? read = null;
+                    using (IEnumerator<KeyValuePair<string, string>> e = changes.GetEnumerator())
+                    {
+                        while (e.MoveNext())
+                        {
+                            string key = e.Current.Key;
+                            string value = e.Current.Value ?? string.Empty;
+                            OptionDescription? d = described.Describe(key);
+                            if (d == null)
+                            {
+                                throw new FileSourceException(FileSourceError.InvalidValue, p, "A local folder has no file property " + key + ".");
+                            }
+
+                            if (!d.CanChange)
+                            {
+                                throw new FileSourceException(FileSourceError.NotSupported, p, d.Label + " cannot be changed here.");
+                            }
+
+                            string? wrong = d.Check(value);
+                            if (wrong != null || value.Length == 0)
+                            {
+                                throw new FileSourceException(FileSourceError.InvalidValue, p, wrong ?? d.Label + ": a value is needed.");
+                            }
+
+                            switch (key)
+                            {
+                                case ReadOnlyKey: readOnly = value == "true"; break;
+                                case HiddenKey: hidden = value == "true"; break;
+                                case CreatedKey: created = Date(value); break;
+                                case LastWrittenKey: written = Date(value); break;
+                                default: read = Date(value); break;
+                            }
+                        }
+                    }
+
+                    FileAttributes before = info.Attributes;
+                    bool wasReadOnly = (before & FileAttributes.ReadOnly) != 0;
+                    bool endReadOnly = readOnly ?? wasReadOnly;
+                    FileAttributes work = before & ~FileAttributes.ReadOnly;
+                    if (hidden.HasValue)
+                    {
+                        work = hidden.Value ? work | FileAttributes.Hidden : work & ~FileAttributes.Hidden;
+                    }
+
+                    if (work != before)
+                    {
+                        info.Attributes = work;
+                    }
+
+                    if (created.HasValue)
+                    {
+                        info.CreationTime = created.Value;
+                    }
+
+                    if (written.HasValue)
+                    {
+                        info.LastWriteTime = written.Value;
+                    }
+
+                    if (read.HasValue)
+                    {
+                        info.LastAccessTime = read.Value;
+                    }
+
+                    if (endReadOnly)
+                    {
+                        info.Refresh();
+                        info.Attributes = info.Attributes | FileAttributes.ReadOnly;
+                    }
+
+                    return true;
+                });
         }
 
         /// <summary>
@@ -249,6 +387,101 @@ namespace RetroIO.Storage.Providers.FileSources
         /// </summary>
         public void Dispose()
         {
+        }
+
+        /// <summary>
+        /// Describes the host's own file properties: two flags and three dates.
+        /// </summary>
+        /// <param name="readOnly">
+        /// True when the source is open read-only, so nothing can be changed.
+        /// </param>
+        /// <returns>
+        /// The keys and their descriptions, marked as the host's own so other sources' properties
+        /// still go into side files.
+        /// </returns>
+        private static FileSystemCapabilities HostProperties(bool readOnly)
+        {
+            bool change = !readOnly;
+
+            // Off Windows the hidden flag follows a leading dot in the name; it can be read, not set.
+            bool hiddenChanges = change && OperatingSystem.IsWindows();
+            OptionDescription[] descriptions = new OptionDescription[]
+            {
+                new OptionDescription { Id = ReadOnlyKey, Label = "Read-only", Kind = OptionKind.Flag, CanChange = change, Description = "The host refuses to change or delete the file." },
+                new OptionDescription { Id = HiddenKey, Label = "Hidden", Kind = OptionKind.Flag, CanChange = hiddenChanges, Description = "File lists of the host leave the file out. Off Windows a name that starts with a dot is hidden, and this cannot be changed here." },
+                new OptionDescription { Id = CreatedKey, Label = "Created", Kind = OptionKind.Date, CanChange = change, Description = "When the file was made on this computer, local time." },
+                new OptionDescription { Id = LastWrittenKey, Label = "Last written", Kind = OptionKind.Date, CanChange = change, Description = "When the file was last written, local time." },
+                new OptionDescription { Id = LastReadKey, Label = "Last read", Kind = OptionKind.Date, CanChange = change, Description = "When the file was last read, local time. Some computers do not keep it up to date." },
+            };
+
+            string[] keys = new string[descriptions.Length];
+            int writable = 0;
+            for (int i = 0; i < descriptions.Length; i++)
+            {
+                keys[i] = descriptions[i].Id;
+                if (descriptions[i].CanChange)
+                {
+                    writable++;
+                }
+            }
+
+            string[] writableKeys = new string[writable];
+            int w = 0;
+            for (int i = 0; i < descriptions.Length; i++)
+            {
+                if (descriptions[i].CanChange)
+                {
+                    writableKeys[w++] = descriptions[i].Id;
+                }
+            }
+
+            return new FileSystemCapabilities
+            {
+                SupportsExtendedAttributes = true,
+                SupportedPropertyKeys = keys,
+                WritablePropertyKeys = writableKeys,
+                PropertyDescriptions = descriptions,
+                HostPropertiesOnly = true,
+            };
+        }
+
+        /// <summary>
+        /// Reads a date written in <see cref="OptionDescription.DateFormat"/> as local time.
+        /// </summary>
+        /// <param name="value">
+        /// The text, already checked.
+        /// </param>
+        /// <returns>
+        /// The date and time.
+        /// </returns>
+        private static DateTime Date(string value)
+        {
+            return DateTime.SpecifyKind(DateTime.ParseExact(value, OptionDescription.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None), DateTimeKind.Local);
+        }
+
+        /// <summary>
+        /// Gets the file or folder at a path, or refuses with not found.
+        /// </summary>
+        /// <param name="path">
+        /// The source path, normalised.
+        /// </param>
+        /// <returns>
+        /// The file or folder.
+        /// </returns>
+        private FileSystemInfo Existing(string path)
+        {
+            string full = Full(path);
+            if (Directory.Exists(full))
+            {
+                return new DirectoryInfo(full);
+            }
+
+            if (File.Exists(full))
+            {
+                return new FileInfo(full);
+            }
+
+            throw new FileSourceException(FileSourceError.NotFound, path, "No " + path + ".");
         }
 
         private static FileMetadata ToMetadata(FileSystemInfo info, string path)

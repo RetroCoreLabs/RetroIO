@@ -76,6 +76,28 @@ namespace RetroIO.Storage.Core
         public string TextParityKey { get; set; } = string.Empty;
 
         /// <summary>
+        /// Gets or sets a value indicating whether the keys are the host's own (flags and dates of a
+        /// folder on this computer), while the properties of every other source are still kept in a
+        /// side file (.xat) beside the file.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// A local folder shows and changes its own read-only and hidden flags and its dates, but it
+        /// has no place for the properties of an NDFS or Commodore file, so a copy from such a source
+        /// writes them into a side file and a copy back reads them from there, as before the host keys
+        /// existed. <see cref="HoldsForeignProperties"/> is false for such a source.
+        /// </para>
+        /// </remarks>
+        public bool HostPropertiesOnly { get; set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the source keeps the properties of other sources on its
+        /// files itself, so no side file is needed: it has property keys and they are not
+        /// <see cref="HostPropertiesOnly"/>.
+        /// </summary>
+        public bool HoldsForeignProperties => SupportsExtendedAttributes && SupportedPropertyKeys.Length > 0 && !HostPropertiesOnly;
+
+        /// <summary>
         /// Gives the description of one property key.
         /// </summary>
         /// <param name="propertyKey">

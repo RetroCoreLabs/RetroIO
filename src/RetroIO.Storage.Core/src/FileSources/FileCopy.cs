@@ -675,6 +675,6 @@ namespace RetroIO.Storage.Core.FileSources
             return new FileCopyResult { Carried = carried, NotCarried = notCarried };
         }
 
-        private static bool Holds(FileSystemCapabilities caps) => caps.SupportsExtendedAttributes && caps.SupportedPropertyKeys.Length > 0;
+        private static bool Holds(FileSystemCapabilities caps) => caps.HoldsForeignProperties;
     }
 }
