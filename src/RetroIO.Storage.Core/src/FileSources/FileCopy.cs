@@ -76,6 +76,40 @@ namespace RetroIO.Storage.Core.FileSources
         /// it is, without the key, and <see cref="FileCopyResult.ParityNote"/> says so.
         /// </remarks>
         public bool StripTextParity { get; init; }
+
+        /// <summary>
+        /// Gets what the caller already did about the text parity while writing the copy. Only read with
+        /// <see cref="StripTextParity"/> on and a copy the parity rule applies to.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="CallerTextParity.None"/> (the default): the copy is read back, checked and written again stripped.
+        /// The other two open the copy neither to read nor to write: the caller checked the bytes itself (with
+        /// <see cref="TextParity.IsEvenThroughout"/>) and wrote the copy once, stripped (<see cref="TextParity.Strip"/>)
+        /// or not. Asked for by RetroCommander (its BUGS.md B10, 2026-12-06): a brand-new file opened three times was
+        /// once held by another program between the opens, and the copy failed.
+        /// </remarks>
+        public CallerTextParity CallerParity { get; init; }
+    }
+
+    /// <summary>
+    /// What a caller already did about the text parity of a copy it wrote (<see cref="FileCopyOptions.CallerParity"/>).
+    /// </summary>
+    public enum CallerTextParity
+    {
+        /// <summary>
+        /// Nothing: the copy is read back and stripped by the copy rule.
+        /// </summary>
+        None = 0,
+
+        /// <summary>
+        /// Every byte had even parity and the copy was written with bit 7 taken off; the side file gets the parity key.
+        /// </summary>
+        Stripped = 1,
+
+        /// <summary>
+        /// Not every byte had even parity, so the copy was written as it is; no key, and the result's note says why.
+        /// </summary>
+        NotEvenThroughout = 2,
     }
 
     /// <summary>
@@ -321,11 +355,26 @@ namespace RetroIO.Storage.Core.FileSources
             string parityNote = string.Empty;
             if (MayStrip(fromCaps, toCaps, options))
             {
-                byte[] bytes = await ReadAllAsync(to, toPath, cancellationToken).ConfigureAwait(false);
-                if (TextParity.IsEvenThroughout(bytes))
+                // The caller may have checked and stripped the bytes itself while writing, so the copy
+                // is not opened again (FileCopyOptions.CallerParity).
+                bool even;
+                if (options.CallerParity == CallerTextParity.None)
                 {
-                    TextParity.Strip(bytes);
-                    await to.WriteAsync(toPath, new MemoryStream(bytes, false), null, cancellationToken).ConfigureAwait(false);
+                    byte[] bytes = await ReadAllAsync(to, toPath, cancellationToken).ConfigureAwait(false);
+                    even = TextParity.IsEvenThroughout(bytes);
+                    if (even)
+                    {
+                        TextParity.Strip(bytes);
+                        await to.WriteAsync(toPath, new MemoryStream(bytes, false), null, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    even = options.CallerParity == CallerTextParity.Stripped;
+                }
+
+                if (even)
+                {
                     Dictionary<string, string> withParity = properties == null
                         ? new Dictionary<string, string>(StringComparer.Ordinal)
                         : new Dictionary<string, string>(properties, StringComparer.Ordinal);

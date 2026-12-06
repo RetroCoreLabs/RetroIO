@@ -270,6 +270,51 @@ namespace RetroIO.Tests
         }
 
         [Test]
+        public async Task CarryProperties_WhenTheCallerStrippedTheCopy_NeverOpensIt_AndStillWritesTheKey()
+        {
+            // RetroCommander BUGS.md B10: another program held the new file between the opens. With
+            // CallerParity the copy is not opened again, so a copy held with no sharing does not matter.
+            using NdfsDisk a = new NdfsDisk();
+            await a.Source.WriteAsync(a.Path("TEXT:SYMB"), new MemoryStream(WithParity(Plain)));
+            using LocalFolderFileSource folder = new LocalFolderFileSource(_folder, false);
+            await folder.WriteAsync("/TEXT.SYMB", new MemoryStream(Plain));
+
+            FileCopyResult outward;
+            using (new FileStream(Path.Combine(_folder, "TEXT.SYMB"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                outward = await FileCopy.CarryPropertiesAsync(a.Source, a.Path("TEXT:SYMB"), folder, "/TEXT.SYMB",
+                    new FileCopyOptions { StripTextParity = true, CallerParity = CallerTextParity.Stripped });
+            }
+
+            Assert.That(outward.ParityStripped, Is.True);
+            Assert.That(outward.ParityNote, Is.Empty);
+            Assert.That(File.ReadAllText(Path.Combine(_folder, "TEXT.SYMB.xat")), Does.Contain(NdfsPropertyBagKeys.Parity));
+            Assert.That(File.ReadAllBytes(Path.Combine(_folder, "TEXT.SYMB")), Is.EqualTo(Plain));
+        }
+
+        [Test]
+        public async Task CarryProperties_WhenTheCallerFoundMixedBytes_NeverOpensIt_AndSaysSo()
+        {
+            using NdfsDisk a = new NdfsDisk();
+            byte[] mixed = WithParity(Plain);
+            mixed[2] = 0x01;
+            await a.Source.WriteAsync(a.Path("MIXED:DATA"), new MemoryStream(mixed));
+            using LocalFolderFileSource folder = new LocalFolderFileSource(_folder, false);
+            await folder.WriteAsync("/MIXED.DATA", new MemoryStream(mixed));
+
+            FileCopyResult outward;
+            using (new FileStream(Path.Combine(_folder, "MIXED.DATA"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                outward = await FileCopy.CarryPropertiesAsync(a.Source, a.Path("MIXED:DATA"), folder, "/MIXED.DATA",
+                    new FileCopyOptions { StripTextParity = true, CallerParity = CallerTextParity.NotEvenThroughout });
+            }
+
+            Assert.That(outward.ParityStripped, Is.False);
+            Assert.That(outward.ParityNote, Does.Contain("even parity"));
+            Assert.That(File.ReadAllText(Path.Combine(_folder, "MIXED.DATA.xat")), Does.Not.Contain(NdfsPropertyBagKeys.Parity));
+        }
+
+        [Test]
         public async Task CopyIn_WithParityAskedFor_ButAByteWithBit7Set_FailsTheCopy()
         {
             using NdfsDisk b = new NdfsDisk();
