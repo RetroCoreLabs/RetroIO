@@ -161,9 +161,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         /// The datagram, starting at Marker 1.
         /// </param>
         /// <returns>
-        /// A new array holding the relayed datagram, or null when the input is too short or does
-        /// not open with Marker 1.
+        /// A new array holding the relayed datagram, or null when the input is too short, does
+        /// not open with the version/protocol byte, or has NO HOPS LEFT.
         /// </returns>
+        /// <remarks>
+        /// Until 2026-12-06 this returned the unchanged copy when <see cref="MakeRelayed"/> refused
+        /// a datagram with a hop count of 0, so <see cref="DatagramRelay"/> forwarded what the rule
+        /// says must be dropped.
+        /// </remarks>
         public static byte[]? ToRelayed(ReadOnlySpan<byte> datagram)
         {
             if (!IsWellFormed(datagram))
@@ -172,8 +177,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
             }
 
             byte[] copy = datagram.ToArray();
-            MakeRelayed(copy);
-            return copy;
+            return MakeRelayed(copy) ? copy : null;
         }
 
         /// <summary>

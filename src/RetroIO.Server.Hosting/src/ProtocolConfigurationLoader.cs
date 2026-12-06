@@ -449,7 +449,7 @@ public static class ProtocolConfigurationLoader
     /// Works like <see cref="LoadXmsgHubConfiguration"/>: a missing or unreadable file means the defaults (node off), and
     /// an existing file is never overwritten here. The keys XmsgNode:Enabled, XmsgNode:SystemNumber,
     /// XmsgNode:PeerSystemNumber, XmsgNode:EthernetEnabled, XmsgNode:Ethernet, XmsgNode:HdlcTcpEnabled, XmsgNode:HdlcTcpMode,
-    /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort,
+    /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort, XmsgNode:HdlcMaxLines, XmsgNode:HdlcIdleSeconds, XmsgNode:ReachedThrough,
     /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:FrameLogEnabled, XmsgNode:FrameLogPath, XmsgNode:FrameLogMaxBytes,
     /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
     /// override the loaded values. The old keys XmsgNode:Link and XmsgNode:HdlcMode are still taken, and switch on
@@ -552,6 +552,18 @@ public static class ProtocolConfigurationLoader
         string? hdlcPort = configuration["XmsgNode:HdlcPort"];
         if (!string.IsNullOrEmpty(hdlcPort) && int.TryParse(hdlcPort, out int hdlcPortNumber))
             config.HdlcPort = hdlcPortNumber;
+
+        string? hdlcMaxLines = configuration["XmsgNode:HdlcMaxLines"];
+        if (!string.IsNullOrEmpty(hdlcMaxLines) && int.TryParse(hdlcMaxLines, out int hdlcMaxLinesNumber))
+            config.HdlcMaxLines = hdlcMaxLinesNumber;
+
+        string? hdlcIdleSeconds = configuration["XmsgNode:HdlcIdleSeconds"];
+        if (!string.IsNullOrEmpty(hdlcIdleSeconds) && int.TryParse(hdlcIdleSeconds, out int hdlcIdleSecondsNumber))
+            config.HdlcIdleSeconds = hdlcIdleSecondsNumber;
+
+        string? reachedThrough = configuration["XmsgNode:ReachedThrough"];
+        if (reachedThrough != null)
+            config.ReachedThrough = reachedThrough;
 
         string? serialPort = configuration["XmsgNode:SerialPort"];
         if (!string.IsNullOrEmpty(serialPort))

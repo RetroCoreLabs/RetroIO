@@ -123,6 +123,34 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
+        /// Gets the name of the path the next frame would go on: the one sent on now while it is up, else the first path
+        /// that is up; null when none is up. Reading it chooses nothing.
+        /// </summary>
+        public string? NextPathName
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_sending >= 0 && IsUp(_paths[_sending]))
+                    {
+                        return _paths[_sending].Name;
+                    }
+
+                    for (int i = 0; i < _count; i++)
+                    {
+                        if (IsUp(_paths[i]))
+                        {
+                            return _paths[i].Name;
+                        }
+                    }
+
+                    return null;
+                }
+            }
+        }
+
+        /// <summary>
         /// Gets the name of the link frames are sent on now, or null when none has been chosen or
         /// none is up.
         /// </summary>
@@ -196,11 +224,89 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
+        /// Gives a path for a line that comes and goes: a free path of the same kind when there is one, else a new one.
+        /// </summary>
+        /// <param name="name">
+        /// The path's name, for the log; it replaces the old name of a path used again.
+        /// </param>
+        /// <param name="kind">
+        /// The kind of line, for the frame log.
+        /// </param>
+        /// <param name="sendOnItsOwnThread">
+        /// True when frames for this path are queued and sent from the line's own loop (<see cref="SendQueued"/>).
+        /// </param>
+        /// <returns>
+        /// The path's number, for <see cref="Attach"/> and <see cref="Detach"/>.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="name"/> is null.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when no path is free and there is no room for another.
+        /// </exception>
+        public int ClaimPath(string name, XmsgLinkKind kind, bool sendOnItsOwnThread)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
+            lock (_gate)
+            {
+                // A slot of the same kind whose line has gone is used again, so a machine that calls,
+                // hangs up and calls again for a whole day does not run out of slots. Detach has
+                // already moved or dropped what was waiting in it.
+                for (int i = 0; i < _count; i++)
+                {
+                    if (_paths[i].Link == null && _paths[i].Kind == kind && _paths[i].Queue.IsEmpty)
+                    {
+                        _paths[i] = new Path(name, kind, sendOnItsOwnThread, null);
+                        return i;
+                    }
+                }
+
+                if (_count == _paths.Length)
+                {
+                    throw new InvalidOperationException("No room for another path.");
+                }
+
+                _paths[_count] = new Path(name, kind, sendOnItsOwnThread, null);
+                _count++;
+                return _count - 1;
+            }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether a line of a given kind is attached to this peer now.
+        /// </summary>
+        /// <param name="kind">
+        /// The kind of line.
+        /// </param>
+        /// <returns>
+        /// True when a path of that kind has a line attached.
+        /// </returns>
+        public bool HasAttached(XmsgLinkKind kind)
+        {
+            lock (_gate)
+            {
+                for (int i = 0; i < _count; i++)
+                {
+                    if (_paths[i].Link != null && _paths[i].Kind == kind)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Puts a link on a path: its frames go up to the node from now on, and it can be chosen
         /// for sending once it is up.
         /// </summary>
         /// <param name="path">
-        /// The path's number from <see cref="AddPath(string, XmsgLinkKind, bool, Func{bool})"/>.
+        /// The path's number from <see cref="AddPath(string, XmsgLinkKind, bool, Func{bool})"/> or <see cref="ClaimPath"/>.
         /// </param>
         /// <param name="link">
         /// The link.
@@ -466,7 +572,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </returns>
         private XmsgLinkKind KindOf(ILink link)
         {
-            // Three paths at most; read without the lock, because a path's kind never changes.
+            // A few paths at most; read without the lock, because a path's kind never changes (ClaimPath reuses a slot
+            // only for a link of the same kind).
             int count = _count;
             for (int i = 0; i < count; i++)
             {

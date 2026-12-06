@@ -117,6 +117,24 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// The copying form refuses a datagram with no hops left too, so a relay built on it does not forward it.
+        /// </summary>
+        /// <remarks>
+        /// <c>ToRelayed</c> used to ignore <c>MakeRelayed</c>'s refusal and return the unchanged copy, and
+        /// <c>DatagramRelay</c> sent it on.
+        /// </remarks>
+        [Fact]
+        public void TheCopyingForm_RefusesADatagramOutOfHops()
+        {
+            byte[] d = FreshDatagram();
+            d[SintranDatagramRelay.HopCountOffset] = 0;
+            SintranDatagramRelay.WriteChecksum(d);
+
+            Assert.Null(SintranDatagramRelay.ToRelayed(d));
+            Assert.NotNull(SintranDatagramRelay.ToRelayed(FreshDatagram()));
+        }
+
+        /// <summary>
         /// Every hop leaves the header checksum correct, so the peer still accepts the datagram.
         /// </summary>
         [Fact]

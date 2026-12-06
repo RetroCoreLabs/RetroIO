@@ -403,6 +403,9 @@ public static class RetroServerComposition
                     o.HdlcSerialEnabled = nodeConfig.HdlcSerialEnabled == true;
                     o.HdlcHost = nodeConfig.HdlcHost;
                     o.HdlcPort = nodeConfig.HdlcPort;
+                    o.HdlcMaxLines = nodeConfig.HdlcMaxLines;
+                    o.HdlcIdleSeconds = nodeConfig.HdlcIdleSeconds;
+                    o.ReachedThrough = nodeConfig.ReachedThrough ?? string.Empty;
                     o.SerialPort = nodeConfig.SerialPort;
                     o.SerialSpeed = nodeConfig.SerialSpeed;
 

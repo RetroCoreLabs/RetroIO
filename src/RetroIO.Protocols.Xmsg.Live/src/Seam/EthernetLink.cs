@@ -580,6 +580,26 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
         }
 
         /// <summary>
+        /// Takes a frame the owner of a shared backend already received, as if the backend had raised it to this link.
+        /// </summary>
+        /// <param name="data">
+        /// The buffer holding the frame, starting at the destination MAC.
+        /// </param>
+        /// <param name="length">
+        /// The number of valid bytes.
+        /// </param>
+        /// <remarks>
+        /// For a link made on a shared backend (<c>ownsBackend</c> false) because a frame from a new station arrived:
+        /// the link subscribes to the backend only when it starts, and a backend raises a frame to the subscribers it
+        /// had when the frame came, so without this the frame that made the link would never reach it. The same peer
+        /// filter applies as for every other frame.
+        /// </remarks>
+        public void AcceptFrame(byte[] data, int length)
+        {
+            HandlePacket(data, length);
+        }
+
+        /// <summary>
         /// Handles one raw frame from the backend: drops anything not sourced by this link's peer,
         /// then feeds the rest to the ND link layer.
         /// </summary>

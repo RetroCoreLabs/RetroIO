@@ -97,6 +97,24 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public int HdlcPort { get; set; } = 10362;
 
         /// <summary>
+        /// Gets or sets how many HDLC lines may call the listener (<c>tcp_server</c>) at once; a caller over the limit
+        /// is closed at once and logged. Default 16.
+        /// </summary>
+        public int HdlcMaxLines { get; set; } = 16;
+
+        /// <summary>
+        /// Gets or sets how many seconds a line that called the listener has to bring LAPB up before it is closed.
+        /// Default 60.
+        /// </summary>
+        public int HdlcIdleSeconds { get; set; } = 60;
+
+        /// <summary>
+        /// Gets or sets the machines reached through a neighbour: pairs <c>machine:neighbour</c> separated by commas, such
+        /// as <c>102:100</c>. Empty for none. Read by <see cref="XmsgReachedThrough.TryParse"/>.
+        /// </summary>
+        public string ReachedThrough { get; set; } = string.Empty;
+
+        /// <summary>
         /// Gets or sets the serial port of the serial HDLC line, such as <c>COM3</c>.
         /// </summary>
         public string? SerialPort { get; set; }

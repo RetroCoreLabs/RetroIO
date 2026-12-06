@@ -672,4 +672,40 @@ public sealed class ProtocolConfigurationLoaderTests
                 Directory.Delete(tempPath, true);
         }
     }
+
+    /// <summary>
+    /// The HDLC listener's limits come from the start-up keys XmsgNode:HdlcMaxLines and XmsgNode:HdlcIdleSeconds, and
+    /// default to 16 lines and 60 seconds.
+    /// </summary>
+    [Test]
+    public void LoadXmsgNodeConfiguration_HdlcListenerLimits()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+        try
+        {
+            XmsgNodeServerConfiguration defaults = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, new ConfigurationBuilder().Build());
+            Assert.That(defaults.HdlcMaxLines, Is.EqualTo(16));
+            Assert.That(defaults.HdlcIdleSeconds, Is.EqualTo(60));
+            Assert.That(defaults.ReachedThrough, Is.EqualTo(string.Empty));
+
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["XmsgNode:HdlcMaxLines"] = "3",
+                    ["XmsgNode:HdlcIdleSeconds"] = "5",
+                    ["XmsgNode:ReachedThrough"] = "102:100",
+                })
+                .Build();
+            XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
+            Assert.That(result.HdlcMaxLines, Is.EqualTo(3));
+            Assert.That(result.HdlcIdleSeconds, Is.EqualTo(5));
+            Assert.That(result.ReachedThrough, Is.EqualTo("102:100"));
+        }
+        finally
+        {
+            Directory.Delete(tempPath, true);
+        }
+    }
+
 }

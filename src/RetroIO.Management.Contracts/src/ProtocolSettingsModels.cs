@@ -186,6 +186,24 @@ public class XmsgNodeSettingsDto
     public int HdlcPort { get; set; }
 
     /// <summary>
+    /// Gets or sets how many HDLC lines may call the node at once.
+    /// </summary>
+    [System.ComponentModel.Description("How many HDLC lines may call the node at once when HdlcTcpMode is tcp_server, 1 to 256; each line is one machine, and a caller over the limit is closed at once. Default 16. Left out (0) when saving keeps the stored value.")]
+    public int HdlcMaxLines { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many seconds a calling line has to bring LAPB up.
+    /// </summary>
+    [System.ComponentModel.Description("How many seconds a line that called the node has to bring LAPB up before it is closed, 1 to 3600. Default 60. Left out (0) when saving keeps the stored value.")]
+    public int HdlcIdleSeconds { get; set; }
+
+    /// <summary>
+    /// Gets or sets the machines reached through a neighbour.
+    /// </summary>
+    [System.ComponentModel.Description("Machines reached through a neighbour, as machine:neighbour pairs separated by commas, such as 102:100 (machine 102 is reached through machine 100, which passes the datagrams on). Empty for none. Left out (null) when saving keeps the stored value.")]
+    public string? ReachedThrough { get; set; }
+
+    /// <summary>
     /// Gets or sets the serial port of the serial HDLC line, or null.
     /// </summary>
     [System.ComponentModel.Description("The serial port cabled to the machine's HDLC line when HdlcSerialEnabled is on, such as COM3 on Windows or /dev/ttyUSB0 on Linux. A port another program has open cannot be used. Left out (null) when saving keeps the stored value; empty removes it.")]

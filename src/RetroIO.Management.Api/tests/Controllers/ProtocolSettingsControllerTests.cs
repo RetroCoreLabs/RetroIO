@@ -87,7 +87,7 @@ public class ProtocolSettingsControllerTests
     [Test]
     public void XmsgNode_Saved_IsWhatTheServerLoads_AndTheTokenIsNeverShown()
     {
-        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.Enabled = true;
         settings.SystemNumber = 19998;
@@ -125,7 +125,7 @@ public class ProtocolSettingsControllerTests
     [Test]
     public void XmsgNode_FrameLog_RoundTrip_AndASaveWithoutTheFieldsKeepsThem()
     {
-        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         Assert.That(settings.FrameLogEnabled, Is.False, "off by default");
         Assert.That(settings.FrameLogMaxBytes, Is.EqualTo(10L * 1024 * 1024));
@@ -165,7 +165,7 @@ public class ProtocolSettingsControllerTests
     [Test]
     public void XmsgNode_LinkSwitches_RoundTrip_TwoOnAtOnce_AndASaveWithoutTheFieldsKeepsThem()
     {
-        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         Assert.That(settings.EthernetEnabled, Is.True, "the default");
         Assert.That(settings.HdlcTcpEnabled, Is.False, "the default");
@@ -240,7 +240,7 @@ public class ProtocolSettingsControllerTests
         Directory.CreateDirectory(_data);
         File.WriteAllText(Path.Combine(_data, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName),
             "{ \"SystemNumber\": 19998, \"PeerSystemNumber\": 100, \"Link\": \"hdlc\", \"HdlcMode\": \"serial\", \"SerialPort\": \"COM3\" }");
-        XmsgNodeSettingsDto read = Data(new XmsgNodeController(_data).GetSettings());
+        XmsgNodeSettingsDto read = Data(new XmsgNodeController(retroFsPath: _data).GetSettings());
         Assert.That(read.EthernetEnabled, Is.False);
         Assert.That(read.HdlcTcpEnabled, Is.False);
         Assert.That(read.HdlcSerialEnabled, Is.True);
@@ -254,7 +254,7 @@ public class ProtocolSettingsControllerTests
     [Test]
     public void XmsgNode_BadLinkSettings_AreRefused()
     {
-        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.Enabled = true;
         settings.SystemNumber = 19998;
@@ -285,12 +285,79 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
+    /// The HDLC listener's limits are kept, read back, and refused outside 1 to 256 lines and 1 to 3600 seconds.
+    /// </summary>
+    [Test]
+    public void XmsgNode_HdlcListenerLimits_AreKept_AndRefusedOutOfRange()
+    {
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        Assert.That(settings.HdlcMaxLines, Is.EqualTo(16), "default lines");
+        Assert.That(settings.HdlcIdleSeconds, Is.EqualTo(60), "default seconds");
+
+        settings.Enabled = true;
+        settings.SystemNumber = 19998;
+        settings.PeerSystemNumber = 100;
+        settings.HdlcTcpEnabled = true;
+        settings.HdlcTcpMode = "tcp_server";
+
+        settings.HdlcMaxLines = 257;
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "too many lines");
+        settings.HdlcMaxLines = 4;
+        settings.HdlcIdleSeconds = 3601;
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "too many seconds");
+
+        settings.HdlcIdleSeconds = 30;
+        Assert.That(controller.PutSettings(settings).Result, Is.Not.InstanceOf<BadRequestObjectResult>(), "in range");
+        XmsgNodeSettingsDto back = Data(controller.GetSettings());
+        Assert.That(back.HdlcMaxLines, Is.EqualTo(4));
+        Assert.That(back.HdlcIdleSeconds, Is.EqualTo(30));
+    }
+
+    /// <summary>
+    /// Machines reached through a neighbour are kept, null keeps the stored text, and bad text is refused.
+    /// </summary>
+    [Test]
+    public void XmsgNode_ReachedThrough_IsKept_AndBadTextRefused()
+    {
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        Assert.That(settings.ReachedThrough, Is.EqualTo(string.Empty), "none by default");
+
+        settings.Enabled = true;
+        settings.SystemNumber = 19998;
+        settings.PeerSystemNumber = 100;
+        settings.ReachedThrough = "102:19998";
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "through this node");
+
+        settings.ReachedThrough = " 102:100, 103:100 ";
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<OkObjectResult>());
+        Assert.That(Data(controller.GetSettings()).ReachedThrough, Is.EqualTo("102:100, 103:100"));
+
+        settings.ReachedThrough = null;
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<OkObjectResult>());
+        Assert.That(ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty()).ReachedThrough, Is.EqualTo("102:100, 103:100"), "null keeps it");
+    }
+
+    /// <summary>
+    /// With no node running, the routes read-out says so and lists none.
+    /// </summary>
+    [Test]
+    public void XmsgNode_Routes_WithNoNode_AreEmpty()
+    {
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
+        XmsgNodeRoutesResponse routes = ((ApiResponse<XmsgNodeRoutesResponse>)((OkObjectResult)controller.GetRoutes().Result!).Value!).Data!;
+        Assert.That(routes.IsRunning, Is.False);
+        Assert.That(routes.Routes, Is.Empty);
+    }
+
+    /// <summary>
     /// A node switched off may be saved with no link on.
     /// </summary>
     [Test]
     public void XmsgNode_SwitchedOff_MayHaveNoLinkOn()
     {
-        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.Enabled = false;
         settings.EthernetEnabled = false;
@@ -313,7 +380,7 @@ public class ProtocolSettingsControllerTests
     [Test]
     public void XmsgNode_BadSettings_AreRefused()
     {
-        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.Enabled = true;
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>());
@@ -331,7 +398,7 @@ public class ProtocolSettingsControllerTests
     [Test]
     public void XmsgNode_FileServer_IsSaved_AndBadStorageIsRefused()
     {
-        XmsgNodeController controller = new XmsgNodeController(_data);
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.FileServerEnabled = true;
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "neither form");

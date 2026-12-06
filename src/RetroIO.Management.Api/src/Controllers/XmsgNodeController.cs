@@ -9,6 +9,7 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using RetroIO.Management.Api.Services;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Xmsg.Plugins.Server;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
 using RetroIO.Storage.Utilities;
@@ -25,16 +26,52 @@ public class XmsgNodeController : ControllerBase
     private static readonly string[] LogLevels = { "Trace", "Debug", "Information", "Warning", "Error", "Critical", "None" };
 
     private readonly string _retroFsPath;
+    private readonly XmsgNodeService? _node;
 
     /// <summary>
     /// Creates the controller.
     /// </summary>
+    /// <param name="node">
+    /// The running node service, or null when this server does not host one.
+    /// </param>
     /// <param name="retroFsPath">
     /// The data folder holding xmsgnode-config.json; null (what DI does) means the real one. Tests pass a temp folder.
     /// </param>
-    public XmsgNodeController(string? retroFsPath = null)
+    public XmsgNodeController(XmsgNodeService? node = null, string? retroFsPath = null)
     {
+        _node = node;
         _retroFsPath = retroFsPath ?? PathHelper.GetRetroFSPath();
+    }
+
+    /// <summary>
+    /// Gets the node's routes now: each machine, whether it has a link of its own or is reached through a neighbour,
+    /// and whether its way is up.
+    /// </summary>
+    /// <returns>
+    /// The routes; none when the node is not running.
+    /// </returns>
+    [HttpGet("routes")]
+    public ActionResult<ApiResponse<XmsgNodeRoutesResponse>> GetRoutes()
+    {
+        XmsgNodeRoutesResponse response = new XmsgNodeRoutesResponse();
+        if (_node != null)
+        {
+            XmsgNodeRoute[] routes = _node.Routes();
+            response.IsRunning = routes.Length > 0;
+            for (int i = 0; i < routes.Length; i++)
+            {
+                response.Routes.Add(new XmsgNodeRouteInfo
+                {
+                    System = routes[i].System,
+                    Kind = routes[i].Through == 0 ? "Direct" : "Through",
+                    Through = routes[i].Through,
+                    Up = routes[i].Up,
+                    Path = routes[i].Path,
+                });
+            }
+        }
+
+        return Ok(ApiResponse<XmsgNodeRoutesResponse>.Ok(response));
     }
 
     /// <summary>
@@ -103,6 +140,23 @@ public class XmsgNodeController : ControllerBase
         string hdlcTcpMode = (request.HdlcTcpMode == null ? stored.HdlcTcpMode : request.HdlcTcpMode).Trim().ToLowerInvariant();
         string hdlcHost = (request.HdlcHost == null ? stored.HdlcHost : request.HdlcHost).Trim();
         int hdlcPort = request.HdlcPort == 0 ? stored.HdlcPort : request.HdlcPort;
+        int hdlcMaxLines = request.HdlcMaxLines == 0 ? stored.HdlcMaxLines : request.HdlcMaxLines;
+        int hdlcIdleSeconds = request.HdlcIdleSeconds == 0 ? stored.HdlcIdleSeconds : request.HdlcIdleSeconds;
+        if (hdlcMaxLines < 1 || hdlcMaxLines > 256)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The number of HDLC lines that may call at once must be 1 to 256."));
+        }
+
+        if (hdlcIdleSeconds < 1 || hdlcIdleSeconds > 3600)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The seconds a calling HDLC line has to bring LAPB up must be 1 to 3600."));
+        }
+
+        string reachedThrough = (request.ReachedThrough == null ? stored.ReachedThrough ?? string.Empty : request.ReachedThrough).Trim();
+        if (!XmsgReachedThrough.TryParse(reachedThrough, (ushort)request.SystemNumber, out _, out string? reachedThroughError))
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("Machines reached through a neighbour: " + reachedThroughError));
+        }
         string? serialPort = request.SerialPort == null ? stored.SerialPort : request.SerialPort.Trim();
         if (string.IsNullOrEmpty(serialPort))
         {
@@ -210,6 +264,9 @@ public class XmsgNodeController : ControllerBase
             HdlcSerialEnabled = hdlcSerialOn,
             HdlcHost = hdlcHost,
             HdlcPort = hdlcPort,
+            HdlcMaxLines = hdlcMaxLines,
+            HdlcIdleSeconds = hdlcIdleSeconds,
+            ReachedThrough = reachedThrough,
             SerialPort = serialPort,
             SerialSpeed = serialSpeed,
             FrameLogEnabled = frameLogOn,
@@ -329,6 +386,9 @@ public class XmsgNodeController : ControllerBase
             HdlcSerialEnabled = config.HdlcSerialEnabled == true,
             HdlcHost = config.HdlcHost,
             HdlcPort = config.HdlcPort,
+            HdlcMaxLines = config.HdlcMaxLines,
+            HdlcIdleSeconds = config.HdlcIdleSeconds,
+            ReachedThrough = config.ReachedThrough ?? string.Empty,
             SerialPort = config.SerialPort,
             SerialSpeed = config.SerialSpeed,
             FrameLogEnabled = config.FrameLogEnabled,

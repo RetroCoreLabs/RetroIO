@@ -166,6 +166,45 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// A line that hangs up and calls again gets its old path back, so the peer never runs out of paths.
+        /// </summary>
+        [Fact]
+        public void ALineThatCallsAgain_GetsItsOldPathBack()
+        {
+            using MultiPathLink paths = new MultiPathLink("peer", 1);
+            int first = paths.ClaimPath("call 1", XmsgLinkKind.HdlcTcp, false);
+            paths.Attach(first, new FakeLink("call 1") { Status = LinkStatus.Active });
+            Assert.True(paths.HasAttached(XmsgLinkKind.HdlcTcp));
+            Assert.False(paths.HasAttached(XmsgLinkKind.Ethernet));
+
+            // Full while the first call is on.
+            Assert.Throws<InvalidOperationException>(() => paths.ClaimPath("call 2", XmsgLinkKind.HdlcTcp, false));
+
+            paths.Detach(first);
+            Assert.False(paths.HasAttached(XmsgLinkKind.HdlcTcp));
+
+            int again = paths.ClaimPath("call 2", XmsgLinkKind.HdlcTcp, false);
+            Assert.Equal(first, again);
+            FakeLink second = new FakeLink("call 2") { Status = LinkStatus.Active };
+            paths.Attach(again, second);
+            Assert.True(paths.SendData(new byte[] { 7 }));
+            Assert.Single(second.Sent);
+            Assert.Equal("call 2", paths.SendingPathName);
+        }
+
+        /// <summary>
+        /// A free path of another kind is not taken: each kind keeps its own slots.
+        /// </summary>
+        [Fact]
+        public void AFreePathOfAnotherKind_IsNotTaken()
+        {
+            using MultiPathLink paths = new MultiPathLink("peer", 2);
+            int serial = paths.ClaimPath("serial", XmsgLinkKind.HdlcSerial, false);
+            int tcp = paths.ClaimPath("tcp", XmsgLinkKind.HdlcTcp, false);
+            Assert.NotEqual(serial, tcp);
+        }
+
+        /// <summary>
         /// A stand-in link whose status the test sets and whose sends it records.
         /// </summary>
         private sealed class FakeLink : ILink

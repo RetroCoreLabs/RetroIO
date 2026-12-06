@@ -80,7 +80,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                         await ReadsTheFileAsync(source, "over the TCP line");
                     }
 
-                    await WaitForLogAsync(service, "LAPB is up to 19999 on tcp port");
+                    await WaitForLogAsync(service, "LAPB is up to 19999 on tcp from");
                     stationStop.Cancel();
                     await station;
                 }
@@ -125,7 +125,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     using (CancellationTokenSource stationStop = new CancellationTokenSource())
                     {
                         Task station = RunLapbStationAsync(await ConnectWithRetryAsync(tcpPort, stationStop.Token), stationStop.Token);
-                        await WaitForLogAsync(service, "LAPB is up to 19999 on tcp port");
+                        await WaitForLogAsync(service, "LAPB is up to 19999 on tcp from");
                         await ReadsTheFileAsync(source, "with both lines up");
 
                         // The TCP line goes away. The serial client carries on.
@@ -133,7 +133,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                         await station;
                     }
 
-                    await WaitForLogAsync(service, "the HDLC line tcp port");
+                    await WaitForLogAsync(service, "to 19999 closed");
                     await ReadsTheFileAsync(source, "after the TCP line dropped");
                     Assert.True(service.PeerHeard);
                 }
@@ -145,7 +145,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     await ReadsTheFileAsync(source, "over TCP after the serial line dropped");
                 }
 
-                await WaitForLogAsync(service, "sending to the peer on HDLC tcp port");
+                await WaitForLogAsync(service, "sending to the peer on HDLC tcp from");
             }
             finally
             {
