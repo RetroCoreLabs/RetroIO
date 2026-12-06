@@ -40,6 +40,16 @@ namespace RetroIO.Protocols.Xmsg.Fa
         {
             switch (status)
             {
+                // 022 octal. VERIFIED 2026-12-06: a read of RCVER:DATA;2 on D100, a version made by
+                // CREATE-FILE and never written. The open and the file information were accepted; the
+                // refusal answered the request for block 0. That file's object entry, in the file
+                // information reply, says 0 pages in file and file pointer 0, where an empty file
+                // that reads (RONNY-R:TXT) says 1 page. The name is the SINTRAN III Users Guide's
+                // (ND-60.050.06) for 022; the object entry layout is the System Supervisor's
+                // (ND-30.003.007, appendix F).
+                case 18:
+                    return " (No such page)";
+
                 // 047 octal. VERIFIED: a push to "(NOUSR)A:T" against D100.
                 case 39:
                     return " (No such user name in main directory)";

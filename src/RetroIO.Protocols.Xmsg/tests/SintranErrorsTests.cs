@@ -139,5 +139,21 @@ namespace RetroIO.Protocols.Xmsg.Tests
             Assert.Equal(XmsgErrorDisposition.GiveUp, SintranErrors.DispositionOf(46));
             Assert.Equal(XmsgErrorDisposition.Retry, SintranErrors.DispositionOf(197));
         }
+
+        /// <summary>
+        /// Error 18, measured on D100 as the refusal of block 0 of a file with no pages, is ND's "NO SUCH PAGE", and the
+        /// file server's own short list names it the same way.
+        /// </summary>
+        /// <remarks>
+        /// Measured 2026-12-06 with RCVER:DATA;2, a version made by CREATE-FILE and never written. The file server's list
+        /// (<see cref="Fa.FaSintranError"/>) names only numbers seen on the wire, so this checks that its new name agrees
+        /// with ND's table and has not been typed in differently.
+        /// </remarks>
+        [Fact]
+        public void Error18_IsNoSuchPage_InBothLists()
+        {
+            Assert.Equal("NO SUCH PAGE", SintranErrors.Describe(18));
+            Assert.Equal(" (No such page)", Fa.FaSintranError.Describe(18));
+        }
     }
 }
