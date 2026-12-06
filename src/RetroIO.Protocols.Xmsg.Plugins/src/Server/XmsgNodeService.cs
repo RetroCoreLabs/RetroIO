@@ -91,6 +91,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </summary>
         private const int MaxEthernetMachines = 256;
 
+        private readonly RetroIO.Security.Firewall.FirewallEngine? _firewall;
         private readonly XmsgNodeServiceOptions _options;
 
         /// <summary>
@@ -150,11 +151,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <param name="loggerFactory">
         /// Where log lines go, or null to discard them.
         /// </param>
+        /// <param name="firewall">
+        /// RetroServer's firewall, asked about every caller of the HDLC listener before its line is taken; null for
+        /// none (a test, or a host with no firewall).
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="options"/> is null.
         /// </exception>
-        public XmsgNodeService(XmsgNodeServiceOptions options, ILoggerFactory? loggerFactory)
+        public XmsgNodeService(XmsgNodeServiceOptions options, ILoggerFactory? loggerFactory, RetroIO.Security.Firewall.FirewallEngine? firewall = null)
         {
+            _firewall = firewall;
             _options = options ?? throw new ArgumentNullException(nameof(options));
             _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
             _logger = _loggerFactory.CreateLogger<XmsgNodeService>();
@@ -744,6 +750,19 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     }
 
                     string where = "tcp from " + (client.Client.RemoteEndPoint?.ToString() ?? "?");
+                    if (_firewall != null && client.Client.RemoteEndPoint is IPEndPoint caller)
+                    {
+                        // The firewall is asked first, as for every other RetroServer listener (TNFS, Econet).
+                        RetroIO.Security.Firewall.FirewallDecision decision = _firewall.CheckAccess(caller.Address.ToString());
+                        if (!decision.IsAllowed)
+                        {
+                            Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: HDLC line {where} refused by the firewall: {decision.Reason}",
+                                new KeyValuePair<string, string>("line", where));
+                            client.Dispose();
+                            continue;
+                        }
+                    }
+
                     if (Volatile.Read(ref open) >= _options.HdlcMaxLines)
                     {
                         Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: HDLC line {where} refused, {_options.HdlcMaxLines} lines are open already.",

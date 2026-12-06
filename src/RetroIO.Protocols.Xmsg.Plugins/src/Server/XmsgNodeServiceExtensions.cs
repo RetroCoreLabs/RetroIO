@@ -42,7 +42,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             services.AddSingleton(options);
             services.AddSingleton(sp => new XmsgNodeService(
                 sp.GetRequiredService<XmsgNodeServiceOptions>(),
-                sp.GetService<ILoggerFactory>()));
+                sp.GetService<ILoggerFactory>(),
+                sp.GetService<RetroIO.Security.Firewall.FirewallEngine>()));
             services.AddHostedService(sp => sp.GetRequiredService<XmsgNodeService>());
             return services;
         }

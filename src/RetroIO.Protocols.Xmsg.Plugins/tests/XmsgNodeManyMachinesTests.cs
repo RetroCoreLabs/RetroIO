@@ -174,6 +174,42 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// A caller the firewall refuses is closed at once, before its line is taken, and the log says why.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task ACallerTheFirewallRefuses_IsClosed()
+        {
+            string root = NewRoot();
+            int port = FreePort();
+            RetroIO.Security.Firewall.FirewallEngine firewall = new RetroIO.Security.Firewall.FirewallEngine(new RetroIO.Security.Firewall.FirewallConfiguration
+            {
+                Enabled = true,
+                AllowLocalhost = false,
+                BlockedIpAddresses = { "127.0.0.1" },
+            });
+            XmsgNodeService service = NewService(root, port, 16, 60, firewall: firewall);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+
+                using TcpClient refused = await ConnectRawWithRetryAsync(port);
+                await WaitForLogAsync(service, "refused by the firewall");
+
+                // The node closed it: a read on our end comes back empty.
+                byte[] buffer = new byte[16];
+                int read = await refused.GetStream().ReadAsync(buffer, 0, buffer.Length).WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.Equal(0, read);
+            }
+            finally
+            {
+                await StopAsync(service, root);
+            }
+        }
+
+        /// <summary>
         /// A caller that never brings LAPB up is closed after the idle time.
         /// </summary>
         /// <returns>
@@ -210,7 +246,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
         }
 
-        private XmsgNodeService NewService(string root, int port, int maxLines, int idleSeconds, string reachedThrough = "")
+        private XmsgNodeService NewService(string root, int port, int maxLines, int idleSeconds, string reachedThrough = "", RetroIO.Security.Firewall.FirewallEngine? firewall = null)
         {
             return new XmsgNodeService(
                 new XmsgNodeServiceOptions
@@ -228,7 +264,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     StateDirectory = Path.Combine(root, "node"),
                     FileStore = new FaUserFolders(Path.Combine(root, "served")),
                 },
-                null);
+                null,
+                firewall);
         }
 
         private async Task<IFileSource> OpenClientAsync(string root, ushort system, int port)

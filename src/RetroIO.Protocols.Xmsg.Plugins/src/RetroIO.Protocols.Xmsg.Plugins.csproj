@@ -31,6 +31,7 @@
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Api.Node\src\RetroIO.Protocols.Xmsg.Api.Node.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Hosting\src\RetroIO.Protocols.Xmsg.Hosting.csproj" />
     <ProjectReference Include="..\..\RetroIO.Telemetry\src\RetroIO.Telemetry.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Security.Firewall\src\RetroIO.Security.Firewall.csproj" />
   </ItemGroup>
 
   <ItemGroup>
