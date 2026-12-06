@@ -283,6 +283,33 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
         }
 
+        /// <summary>
+        /// A file version made by CREATE-FILE and never written reads as no bytes.
+        /// </summary>
+        /// <remarks>
+        /// RCVER:DATA;2 on D100 has 0 pages and 0 bytes (FILE-STATISTICS, 2026-12-06). D100 refuses a request for its
+        /// block 0 with SINTRAN error 18, "No such page", so the reader asks for none; SINTRAN's own COPY-FILE calls the
+        /// same file "SOURCE EMPTY".
+        /// </remarks>
+        [LiveD100Fact]
+        public async Task AFileWithNoPages_ReadsAsNoBytes()
+        {
+            using TempFolder state = new TempFolder();
+            CosmosFileSourceKind kind = NewKind(state);
+            using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
+            try
+            {
+                using Stream read = await source.OpenReadAsync("/D100/RCVER:DATA;2");
+                MemoryStream copy = new MemoryStream();
+                await read.CopyToAsync(copy);
+                Assert.Equal(0, copy.Length);
+            }
+            finally
+            {
+                DumpLog(kind, nameof(AFileWithNoPages_ReadsAsNoBytes));
+            }
+        }
+
         [LiveD100Fact]
         public async Task WrongPassword_IsLoginRefused()
         {

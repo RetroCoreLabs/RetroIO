@@ -68,6 +68,18 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         private const ushort LetterEchoWord = 0x0002;
 
         /// <summary>
+        /// The object entry D100 sent in the file information for RCVER:DATA;2 (0 pages), 2026-12-06.
+        /// </summary>
+        private const string NoPagesEntry =
+            "9306524356455227000000000000000000004441544100FE00FD07FF00080240000000FB00010003C30B259CC30C708CC30B2A4500000000FFFFFFFF00000000";
+
+        /// <summary>
+        /// The object entry D100 sent in the file information for RONNY-R:TXT (empty, 1 page), 2026-12-06.
+        /// </summary>
+        private const string OnePageEmptyEntry =
+            "8306524F4E4E592D52270000000000000000545854270029002904F700100240000000290001000FC1FB072BC30B76DB0000000000000001FFFFFFFF00008EC7";
+
+        /// <summary>
         /// A whole ten-block read reassembles the file byte for byte, padding trimmed.
         /// </summary>
         /// <remarks>
@@ -282,6 +294,50 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// A file with no pages reads as no bytes and asks for no block at all.
+        /// </summary>
+        /// <remarks>
+        /// The object entry is the one D100 sent for RCVER:DATA;2 on 2026-12-06, a version made by CREATE-FILE and
+        /// never written: 0 pages in file, max byte pointer FFFFFFFF, file pointer 0. D100 refuses a request for its
+        /// block 0 with SINTRAN error 18, "No such page", while SINTRAN's own COPY-FILE calls the file "SOURCE EMPTY".
+        /// </remarks>
+        [Fact]
+        public void AFileWithNoPagesReadsAsNoBytes_WithoutAskingForABlock()
+        {
+            RecordingTransport transport = new RecordingTransport();
+            FaReadDriver driver = BuildDriver();
+
+            int blockRequests = RunToCompletion(driver, transport, Array.Empty<byte>(), Convert.FromHexString(NoPagesEntry));
+
+            Assert.Equal(string.Empty, driver.Failure);
+            Assert.True(driver.Done);
+            Assert.Equal(0, blockRequests);
+            Assert.Equal(0L, driver.FileLength);
+            Assert.Empty(driver.Content());
+        }
+
+        /// <summary>
+        /// An empty file that has one page still asks for its block 0, which D100 sends padded.
+        /// </summary>
+        /// <remarks>
+        /// The object entry is the one D100 sent for RONNY-R:TXT on 2026-12-06: 1 page in file, max byte pointer
+        /// FFFFFFFF. Only a page count of 0 drops the block request.
+        /// </remarks>
+        [Fact]
+        public void AnEmptyFileWithOnePage_StillAsksForBlock0()
+        {
+            RecordingTransport transport = new RecordingTransport();
+            FaReadDriver driver = BuildDriver();
+
+            int blockRequests = RunToCompletion(driver, transport, Array.Empty<byte>(), Convert.FromHexString(OnePageEmptyEntry));
+
+            Assert.Equal(string.Empty, driver.Failure);
+            Assert.True(driver.Done);
+            Assert.Equal(1, blockRequests);
+            Assert.Empty(driver.Content());
+        }
+
+        /// <summary>
         /// Another conversation's traffic on the same link does not touch the pull.
         /// </summary>
         /// <remarks>
@@ -442,17 +498,18 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// The loop is bounded rather than "until done": a driver that never finishes is a defect,
         /// and an unbounded loop turns it into a hung test run instead of a failure.
         /// </remarks>
-        private void RunToCompletion(
-            FaReadDriver driver, RecordingTransport transport, byte[] source)
+        private int RunToCompletion(
+            FaReadDriver driver, RecordingTransport transport, byte[] source, byte[]? objectEntry = null)
         {
             int nextBlock = 0;
+            int blockRequests = 0;
 
             for (int tick = 0; tick < 2000; tick++)
             {
                 FaClientAction action = driver.NextAction();
                 if (action == FaClientAction.Done || action == FaClientAction.Failed)
                 {
-                    return;
+                    return blockRequests;
                 }
 
                 if (action == FaClientAction.Wait)
@@ -489,15 +546,17 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
                 // The server acknowledges the request, then replies as a new exchange.
                 driver.OnFrame(FrameWithBody(BuildShortAck()));
-                driver.OnFrame(FrameWithBody(BuildReply(operation, sequence, source.Length)));
+                driver.OnFrame(FrameWithBody(BuildReply(operation, sequence, source.Length, objectEntry)));
 
                 if (operation == FaOperation.ReadFile)
                 {
                     nextBlock++;
+                    blockRequests++;
                 }
             }
 
             Assert.Fail("the read did not finish within the tick budget");
+            return blockRequests;
         }
 
         /// <summary>
@@ -636,7 +695,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// <returns>
         /// The reply body.
         /// </returns>
-        private static byte[] BuildReply(FaOperation operation, ushort sequence, int fileLength)
+        private static byte[] BuildReply(FaOperation operation, ushort sequence, int fileLength, byte[]? objectEntry = null)
         {
             FaServerConversation server = new FaServerConversation(ServerConversation);
             server.BuildConnectionConfirm(
@@ -658,6 +717,20 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 writer.WriteTypedInteger32((uint)fileLength);
                 writer.WriteEndOfList();
                 writer.EnsureComplete("simulated open reply fields");
+
+                return server.BuildReply(operation, sequence, fields);
+            }
+
+            if (operation == FaOperation.SiiiSpecial && objectEntry != null)
+            {
+                // The file information reply as D100 sends it: F2 0002 8C 42 B0 40 record F2 00FF.
+                byte[] fields = new byte[3 + 2 + 2 + FaListFilesCodec.EntryRecordLength + 3];
+                QformWriter writer = new QformWriter(fields);
+                writer.WriteSelector(FaListFilesCodec.PayloadSelector);
+                writer.WriteConstructed(2 + FaListFilesCodec.EntryRecordLength);
+                writer.WriteByteString(objectEntry);
+                writer.WriteEndOfList();
+                writer.EnsureComplete("simulated file information reply fields");
 
                 return server.BuildReply(operation, sequence, fields);
             }

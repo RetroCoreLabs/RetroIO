@@ -215,9 +215,11 @@ namespace RetroIO.Protocols.Xmsg.Fa
         /// requests. The block size is the one <see cref="FaOperation.SetBlockSize"/> asked for, so
         /// this must be called AFTER that value is settled, not before.
         /// <para>
-        /// An empty file still costs one block, for the same reason a write of one does: the ladder
-        /// has no way to say "no content". Whether a real server answers a read of block 0 on an
-        /// empty file is UNTESTED - no capture holds one.
+        /// An empty file still costs one block here. MEASURED on D100, 2026-12-06: an empty file with
+        /// one page (RONNY-R:TXT) sends its block 0 padded, while a file with NO pages (RCVER:DATA;2,
+        /// made by CREATE-FILE and never written) refuses block 0 with SINTRAN error 18, "No such
+        /// page". The page count only arrives in the file information reply, after the length, so
+        /// the reader drops the block for a file with no pages there (FaReadDriver.LearnPageCount).
         /// </para>
         /// </remarks>
         public static int BlockCountForLength(long fileLength)

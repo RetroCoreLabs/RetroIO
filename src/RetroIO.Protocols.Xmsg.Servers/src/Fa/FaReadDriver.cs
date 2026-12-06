@@ -8,8 +8,10 @@
 using System;
 using System.Collections.Generic;
 using RetroIO.Protocols.Xmsg.Fa;
+using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Protocols.Xmsg.Node.Services;
 using RetroIO.Protocols.Xmsg.Packet;
+using RetroIO.Storage.Ndfs.Elements;
 
 namespace RetroIO.Protocols.Xmsg.Servers.Fa
 {
@@ -672,6 +674,13 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 LearnFileLength(body);
             }
 
+            // The file information is the last step of the prologue, so a file with no pages can
+            // still drop its block requests here, before the ladder leaves the prologue.
+            if (operation == FaOperation.SiiiSpecial)
+            {
+                LearnPageCount(body);
+            }
+
             _session.OnReplyReceived(operation, sequence);
         }
 
@@ -729,6 +738,64 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             int blocks = FaReadLadder.BlockCountForLength(byteLength);
             _session.SetBlockCount(blocks);
             _collected = new byte[(long)blocks * FaWriteLadder.ContentBytesPerBlock];
+        }
+
+        /// <summary>
+        /// Reads the page count out of the file information reply, and reads no blocks at all from an empty file that
+        /// has no pages.
+        /// </summary>
+        /// <param name="body">
+        /// The reply body.
+        /// </param>
+        /// <remarks>
+        /// <para><b>A file with no pages has no block 0</b></para>
+        /// <para>
+        /// A file version made by CREATE-FILE and never written has 0 pages and 0 bytes. D100 refuses the request for
+        /// its block 0 with SINTRAN error 18, "No such page". Measured 2026-12-06 with RCVER:DATA;2: the open and the
+        /// file information were accepted, and the block request was refused. The object entry in the file information
+        /// said 0 pages in file and file pointer 0. An empty file that reads normally, RONNY-R:TXT, says 1 page, and its
+        /// block 0 arrives padded.
+        /// </para>
+        /// <para>
+        /// SINTRAN itself treats such a file as empty, not as an error. On D100, FILE-STATISTICS gives
+        /// "0 PAGES , 0 BYTES IN FILE", and COPY-FILE from it answers "SOURCE EMPTY" and leaves an empty destination
+        /// file (2026-12-06). So a file the server reports as 0 pages AND 0 bytes reads as no content, with no block
+        /// requests.
+        /// </para>
+        /// <para>
+        /// Only when both say empty. A file of 0 pages with a length above 0 would be a contradiction; it keeps its
+        /// block requests, and the server's answer to them says what is wrong.
+        /// </para>
+        /// <para>
+        /// The record is the SINTRAN object entry: pages in file is the two words at bytes 52 to 55 (System Supervisor,
+        /// ND-30.003.007, appendix F; <c>ObjectEntry.PagesInFile</c>). Checked against the live reply: the same record
+        /// gives object index 251 and an open count of 3, as FILE-STATISTICS printed.
+        /// </para>
+        /// </remarks>
+        private void LearnPageCount(byte[] body)
+        {
+            if (!_lengthLearned || _fileLength != 0)
+            {
+                return;
+            }
+
+            ushort serial;
+            byte[] record;
+            if (!FaListFilesCodec.TryReadReply(
+                    new ReadOnlySpan<byte>(body, FaExchangeCodec.QformOffset, body.Length - FaExchangeCodec.QformOffset),
+                    out serial, out record))
+            {
+                return;
+            }
+
+            ObjectEntry? entry = FaDirectoryListing.ParseRecord(record);
+            if (entry == null || entry.PagesInFile != 0)
+            {
+                return;
+            }
+
+            _session.SetBlockCount(0);
+            _collected = Array.Empty<byte>();
         }
 
         /// <summary>
