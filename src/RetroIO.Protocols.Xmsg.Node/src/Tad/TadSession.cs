@@ -54,21 +54,28 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// </remarks>
         public const uint XroutSetupControlService = (uint)XmcsmService.XsletLetter;
 
-        // OBSERVED (single capture): the fixed prefix of the XSLET letter body that precedes
-        // the target remote name. Bytes: serial 0xFF, service 0x07, then 0x2A and the ASCII
-        // service name "TADADM" and a 0x00. The trailing target name is appended as a string
-        // parameter (see BuildDirectoryLetterBody). This whole prefix is a template lifted
-        // from the single capture - its internal structure is only partly understood (the
-        // 0xFF/0x07 header and the 0x2A separator are not decoded), which is why it is treated
-        // as an opaque OBSERVED template rather than synthesised field by field.
+        // The fixed prefix of the XSLET letter body that precedes the target remote name.
+        // Bytes OBSERVED in the capture; their meaning DECODED 2026-12-07 from the COSMOS
+        // Programmer Guide ND-60.164.3, appendix B ("XROUT Message Format" and 3.4 "Send
+        // Letter (XSLET)"). The old note here read 0xFF/0x07 as "serial, service" and 0x2A as
+        // a separator - that was wrong. The serial byte, the service byte (0x41 = XSLET) and
+        // the 16-bit length come BEFORE this body in the frame. This body is parameter blocks,
+        // each "type, length, data", each starting on an even byte:
+        //  - 0xFF = parameter 1, string (strings carry the negative parameter number), the
+        //    port name; 0x07 = its length; "*TADADM" (0x2A is the '*' of the name, which is
+        //    how TADADM names its port with XSNAM - NDInsight SINTRAN/TAD/TADADM-CARVE.md).
+        //  - 0x00 = fill, so the next block starts on an even byte (appendix B: "0 means:
+        //    skip this byte to allow for fill").
+        // The capture also carries an optional parameter 4 (integer, "Local Area Only" flag,
+        // 04 02 00 01) after the system name; this builder does not send it.
         private static readonly byte[] DirectoryLetterPrefix =
         {
             0xFF, 0x07, 0x2A, 0x54, 0x41, 0x44, 0x41, 0x44, 0x4D, 0x00,
         };
 
-        // OBSERVED (single capture): the target remote name is carried as ND standard-message
-        // string parameter number 2 - type byte 0xFE (= -2, string param 2), then a 1-byte
-        // length, then the ASCII name (e.g. "D102" -> FE 04 44 31 30 32).
+        // The target remote name is XSLET parameter 2, "System name" (ND-60.164.3 appendix B
+        // 3.4): type byte 0xFE (= -2, string parameter 2), a 1-byte length, then the ASCII name
+        // (e.g. "D102" -> FE 04 44 31 30 32). Bytes OBSERVED in the capture.
         private const byte DirectoryNameParameterType = 0xFE;
 
         private readonly TadSessionRole _role;

@@ -210,5 +210,30 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.True(client.Parameters.TerminalMode.HasValue);
             Assert.Equal((byte)0x08, client.Parameters.TerminalMode!.Value);
         }
+
+        /// <summary>
+        /// The directory letter body is XROUT parameter blocks (COSMOS Programmer Guide
+        /// ND-60.164.3, appendix B): parameter 1 string "*TADADM", a fill byte, parameter 2
+        /// string = the system name. Decoded 2026-12-07; the bytes match the capture.
+        /// </summary>
+        [Fact]
+        public void DirectoryLetterBody_IsXroutParameterBlocks_PortNameThenSystemName()
+        {
+            byte[] body = TadSession.BuildDirectoryLetterBody("D102");
+
+            // Parameter 1, string: type = -1 (0xFF), length 7, "*TADADM".
+            Assert.Equal((byte)0xFF, body[0]);
+            Assert.Equal((byte)7, body[1]);
+            Assert.Equal("*TADADM", System.Text.Encoding.ASCII.GetString(body, 2, 7));
+
+            // Fill byte so the next block starts on an even byte (2 + 7 = 9 is odd).
+            Assert.Equal((byte)0x00, body[9]);
+
+            // Parameter 2, string: type = -2 (0xFE), length 4, "D102".
+            Assert.Equal((byte)0xFE, body[10]);
+            Assert.Equal((byte)4, body[11]);
+            Assert.Equal("D102", System.Text.Encoding.ASCII.GetString(body, 12, 4));
+            Assert.Equal(16, body.Length);
+        }
     }
 }
