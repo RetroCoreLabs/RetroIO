@@ -49,7 +49,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// 512 entries). The card sets up the shared memory itself (TELNET_sub_1C6E2): a 0x800-byte kick-ring
     /// area, then 48 mailboxes of 0x200 bytes (400 octal words) each - the spacing measured between two
     /// live sessions. Words 23 and 24 (5 and 2 when measured) are written neither there nor by SINTRAN's
-    /// MTMBINI; who writes them is NOT known. No card code was found testing bit 2 of the flags word.
+    /// MTMBINI. They are MBPID and MBEVE (SINTRAN's MTKPIOC reads them to kick the card back, see
+    /// <see cref="PiocProcessId"/>); the code that writes them is not yet found. No card code was found testing bit 2 of the flags word.
     /// </para>
     /// <para>
     /// MEASURED again 2026-12-07 with two sessions at once (terminals 1028 and 1029): both mailboxes sit in
@@ -170,6 +171,26 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// was not read on the live mailbox.
         /// </remarks>
         public const int ParityFlag = 22;
+
+        /// <summary>
+        /// MBPID (octal 23): the card's process id that SINTRAN names when it kicks the card back.
+        /// </summary>
+        /// <remarks>
+        /// READ 2026-12-07 in MTKPIOC (MP-P2-TERM-DRIV.NPL line 3257, "Get Pioc Proc ID"): SINTRAN reads this
+        /// word and <see cref="PiocEvent"/>, then puts both into a free entry of the card's kick-to-card ring
+        /// and kicks the card with IOX HDEV+3. MEASURED value 5 in every session. Who writes it is not yet
+        /// found in the card's program (no immediate store at this offset was found).
+        /// </remarks>
+        public const int PiocProcessId = 19;
+
+        /// <summary>
+        /// MBEVE (octal 24-25): the 32-bit card event SINTRAN sends back with <see cref="PiocProcessId"/>.
+        /// </summary>
+        /// <remarks>
+        /// READ 2026-12-07 in MTKPIOC (line 3258, "Get Pioc Event", a double-word load). MEASURED word 24 = 2,
+        /// word 25 = 0 in every session, so the event is 00020000 hex as one 32-bit value.
+        /// </remarks>
+        public const int PiocEvent = 20;
 
         /// <summary>
         /// Word octal 30: high half of the telnet client's IPv4 address (the card writes words 30 and 31).
