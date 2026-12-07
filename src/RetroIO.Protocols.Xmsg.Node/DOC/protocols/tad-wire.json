@@ -380,7 +380,7 @@
       {
         "name": "Cors",
         "value": "0x07",
-        "meaning": "connect response - TADADM's answer to a connect request. Accept (24 bytes): 00 07 05 system(2) port(2) followed by more elements - the block TadServer copies from a capture. Refusal (4 bytes): 00 07 01 code, the code being 2 = no free TAD of the wanted type, 4 = TAD number outside 768..863 or no such TAD, 6 = wrong 7PASS value; 5 and 3 are set on other paths whose meaning is not known",
+        "meaning": "connect response - TADADM's answer to a connect request. Accept (24 bytes): 00 07 05 system(2) port(2) followed by more elements - the block TadServer copies from a capture. Refusal (4 bytes): 00 07 01 code, the code being 2 = no free TAD of the wanted type, 4 = TAD number outside 768..863 or no such TAD, 6 = wrong 7PASS value; 3 = TAD given out and started but it did not stay taken (cause not known), 5 = the TAD asked for is already in use (exact meaning not known)",
         "status": "MEASURED",
         "evidence": "7CORS=000007 in the SINTRAN symbol table SINTRAN/NPL-SOURCE/SYMBOLS/K03 (NDInsight); both ready-made answers READ 2026-12-07 in TADADM's code (COS-TADADM:BPUN version K, Ghidra, blocks at 0x95C7 and 0x95D5; NDInsight SINTRAN/TAD/TADADM-CARVE.md section 5a2). The accept form is on the wire in every connect capture; no refusal captured yet"
       },

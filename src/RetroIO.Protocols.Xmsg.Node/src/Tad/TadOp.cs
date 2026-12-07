@@ -409,7 +409,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         ///  - 2 = no free TAD of the wanted <see cref="Badt"/> type.
         ///  - 4 = the <see cref="Lun"/> number asked for is outside 768..863, or no such TAD.
         ///  - 6 = the <see cref="Pass"/> value is wrong.
-        ///  - 5 and 3 = set on other paths; their meaning is NOT known yet.
+        ///  - 3 = TADADM gave out the TAD and started it, but the TAD did not stay taken (its datafield
+        ///    owner word read 0 again). What makes that happen is NOT known yet.
+        ///  - 5 = the TAD asked for is already in use; exact meaning NOT known yet.
         /// <para>
         /// None of these refusals has been seen on our wire yet.
         /// </para>
