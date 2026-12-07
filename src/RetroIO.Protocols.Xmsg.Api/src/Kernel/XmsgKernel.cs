@@ -113,10 +113,33 @@ namespace RetroIO.Protocols.Xmsg.Api
         /// kernel.
         /// </param>
         public XmsgKernel(ushort systemNumber, ushort portSeed, IXmsgDatagramSink? sink)
+            : this(systemNumber, new XmsgPortWordAllocator(portSeed), sink)
+        {
+        }
+
+        /// <summary>
+        /// Initialises a kernel for one system as SINTRAN starts one: the random part of its port words is seeded from
+        /// the clock cell ATIM2 on the first port opened (<see cref="XmsgRandomGenerator"/>).
+        /// </summary>
+        /// <param name="systemNumber">
+        /// This system's number, which becomes the high word of every magic number the kernel mints.
+        /// </param>
+        /// <param name="atim2">
+        /// Reads ATIM2, the 20 ms time count since the system started (<see cref="XmsgSintranClock"/>).
+        /// </param>
+        /// <param name="sink">
+        /// Where to send messages addressed to another system, or <c>null</c> for a purely local kernel.
+        /// </param>
+        public XmsgKernel(ushort systemNumber, XmsgClockCell atim2, IXmsgDatagramSink? sink)
+            : this(systemNumber, new XmsgPortWordAllocator(atim2), sink)
+        {
+        }
+
+        private XmsgKernel(ushort systemNumber, XmsgPortWordAllocator ports, IXmsgDatagramSink? sink)
         {
             _systemNumber = systemNumber;
             _sink = sink;
-            _ports = new XmsgPortWordAllocator(portSeed);
+            _ports = ports;
             _portList = new List<Port>();
             _buffers = new Dictionary<int, Buffer>();
             _nextPortNumber = 1;

@@ -37,10 +37,13 @@ namespace RetroIO.Protocols.Xmsg
     /// Lives in the protocol assembly rather than the API one because the node layer,
     /// which may only reference RetroIO.Protocols.Xmsg, needs it to mint wire-faithful ports.
     /// <para><b>Seeding</b></para>
-    /// The kernel seeds itself once, on the first call after a cold start, from a SINTRAN resident
-    /// cell at 004137 octal - which lies below the XMSG load base and so is not in the kernel
-    /// image. What that cell holds is therefore UNVERIFIED, and this class cannot reproduce it:
-    /// the caller supplies the seed.
+    /// Whenever the seed is 0 - so on the first call after a cold start, and again if a step ever lands on 0 - the
+    /// kernel loads it from SINTRAN resident cell 004137 octal before stepping: 131153 JAF skips the load when the
+    /// seed is not zero, 131155 LDA I *13 reads the cell through the pointer at 131170. Every redraw jumps back to
+    /// ZRAND (131166), so the check is made on each attempt. The cell is ATIM2, the low word of the 20 ms basic time
+    /// count since system start (ND's L07 SYMBOL-1-LIST; ndmonlib docs/BUGS.md M58; <see cref="XmsgSintranClock"/>).
+    /// Give the cell with <see cref="XmsgRandomGenerator(ushort, XmsgClockCell)"/>; with none (the one-argument
+    /// constructor, for tests and replays of a known sequence) a zero seed is stepped as it is.
     /// </remarks>
     public sealed class XmsgRandomGenerator
     {
@@ -85,6 +88,7 @@ namespace RetroIO.Protocols.Xmsg
         /// </remarks>
         public const int MaximumDraw = 126;
 
+        private readonly XmsgClockCell? _atim2;
         private ushort _seed;
 
         /// <summary>
@@ -97,6 +101,22 @@ namespace RetroIO.Protocols.Xmsg
         public XmsgRandomGenerator(ushort seed)
         {
             _seed = seed;
+        }
+
+        /// <summary>
+        /// Initialises the generator as the kernel starts: with a seed, normally 0, and SINTRAN's clock cell to load
+        /// it from whenever it is 0.
+        /// </summary>
+        /// <param name="seed">
+        /// The starting seed; 0 makes the first draw read <paramref name="atim2"/>, as after a cold start.
+        /// </param>
+        /// <param name="atim2">
+        /// Reads ATIM2, the 20 ms time count since the system started.
+        /// </param>
+        public XmsgRandomGenerator(ushort seed, XmsgClockCell atim2)
+        {
+            _seed = seed;
+            _atim2 = atim2 ?? throw new ArgumentNullException(nameof(atim2));
         }
 
         /// <summary>
@@ -121,6 +141,12 @@ namespace RetroIO.Protocols.Xmsg
         {
             while (true)
             {
+                // A zero seed is loaded from the clock cell first, on every attempt (ZRAND 131153-131156).
+                if (_seed == 0 && _atim2 != null)
+                {
+                    _seed = _atim2();
+                }
+
                 _seed = (ushort)((_seed * Multiplier) + Increment);
 
                 int draw = _seed & 0x7F;

@@ -275,7 +275,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             _reachedThrough = reachedThrough;
 
             // The bridge: every connected program's ports and names live in its kernel and name table.
-            XmsgKernelServer bridge = XmsgKernelServer.Create(self, (ushort)Environment.TickCount, BridgeName, 4);
+            // The kernel seeds the random part of its port words from SINTRAN's clock cell ATIM2, the 20 ms count
+            // since the node started, as the real XMSG kernel does (XmsgRandomGenerator, XmsgSintranClock).
+            XmsgKernelServer bridge = XmsgKernelServer.Create(self, new XmsgSintranClock().ReadAtim2, BridgeName, 4);
             PluginServerHost programs = CreatePrograms(bridge);
             // The routes are one list the node keeps reading (its name table holds it), refilled on the
             // node's own loop when a machine first comes up on a line (AddNeighbours).

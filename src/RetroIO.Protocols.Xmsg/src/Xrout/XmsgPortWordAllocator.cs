@@ -48,6 +48,18 @@ namespace RetroIO.Protocols.Xmsg
         }
 
         /// <summary>
+        /// Initialises an allocator as the kernel starts: seed 0, loaded from SINTRAN's clock cell ATIM2 on the first
+        /// draw and whenever it is 0 again (<see cref="XmsgRandomGenerator(ushort, XmsgClockCell)"/>).
+        /// </summary>
+        /// <param name="atim2">
+        /// Reads ATIM2, the 20 ms time count since the system started.
+        /// </param>
+        public XmsgPortWordAllocator(XmsgClockCell atim2)
+        {
+            _random = new XmsgRandomGenerator(0, atim2);
+        }
+
+        /// <summary>
         /// Gets the generator's current seed, so an allocator can be resumed across a restart.
         /// </summary>
         /// <remarks>

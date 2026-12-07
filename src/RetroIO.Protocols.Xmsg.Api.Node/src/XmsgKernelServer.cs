@@ -250,6 +250,43 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         }
 
         /// <summary>
+        /// Creates a kernel and the bridge around it as SINTRAN starts: the kernel's port words take their random part
+        /// from a generator seeded from the clock cell ATIM2 (<see cref="XmsgRandomGenerator"/>).
+        /// </summary>
+        /// <param name="systemNumber">
+        /// The system number.
+        /// </param>
+        /// <param name="atim2">
+        /// Reads ATIM2, the 20 ms time count since the node started (<see cref="XmsgSintranClock"/>).
+        /// </param>
+        /// <param name="name">
+        /// The server name.
+        /// </param>
+        /// <param name="logicalPort">
+        /// The bridge's logical port.
+        /// </param>
+        /// <returns>
+        /// The bridge, with its <see cref="Kernel"/> ready to use.
+        /// </returns>
+        /// <remarks>
+        /// The bridge's own wire port is drawn from a generator of its own, as in the other overload; its seed is the
+        /// clock cell read now. That a SINTRAN server's port would come from the kernel's one generator instead is the
+        /// shape of this class, not a measurement.
+        /// </remarks>
+        public static XmsgKernelServer Create(ushort systemNumber, XmsgClockCell atim2, string name, int logicalPort)
+        {
+            if (atim2 == null)
+            {
+                throw new ArgumentNullException(nameof(atim2));
+            }
+
+            XmsgKernel kernel = new XmsgKernel(systemNumber, atim2, null);
+            XmsgKernelServer server = new XmsgKernelServer(kernel, name, logicalPort, atim2());
+            kernel.AttachSink(server);
+            return server;
+        }
+
+        /// <summary>
         /// Gets the name this server registers under in the node's registry, as given to the
         /// constructor.
         /// </summary>

@@ -188,5 +188,57 @@ namespace RetroIO.Protocols.Xmsg.Api.Tests
             Assert.False(XmsgMagicNumber.Create(102, 0, 0).HasMintableRandom);
             Assert.False(XmsgMagicNumber.Create(102, 5, 127).HasMintableRandom);
         }
+
+        /// <summary>
+        /// A zero seed is loaded from the clock cell ATIM2 before the step, as ZRAND does at 131153-131156; the draw is
+        /// then the one a generator seeded with that value gives.
+        /// </summary>
+        [Fact]
+        public void ZeroSeed_IsLoadedFromTheClockCell_BeforeTheStep()
+        {
+            int reads = 0;
+            XmsgRandomGenerator generator = new XmsgRandomGenerator(0, () =>
+            {
+                reads++;
+                return 0x0BCD;
+            });
+
+            int draw = generator.Next();
+
+            Assert.Equal(1, reads);
+            Assert.Equal(new XmsgRandomGenerator(0x0BCD).Next(), draw);
+        }
+
+        /// <summary>
+        /// A seed that is not zero is stepped as it is; the clock cell is not read.
+        /// </summary>
+        [Fact]
+        public void NonZeroSeed_DoesNotReadTheClockCell()
+        {
+            int reads = 0;
+            XmsgRandomGenerator generator = new XmsgRandomGenerator(0x1234, () =>
+            {
+                reads++;
+                return 0x0BCD;
+            });
+
+            Assert.Equal(new XmsgRandomGenerator(0x1234).Next(), generator.Next());
+            Assert.Equal(0, reads);
+        }
+
+        /// <summary>
+        /// A kernel started as SINTRAN starts one mints its first port word from the clock cell's value.
+        /// </summary>
+        [Fact]
+        public void KernelWithTheClockCell_FirstPortWord_ComesFromTheCell()
+        {
+            XmsgKernel kernel = new XmsgKernel(100, () => 0x0BCD, null);
+            XmsgPortNumber port;
+            kernel.OpenPort(out port);
+            XmsgMagicNumber magic;
+            kernel.ConvertPortToMagic(port, out magic);
+
+            Assert.Equal(new XmsgRandomGenerator(0x0BCD).Next(), magic.LowWord & 0x7F);
+        }
     }
 }
