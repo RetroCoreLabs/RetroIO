@@ -149,8 +149,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         // shape): it takes the terminal number from the letter, subtracts 1400 octal (= 768), and
         // refuses unless the result is 0..137 octal (0..95), and unless that TAD is free (its PORTNO
         // field in the SINTRAN datafield is zero). So on a real machine there are at most 96 TADs
-        // (logical units 768..863) and the index above can never pass 95. LunIndexFor does not
-        // check that yet: a 96th session here would get an index the real machine never hands out.
+        // (logical units 768..863) and the index above can never pass 95. This server stays inside
+        // that: MaxSessions caps the TAD number, so the largest index is LunIndexBase + MaxSessions
+        // (= 11 today). The test TadServerLimitTests guards it if MaxSessions is ever raised.
 
         /// <summary>
         /// The 7LUN index for a session - <c>LU = 768 + index</c> as seen by the far terminal.
