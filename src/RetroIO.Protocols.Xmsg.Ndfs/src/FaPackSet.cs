@@ -138,7 +138,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// Initialises an empty pack list.
         /// </summary>
         /// <param name="userExists">
-        /// Answers whether the shared user store knows a user; asked only for a pack with security on.
+        /// Answers whether the shared user store knows a user; asked only for a pack with security on, and
+        /// only about the caller, never about the user whose files are reached.
         /// Null means no user store, so a secure pack lets nobody in.
         /// </param>
         public FaPackSet(Func<string, bool>? userExists = null)
@@ -456,8 +457,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </param>
         /// <returns>
         /// The user's files, or null when the pack or the user is not there, or the pack has security
-        /// on and the shared user store does not know the user. On a read-only pack every change to the
-        /// files is refused.
+        /// on and the shared user store does not know the caller (the user itself when no caller is
+        /// given). On a secure pack every user on the pack is reachable; the rights check decides what
+        /// the caller may do with each file. On a read-only pack every change to the files is refused.
         /// </returns>
         public IFaFileStore? ForUser(string? packName, string? user, out FaPack? pack)
         {
@@ -482,8 +484,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </param>
         /// <returns>
         /// The user's files, or null when the pack or the user is not there, or the pack has security
-        /// on and the shared user store does not know the user. On a read-only pack every change to the
-        /// files is refused.
+        /// on and the shared user store does not know the caller (the user itself when no caller is
+        /// given). On a secure pack every user on the pack is reachable; the rights check decides what
+        /// the caller may do with each file. On a read-only pack every change to the files is refused.
         /// </returns>
         public IFaFileStore? ForUser(string? packName, string? user, ISecurityContext? caller, out FaPack? pack)
         {
@@ -493,12 +496,20 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return null;
             }
 
-            // Security on: only users the shared user store knows. The same question for every pack,
-            // because a user is the same user everywhere. The password word is checked by the file
+            // Security on: only a CALLER the shared user store knows is let in. The same question for
+            // every pack, because a user is the same user everywhere. Whose files are reached is not
+            // asked: a secure pack shows ALL of its users (on a disk image, every user the image
+            // holds, whether or not the user store knows them), and the rights check in front of the
+            // pack's storage decides what the caller may do with each file (Ronny, 2026-11-30). With
+            // no caller given the user itself is the caller. The password word is checked by the file
             // server on every request that reaches the pack (PasswordAccepted), not here.
-            if (pack.Security && (_userExists == null || !_userExists(user.Trim())))
+            if (pack.Security)
             {
-                return null;
+                string? callerName = caller == null ? user.Trim() : caller.UserDisplayName?.Trim();
+                if (_userExists == null || string.IsNullOrEmpty(callerName) || !_userExists(callerName))
+                {
+                    return null;
+                }
             }
 
             IFaFileStore? store = caller == null ? pack.Folders.ForUser(user) : pack.Folders.ForUser(user, caller);

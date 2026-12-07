@@ -90,17 +90,13 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      in front of the storage, Econet (access byte is the rights; owner through the home folder,
      public from `$`) and the SINTRAN access word read from a pack are built (`RightsCheckingFileSystemBackend`,
      on with `FileSystem:Folders:CheckRights`), also in front of the XMSG file server's single store from a mounts.json
-     volume. Left: the rights API opens that volume a second time (not through `ServedStorages`), so a
-     change there reaches the running file server only after a restart. Not confirmed: what a system user may override, on
-     either machine.
+     volume. Not confirmed: what a system user may override, on either machine.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide.
    - COSMOS packs (step 4), what is left. Built: `(PACK:USER)` parsing, the pack list
      (`FaPackSet`), `Packs[]` settings (folder, image, archive MD5, read-only, name override,
      security), the NDFS driver in the servers, `.img.gz` cache, the archive client, passwords on a
-     secure pack. Still to do: (c) A
-     secure pack shows ALL of an image's users; rights decide (Ronny 2026-11-30); check this once
-     the rights decorator lands.
+     secure pack.
      Waiting on a machine: the write-protect refusal code (BUGS.md, general refusal until measured).
    - Management endpoints for all of it live in RetroIO (Management.Api controllers,
      Management.Contracts, Management.Client), never in RetroServer, which builds the admin UI and
