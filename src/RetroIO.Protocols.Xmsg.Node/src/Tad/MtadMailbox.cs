@@ -27,7 +27,12 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// in octal in the source.
     /// </para>
     /// <para>
-    /// NOT known yet: whether the buffer pointers count bytes or words, where the buffers sit, which of
+    /// The two buffers are BYTE ring buffers (READ in MTG00 / MTP00): the read and write pointers are byte
+    /// indices from the buffer start, wrap to 0 at the size word, and read = write means empty. Output
+    /// characters are ANDed with 177 or 377 octal depending on the terminal's 8-bit setting.
+    /// </para>
+    /// <para>
+    /// NOT known yet: the run-time values of the buffer start and size (SINTRAN variables), which of
     /// <see cref="Request"/> and <see cref="Response"/> carries the answer code, what the words cleared
     /// with <see cref="SessionIdBlock"/> hold, and which SINTRAN version the source is (the K03 symbol
     /// table does not list these names). No code in RetroIO uses this layout yet.
