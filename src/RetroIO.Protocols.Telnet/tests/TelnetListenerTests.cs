@@ -49,6 +49,26 @@ namespace RetroIO.Protocols.Telnet.Tests
         }
 
         [Fact]
+        public async Task CtrlRightBracket_IsHandedOutAsALineOfItsOwn()
+        {
+            string? seen = null;
+            ConnectionTask handler = async (TelnetServerConnection c, CancellationToken ct) =>
+            {
+                seen = await c.ReadLineAsync(ct);
+                await c.WriteAsync("ok\n", ct);
+            };
+
+            await RunAsync(handler, async (NetworkStream s) =>
+            {
+                await ReadAtLeastAsync(s, 9);
+                await s.WriteAsync(new byte[] { (byte)'a', 0x1D });
+                await ReadUntilAsync(s, "ok");
+            });
+
+            Assert.Equal(TelnetServerConnection.EscapeCharacter.ToString(), seen);
+        }
+
+        [Fact]
         public async Task TerminalType_IsAskedForAndKept()
         {
             string? seen = null;

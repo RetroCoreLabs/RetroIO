@@ -32,7 +32,8 @@ namespace RetroIO.Protocols.Telnet
     /// back with backspace, space, backspace.
     /// </para>
     /// <para>
-    /// Calls are not thread safe: one task reads and writes at a time, as a console session does.
+    /// One task may read while another writes (a machine's output arriving while the user types); the
+    /// output buffer is guarded. Two readers at once are not allowed.
     /// </para>
     /// </remarks>
     public sealed class TelnetServerConnection : IDisposable
@@ -41,6 +42,12 @@ namespace RetroIO.Protocols.Telnet
         private const byte LineFeed = 0x0A;
         private const byte Backspace = 0x08;
         private const byte Delete = 0x7F;
+
+        /// <summary>
+        /// Ctrl+] (GS, 1D). It is handed out as a line of its own, so a program can use it to leave a
+        /// session, as telnet clients do.
+        /// </summary>
+        public const char EscapeCharacter = (char)0x1D;
 
         // What the echo sends for a line end, and for a character taken back.
         private static readonly byte[] LineEndEcho = { CarriageReturn, LineFeed };
@@ -52,6 +59,10 @@ namespace RetroIO.Protocols.Telnet
         private readonly ArrayBufferWriter<byte> _output = new ArrayBufferWriter<byte>(256);
         private readonly StringBuilder _line = new StringBuilder(80);
         private readonly byte[] _receive = new byte[512];
+
+        // Guards the output buffer and the stream writes: the echo made while reading and text written
+        // by another task (a machine's output while the user's next line is awaited) share them.
+        private readonly SemaphoreSlim _writeGate = new SemaphoreSlim(1, 1);
 
         // Lines finished by OnData but not yet handed out by ReadLineAsync.
         private readonly Queue<string> _readyLines = new Queue<string>();
@@ -136,10 +147,18 @@ namespace RetroIO.Protocols.Telnet
                     return null;
                 }
 
-                _reader.Feed(new ReadOnlySpan<byte>(_receive, 0, count));
+                await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    _reader.Feed(new ReadOnlySpan<byte>(_receive, 0, count));
 
-                // Echo and negotiation answers made while feeding go out at once.
-                await FlushAsync(cancellationToken).ConfigureAwait(false);
+                    // Echo and negotiation answers made while feeding go out at once.
+                    await FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _writeGate.Release();
+                }
             }
 
             return _readyLines.Dequeue();
@@ -160,6 +179,19 @@ namespace RetroIO.Protocols.Telnet
         public async Task WriteAsync(string text, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(text);
+            await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await WriteUnderGateAsync(text, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _writeGate.Release();
+            }
+        }
+
+        private async Task WriteUnderGateAsync(string text, CancellationToken cancellationToken)
+        {
             byte[] bytes = ArrayPool<byte>.Shared.Rent((text.Length * 2) + 1);
             try
             {
@@ -189,6 +221,7 @@ namespace RetroIO.Protocols.Telnet
         public void Dispose()
         {
             _stream.Dispose();
+            _writeGate.Dispose();
         }
 
         private async Task FlushAsync(CancellationToken cancellationToken)
@@ -259,6 +292,13 @@ namespace RetroIO.Protocols.Telnet
                         }
                     }
 
+                    continue;
+                }
+
+                if (b == (byte)EscapeCharacter)
+                {
+                    // Handed out alone, ahead of anything typed after it; the half-typed line is kept.
+                    _readyLines.Enqueue(EscapeCharacter.ToString());
                     continue;
                 }
 
