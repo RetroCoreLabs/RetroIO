@@ -426,7 +426,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// Symbol table: <c>7PASS=000021</c>. READ 2026-12-07 in TADADM (version K): the expected value is
         /// word 0 of SINTRAN's SINADD array (link addresses), copied by TADADM's link-to-SINTRAN routine
         /// (second entry point, code at 0x95E2, reached through word 0x9001). So SINTRAN supplies it; no
-        /// operator types it. What that word holds on a real system is NOT known yet.
+        /// operator types it. MEASURED 2026-12-07 on D102 (SINTRAN K) with <c>@LOOK-AT SEGMENT 36</c>:
+        /// the word is 0, so there a full request needs a 7PASS value of 0. What the word means is NOT known.
         /// </remarks>
         Pass = 0x11,
 
