@@ -131,6 +131,21 @@ public class XmsgNodeController : ControllerBase
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("'" + request.ProgramBindAddress + "' is not an IP address."));
         }
 
+        if (request.ConsolePort != null && (request.ConsolePort < 0 || request.ConsolePort > 65535))
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The console port must be 0 (no console) to 65535."));
+        }
+
+        if (request.ConsoleBindAddress != null && !IPAddress.TryParse(request.ConsoleBindAddress.Trim(), out _))
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("'" + request.ConsoleBindAddress + "' is not an IP address."));
+        }
+
+        if (request.ConsoleMaxUsers != null && (request.ConsoleMaxUsers < 1 || request.ConsoleMaxUsers > 64))
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The console's user limit must be 1 to 64."));
+        }
+
         // A link field that is not sent (null, or 0 for a number) keeps the stored value, so a client
         // written before these fields existed cannot switch a link on or off by saving.
         XmsgNodeServerConfiguration stored = Read();
@@ -277,6 +292,9 @@ public class XmsgNodeController : ControllerBase
             FrameLogFiles = frameLogFiles,
             ProgramBindAddress = request.ProgramBindAddress.Trim(),
             ProgramPort = request.ProgramPort,
+            ConsolePort = request.ConsolePort ?? stored.ConsolePort,
+            ConsoleBindAddress = request.ConsoleBindAddress != null ? request.ConsoleBindAddress.Trim() : stored.ConsoleBindAddress,
+            ConsoleMaxUsers = request.ConsoleMaxUsers ?? stored.ConsoleMaxUsers,
             ProgramToken = request.NewProgramToken == null
                 ? stored.ProgramToken
                 : (request.NewProgramToken.Length == 0 ? null : request.NewProgramToken),
@@ -400,6 +418,9 @@ public class XmsgNodeController : ControllerBase
             FrameLogFiles = config.FrameLogFiles,
             ProgramBindAddress = config.ProgramBindAddress,
             ProgramPort = config.ProgramPort,
+            ConsolePort = config.ConsolePort,
+            ConsoleBindAddress = config.ConsoleBindAddress,
+            ConsoleMaxUsers = config.ConsoleMaxUsers,
             ProgramTokenSet = !string.IsNullOrEmpty(config.ProgramToken),
             ProgramLogMinimum = config.ProgramLogMinimum,
             Motd = config.Motd,

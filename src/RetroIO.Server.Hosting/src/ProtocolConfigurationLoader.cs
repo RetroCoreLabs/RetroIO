@@ -451,7 +451,7 @@ public static class ProtocolConfigurationLoader
     /// XmsgNode:PeerSystemNumber, XmsgNode:EthernetEnabled, XmsgNode:Ethernet, XmsgNode:HdlcTcpEnabled, XmsgNode:HdlcTcpMode,
     /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort, XmsgNode:HdlcMaxLines, XmsgNode:HdlcIdleSeconds, XmsgNode:HdlcAnnounceRestart, XmsgNode:ReachedThrough,
     /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:FrameLogEnabled, XmsgNode:FrameLogPath, XmsgNode:FrameLogMaxBytes,
-    /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
+    /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ConsolePort, XmsgNode:ConsoleBindAddress, XmsgNode:ConsoleMaxUsers, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
     /// override the loaded values.
     /// </remarks>
     /// <param name="retroFsPath">
@@ -593,6 +593,18 @@ public static class ProtocolConfigurationLoader
         string? port = configuration["XmsgNode:ProgramPort"];
         if (!string.IsNullOrEmpty(port) && int.TryParse(port, out int portNumber))
             config.ProgramPort = portNumber;
+
+        string? consolePort = configuration["XmsgNode:ConsolePort"];
+        if (!string.IsNullOrEmpty(consolePort) && int.TryParse(consolePort, out int consolePortNumber))
+            config.ConsolePort = consolePortNumber;
+
+        string? consoleBind = configuration["XmsgNode:ConsoleBindAddress"];
+        if (!string.IsNullOrEmpty(consoleBind))
+            config.ConsoleBindAddress = consoleBind;
+
+        string? consoleMax = configuration["XmsgNode:ConsoleMaxUsers"];
+        if (!string.IsNullOrEmpty(consoleMax) && int.TryParse(consoleMax, out int consoleMaxNumber))
+            config.ConsoleMaxUsers = consoleMaxNumber;
 
         string? logMinimum = configuration["XmsgNode:ProgramLogMinimum"];
         if (!string.IsNullOrEmpty(logMinimum))

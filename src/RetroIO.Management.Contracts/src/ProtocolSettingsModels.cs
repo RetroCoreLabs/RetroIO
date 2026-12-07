@@ -256,6 +256,26 @@ public class XmsgNodeSettingsDto
     public int ProgramPort { get; set; }
 
     /// <summary>
+    /// Gets or sets the telnet port of the login console; 0 means no console. Left out (null) when saving keeps
+    /// the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("Telnet port of the login console, where a RetroServer user logs in and reaches the SINTRAN machines. 0 = no console (the default).")]
+    public int? ConsolePort { get; set; }
+
+    /// <summary>
+    /// Gets or sets the address the login console listens on. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("Address the login console listens on. Default 127.0.0.1, this machine only.")]
+    public string? ConsoleBindAddress { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many console users may be connected at once. Left out (null) when saving keeps the
+    /// stored value.
+    /// </summary>
+    [System.ComponentModel.Description("How many console users may be connected at once. Default 8; 1 to 64.")]
+    public int? ConsoleMaxUsers { get; set; }
+
+    /// <summary>
     /// Gets or sets whether a program token is set. The token itself is never sent back.
     /// </summary>
     public bool ProgramTokenSet { get; set; }

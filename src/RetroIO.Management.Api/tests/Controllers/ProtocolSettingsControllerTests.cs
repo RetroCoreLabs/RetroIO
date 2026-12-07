@@ -158,6 +158,47 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
+    /// The login console settings: off by default (port 0) on 127.0.0.1 with 8 users, saved through the API and loaded
+    /// by the server; a save without them keeps them; a bad port, address or user limit is refused.
+    /// </summary>
+    [Test]
+    public void XmsgNode_Console_RoundTrip_AndASaveWithoutTheFieldsKeepsThem()
+    {
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        Assert.That(settings.ConsolePort, Is.EqualTo(0), "no console by default");
+        Assert.That(settings.ConsoleBindAddress, Is.EqualTo("127.0.0.1"));
+        Assert.That(settings.ConsoleMaxUsers, Is.EqualTo(8));
+        settings.ConsolePort = 2323;
+        settings.ConsoleBindAddress = "0.0.0.0";
+        settings.ConsoleMaxUsers = 3;
+        Data(controller.PutSettings(settings));
+
+        XmsgNodeServerConfiguration loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
+        Assert.That(loaded.ConsolePort, Is.EqualTo(2323));
+        Assert.That(loaded.ConsoleBindAddress, Is.EqualTo("0.0.0.0"));
+        Assert.That(loaded.ConsoleMaxUsers, Is.EqualTo(3));
+
+        XmsgNodeSettingsDto older = Data(controller.GetSettings());
+        older.ConsolePort = null;
+        older.ConsoleBindAddress = null;
+        older.ConsoleMaxUsers = null;
+        XmsgNodeSettingsDto kept = Data(controller.PutSettings(older));
+        Assert.That(kept.ConsolePort, Is.EqualTo(2323));
+        Assert.That(kept.ConsoleBindAddress, Is.EqualTo("0.0.0.0"));
+        Assert.That(kept.ConsoleMaxUsers, Is.EqualTo(3));
+
+        kept.ConsolePort = 70000;
+        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<BadRequestObjectResult>(), "port");
+        kept.ConsolePort = 2323;
+        kept.ConsoleBindAddress = "not an address";
+        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<BadRequestObjectResult>(), "address");
+        kept.ConsoleBindAddress = "127.0.0.1";
+        kept.ConsoleMaxUsers = 0;
+        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<BadRequestObjectResult>(), "user limit");
+    }
+
+    /// <summary>
     /// The three link switches saved through the API are what the server loads and what the API reads back, with two
     /// on at once; a save that leaves the link fields out (a client from before them) keeps them; the Ethernet setting
     /// is kept while Ethernet is off.
