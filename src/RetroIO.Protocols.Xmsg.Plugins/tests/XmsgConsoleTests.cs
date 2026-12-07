@@ -97,13 +97,90 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         [Fact]
-        public async Task Connect_SaysItIsNotBuiltYet()
+        public async Task Connect_WithoutAGateway_SaysItCannot()
         {
             await RunLoggedInAsync(async (Client c) =>
             {
                 await c.SendAsync("connect 100");
-                Assert.Contains("connect is not built yet.", await c.ExpectAsync("> "));
+                Assert.Contains("This console cannot connect to machines.", await c.ExpectAsync("> "));
+
+                await c.SendAsync("connect x");
+                Assert.Contains("Use: connect N", await c.ExpectAsync("> "));
             });
+        }
+
+        [Fact]
+        public async Task Connect_ToAMachineWithNoLink_TellsTheUser_AndReturnsToTheMenu()
+        {
+            await WithGatewayAsync(linkTo100: false, async (Client c) =>
+            {
+                await c.SendAsync("connect 100");
+                string text = await c.ExpectAsync("The session has ended.");
+                Assert.Contains("Cannot reach machine 100", text);
+                await c.ExpectAsync("> ");
+            });
+        }
+
+        [Fact]
+        public async Task Connect_CtrlRightBracket_ClosesTheSession_AndReturnsToTheMenu()
+        {
+            XmsgTadGateway? used = null;
+            await WithGatewayAsync(linkTo100: true, async (Client c) =>
+            {
+                await c.SendAsync("connect 100");
+                await c.ExpectAsync("Ctrl+] returns to the menu.");
+                await c.SendRawAsync(new byte[] { 0x1D });
+                await c.ExpectAsync("Back in the menu.");
+                await c.ExpectAsync("> ");
+            }, (XmsgTadGateway g) => used = g);
+
+            Assert.NotNull(used);
+            Assert.Equal(0, used!.SessionCount);
+        }
+
+        private delegate void GatewaySeen(XmsgTadGateway gateway);
+
+        // A console whose connect goes through a gateway on a stand-in node; a loop plays the node's
+        // thread and drains the gateway.
+        private static async Task WithGatewayAsync(bool linkTo100, ClientScript script, GatewaySeen? seen = null)
+        {
+            RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost node = new RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost(19999);
+            if (linkTo100)
+            {
+                Assert.True(node.OpenLink(100));
+            }
+
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            seen?.Invoke(gateway);
+            XmsgConsole console = NewConsole();
+            console.Opener = (ushort machine, string user) => gateway.Open(machine, user);
+
+            using CancellationTokenSource stop = new CancellationTokenSource();
+            Task pump = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    gateway.DrainPending(node);
+                    await Task.Delay(10);
+                }
+            });
+
+            try
+            {
+                await RunAsync(console, async (Client c) =>
+                {
+                    await LogInAsync(c);
+                    await script(c);
+                });
+            }
+            finally
+            {
+                stop.Cancel();
+                await pump;
+            }
+
+            // The close was queued before the menu came back; one more drain carries it.
+            gateway.DrainPending(node);
         }
 
         [Fact]
@@ -286,6 +363,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             public async Task SendAsync(string line)
             {
                 await _stream.WriteAsync(Encoding.ASCII.GetBytes(line + "\r\n"));
+            }
+
+            public async Task SendRawAsync(byte[] bytes)
+            {
+                await _stream.WriteAsync(bytes);
             }
 
             // Reads until the text appears after what earlier calls consumed; returns everything up to

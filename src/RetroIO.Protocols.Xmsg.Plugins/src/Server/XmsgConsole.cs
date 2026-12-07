@@ -25,7 +25,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// Commands (any unique start of a name is enough, as on SINTRAN):
     /// </para>
     ///  - <c>systems</c>: the machines this node can reach, and whether each route is up.
-    ///  - <c>connect</c>: log in on a SINTRAN machine. NOT built yet; it says so.
+    ///  - <c>connect N</c>: a terminal session on SINTRAN machine N (its system number); Ctrl+] returns to the menu.
     ///  - <c>who</c>: who is logged in on this console.
     ///  - <c>status</c>: this node's system number, console users and routes.
     ///  - <c>help</c>: the command list.
@@ -98,6 +98,26 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public delegate XmsgNodeRoute[] RouteQuery();
 
         /// <summary>
+        /// Opens a terminal session on a SINTRAN machine for a console user.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine's system number.
+        /// </param>
+        /// <param name="userName">
+        /// The console user.
+        /// </param>
+        /// <returns>
+        /// The session.
+        /// </returns>
+        public delegate GatewaySession SessionOpener(ushort machine, string userName);
+
+        /// <summary>
+        /// Gets or sets how <c>connect</c> opens a session; null means this console cannot connect, and
+        /// <c>connect</c> says so.
+        /// </summary>
+        public SessionOpener? Opener { get; set; }
+
+        /// <summary>
         /// Gets how many users are logged in on the console now.
         /// </summary>
         public int UserCount
@@ -154,7 +174,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                         return;
                     }
 
-                    if (!await RunCommandAsync(connection, line.Trim(), cancellationToken).ConfigureAwait(false))
+                    if (!await RunCommandAsync(connection, me.Name, line.Trim(), cancellationToken).ConfigureAwait(false))
                     {
                         return;
                     }
@@ -211,7 +231,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         // Returns false when the user is done.
-        private async Task<bool> RunCommandAsync(TelnetServerConnection connection, string line, CancellationToken cancellationToken)
+        private async Task<bool> RunCommandAsync(TelnetServerConnection connection, string userName, string line, CancellationToken cancellationToken)
         {
             if (line.Length == 0)
             {
@@ -228,8 +248,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     answer = Systems();
                     break;
                 case "connect":
-                    answer = "connect is not built yet.\n";
-                    break;
+                    return await ConnectAsync(connection, userName, space < 0 ? string.Empty : line.Substring(space + 1).Trim(), cancellationToken)
+                        .ConfigureAwait(false);
                 case "who":
                     answer = Who();
                     break;
@@ -252,6 +272,97 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             await connection.WriteAsync(answer, cancellationToken).ConfigureAwait(false);
             return true;
+        }
+
+        // Runs a terminal session until Ctrl+] or the session ends. Returns false when the user's
+        // connection has gone.
+        private async Task<bool> ConnectAsync(TelnetServerConnection connection, string userName, string argument, CancellationToken cancellationToken)
+        {
+            ushort machine;
+            if (!ushort.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out machine) || machine == 0)
+            {
+                await connection.WriteAsync("Use: connect N, where N is the machine's system number.\n", cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+
+            if (Opener == null)
+            {
+                await connection.WriteAsync("This console cannot connect to machines.\n", cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+
+            await connection.WriteAsync("Connecting to " + argument + ". Ctrl+] returns to the menu.\n", cancellationToken).ConfigureAwait(false);
+            GatewaySession session = Opener(machine, userName);
+
+            // The machine's text goes to the user while the user's lines are read. When the session ends
+            // on its own, the waiting read is stopped; a half-typed line stays in the connection.
+            using CancellationTokenSource ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Task copy = CopyOutputAsync(connection, session, ended, cancellationToken);
+            try
+            {
+                while (true)
+                {
+                    string? line;
+                    try
+                    {
+                        line = await connection.ReadLineAsync(ended.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        await connection.WriteAsync("\nThe session has ended.\n", cancellationToken).ConfigureAwait(false);
+                        return true;
+                    }
+
+                    if (line == null)
+                    {
+                        session.Close();
+                        return false;
+                    }
+
+                    if (line.Length == 1 && line[0] == TelnetServerConnection.EscapeCharacter)
+                    {
+                        session.Close();
+                        ended.Cancel();
+                        await connection.WriteAsync("\nBack in the menu.\n", cancellationToken).ConfigureAwait(false);
+                        return true;
+                    }
+
+                    session.SendLine(line);
+                }
+            }
+            finally
+            {
+                await copy.ConfigureAwait(false);
+            }
+        }
+
+        // Copies the machine's text to the user until the session's channel closes, then stops the
+        // waiting read.
+        private static async Task CopyOutputAsync(TelnetServerConnection connection, GatewaySession session, CancellationTokenSource ended, CancellationToken cancellationToken)
+        {
+            try
+            {
+                while (await session.Output.Reader.WaitToReadAsync(ended.Token).ConfigureAwait(false))
+                {
+                    string? text;
+                    while (session.Output.Reader.TryRead(out text))
+                    {
+                        await connection.WriteAsync(text, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The console is stopping.
+            }
+            catch (System.IO.IOException)
+            {
+                // The user's connection went away.
+            }
+            finally
+            {
+                ended.Cancel();
+            }
         }
 
         // The one command name that starts with the word: the name, "" when several match, or the
