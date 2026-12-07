@@ -41,6 +41,15 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// indices and bytes are packed high byte first. Word 4 (MBFLG) held 5 = bits 0 and 2.
     /// </para>
     /// <para>
+    /// READ 2026-12-07 in the TCP/IP card's own program (68000, TCP-SER-B0-D02, Ghidra): when a telnet
+    /// client connects, TELNET_sock_1B7F0 builds a record and TELNET_sub_1C87C writes it into the
+    /// mailbox (byte offsets on the card = 2 x word): request (word 2) = 1 (connect), flags (word 4) =
+    /// the constant 5, word 27 octal = 1, client address = words 30-31, client port = words 32-33 as one
+    /// 32-bit value (so word 32 is 0); then it puts an entry in its kick ring to SINTRAN (ring at 0x7bc08,
+    /// 512 entries). Words 23 and 24 (5 and 2 when measured) are not written there; who writes them is
+    /// NOT known. No card code was found testing bit 2 of the flags word.
+    /// </para>
+    /// <para>
     /// MEASURED again 2026-12-07 with two sessions at once (terminals 1028 and 1029): both mailboxes sit in
     /// the same physical page, 400 octal words apart, with the same buffer layout and sizes. Words 30 and 31
     /// are the client's IP address and word 33 its TCP port (see <see cref="ClientPort"/>). Words 23, 24
@@ -176,14 +185,19 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         public const int ClientAddressLow = 25;
 
         /// <summary>
-        /// Word octal 33: the telnet client's TCP port.
+        /// Word octal 33: the telnet client's TCP port (low half of the 32-bit value at words 32-33).
         /// </summary>
         /// <remarks>
         /// MEASURED 2026-12-07: Windows showed the session going out from local port 4039; the mailbox held
         /// 007707 octal = 4039. Two earlier sessions held different values (150354, 122711 octal), as their
-        /// ports would. Word 32 was 0 every time; whether it belongs to the port is NOT known.
+        /// ports would. Word 32 was 0 every time: the card writes the port as a 32-bit value into words 32-33 (READ in its program).
         /// </remarks>
         public const int ClientPort = 27;
+
+        /// <summary>
+        /// Word octal 27: set to 1 by the card when it asks SINTRAN for a connection; meaning NOT known.
+        /// </summary>
+        public const int CardConnectWord = 23;
 
         /// <summary>
         /// 5MTCN (1): request = connect.
