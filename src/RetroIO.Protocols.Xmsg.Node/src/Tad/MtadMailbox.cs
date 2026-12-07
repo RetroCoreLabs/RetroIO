@@ -191,7 +191,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// READ 2026-12-07 in MTKPIOC (line 3258, "Get Pioc Event", a double-word load). MEASURED word 24 = 2,
         /// word 25 = 0 in every session, so the event is 00020000 hex as one 32-bit value. READ 2026-12-07 in the
         /// card (routine 0x1c4ce, move.l at 0x1c54a): the value is what card routine 0x2ba7e returns when
-        /// called with 2 and the long at card address 0x7bc0c; what that routine does is NOT yet read.
+        /// called with 2 and the long at card address 0x7bc0c. READ 2026-12-07: 0x2ba7e is integer power
+        /// (square-and-multiply, calling the 32-bit multiply at 0x2b98c), so the event is 2 to the power of
+        /// that long: a one-bit event mask. The measured 00020000 hex means the long held 17 (worked out
+        /// from the measurement, not read from the card's memory).
         /// </remarks>
         public const int PiocEvent = 20;
 
