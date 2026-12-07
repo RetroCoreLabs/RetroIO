@@ -784,6 +784,27 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// <summary>
         /// Answers the session-setup with the port-assignment (TAD 0x07 carrying our session endpoint).
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The session-setup is the caller's connect request, a <see cref="TadOp.Corq"/> element chain.
+        /// What the real SINTRAN TADADM does with it, READ 2026-12-07 from its code (version K,
+        /// COS-TADADM:BPUN in Ghidra; NDInsight SINTRAN/TAD/TADADM-CARVE.md section 5a2):
+        /// </para>
+        ///  - It checks the first element is 06 00 (7CORQ).
+        ///  - It saves the one data byte of <see cref="TadOp.Badt"/> as the terminal type wanted.
+        ///  - Chain length exactly 18 bytes (22 octal), the FULL form: the caller asks for one particular
+        ///    TAD (<see cref="TadOp.Lun"/> value) and gets it only if it is free and the
+        ///    <see cref="TadOp.Pass"/> value equals a word TADADM holds.
+        ///  - Any other length, the SHORT form real callers and our own client send: TADADM gives out
+        ///    any free TAD whose type equals the 7BADT value (or whose type is 0xFF, any).
+        ///  - Its answer is a 24-byte element block held in TADADM (0x95C7 in version K) with a length
+        ///    word in front; the bytes this method sends are copied from a real capture of that answer.
+        /// <para>
+        /// NOT done here yet: this server does not read the request, so it never honours the full
+        /// form; it always hands out the next session (see <see cref="LunIndexBase"/>). Where TADADM's
+        /// expected 7PASS value comes from is not known.
+        /// </para>
+        /// </remarks>
         /// <param name="session">
         /// The session.
         /// </param>
