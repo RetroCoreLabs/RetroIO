@@ -38,7 +38,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// at word 40 octal, size 100 octal bytes, pointers 12/12; output buffer at word 100 octal, size 600 octal
     /// bytes, pointers 361/361; word 21 = 2005 octal = terminal 1029. The input buffer held
     /// 1B 1B 53 59 53 54 45 4D 0D 0D (ESC ESC SYSTEM CR CR), exactly what was typed: pointers are byte
-    /// indices and bytes are packed high byte first. Word 4 (MBFLG) held 5 = bits 0 and 2.
+    /// indices and bytes are packed high byte first. Word 4 (MBFLG) held 5 = bits 0 and 2 (8-bit line and remote connection, see Flags).
     /// </para>
     /// <para>
     /// READ 2026-12-07 in the TCP/IP card's own program (68000, TCP-SER-B0-D02, Ghidra): when a telnet
@@ -50,7 +50,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// area, then 48 mailboxes of 0x200 bytes (400 octal words) each - the spacing measured between two
     /// live sessions. Words 23 and 24 (5 and 2 when measured) are written neither there nor by SINTRAN's
     /// MTMBINI. They are MBPID and MBEVE (SINTRAN's MTKPIOC reads them to kick the card back, see
-    /// <see cref="PiocProcessId"/>); the card's kick routine 0x1c4ce writes them on every kick. No card code was found testing bit 2 of the flags word.
+    /// <see cref="PiocProcessId"/>); the card's kick routine 0x1c4ce writes them on every kick.
     /// </para>
     /// <para>
     /// MEASURED again 2026-12-07 with two sessions at once (terminals 1028 and 1029): both mailboxes sit in
@@ -92,18 +92,34 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// MBFLG (4): flags the card (the client) sets for SINTRAN to test.
         /// </summary>
         /// <remarks>
+        /// Bit numbers from the symbol tables (the same in K03, L07 and M06): 58BIO = 0, 5CLRS = 1, 5REMC = 2,
+        /// 5PCHK = 3. CORRECTED 2026-12-07: earlier notes put 5CLRS at bit 0, which was a guess from the name order.
+        /// MTDFINI (line 2049) reads this word at connect: bit <see cref="FlagEightBit"/> sets 58BIT in the
+        /// datafield's TINFO (8-bit terminal), bit <see cref="FlagRemote"/> sets 5MTRC in MTFLAG.
         /// READ 2026-12-07 in MP-P2-TERM-DRIV.NPL: bit <see cref="FlagWantsKick"/> (5CLRS) is tested at
         /// RSTTEST ("client wants kick?"); bit <see cref="FlagChecksParity"/> (5PCHK) at line 2528 ("client is
         /// able to check parity" - SINTRAN then moves ND-500 output with MTMMO and sets
-        /// <see cref="ParityFlag"/>). MEASURED on the TCP/IP machine, telnet terminal 1029: 5 = bits 0 and 2.
-        /// Bit 2 is not named in the source read; its meaning is NOT known.
+        /// <see cref="ParityFlag"/>). MEASURED on the TCP/IP machine, telnet terminal 1029: 5 = bits 0 and 2:
+        /// an 8-bit line and a remote connection, no kick wanted, parity not checked by the client. The card
+        /// writes the 5 as a constant (TELNET_sock_1B7F0 at 0x1b908, copied to the mailbox by 0x1c87c).
         /// </remarks>
         public const int Flags = 4;
 
         /// <summary>
-        /// 5CLRS (bit 0 of <see cref="Flags"/>): the client wants a kick.
+        /// 58BIO (bit 0 of <see cref="Flags"/>): the line is 8-bit; SINTRAN sets 58BIT in TINFO at connect.
         /// </summary>
-        public const int FlagWantsKick = 0;
+        public const int FlagEightBit = 0;
+
+        /// <summary>
+        /// 5CLRS (bit 1 of <see cref="Flags"/>): the client wants a kick.
+        /// </summary>
+        public const int FlagWantsKick = 1;
+
+        /// <summary>
+        /// 5REMC (bit 2 of <see cref="Flags"/>): a remote connection; SINTRAN sets 5MTRC in the datafield's
+        /// MTFLAG at connect (MTDFINI line 2052). What 5MTRC changes later is not yet read.
+        /// </summary>
+        public const int FlagRemote = 2;
 
         /// <summary>
         /// 5PCHK (bit 3 of <see cref="Flags"/>): the client can clear parity itself.
