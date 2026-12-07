@@ -628,7 +628,14 @@ namespace RetroIO.Network.Pcap
         /// </summary>
         private ILiveDevice? ResolveDevice()
         {
-            CaptureDeviceList devices = CaptureDeviceList.Instance;
+            // A NEW list, not CaptureDeviceList.Instance: the shared list hands every caller the
+            // same device object, so two backends on one adapter shared one pcap handle, one
+            // kernel filter and one capture thread. When one backend set its filter (which drops
+            // frames from its own address), the other stopped seeing them too. Measured
+            // 2026-12-07 with AdapterEthernetBackendTests.Live_TwoBackendsOnOneAdapter_
+            // SeeEachOthersBroadcast: with the sender's filter set before the listener looked,
+            // the listener never got the broadcast; with a list of its own it does.
+            CaptureDeviceList devices = CaptureDeviceList.New();
             PcapAdapter[] adapters = DescribeAdapters(devices);
             int index = PcapAdapterChoice.Choose(adapters, _deviceName, out string reason);
             _choiceReason = reason;

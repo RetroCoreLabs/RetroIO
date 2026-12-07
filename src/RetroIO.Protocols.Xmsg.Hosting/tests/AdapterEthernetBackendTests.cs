@@ -164,6 +164,16 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             frame[12] = 0x88;
             frame[13] = 0xB5;
             marker.CopyTo(frame, 14);
+            // The sender learns its own address from its first frame and its next poll sets its kernel
+            // filter, which drops frames from that address. Made to happen before the frames that are
+            // counted: when both backends shared one pcap handle that filter hid the frames from the
+            // listener too (2026-12-07), and the test failed only when the sender's poll thread got
+            // there first. The first frame is waited for before the filter is set, so it cannot
+            // arrive late and be counted.
+            sender.SendPacket(frame, 0, frame.Length);
+            Assert.True(seen.Wait(2000), "the first broadcast frame was not captured by the second backend");
+            sender.PollOnce();
+            seen.Reset();
             for (int tries = 0; tries < 10 && !seen.IsSet; tries++)
             {
                 sender.SendPacket(frame, 0, frame.Length);
