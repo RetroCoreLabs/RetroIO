@@ -369,6 +369,56 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         Fbsi = 0x15,
 
         /// <summary>
+        /// 7CORQ - connect request (<c>0x06</c>), the first element of the session-setup the caller
+        /// sends straight to the host's TADADM port after the accept.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Name and value from SINTRAN's symbol table <c>SINTRAN/NPL-SOURCE/SYMBOLS/K03/*.SYMB.TXT</c>
+        /// (NDInsight): <c>7CORQ=000006</c>. What TADADM does with it, READ 2026-12-07 from its code
+        /// (NDInsight <c>SINTRAN/TAD/TADADM-CARVE.md</c>, section 5a2): it reads the message, checks the
+        /// first element is <c>06 00</c>, then looks at the length of the element chain.
+        /// </para>
+        /// <para>
+        /// Two forms. The SHORT form (what <see cref="TadConnectClient.BuildSessionSetup"/> sends,
+        /// 10 bytes) is <c>06 00 1B 00 1C 01 type 00 FF 00</c> (the 00 is fill so the next element
+        /// starts on an even byte): TADADM hands out any free TAD whose type
+        /// equals the <see cref="Badt"/> value. The FULL form is exactly 18 bytes:
+        /// <c>06 00 1B 00 1C 01 type 00 0B 02 tadno 11 02 pass FF 00</c> - the caller asks for ONE
+        /// particular TAD (<see cref="Lun"/> value, a terminal number from 768) and gets it only if it
+        /// is free and the <see cref="Pass"/> value equals a word TADADM holds. 18 is the 22 octal
+        /// TADADM compares the length with.
+        /// </para>
+        /// </remarks>
+        Corq = 0x06,
+
+        /// <summary>
+        /// 7PASS - the two-byte value in the full <see cref="Corq"/> form (<c>0x11</c>), compared by
+        /// TADADM with a word it holds before it gives out the asked-for TAD.
+        /// </summary>
+        /// <remarks>
+        /// Symbol table: <c>7PASS=000021</c>. Where TADADM's expected value comes from is NOT known yet.
+        /// </remarks>
+        Pass = 0x11,
+
+        /// <summary>
+        /// 7KEYI - second element of the <see cref="Corq"/> chain (<c>0x1B</c>), sent with no data.
+        /// </summary>
+        /// <remarks>
+        /// Symbol table: <c>7KEYI=000033</c>. Its meaning is NOT known yet.
+        /// </remarks>
+        Keyi = 0x1B,
+
+        /// <summary>
+        /// 7BADT - the terminal type the caller wants (<c>0x1C</c>, one data byte).
+        /// </summary>
+        /// <remarks>
+        /// Symbol table: <c>7BADT=000034</c>. READ in TADADM: the byte is saved and a TAD is chosen only
+        /// if its TADTYP datafield field equals it, or the TAD's type is 0xFF (any).
+        /// </remarks>
+        Badt = 0x1C,
+
+        /// <summary>
         /// UMOD - a mode message that arrived with Release L (<c>0x2B</c>). NOT handled here.
         /// </summary>
         /// <remarks>

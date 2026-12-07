@@ -160,9 +160,11 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         public XmsgFrame BuildSessionSetup()
         {
             byte[] tad = new TadMessageBuilder()
-                .Raw((TadOp)0x06, ReadOnlySpan<byte>.Empty)
-                .Raw((TadOp)0x1B, ReadOnlySpan<byte>.Empty)
-                .Raw((TadOp)0x1C, new byte[] { 0x00 })
+                // The SHORT 7CORQ form: any free TAD of type 0 (see TadOp.Corq for the full form,
+                // which asks for one particular TAD). Bytes unchanged; names added 2026-12-07.
+                .Raw(TadOp.Corq, ReadOnlySpan<byte>.Empty)
+                .Raw(TadOp.Keyi, ReadOnlySpan<byte>.Empty)
+                .Raw(TadOp.Badt, new byte[] { 0x00 })
                 .Raw((TadOp)0xFF, ReadOnlySpan<byte>.Empty)
                 .Build();
             // Asker data role 0x84 = WaitForTransfer|RoutedLetter; frame-flags Setup 0x86.
