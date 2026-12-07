@@ -378,6 +378,13 @@
         "evidence": "7CORQ=000006 in the SINTRAN symbol table SINTRAN/NPL-SOURCE/SYMBOLS/K03 (NDInsight); layout and both forms READ from TADADM's own code, read 2026-12-07 in Ghidra from COS-TADADM:BPUN version K (NDInsight SINTRAN/TAD/TADADM-CARVE.md section 5a2): its main loop passes a normal (not XROUT-routed) message to the code at 0x9855, which reads it from byte 0, checks the first element is 06 00 against a block in TADADM (0x95BA: 06 00 1B 00 1C 01 .. 00 0B 02 .. .. 11 02 .. .. FF 00), then compares the chain length with 22 octal = 18. Not yet seen as a full 18-byte form on our wire. The SHORT form is on the wire in every connect capture (our session-setup is copied from them)"
       },
       {
+        "name": "Cors",
+        "value": "0x07",
+        "meaning": "connect response - TADADM's answer to a connect request. Accept (24 bytes): 00 07 05 system(2) port(2) followed by more elements - the block TadServer copies from a capture. Refusal (4 bytes): 00 07 01 code, the code being 2 = no free TAD of the wanted type, 4 = TAD number outside 768..863 or no such TAD, 6 = wrong 7PASS value; 5 and 3 are set on other paths whose meaning is not known",
+        "status": "MEASURED",
+        "evidence": "7CORS=000007 in the SINTRAN symbol table SINTRAN/NPL-SOURCE/SYMBOLS/K03 (NDInsight); both ready-made answers READ 2026-12-07 in TADADM's code (COS-TADADM:BPUN version K, Ghidra, blocks at 0x95C7 and 0x95D5; NDInsight SINTRAN/TAD/TADADM-CARVE.md section 5a2). The accept form is on the wire in every connect capture; no refusal captured yet"
+      },
+      {
         "name": "Pass",
         "value": "0x11",
         "meaning": "two-byte value in the FULL connect request; TADADM compares it with a word it holds (0x910C in version K) before it gives out the TAD named by the 7LUN value. Where that word comes from is not known",
@@ -566,7 +573,7 @@
     },
     {
       "id": "T5",
-      "question": "CLOSED 2026-12-07 for 0x06: it IS 7CORQ, the connect request - TADADM's own code checks a received message for 06 00 first and holds the full request layout (06 00 1B 00 1C 01 .. 00 0B 02 .. 11 02 .. FF 00); see operations.values[Corq]. Still open: 0x07 (7CORS=000007, 'connect response' by name) and 0xFD (7POLL=000375 matches the notify byte our teardown sends) - VALUE MATCH ONLY.",
+      "question": "CLOSED 2026-12-07 for 0x06 and 0x07: 0x06 IS 7CORQ (connect request) and 0x07 IS 7CORS (connect response) - TADADM's own code checks a received message for 06 00 and holds its answers as 07 elements; see operations.values[Corq] and [Cors]. Still open: 0xFD (7POLL=000375 matches the notify byte our teardown sends) - VALUE MATCH ONLY.",
       "see": "exchanges.connect"
     }
   ],

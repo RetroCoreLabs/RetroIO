@@ -463,10 +463,12 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             // word boundary. The port-assign opcodes 0x07 / 0x0B carry the same extra 0x00 and their
             // payloads are words too (system number, port number) - same shape, but their builder lives
             // in TADADM, which is NOT in this source, so that one stays STRONG rather than PROVEN.
+            // Update 2026-12-07: TADADM's own ready-made answers (version K, read in Ghidra at 0x95C7 and
+            // 0x95D5) hold exactly this 00 in front of the 07 (7CORS) element - see TadOp.Cors.
             //
             // Byte-stream messages (BDAT and friends) use CREMES and get no such pad. Together with the
             // even-offset alignment above this reproduces the captured MOTD byte-for-byte.
-            if (opcode == TadOp.Eckm || opcode == TadOp.Bmmx || opcode == (TadOp)0x07 || opcode == (TadOp)0x0B)
+            if (opcode == TadOp.Eckm || opcode == TadOp.Bmmx || opcode == TadOp.Cors || opcode == TadOp.Lun)
             {
                 _buffer.Add(0x00);
             }

@@ -393,6 +393,30 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         Corq = 0x06,
 
         /// <summary>
+        /// 7CORS - connect response (<c>0x07</c>), TADADM's answer to a <see cref="Corq"/>.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Symbol table: <c>7CORS=000007</c>. Role READ 2026-12-07 in TADADM's code (version K,
+        /// NDInsight SINTRAN/TAD/TADADM-CARVE.md section 5a2): it holds two ready-made answers, each a
+        /// length word followed by element bytes that start with a 00 fill byte.
+        /// </para>
+        /// Two forms:
+        ///  - Accept, 24 bytes: <c>00 07 05 system(2) port(2) ...</c> - five data bytes, the system and
+        ///    the port the session will use. This is the block <c>TadServer</c> copies from a capture.
+        ///  - Refusal, 4 bytes: <c>00 07 01 code</c> - one data byte, the result code.
+        /// Result codes READ in TADADM:
+        ///  - 2 = no free TAD of the wanted <see cref="Badt"/> type.
+        ///  - 4 = the <see cref="Lun"/> number asked for is outside 768..863, or no such TAD.
+        ///  - 6 = the <see cref="Pass"/> value is wrong.
+        ///  - 5 and 3 = set on other paths; their meaning is NOT known yet.
+        /// <para>
+        /// None of these refusals has been seen on our wire yet.
+        /// </para>
+        /// </remarks>
+        Cors = 0x07,
+
+        /// <summary>
         /// 7PASS - the two-byte value in the full <see cref="Corq"/> form (<c>0x11</c>), compared by
         /// TADADM with a word it holds before it gives out the asked-for TAD.
         /// </summary>

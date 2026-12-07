@@ -29,6 +29,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.True(Convert.ToInt32("21", 8) == (int)TadOp.Pass, "TadOp.Pass must be octal 21");
             Assert.True(Convert.ToInt32("33", 8) == (int)TadOp.Keyi, "TadOp.Keyi must be octal 33");
             Assert.True(Convert.ToInt32("34", 8) == (int)TadOp.Badt, "TadOp.Badt must be octal 34");
+            Assert.True(Convert.ToInt32("7", 8) == (int)TadOp.Cors, "TadOp.Cors must be octal 7");
             Assert.True(Convert.ToInt32("13", 8) == (int)TadOp.Lun, "TadOp.Lun must be octal 13");
         }
 
