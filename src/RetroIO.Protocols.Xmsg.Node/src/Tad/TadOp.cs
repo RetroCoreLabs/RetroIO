@@ -424,9 +424,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// </summary>
         /// <remarks>
         /// Symbol table: <c>7PASS=000021</c>. READ 2026-12-07 in TADADM (version K): the expected value is
-        /// word 0 of a parameter block handed to TADADM's second entry point (the code at 0x95E2, reached
-        /// through word 0x9001), so it is set when TADADM is set up. Who calls that entry, and with what
-        /// value on a real system, is NOT known yet.
+        /// word 0 of SINTRAN's SINADD array (link addresses), copied by TADADM's link-to-SINTRAN routine
+        /// (second entry point, code at 0x95E2, reached through word 0x9001). So SINTRAN supplies it; no
+        /// operator types it. What that word holds on a real system is NOT known yet.
         /// </remarks>
         Pass = 0x11,
 
