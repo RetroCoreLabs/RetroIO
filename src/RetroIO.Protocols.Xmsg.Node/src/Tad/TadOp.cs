@@ -381,8 +381,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// </para>
         /// <para>
         /// Two forms. The SHORT form (what <see cref="TadConnectClient.BuildSessionSetup"/> sends,
-        /// 10 bytes) is <c>06 00 1B 00 1C 01 type 00 FF 00</c> (the 00 is fill so the next element
-        /// starts on an even byte): TADADM hands out any free TAD whose type
+        /// 9 bytes) is <c>06 00 1B 00 1C 01 type FF 00</c>, MEASURED 2026-12-07 as the real CONNECT-TO's
+        /// request on SINTRAN L with no fill byte before FF (see <see cref="TadMessageBuilder.End"/>; the
+        /// 10-byte form with a 00 before FF, written here earlier the same day, was wrong): TADADM hands out
+        /// any free TAD whose type
         /// equals the <see cref="Badt"/> value. The FULL form is exactly 18 bytes:
         /// <c>06 00 1B 00 1C 01 type 00 0B 02 tadno 11 02 pass FF 00</c> - the caller asks for ONE
         /// particular TAD (<see cref="Lun"/> value, a terminal number from 768) and gets it only if it

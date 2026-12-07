@@ -404,6 +404,33 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         }
 
         /// <summary>
+        /// Appends the FF 00 end marker that closes a TAD connect request, with NO word-alignment pad.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// MEASURED 2026-12-07 on SINTRAN L (lane 2, nd-lang docs/measurements/tad-login-lane2-2026-12-07.md,
+        /// step 5): the real CONNECT-TO sent TADADM the 9-byte request 06 00 1B 00 1C 01 00 FF 00 behind its
+        /// 4-byte head 00 00 00 09. The FF sits on an ODD offset (7) with no filler before it. Before this
+        /// date the client went through <see cref="Raw"/>, whose even-offset rule put a 00 in front of FF and
+        /// sent 10 bytes.
+        /// </para>
+        /// <para>
+        /// TADADM's own answer on the same run ends 15 02 01 08 FF 00 with the FF on an even offset, so that
+        /// answer does not tell whether TADADM pads before FF; only the request shows it does not. Whether
+        /// the other TAD builders (TADADM, the TAD driver) ever pad before FF: NOT known.
+        /// </para>
+        /// </remarks>
+        /// <returns>
+        /// This builder, for chaining.
+        /// </returns>
+        public TadMessageBuilder End()
+        {
+            _buffer.Add(0xFF);
+            _buffer.Add(0x00);
+            return this;
+        }
+
+        /// <summary>
         /// Serialises the chain to its on-wire byte form (opcode, count, data per message, with the
         /// word-alignment pads inserted).
         /// </summary>

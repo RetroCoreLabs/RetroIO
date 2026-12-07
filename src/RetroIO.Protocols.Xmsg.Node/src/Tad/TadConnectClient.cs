@@ -161,11 +161,13 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         {
             byte[] tad = new TadMessageBuilder()
                 // The SHORT 7CORQ form: any free TAD of type 0 (see TadOp.Corq for the full form,
-                // which asks for one particular TAD). Bytes unchanged; names added 2026-12-07.
+                // which asks for one particular TAD). Names added 2026-12-07. Also 2026-12-07: the FF 00
+                // end marker now goes through End() with no fill byte - the real CONNECT-TO on SINTRAN L
+                // sent exactly 06 00 1B 00 1C 01 00 FF 00 (9 bytes); before, this sent a 00 before FF.
                 .Raw(TadOp.Corq, ReadOnlySpan<byte>.Empty)
                 .Raw(TadOp.Keyi, ReadOnlySpan<byte>.Empty)
                 .Raw(TadOp.Badt, new byte[] { 0x00 })
-                .Raw((TadOp)0xFF, ReadOnlySpan<byte>.Empty)
+                .End()
                 .Build();
             // Asker data role 0x84 = WaitForTransfer|RoutedLetter; frame-flags Setup 0x86.
             return Assemble(controlService: SessionSetupControlService,

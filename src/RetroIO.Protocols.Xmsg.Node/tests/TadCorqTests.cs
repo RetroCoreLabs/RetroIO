@@ -40,13 +40,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 .Raw(TadOp.Corq, ReadOnlySpan<byte>.Empty)
                 .Raw(TadOp.Keyi, ReadOnlySpan<byte>.Empty)
                 .Raw(TadOp.Badt, new byte[] { 0x00 })
-                .Raw((TadOp)0xFF, ReadOnlySpan<byte>.Empty)
+                .End()
                 .Build();
 
-            // 06 00 | 1B 00 | 1C 01 00 | 00 fill (next element on an even byte, as in TADADM's own
-            // block) | FF 00 = 10 bytes, not the 18-byte full form, so TADADM takes the "any free TAD
-            // of this type" path.
-            Assert.Equal(new byte[] { 0x06, 0x00, 0x1B, 0x00, 0x1C, 0x01, 0x00, 0x00, 0xFF, 0x00 }, chain);
+            // 06 00 | 1B 00 | 1C 01 00 | FF 00 = 9 bytes, MEASURED 2026-12-07 as the real CONNECT-TO's
+            // request on SINTRAN L (nd-lang docs/measurements/tad-login-lane2-2026-12-07.md, step 5): no
+            // fill byte before FF. Not the 18-byte full form, so TADADM takes the "any free TAD of this
+            // type" path.
+            Assert.Equal(new byte[] { 0x06, 0x00, 0x1B, 0x00, 0x1C, 0x01, 0x00, 0xFF, 0x00 }, chain);
             Assert.NotEqual(18, chain.Length);
         }
     }
