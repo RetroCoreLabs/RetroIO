@@ -2160,11 +2160,14 @@ namespace RetroIO.Protocols.Xmsg.Api
 
         private static XmsgHashedMagicNumber Hash(XmsgMagicNumber magic)
         {
-            // The manual never publishes the hashing function, only that the result is "almost
-            // unique" and fit for a quick did-this-come-from-a-known-partner check. Using the
-            // magic's low word satisfies that and is an implementation choice of THIS kernel, not
-            // a claim about what SINTRAN computes.
-            return new XmsgHashedMagicNumber(magic.LowWord);
+            // What SINTRAN computes: (system number shifted left 11) XOR the low word, in 16 bits.
+            // Carved from the XMSG kernel L03, inside MFRCV: 126217B LDD 140,B (A the system word,
+            // D the low word), 126220B SHA ZIN 13 (A shifted left 11), 126221B REXO SD DA (A := A XOR D)
+            // (ndmonlib metadata/calls/200B_XMSGFunction.yaml). Checked here against lane-2 values for
+            // two systems (nd-lang docs/measurements/xmsg-remote-hdlc-2026-12-06.md and -2): 901:00DD
+            // gave 024335B, 901:00BB 024273B, 901:0123 024443B, 100:03E1 021741B - each is
+            // (system shifted left 11) XOR the port word. Until 2026-12-07 this gave the low word alone.
+            return new XmsgHashedMagicNumber((ushort)((magic.SystemNumber << 11) ^ magic.LowWord));
         }
 
         private sealed class Port
