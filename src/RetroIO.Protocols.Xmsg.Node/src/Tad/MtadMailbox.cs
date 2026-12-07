@@ -38,7 +38,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// at word 40 octal, size 100 octal bytes, pointers 12/12; output buffer at word 100 octal, size 600 octal
     /// bytes, pointers 361/361; word 21 = 2005 octal = terminal 1029. The input buffer held
     /// 1B 1B 53 59 53 54 45 4D 0D 0D (ESC ESC SYSTEM CR CR), exactly what was typed: pointers are byte
-    /// indices and bytes are packed high byte first. Word 4 held 5; its meaning is NOT known.
+    /// indices and bytes are packed high byte first. Word 4 (MBFLG) held 5 = bits 0 and 2.
     /// </para>
     /// <para>
     /// NOT known yet: whether other machines use the same buffer sizes, the run-time values of the buffer start and size (SINTRAN variables), which of
@@ -69,6 +69,28 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// MBRES (3): the answer word, written together with <see cref="Request"/> when SINTRAN answers.
         /// </summary>
         public const int Response = 3;
+
+        /// <summary>
+        /// MBFLG (4): flags the card (the client) sets for SINTRAN to test.
+        /// </summary>
+        /// <remarks>
+        /// READ 2026-12-07 in MP-P2-TERM-DRIV.NPL: bit <see cref="FlagWantsKick"/> (5CLRS) is tested at
+        /// RSTTEST ("client wants kick?"); bit <see cref="FlagChecksParity"/> (5PCHK) at line 2528 ("client is
+        /// able to check parity" - SINTRAN then moves ND-500 output with MTMMO and sets
+        /// <see cref="ParityFlag"/>). MEASURED on the TCP/IP machine, telnet terminal 1029: 5 = bits 0 and 2.
+        /// Bit 2 is not named in the source read; its meaning is NOT known.
+        /// </remarks>
+        public const int Flags = 4;
+
+        /// <summary>
+        /// 5CLRS (bit 0 of <see cref="Flags"/>): the client wants a kick.
+        /// </summary>
+        public const int FlagWantsKick = 0;
+
+        /// <summary>
+        /// 5PCHK (bit 3 of <see cref="Flags"/>): the client can clear parity itself.
+        /// </summary>
+        public const int FlagChecksParity = 3;
 
         /// <summary>
         /// MBIBU (5): start of the input buffer (SINTRAN's MTIBSTA).
