@@ -46,8 +46,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// mailbox (byte offsets on the card = 2 x word): request (word 2) = 1 (connect), flags (word 4) =
     /// the constant 5, word 27 octal = 1, client address = words 30-31, client port = words 32-33 as one
     /// 32-bit value (so word 32 is 0); then it puts an entry in its kick ring to SINTRAN (ring at 0x7bc08,
-    /// 512 entries). Words 23 and 24 (5 and 2 when measured) are not written there; who writes them is
-    /// NOT known. No card code was found testing bit 2 of the flags word.
+    /// 512 entries). The card sets up the shared memory itself (TELNET_sub_1C6E2): a 0x800-byte kick-ring
+    /// area, then 48 mailboxes of 0x200 bytes (400 octal words) each - the spacing measured between two
+    /// live sessions. Words 23 and 24 (5 and 2 when measured) are written neither there nor by SINTRAN's
+    /// MTMBINI; who writes them is NOT known. No card code was found testing bit 2 of the flags word.
     /// </para>
     /// <para>
     /// MEASURED again 2026-12-07 with two sessions at once (terminals 1028 and 1029): both mailboxes sit in
