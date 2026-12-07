@@ -215,6 +215,24 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         [Fact]
+        public async Task Node_Connect_GoesThroughTheNodesGateway()
+        {
+            await WithNodeAsync((string user, string password) => user == "ronny" && password == "secret", async (int port) =>
+            {
+                using TcpClient tcp = await ConnectWhenOpenAsync(port);
+                NetworkStream stream = tcp.GetStream();
+                await stream.WriteAsync(new byte[] { 0xFF, 0xFD, 0x01, 0xFF, 0xFD, 0x03 });
+                Client c = new Client(stream);
+                await LogInAsync(c);
+
+                // No line to machine 5: only the node's own loop, draining the gateway, can say so.
+                await c.SendAsync("connect 5");
+                string text = await c.ExpectAsync("The session has ended.");
+                Assert.Contains("Cannot reach machine 5", text);
+            });
+        }
+
+        [Fact]
         public async Task Node_WithoutALoginCheck_StartsNoConsole()
         {
             await WithNodeAsync(null, async (int port) =>

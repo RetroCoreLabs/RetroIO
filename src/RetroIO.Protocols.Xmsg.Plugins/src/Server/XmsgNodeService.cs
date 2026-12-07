@@ -278,6 +278,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // since the node started, as the real XMSG kernel does (XmsgRandomGenerator, XmsgSintranClock).
             XmsgKernelServer bridge = XmsgKernelServer.Create(self, new XmsgSintranClock().ReadAtim2, BridgeName, 4);
             PluginServerHost programs = CreatePrograms(bridge);
+            XmsgTadGateway gateway = new XmsgTadGateway(self);
             // The routes are one list the node keeps reading (its name table holds it), refilled on the
             // node's own loop when a machine first comes up on a line (AddNeighbours).
             List<ushort> neighbours = new List<ushort> { peer };
@@ -336,7 +337,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 // Frames from every link are queued and handled on this service's own loop, the one
                 // thread that touches the node.
                 DeliverInboundOnPump = true,
-                ExtraServers = new IXmsgServer[] { bridge },
+                // The console's gateway: one terminal session per console user, run on this loop.
+                ExtraServers = new IXmsgServer[] { bridge, gateway },
             });
 
             // The programs' ports are drawn by the bridge's kernel, the sessions' by the node.
@@ -412,7 +414,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             // The login console, when it is switched on (a port) and has a way to check passwords.
             using CancellationTokenSource consoleStop = new CancellationTokenSource();
-            Task consoleTask = StartConsole(self, consoleStop.Token);
+            Task consoleTask = StartConsole(self, gateway, consoleStop.Token);
 
             // The HDLC lines run on their own loops until the node stops; their own token, so they
             // stop only after the TAD users have been logged out over them.
@@ -529,13 +531,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <param name="self">
         /// This node's system number.
         /// </param>
+        /// <param name="gateway">
+        /// The node's console gateway, which <c>connect</c> opens its terminal sessions through.
+        /// </param>
         /// <param name="token">
         /// Stops the console.
         /// </param>
         /// <returns>
         /// A task that completes when the console has stopped (at once when it was not started).
         /// </returns>
-        private Task StartConsole(ushort self, CancellationToken token)
+        private Task StartConsole(ushort self, XmsgTadGateway gateway, CancellationToken token)
         {
             if (_options.ConsolePort == 0)
             {
@@ -550,7 +555,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return Task.CompletedTask;
             }
 
-            XmsgConsole console = new XmsgConsole(self, _options.ConsoleLogin, Routes, () => DateTime.Now);
+            XmsgConsole console = new XmsgConsole(self, _options.ConsoleLogin, Routes, () => DateTime.Now)
+            {
+                Opener = gateway.Open,
+            };
             RetroIO.Protocols.Telnet.TelnetListener listener = new RetroIO.Protocols.Telnet.TelnetListener(
                 IPAddress.Parse(_options.ConsoleBindAddress), _options.ConsolePort, console.RunAsync, _options.ConsoleMaxUsers);
             try
