@@ -1,0 +1,141 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+namespace RetroIO.Protocols.Xmsg.Node.Tad
+{
+    /// <summary>
+    /// Word offsets and codes of the SINTRAN MTAD mailbox, the shared-memory block a telnet session uses.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A COSMOS TCP/IP telnet login does NOT reach SINTRAN through XMSG or a TADADM TAD. The TCP/IP card
+    /// (the 68000 PIOC) and SINTRAN share memory: the card puts an entry in its "PIOC to ND-100" ring,
+    /// SINTRAN sees a "PIOC-MTAD kick", walks the card's kick list and handles one MTAD mailbox per
+    /// session (routines MTDMFUNC and PIOMMTAD). On connect SINTRAN takes a free MTAD datafield and marks
+    /// it MTAD type 11 - the type MEASURED 2026-12-07 on telnet terminal 1029 (datafield field MTDFTYP =
+    /// 000011, SINTRAN M, TCP/IP machine).
+    /// </para>
+    /// <para>
+    /// READ 2026-12-07 from the SINTRAN source in NDInsight: SINTRAN/NPL-SOURCE/NPL/MP-P2-PIOC-DRIV.NPL
+    /// (the kick ring) and MP-P2-TERM-DRIV.NPL (MTMBINI builds the mailbox, PIOMMTAD serves it); offset
+    /// values from SINTRAN/NPL-SOURCE/s3vs-4.symb. Written up in NDInsight
+    /// SINTRAN/Network/COSMOS-XMSG-VS-TCPIP-ON-ETHERNET.md, open item 10. Offsets are WORDS, values given
+    /// in octal in the source.
+    /// </para>
+    /// <para>
+    /// NOT known yet: whether the buffer pointers count bytes or words, where the buffers sit, which of
+    /// <see cref="Request"/> and <see cref="Response"/> carries the answer code, what the words cleared
+    /// with <see cref="SessionIdBlock"/> hold, and which SINTRAN version the source is (the K03 symbol
+    /// table does not list these names). No code in RetroIO uses this layout yet.
+    /// </para>
+    /// </remarks>
+    public static class MtadMailbox
+    {
+        /// <summary>
+        /// MBIDF (0): the input datafield address; 0 means no MTAD is connected.
+        /// </summary>
+        public const int InputDatafield = 0;
+
+        /// <summary>
+        /// MBODF (1): the output datafield address.
+        /// </summary>
+        public const int OutputDatafield = 1;
+
+        /// <summary>
+        /// MBREQ (2): the request word the card writes; see <see cref="RequestConnect"/> and
+        /// <see cref="RequestDisconnect"/>, 0 = no request.
+        /// </summary>
+        public const int Request = 2;
+
+        /// <summary>
+        /// MBRES (3): the answer word, written together with <see cref="Request"/> when SINTRAN answers.
+        /// </summary>
+        public const int Response = 3;
+
+        /// <summary>
+        /// MBIBU (5): start of the input buffer (SINTRAN's MTIBSTA).
+        /// </summary>
+        public const int InputBuffer = 5;
+
+        /// <summary>
+        /// MBINR (6): input read pointer, 0 at connect. MBINP = 6 is the read/write pair SINTRAN compares
+        /// to see whether characters are waiting.
+        /// </summary>
+        public const int InputRead = 6;
+
+        /// <summary>
+        /// MBINW (7): input write pointer, 0 at connect.
+        /// </summary>
+        public const int InputWrite = 7;
+
+        /// <summary>
+        /// MBINM (octal 10): input buffer size (SINTRAN's MTIMAX).
+        /// </summary>
+        public const int InputMax = 8;
+
+        /// <summary>
+        /// MBOBU (octal 11): start of the output buffer (SINTRAN's MTOBSTA).
+        /// </summary>
+        public const int OutputBuffer = 9;
+
+        /// <summary>
+        /// MBOUR (octal 12): output read pointer, 0 at connect.
+        /// </summary>
+        public const int OutputRead = 10;
+
+        /// <summary>
+        /// MBOUW (octal 13): output write pointer, 0 at connect.
+        /// </summary>
+        public const int OutputWrite = 11;
+
+        /// <summary>
+        /// MBOUM (octal 14): output buffer size (SINTRAN's MTOMAX).
+        /// </summary>
+        public const int OutputMax = 12;
+
+        /// <summary>
+        /// MBSID (octal 15): first of the words SINTRAN clears at connect, together with octal 25, 35,
+        /// 45 and 55. Meaning NOT known.
+        /// </summary>
+        public const int SessionIdBlock = 13;
+
+        /// <summary>
+        /// MBTNO (octal 21): the logical device number of the terminal SINTRAN gave the session.
+        /// </summary>
+        public const int TerminalNumber = 17;
+
+        /// <summary>
+        /// 5MTCN (1): request = connect.
+        /// </summary>
+        public const int RequestConnect = 1;
+
+        /// <summary>
+        /// 5MTDC (2): request = disconnect.
+        /// </summary>
+        public const int RequestDisconnect = 2;
+
+        /// <summary>
+        /// Answer 0: the request was done.
+        /// </summary>
+        public const int AnswerDone = 0;
+
+        /// <summary>
+        /// 9MTNF (1): answer = no free MTAD datafield.
+        /// </summary>
+        public const int AnswerNoFreeDatafield = 1;
+
+        /// <summary>
+        /// Octal 316: answer = the terminal line is not connected.
+        /// </summary>
+        public const int AnswerLineNotConnected = 206;
+
+        /// <summary>
+        /// The MTAD type SINTRAN stamps on a datafield taken for a PIOC (telnet) session.
+        /// </summary>
+        public const int PiocMtadType = 9;
+    }
+}

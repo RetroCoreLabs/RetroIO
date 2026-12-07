@@ -1,0 +1,50 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+
+using RetroIO.Protocols.Xmsg.Node.Tad;
+
+using Xunit;
+
+namespace RetroIO.Protocols.Xmsg.Node.Tests
+{
+    /// <summary>
+    /// The MTAD mailbox offsets must match SINTRAN's octal symbol values.
+    /// </summary>
+    /// <remarks>
+    /// Values from NDInsight SINTRAN/NPL-SOURCE/s3vs-4.symb and MP-P2-TERM-DRIV.NPL, read 2026-12-07.
+    /// The test spells each value in octal, as the source does, so a slip in the decimal constant fails.
+    /// </remarks>
+    public sealed class MtadMailboxTests
+    {
+        [Theory]
+        [InlineData(nameof(MtadMailbox.InputDatafield), MtadMailbox.InputDatafield, "0")]
+        [InlineData(nameof(MtadMailbox.OutputDatafield), MtadMailbox.OutputDatafield, "1")]
+        [InlineData(nameof(MtadMailbox.Request), MtadMailbox.Request, "2")]
+        [InlineData(nameof(MtadMailbox.Response), MtadMailbox.Response, "3")]
+        [InlineData(nameof(MtadMailbox.InputBuffer), MtadMailbox.InputBuffer, "5")]
+        [InlineData(nameof(MtadMailbox.InputRead), MtadMailbox.InputRead, "6")]
+        [InlineData(nameof(MtadMailbox.InputWrite), MtadMailbox.InputWrite, "7")]
+        [InlineData(nameof(MtadMailbox.InputMax), MtadMailbox.InputMax, "10")]
+        [InlineData(nameof(MtadMailbox.OutputBuffer), MtadMailbox.OutputBuffer, "11")]
+        [InlineData(nameof(MtadMailbox.OutputRead), MtadMailbox.OutputRead, "12")]
+        [InlineData(nameof(MtadMailbox.OutputWrite), MtadMailbox.OutputWrite, "13")]
+        [InlineData(nameof(MtadMailbox.OutputMax), MtadMailbox.OutputMax, "14")]
+        [InlineData(nameof(MtadMailbox.SessionIdBlock), MtadMailbox.SessionIdBlock, "15")]
+        [InlineData(nameof(MtadMailbox.TerminalNumber), MtadMailbox.TerminalNumber, "21")]
+        [InlineData(nameof(MtadMailbox.RequestConnect), MtadMailbox.RequestConnect, "1")]
+        [InlineData(nameof(MtadMailbox.RequestDisconnect), MtadMailbox.RequestDisconnect, "2")]
+        [InlineData(nameof(MtadMailbox.AnswerNoFreeDatafield), MtadMailbox.AnswerNoFreeDatafield, "1")]
+        [InlineData(nameof(MtadMailbox.AnswerLineNotConnected), MtadMailbox.AnswerLineNotConnected, "316")]
+        [InlineData(nameof(MtadMailbox.PiocMtadType), MtadMailbox.PiocMtadType, "11")]
+        public void Value_MatchesTheOctalSymbol(string name, int value, string octal)
+        {
+            Assert.True(Convert.ToInt32(octal, 8) == value, name + " must be octal " + octal);
+        }
+    }
+}
