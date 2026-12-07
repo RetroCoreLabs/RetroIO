@@ -41,6 +41,12 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// indices and bytes are packed high byte first. Word 4 (MBFLG) held 5 = bits 0 and 2.
     /// </para>
     /// <para>
+    /// MEASURED again 2026-12-07 with two sessions at once (terminals 1028 and 1029): both mailboxes sit in
+    /// the same physical page, 400 octal words apart, with the same buffer layout and sizes. Words 23, 24,
+    /// 27, 30, 31 hold the same values in both (5, 2, 1, 140250, 143401 octal); word 33 differs per session
+    /// (150354 and 122711). Their meanings are NOT known; the card writes them.
+    /// </para>
+    /// <para>
     /// NOT known yet: whether other machines use the same buffer sizes, the run-time values of the buffer start and size (SINTRAN variables), which of
     /// <see cref="Request"/> and <see cref="Response"/> carries the answer code, what the words cleared
     /// with <see cref="SessionIdBlock"/> hold, and which SINTRAN version the source is (the K03 symbol
