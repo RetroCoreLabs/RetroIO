@@ -302,16 +302,28 @@ namespace RetroIO.Tests
             }
         }
 
+        // Checks that NO handle of this process is left on the image after Dispose.
+        //
+        // The open asks for write access but shares read, write and delete with everyone. So it fails
+        // when any handle denies others writing, which every handle the drivers open does (the mounts
+        // above open with FileShare.Read), and it does not fail when a virus scanner reads the new file
+        // at the same moment: a scanner opens it sharing everything. Measured 2026-12-07 on this
+        // machine: the old check (FileShare.None) failed 1 to 3 cases in every run of these 85, the
+        // Windows Restart Manager named Microsoft Defender Antivirus Service as the holder, never this
+        // test process. On Windows the Restart Manager is asked as well, and the test fails if this
+        // process is one of the holders.
         private static void AssertFileIsFree(string path, string what)
         {
             try
             {
-                using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
             }
             catch (IOException e)
             {
-                Assert.Fail(what + ": the image file is still open after Dispose: " + e.Message);
+                Assert.Fail(what + ": the image file is still open after Dispose: " + e.Message + " " + FileHolders.Describe(path));
             }
+
+            Assert.That(FileHolders.HeldByThisProcess(path), Is.False, what + ": this process still holds the image file after Dispose: " + FileHolders.Describe(path));
         }
 
         private static string FindFolder(IFileSystemDriver driver)
