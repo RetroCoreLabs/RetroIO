@@ -42,9 +42,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// </para>
     /// <para>
     /// MEASURED again 2026-12-07 with two sessions at once (terminals 1028 and 1029): both mailboxes sit in
-    /// the same physical page, 400 octal words apart, with the same buffer layout and sizes. Words 23, 24,
-    /// 27, 30, 31 hold the same values in both (5, 2, 1, 140250, 143401 octal); word 33 differs per session
-    /// (150354 and 122711). Their meanings are NOT known; the card writes them.
+    /// the same physical page, 400 octal words apart, with the same buffer layout and sizes. Words 30 and 31
+    /// are the client's IP address and word 33 its TCP port (see <see cref="ClientPort"/>). Words 23, 24
+    /// and 27 held 5, 2 and 1 in every session; their meanings are NOT known.
     /// </para>
     /// <para>
     /// NOT known yet: whether other machines use the same buffer sizes, the run-time values of the buffer start and size (SINTRAN variables), which of
@@ -159,6 +159,31 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// was not read on the live mailbox.
         /// </remarks>
         public const int ParityFlag = 22;
+
+        /// <summary>
+        /// Word octal 30: high half of the telnet client's IPv4 address (the card writes words 30 and 31).
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-07 on the TCP/IP machine: three sessions from the Windows host all held 140250 and
+        /// 143401 octal = C0A8 C701 = 192.168.199.1, the host's address on the loopback adapter. No source
+        /// names these words; the meaning is read from the values.
+        /// </remarks>
+        public const int ClientAddressHigh = 24;
+
+        /// <summary>
+        /// Word octal 31: low half of the telnet client's IPv4 address.
+        /// </summary>
+        public const int ClientAddressLow = 25;
+
+        /// <summary>
+        /// Word octal 33: the telnet client's TCP port.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-07: Windows showed the session going out from local port 4039; the mailbox held
+        /// 007707 octal = 4039. Two earlier sessions held different values (150354, 122711 octal), as their
+        /// ports would. Word 32 was 0 every time; whether it belongs to the port is NOT known.
+        /// </remarks>
+        public const int ClientPort = 27;
 
         /// <summary>
         /// 5MTCN (1): request = connect.

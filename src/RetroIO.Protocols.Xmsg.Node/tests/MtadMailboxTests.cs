@@ -41,6 +41,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         [InlineData(nameof(MtadMailbox.SessionIdBlock), MtadMailbox.SessionIdBlock, "15")]
         [InlineData(nameof(MtadMailbox.ParityFlag), MtadMailbox.ParityFlag, "26")]
         [InlineData(nameof(MtadMailbox.TerminalNumber), MtadMailbox.TerminalNumber, "21")]
+        [InlineData(nameof(MtadMailbox.ClientAddressHigh), MtadMailbox.ClientAddressHigh, "30")]
+        [InlineData(nameof(MtadMailbox.ClientAddressLow), MtadMailbox.ClientAddressLow, "31")]
+        [InlineData(nameof(MtadMailbox.ClientPort), MtadMailbox.ClientPort, "33")]
         [InlineData(nameof(MtadMailbox.RequestConnect), MtadMailbox.RequestConnect, "1")]
         [InlineData(nameof(MtadMailbox.RequestDisconnect), MtadMailbox.RequestDisconnect, "2")]
         [InlineData(nameof(MtadMailbox.AnswerNoFreeDatafield), MtadMailbox.AnswerNoFreeDatafield, "1")]
@@ -49,6 +52,21 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         public void Value_MatchesTheOctalSymbol(string name, int value, string octal)
         {
             Assert.True(Convert.ToInt32(octal, 8) == value, name + " must be octal " + octal);
+        }
+    
+        /// <summary>
+        /// The measured client words decode to the Windows host's address and the session's port.
+        /// </summary>
+        [Fact]
+        public void MeasuredClientWords_DecodeToHostAddressAndPort()
+        {
+            // Words 30, 31, 33 as read on 2026-12-07 with @LOOK-AT PHYSICAL; Windows reported port 4039.
+            int high = Convert.ToInt32("140250", 8);
+            int low = Convert.ToInt32("143401", 8);
+            int port = Convert.ToInt32("7707", 8);
+            string address = (high >> 8) + "." + (high & 0xFF) + "." + (low >> 8) + "." + (low & 0xFF);
+            Assert.Equal("192.168.199.1", address);
+            Assert.Equal(4039, port);
         }
     }
 }
