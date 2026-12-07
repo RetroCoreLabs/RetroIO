@@ -144,6 +144,14 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         // that the SECOND is 0x03 is not - it is only guaranteed unique.
         private const byte LunIndexBase = 0x01;
 
+        // What the REAL TADADM does with this number, READ 2026-12-07 from its code (COS-TADADM:BPUN,
+        // NDInsight SINTRAN/TAD/TADADM-CARVE.md section 3a; K version 114216-114226, M version same
+        // shape): it takes the terminal number from the letter, subtracts 1400 octal (= 768), and
+        // refuses unless the result is 0..137 octal (0..95), and unless that TAD is free (its PORTNO
+        // field in the SINTRAN datafield is zero). So on a real machine there are at most 96 TADs
+        // (logical units 768..863) and the index above can never pass 95. LunIndexFor does not
+        // check that yet: a 96th session here would get an index the real machine never hands out.
+
         /// <summary>
         /// The 7LUN index for a session - <c>LU = 768 + index</c> as seen by the far terminal.
         /// </summary>
