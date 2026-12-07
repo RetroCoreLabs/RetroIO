@@ -14,17 +14,27 @@ namespace RetroIO.Server;
 /// Everything here has a working default, so a host that wants the whole server can pass nothing
 /// at all. The flags exist for the cases that genuinely differ: a test harness that wants the API
 /// without opening real sockets, or a headless deployment that does not want Swagger exposed.
+/// RetroServer itself never sets the Enable switches (Ronny, 2026-12-03: kept as the switch for a
+/// program that embeds RetroServer); each protocol is switched on by Enabled in its own settings.
 /// </remarks>
 public sealed class RetroServerOptions
 {
     /// <summary>
     /// Serve TNFS. Default true.
     /// </summary>
+    /// <remarks>
+    /// The server also has its own switch, Enabled in tnfs-config.json (or Tnfs:Enabled); both must be on. This one exists
+    /// so a program that embeds RetroServer can leave the server out entirely.
+    /// </remarks>
     public bool EnableTnfs { get; set; } = true;
 
     /// <summary>
     /// Serve the Econet AUN file server. Default true.
     /// </summary>
+    /// <remarks>
+    /// The server also has its own switch, Enabled in econet-config.json (or Econet:Enabled); both must be on. This one exists
+    /// so a program that embeds RetroServer can leave the server out entirely.
+    /// </remarks>
     public bool EnableEconet { get; set; } = true;
 
     /// <summary>
