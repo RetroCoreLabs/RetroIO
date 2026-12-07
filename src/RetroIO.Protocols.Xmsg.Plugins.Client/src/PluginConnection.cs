@@ -25,10 +25,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
     /// <remarks>
     /// <para><b>Use</b></para>
     /// <code>
-    /// PluginConnection node = await PluginConnection.ConnectAsync(channel, "retro-chat-server", "1.0");
-    /// ChatServer chat = new ChatServer(node.Kernel, node.Names);
-    /// chat.Open("*CHAT", 20, "welcome");
-    /// while (true) { chat.Poll(); ... }
+    /// PluginConnection node = await PluginConnection.ConnectAsync(channel, "my-server", "1.0");
+    /// XmsgPortNumber port;
+    /// node.Kernel.OpenPort(out port);
+    /// XmsgMagicNumber me;
+    /// node.Kernel.ConvertPortToMagic(port, out me);
+    /// node.Names.RegisterConnectionPort("*MYSERVICE", me, 20, true);
+    /// while (!node.IsClosed) { XmsgReceiveResult got = node.Kernel.Receive(port, XmsgWaitOptions.None); ... }
     /// </code>
     /// <para><b>Calls wait for the node's answer</b></para>
     /// The kernel and name-table calls are synchronous, as XMSG calls are on a SINTRAN machine, so a

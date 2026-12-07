@@ -9,7 +9,7 @@ service, function, error and status code. It is also the index for the eighteen-
 ## Why you need it
 
 Almost everything interesting an ND machine does between processes or between systems goes through XMSG.
-File transfer, terminal sessions, the name service, chat, remote procedure calls: all of them are XMSG
+File transfer, terminal sessions, the name service, remote procedure calls: all of them are XMSG
 messages with a different service number. So this is not one feature — it is the bus.
 
 The package is large because the vocabulary is large and **naming it is most of the work**. `XmsgError`,
@@ -116,7 +116,6 @@ flowchart TB
     ETH["Xmsg.Ethernet<br/>ND link layer over Ethernet"]
     HUB["Xmsg.Hub<br/>the Ethernet hub machines join over TCP"]
 
-    CHAT["Xmsg.Chat"]
     SYNC["Xmsg.Sync<br/>folder synchronisation daemon"]
     NDFS["Xmsg.Ndfs<br/>SINTRAN directory and file store"]
     DIAG["Xmsg.Diagnostics<br/>dump and JSON"]
@@ -132,7 +131,6 @@ flowchart TB
     HUB --> ETH
     LIVE --> NODE
     ETH --> NODE
-    CHAT --> API
     SYNC --> WIRE
     NDFS --> WIRE
     DIAG --> WIRE
@@ -145,7 +143,7 @@ flowchart TB
     class WIRE core
     class API,APINODE,NODE,SERVERS,HOSTING ok
     class HDLC,LIVE,ETH sock
-    class CHAT,SYNC,NDFS,DIAG app
+    class SYNC,NDFS,DIAG app
 ```
 
 | Package | Reach for it when you want to |
@@ -160,7 +158,6 @@ flowchart TB
 | [`.Xmsg.Hdlc`](../RetroIO.Protocols.Xmsg.Hdlc/README.md) | Turn a pcapng capture into LAPB frames |
 | [`.Xmsg.Live`](../RetroIO.Protocols.Xmsg.Live/README.md) | Run a live node over a TCP bridge or serial |
 | [`.Xmsg.Ethernet`](../RetroIO.Protocols.Xmsg.Ethernet/README.md) | Carry ND datagrams over Ethernet |
-| [`.Xmsg.Chat`](../RetroIO.Protocols.Xmsg.Chat/README.md) | A chat service over XMSG |
 | [`.Xmsg.Sync`](../RetroIO.Protocols.Xmsg.Sync/README.md) | Synchronise folders with a SINTRAN machine |
 | [`.Xmsg.Ndfs`](../RetroIO.Protocols.Xmsg.Ndfs/README.md) | SINTRAN directory entries and a file store |
 | [`.Xmsg.Diagnostics`](../RetroIO.Protocols.Xmsg.Diagnostics/README.md) | Dump a frame, or round-trip it through JSON |

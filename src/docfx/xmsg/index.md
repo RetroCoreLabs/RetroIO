@@ -26,7 +26,7 @@ HDLC lines too), and runs the low-level work: acknowledgements, sequence numbers
 send, receive. Its ports and names live on RetroServer, so to a SINTRAN machine the program looks like a task on
 RetroServer. The program never sees an XMSG frame.
 
-- A **server program** claims a name, for example `*CHAT`, and answers whoever writes to it.
+- A **server program** claims a name, for example `*MYSERVICE`, and answers whoever writes to it.
 - A **client program** sends a letter to a name and talks to the server that answers.
 
 Both use the same connection and the same calls. Only the calls they choose differ.
@@ -46,8 +46,8 @@ flowchart LR
         LOG["Log store<br/>(RetroAdmin Logs page)"]
     end
     subgraph P["XMSG programs"]
-        CS["retro-chat-server<br/>claims *CHAT"]
-        CC["retro-chat<br/>client"]
+        CS["my-server<br/>claims *MYSERVICE"]
+        CC["my-client"]
         OTHER["your program<br/>C#, C++, Python, Go"]
     end
     D100 <-->|XMSG frames| HUB
@@ -62,7 +62,7 @@ flowchart LR
 
 ## Why you would write one
 
-- **Offer a service to SINTRAN users** without writing it in PLANC or FORTRAN on the ND: a chat, a file service, a
+- **Offer a service to SINTRAN users** without writing it in PLANC or FORTRAN on the ND: a file service, a
   bridge to something modern. The SINTRAN side reaches it by name, as it would reach a server on another ND.
 - **Use an ND service from a modern program**: a client program can send letters to servers on the SINTRAN machines.
 - **Keep it out of RetroServer.** A program runs in its own process. If it crashes, RetroServer and every other
@@ -81,9 +81,9 @@ sequenceDiagram
     N-->>P: Result: system number, features, log level
     P->>N: OpenPort
     N-->>P: Result: the port's magic number
-    P->>N: RegisterName "*CHAT" (seats 20)
+    P->>N: RegisterName "*MYSERVICE" (seats 20)
     N-->>P: Result: XRSOK
-    S->>N: letter to *CHAT (XMSG frames over the hub)
+    S->>N: letter to *MYSERVICE (XMSG frames over the hub)
     N-->>P: Arrived (routed, the letter with its header)
     P->>N: Send (answer to the sender's magic number)
     N->>S: XMSG frames
@@ -95,7 +95,7 @@ sequenceDiagram
 |---|---|
 | The connection's definition | `RetroIO.Protocols.Xmsg.Plugins.Contracts/src/xmsg_plugin.proto` (also inside the NuGet package, under `proto/`) |
 | The C# library | `RetroIO.Protocols.Xmsg.Plugins.Client` |
-| Two complete sample programs | `samples/RetroIO.Samples.ChatServer` and `samples/RetroIO.Samples.ChatClient` |
+| A complete program built this way | the chat server and client in the ndchat repository, a separate product |
 | RetroServer with its XMSG node switched on | `xmsgnode-config.json` in RetroServer's data folder |
 
 **Other languages.** The connection is gRPC over HTTP/2, defined by the `.proto` file. gRPC has official libraries

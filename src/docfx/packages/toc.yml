@@ -63,8 +63,6 @@
     href: ../../RetroIO.Protocols.Xmsg.Api.Node/README.md
   - name: RetroIO.Protocols.Xmsg.Api
     href: ../../RetroIO.Protocols.Xmsg.Api/README.md
-  - name: RetroIO.Protocols.Xmsg.Chat
-    href: ../../RetroIO.Protocols.Xmsg.Chat/README.md
   - name: RetroIO.Protocols.Xmsg.Diagnostics
     href: ../../RetroIO.Protocols.Xmsg.Diagnostics/README.md
   - name: RetroIO.Protocols.Xmsg.Ethernet

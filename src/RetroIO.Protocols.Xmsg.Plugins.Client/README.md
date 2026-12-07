@@ -12,17 +12,25 @@ A server written against those two interfaces runs the same inside a node or as 
 
 ## Why you need it
 
-The chat server (`RetroIO.Protocols.Xmsg.Chat`) is written as a SINTRAN task: it opens a port, claims `*CHAT`,
-receives and sends. With this package it runs as its own program, and RetroServer does not have to contain it.
+A server written as a SINTRAN task opens a port, claims a name, receives and sends. With this package it runs as
+its own program, and RetroServer does not have to contain it. The chat in the ndchat repository is built this way.
 
 ## What you can use it for
 
 ```csharp
 using GrpcChannel channel = GrpcChannel.ForAddress("http://127.0.0.1:5011");
-await using PluginConnection node = await PluginConnection.ConnectAsync(channel, "retro-chat-server", "1.0");
-ChatServer chat = new ChatServer(node.Kernel, node.Names);
-chat.Open("*CHAT", 20, "Welcome");
-while (!node.IsClosed) { chat.Poll(); Thread.Sleep(10); }
+await using PluginConnection node = await PluginConnection.ConnectAsync(channel, "my-server", "1.0");
+XmsgPortNumber port;
+node.Kernel.OpenPort(out port);
+XmsgMagicNumber me;
+node.Kernel.ConvertPortToMagic(port, out me);
+node.Names.RegisterConnectionPort("*MYSERVICE", me, 20, true);
+while (!node.IsClosed)
+{
+    XmsgReceiveResult got = node.Kernel.Receive(port, XmsgWaitOptions.None);
+    if (!got.Received) { Thread.Sleep(10); continue; }
+    // read it, answer with node.Kernel.Send(...)
+}
 ```
 
 ## Behaviour worth knowing

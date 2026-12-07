@@ -198,9 +198,6 @@ def collect_known_names(doc):
                 known.add(v["name"])
 
     add_values(doc.get("operations"))
-    # The chat registry calls its vocabulary message_kinds - they are messages, not operations on
-    # a file, and naming them "operations" to satisfy this list would have been the tail wagging.
-    add_values(doc.get("message_kinds"))
     add_values(doc.get("services"))
     add_values(doc.get("errors"))
     add_values(doc.get("connection_types"))
@@ -509,7 +506,7 @@ def render_index(pages):
     out.append("flowchart TD")
     out.append("    TAD[TAD - terminal sessions] --> XMSG")
     out.append("    FA[FA - remote files] --> XMSG")
-    out.append("    CHAT[chat, and anything we build] --> XMSG")
+    out.append("    OTHER[anything else built on XMSG] --> XMSG")
     out.append("    XMSG[XMSG messages, addressed by magic number] --> HDR")
     out.append("    XROUT[XROUT - names, routes, seats] -.->|turns a name into an address| XMSG")
     out.append("    HDR[SINTRAN datagram: 7-word header + body] --> LINK")

@@ -85,8 +85,7 @@ while (!node.IsClosed)
 What matters:
 
 - **`Kernel` and `Names` are the same interfaces a server inside a node uses** (`IXmsgKernel`, `IXroutNames`). Code
-  written against them runs in both places unchanged. The chat server in `RetroIO.Protocols.Xmsg.Chat` is written
-  that way.
+  written against them runs in both places unchanged.
 - **Calls block** until RetroServer answers, at most `CallTimeout` (10 seconds); a timeout comes back as an error
   status, never as success.
 - **Buffers stay in your program.** Reserving, writing, reading and releasing a message buffer happen locally; only
@@ -95,61 +94,58 @@ What matters:
   length word`. `XroutLetter.UserDataOffset` works it out. See the [protocol reference](protocol-reference.md#letters).
 - **Send to clients as "secure"** (`XmsgSendFlags.Secure`) when you need to know a client has gone. A message to a
   closed port then comes back to you as a returned message (`XMTRE`) whose sender field names the port that is gone.
-  The chat server frees the seat of a member that way, as the SINTRAN chat server does.
 - **When the connection ends, RetroServer releases everything** the program held: every port and every name.
 
-The whole thing as a program: `samples/RetroIO.Samples.ChatServer/Program.cs`.
+A complete program written this way is the chat server in the ndchat repository, a separate product that plugs
+into RetroServer through this port.
 
 ## 3. A client
 
 ```csharp
 await using PluginConnection node = await PluginConnection.ConnectAsync(channel, "my-client", "1.0", token: "...");
-ChatClient chat = new ChatClient(node.Kernel, node.Names, "RONNY");
-chat.Join("*CHAT", string.Empty);       // a letter to the name; the server answers with a Welcome
-while (!chat.IsJoined) { foreach (ChatMessage m in chat.Poll()) { /* show it */ } Thread.Sleep(10); }
-chat.Say("HELLO");
+XmsgPortNumber port;
+node.Kernel.OpenPort(out port);
+XmsgMagicNumber me;
+node.Kernel.ConvertPortToMagic(port, out me);
+byte[] request = { 1, 2, 3 };                                       // your own message
+XroutError sent = node.Names.SendLetter("*MYSERVICE", me, request);  // the first message goes to the name
+// then wait on node.Kernel.Receive(port, ...) for the answer, and talk port to port with its sender
 ```
 
 A client is the same connection: it opens a port, sends a **letter** to a name (`IXroutNames.SendLetter`), and from
 then on talks port to port with whoever answered.
 
-The whole thing as a program: `samples/RetroIO.Samples.ChatClient/Program.cs`. It waits until the server has let it
-in before it says anything, and on end of input waits a moment for answers before it leaves.
 
 ## 4. The program's own settings
 
-Each sample reads a JSON file next to the program, written with the defaults the first time it runs. Command-line
-flags override it for one run only.
+Keep the node address and the token in a settings file next to the program, never only on a command line (a token
+on a command line shows in the process list).
 
 ```json
-{ "Node": "http://127.0.0.1:5011", "Token": "a-long-random-secret", "Name": "*CHAT", "Seats": 20, "Greeting": "Welcome" }
+{ "Node": "http://127.0.0.1:5011", "Token": "a-long-random-secret", "Name": "*MYSERVICE", "Seats": 20 }
 ```
-
-Follow the same pattern in your own program: the address and the token in a file, never only on a command line
-(a token on a command line shows in the process list).
 
 ## 5. Testing
 
 ```mermaid
 flowchart TD
     A[Unit test] --> B{What is being tested?}
-    B -->|Your server's logic| C["Run it on a local XmsgKernel<br/>and XroutDirectory, no network<br/>(ChatRoomTests)"]
-    B -->|Your program over the real connection| D["Start a node in the test:<br/>PluginServerHost + in-memory gRPC server<br/>(ChatPluginTests)"]
-    B -->|Everything on real sockets| E["Start a HubServer and XmsgNodeService<br/>on free ports<br/>(XmsgNodeServiceTests)"]
+    B -->|Your server's logic| C["Run it on a local XmsgKernel<br/>and XroutDirectory, no network"]
+    B -->|Your program over the real connection| D["Start a node in the test:<br/>PluginServerHost + in-memory gRPC server"]
+    B -->|Everything on real sockets| E["Start a HubServer and XmsgNodeService<br/>on free ports"]
     C --> F[Live: RetroServer + an emulator]
     D --> F
     E --> F
-    F --> G["SINTRAN user runs CHAT / your client,<br/>check RetroAdmin's Logs page"]
+    F --> G["A SINTRAN user runs your client,<br/>check RetroAdmin's Logs page"]
 ```
 
-The three kinds of test, with a working example of each in `RetroIO.Protocols.Xmsg.Plugins/tests` and
-`RetroIO.Protocols.Xmsg.Chat/tests`:
+The three kinds of test (the ndchat repository has a working example of each for its chat server):
 
 1. **Logic only.** Give your server a local `XmsgKernel` and an `XroutDirectory`. No sockets, runs in milliseconds.
-2. **Over the real connection, in memory.** `ChatPluginTests` starts a `PluginServerHost` behind an in-memory gRPC
+2. **Over the real connection, in memory.** Start a `PluginServerHost` behind an in-memory gRPC
    server and a pump thread, connects real `PluginConnection`s to it, and can inject frames as if a SINTRAN machine
    sent them.
-3. **On real sockets.** `XmsgNodeServiceTests` starts a hub and RetroServer's node on free ports and connects over
+3. **On real sockets.** Start a hub and RetroServer's node on free ports and connect over
    TCP: the same path as a live run.
 
 Then a **live run**: RetroServer with hub and node on, an emulator on the hub, your program started, and the

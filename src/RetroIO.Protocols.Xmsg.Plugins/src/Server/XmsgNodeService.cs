@@ -40,8 +40,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// <remarks>
     /// <para>
     /// This makes RetroServer an XMSG machine. A SINTRAN machine on the segment reaches RetroServer's
-    /// TAD terminal server and every name a connected program claimed (<c>*CHAT</c> from
-    /// <c>retro-chat-server</c>, for example). A C# client program (<c>retro-chat</c>) opens its
+    /// TAD terminal server and every name a connected program claimed. A client program opens its
     /// port on this node and is never an XMSG machine of its own (Ronny, 2026-11-10).
     /// </para>
     /// <para>

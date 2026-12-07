@@ -187,7 +187,6 @@ def build():
         ("tad-wire.json", ("control_services",), "xmcsm_service"),
         ("tad-wire.json", ("operations",), "tad_op"),
         ("tad-wire.json", ("error_codes",), "tad_error"),
-        ("chat-wire.json", ("message_kinds",), "chat_kind"),
     ]
 
     known = set()

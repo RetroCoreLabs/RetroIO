@@ -45,12 +45,12 @@ using RetroIO.Protocols.Xmsg.Plugins.Client;
 await using PluginConnection node = await PluginConnection.ConnectAsync(channel, "my-server", "1.0", token);
 using PluginLoggerProvider toRetroServer = new PluginLoggerProvider(node);
 ILogger log = toRetroServer.CreateLogger("Room");
-log.LogInformation("Serving {Name} with {Seats} seats.", "*CHAT", 20);
+log.LogInformation("Serving {Name} with {Seats} seats.", "*MYSERVICE", 20);
 ```
 
 Or add the provider to a normal `LoggerFactory` (`builder.AddProvider(new PluginLoggerProvider(node))`) next to the
 console, and every logger in the program sends to both. `PluginConnection.Log(level, category, text, exception)` is
-the direct call underneath. The chat server sample logs its start, member count changes and stop this way.
+the direct call underneath.
 
 In another language: send a `Log` request (see the [protocol reference](protocol-reference.md#log)), and skip lines
 below `NodeInfo.log_minimum` before sending them.
@@ -69,10 +69,10 @@ start and `Information` is used.
 
 ## Reading them
 
-- **RetroAdmin, Logs page.** Filter on the category `XmsgProgram` for all programs, or `XmsgProgram.retro-chat-server`
+- **RetroAdmin, Logs page.** Filter on the category `XmsgProgram` for all programs, or `XmsgProgram.my-server`
   for one. The filter matches any part of the category.
 - **The API.** `GET api/v1/logs?limit=100` for the newest lines, `POST api/v1/logs/filter` with
-  `{ "category": "XmsgProgram.retro-chat-server", "level": "Warning", "limit": 200 }`. Both need a login token from
+  `{ "category": "XmsgProgram.my-server", "level": "Warning", "limit": 200 }`. Both need a login token from
   `POST api/v1/auth/login`.
 - **RetroServer's console**, when it runs in a window.
 

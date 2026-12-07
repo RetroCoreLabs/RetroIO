@@ -14,7 +14,7 @@ namespace RetroIO.Server.Hosting.Configuration;
 /// <remarks>
 /// The node makes RetroServer an XMSG machine: it joins an Ethernet segment (normally RetroServer's own
 /// hub), an HDLC line over TCP, an HDLC line on a serial port, or any of these at once as several paths to its one peer
-/// (<see cref="EthernetEnabled"/>), and opens a port that client and server programs (<c>retro-chat</c>, <c>retro-chat-server</c>)
+/// (<see cref="EthernetEnabled"/>), and opens a port that client and server programs
 /// connect to. Off by default.
 /// </remarks>
 public sealed class XmsgNodeServerConfiguration

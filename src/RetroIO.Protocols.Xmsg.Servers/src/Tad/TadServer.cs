@@ -280,17 +280,6 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         // terminal output is not rendered by 100 (it displays only the final chunk), so every command reply
         // must stay under one buffer. Numbered aliases (1..4) dispatch through the terminal menu; the rest
         // are handled directly in HandleCommand.
-        // The chat room a terminal user can join. The RULES come from RetroIO.Protocols.Xmsg.Chat.ChatRoom, the same
-        // ones the port-to-port chat server uses - who is in, which names are free, who is told
-        // what. Only the plumbing differs: here a member is a tty number and the room speaks by
-        // queueing text to a screen.
-        //
-        // NO SEAT LIMIT on this path. The port path is bounded by the XROUT free-connection count
-        // before a join ever arrives; a terminal user does not come through XROUT, so nothing
-        // bounds this. That is a real difference, said out loud rather than papered over.
-        private readonly RetroIO.Protocols.Xmsg.Chat.ChatRoom _chatRoom
-            = new RetroIO.Protocols.Xmsg.Chat.ChatRoom();
-
         private static readonly CommandDoc[] CommandRegistry =
         {
             new CommandDoc("1-4", "time/date/echo/disc"),
@@ -299,7 +288,6 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             new CommandDoc("tell N", "msg a user"),
             new CommandDoc("wall", "broadcast txt"),
             new CommandDoc("list", "servers|service|route"),
-            new CommandDoc("chat", "join|say|who|nick|part"),
             new CommandDoc("help", "this list"),
         };
 
@@ -312,7 +300,8 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         // MEASURED 2026-08-11: with a 12-wide column the listing was already 242 bytes - thirteen
         // to spare - so adding the "chat" row took it to 280 and the reply stopped carrying its
         // ready-for-input. Narrowing the column to 8 and trimming the wordiest descriptions brings
-        // it to about 240 with room for one more row. Anything added here must be measured, not
+        // it to about 240 with room for one more row. (The chat row went on 2026-12-07 with the chat itself, which
+        // is its own product in the ndchat repository.) Anything added here must be measured, not
         // eyeballed; the test that guards it is
         // TwoNodeTerminalTests.ServerHost_IntrospectionCommand_IsSingleFrame.
         private const int HelpNameColumn = 8;
@@ -1326,12 +1315,6 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
                 return;
             }
 
-            if (StartsWithCommand(line, "chat"))
-            {
-                HandleChat(session, transport, outgoing, line.Substring(4).Trim());
-                return;
-            }
-
             TadMenuResult result = _menu.Handle(line, _clock());
             switch (result.Mode)
             {
@@ -1503,168 +1486,6 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
                 ? "\r\nsent to " + delivered + " session(s)\r\n# "
                 : "\r\nno such user/tty: " + target + "\r\n# ";
             EmitMenuReply(caller, transport, outgoing, reply);
-        }
-
-        /// <summary>
-        /// The terminal side of the chat room: join, say, who, nick and part.
-        /// </summary>
-        /// <param name="caller">
-        /// The session typing.
-        /// </param>
-        /// <param name="transport">
-        /// The transport, for the reply to the caller.
-        /// </param>
-        /// <param name="outgoing">
-        /// The frames being built for the caller.
-        /// </param>
-        /// <param name="rest">
-        /// Whatever followed the word "chat".
-        /// </param>
-        /// <remarks>
-        /// <para>
-        /// The rules are NOT implemented here - they are <c>ChatRoom</c>, shared with the
-        /// port-to-port server, so a duplicate nickname or a colliding rename is decided the same
-        /// way whichever door somebody came in by.
-        /// </para>
-        /// <para>
-        /// What the room says to everybody is delivered by the same queueing the "tell" and "wall"
-        /// commands already use, which is the part proven to reach a live SINTRAN terminal. The
-        /// caller gets its own confirmation as a command reply; everybody else is pushed to
-        /// asynchronously.
-        /// </para>
-        /// </remarks>
-        private void HandleChat(
-            TadServerSession caller, IXmsgServerTransport transport, List<XmsgFrame> outgoing, string rest)
-        {
-            long me = caller.TadNumber;
-
-            if (StartsWithCommand(rest, "join"))
-            {
-                string wanted = rest.Substring(4).Trim();
-                if (wanted.Length == 0)
-                {
-                    wanted = caller.Username.Length != 0 ? caller.Username : ("TTY" + caller.TadNumber);
-                }
-
-                string refusal;
-                if (!_chatRoom.TryJoin(me, wanted, out refusal))
-                {
-                    EmitMenuReply(caller, transport, outgoing, "\r\ncannot join: " + refusal + "\r\n# ");
-                    return;
-                }
-
-                AnnounceToRoom(me, wanted + " joined");
-                EmitMenuReply(caller, transport, outgoing,
-                    "\r\nyou are in the room as " + wanted + "\r\n# ");
-                return;
-            }
-
-            if (StartsWithCommand(rest, "say"))
-            {
-                string speaker;
-                if (!_chatRoom.TryGetNickname(me, out speaker))
-                {
-                    EmitMenuReply(caller, transport, outgoing, "\r\njoin the room first: chat join <name>\r\n# ");
-                    return;
-                }
-
-                string text = rest.Substring(3).Trim();
-                if (text.Length == 0)
-                {
-                    EmitMenuReply(caller, transport, outgoing, "\r\nusage: chat say <text>\r\n# ");
-                    return;
-                }
-
-                AnnounceToRoom(me, "<" + speaker + "> " + text);
-                EmitMenuReply(caller, transport, outgoing, "\r\n<" + speaker + "> " + text + "\r\n# ");
-                return;
-            }
-
-            if (StartsWithCommand(rest, "nick"))
-            {
-                string previous;
-                string refusal;
-                string wanted = rest.Substring(4).Trim();
-
-                if (!_chatRoom.TryRename(me, wanted, out previous, out refusal))
-                {
-                    string why = refusal.Length != 0 ? refusal : "nothing changed";
-                    EmitMenuReply(caller, transport, outgoing, "\r\ncannot rename: " + why + "\r\n# ");
-                    return;
-                }
-
-                AnnounceToRoom(me, previous + " is now " + wanted);
-                EmitMenuReply(caller, transport, outgoing, "\r\nyou are now " + wanted + "\r\n# ");
-                return;
-            }
-
-            if (string.Equals(rest, "part", StringComparison.OrdinalIgnoreCase))
-            {
-                string nickname;
-                if (!_chatRoom.TryLeave(me, out nickname))
-                {
-                    EmitMenuReply(caller, transport, outgoing, "\r\nyou are not in the room\r\n# ");
-                    return;
-                }
-
-                AnnounceToRoom(me, nickname + " left");
-                EmitMenuReply(caller, transport, outgoing, "\r\nyou have left the room\r\n# ");
-                return;
-            }
-
-            if (string.Equals(rest, "who", StringComparison.OrdinalIgnoreCase))
-            {
-                string[] names = _chatRoom.CopyNicknames();
-                System.Text.StringBuilder sb = new System.Text.StringBuilder(128);
-                sb.Append("\r\nin the room: ");
-                if (names.Length == 0)
-                {
-                    sb.Append("nobody");
-                }
-                else
-                {
-                    for (int i = 0; i < names.Length; i++)
-                    {
-                        if (i != 0) { sb.Append(", "); }
-                        sb.Append(names[i]);
-                    }
-                }
-
-                sb.Append("\r\n# ");
-                EmitMenuReply(caller, transport, outgoing, sb.ToString());
-                return;
-            }
-
-            EmitMenuReply(caller, transport, outgoing,
-                "\r\nusage: chat join <name> | say <text> | who | nick <name> | part\r\n# ");
-        }
-
-        /// <summary>
-        /// Pushes a line to everybody in the room except the member who caused it.
-        /// </summary>
-        /// <param name="exceptId">
-        /// The member NOT to tell - they get a direct confirmation instead.
-        /// </param>
-        /// <param name="text">
-        /// The line.
-        /// </param>
-        /// <remarks>
-        /// A member whose terminal session has since gone is simply not found by
-        /// <c>InjectToTad</c>, which returns zero and carries on. Their name stays in the room
-        /// until they part; tidying that up on disconnect is worth doing and is not done here.
-        /// </remarks>
-        private void AnnounceToRoom(long exceptId, string text)
-        {
-            long[] ids = _chatRoom.CopyMemberIds();
-            for (int i = 0; i < ids.Length; i++)
-            {
-                if (ids[i] == exceptId)
-                {
-                    continue;
-                }
-
-                InjectToTad((int)ids[i], "\r\n" + text + "\r\n");
-            }
         }
 
         /// <summary>

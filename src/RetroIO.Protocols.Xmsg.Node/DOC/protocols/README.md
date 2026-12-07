@@ -90,7 +90,7 @@ the generator; the registry was only ever half of it.**
 
 
 ```
-  TAD  (a terminal session)      FA  (a file transfer)      chat, and anything else we build
+  TAD  (a terminal session)      FA  (a file transfer)      anything else built on XMSG   
    |                              |                          |
    +---------------+--------------+--------------------------+
                    |
@@ -126,8 +126,7 @@ underneath.
 TAD is how a SINTRAN terminal session reaches another machine: `CONNECT-TO D103`
 on one machine drives a letter to `*TADADM` on the other, which answers with an
 accept and then relays keystrokes and screen output as messages. It is the
-protocol our node speaks when somebody logs in to us, and the one #34's chat
-room is reached through.
+protocol our node speaks when somebody logs in to us.
 
 Holds the connect exchange field by field, the responder's sequencing rules -
 its **own** Flags1, advancing per new connect, the same number for a

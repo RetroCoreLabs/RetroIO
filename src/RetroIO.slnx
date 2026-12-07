@@ -110,13 +110,6 @@
   <Folder Name="/src/RetroIO.Protocols.Xmsg.Api/tests/">
     <Project Path="RetroIO.Protocols.Xmsg.Api/tests/RetroIO.Protocols.Xmsg.Api.Tests.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Protocols.Xmsg.Chat/" />
-  <Folder Name="/src/RetroIO.Protocols.Xmsg.Chat/src/">
-    <Project Path="RetroIO.Protocols.Xmsg.Chat/src/RetroIO.Protocols.Xmsg.Chat.csproj" />
-  </Folder>
-  <Folder Name="/src/RetroIO.Protocols.Xmsg.Chat/tests/">
-    <Project Path="RetroIO.Protocols.Xmsg.Chat/tests/RetroIO.Protocols.Xmsg.Chat.Tests.csproj" />
-  </Folder>
   <Folder Name="/src/RetroIO.Protocols.Xmsg.Diagnostics/" />
   <Folder Name="/src/RetroIO.Protocols.Xmsg.Diagnostics/src/">
     <Project Path="RetroIO.Protocols.Xmsg.Diagnostics/src/RetroIO.Protocols.Xmsg.Diagnostics.csproj" />
@@ -336,10 +329,6 @@
   </Folder>
   <Folder Name="/RetroIO.Protocols.Zosmf/tests/">
     <Project Path="RetroIO.Protocols.Zosmf/tests/RetroIO.Protocols.Zosmf.Tests.csproj" />
-  </Folder>
-  <Folder Name="/samples/">
-    <Project Path="samples/RetroIO.Samples.ChatClient/RetroIO.Samples.ChatClient.csproj" />
-    <Project Path="samples/RetroIO.Samples.ChatServer/RetroIO.Samples.ChatServer.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/RetroIO.Demo/RetroIO.Demo.csproj" />

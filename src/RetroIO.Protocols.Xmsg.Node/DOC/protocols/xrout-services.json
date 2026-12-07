@@ -16,7 +16,7 @@
   "the_seat_law": {
     "summary": "XROUT holds a FREE-CONNECTION count for a registered connection port, forwards a letter only while it is above zero, and DECREMENTS IT ON FORWARD - before the receiver has seen a byte of the body.",
     "status": "MEASURED",
-    "evidence": "the real file access server builds its 30 seats this way, captured; and ChatSeatAccountingTests reproduces the whole rule",
+    "evidence": "the real file access server builds its 30 seats this way, captured; and ndchat's ChatSeatAccountingTests reproduces the whole rule",
     "consequences": [
       {
         "rule": "The seat belongs to the ARRIVAL, never to a kind of message.",
@@ -103,7 +103,7 @@
         "value": 67,
         "meaning": "give my name back, so nobody is sent to a port that has closed",
         "status": "MEASURED",
-        "evidence": "ChatServer.Close releases its name"
+        "evidence": "the chat server in the ndchat repository releases its name on close (ChatServer.Close)"
       },
       {
         "name": "XSGNM",
@@ -832,7 +832,7 @@
     "find_a_service_by_name": {
       "title": "Reaching a service you only know by name",
       "summary": "The one thing XROUT is for, and where the seat is spent.",
-      "proved": "every chat join and every FA connect in this repository",
+      "proved": "every FA connect in this repository, and every chat join in the ndchat repository",
       "actors": [
         "client",
         "XROUT",
