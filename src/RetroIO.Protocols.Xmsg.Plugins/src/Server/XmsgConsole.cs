@@ -1,0 +1,345 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+using RetroIO.Protocols.Telnet;
+
+namespace RetroIO.Protocols.Xmsg.Plugins.Server
+{
+    /// <summary>
+    /// The XMSG node's login console: a user logs in with a RetroServer user name and password and
+    /// gets a small menu.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Commands (any unique start of a name is enough, as on SINTRAN):
+    /// </para>
+    ///  - <c>systems</c>: the machines this node can reach, and whether each route is up.
+    ///  - <c>connect</c>: log in on a SINTRAN machine. NOT built yet; it says so.
+    ///  - <c>who</c>: who is logged in on this console.
+    ///  - <c>status</c>: this node's system number, console users and routes.
+    ///  - <c>help</c>: the command list.
+    ///  - <c>quit</c>: log out.
+    /// <para>
+    /// The console runs over a <see cref="TelnetServerConnection"/> today; an SSH console later gives
+    /// it a connection of its own kind. Three wrong logins end the connection.
+    /// </para>
+    /// </remarks>
+    public sealed class XmsgConsole
+    {
+        private const int MaxLoginTries = 3;
+        private const string Prompt = "> ";
+
+        private static readonly string[] CommandNames = { "systems", "connect", "who", "status", "help", "quit" };
+
+        private readonly ushort _systemNumber;
+        private readonly LoginCheck _checkLogin;
+        private readonly RouteQuery _routes;
+        private readonly Func<DateTime> _clock;
+        private readonly List<ConsoleUser> _users = new List<ConsoleUser>();
+        private readonly object _gate = new object();
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="XmsgConsole"/> class.
+        /// </summary>
+        /// <param name="systemNumber">
+        /// This node's XMSG system number, shown in the banner and by <c>status</c>.
+        /// </param>
+        /// <param name="checkLogin">
+        /// Checks a user name and password against RetroServer's users.
+        /// </param>
+        /// <param name="routes">
+        /// Gives the node's route table, for <c>systems</c> and <c>status</c>.
+        /// </param>
+        /// <param name="clock">
+        /// Gives the time a user logged in.
+        /// </param>
+        public XmsgConsole(ushort systemNumber, LoginCheck checkLogin, RouteQuery routes, Func<DateTime> clock)
+        {
+            ArgumentNullException.ThrowIfNull(checkLogin);
+            ArgumentNullException.ThrowIfNull(routes);
+            ArgumentNullException.ThrowIfNull(clock);
+            _systemNumber = systemNumber;
+            _checkLogin = checkLogin;
+            _routes = routes;
+            _clock = clock;
+        }
+
+        /// <summary>
+        /// Checks a user name and password.
+        /// </summary>
+        /// <param name="userName">
+        /// The name typed.
+        /// </param>
+        /// <param name="password">
+        /// The password typed.
+        /// </param>
+        /// <returns>
+        /// True when the user may log in.
+        /// </returns>
+        public delegate bool LoginCheck(string userName, string password);
+
+        /// <summary>
+        /// Gives the node's route table.
+        /// </summary>
+        /// <returns>
+        /// One entry per machine the node can reach.
+        /// </returns>
+        public delegate XmsgNodeRoute[] RouteQuery();
+
+        /// <summary>
+        /// Gets how many users are logged in on the console now.
+        /// </summary>
+        public int UserCount
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _users.Count;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs one console connection: login, then commands until <c>quit</c> or the client goes.
+        /// </summary>
+        /// <param name="connection">
+        /// The connection, already negotiated.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Set when the server stops.
+        /// </param>
+        /// <returns>
+        /// A task that completes when the user is gone.
+        /// </returns>
+        public async Task RunAsync(TelnetServerConnection connection, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(connection);
+            await connection.WriteAsync(
+                "\nRetroServer XMSG console, system " + _systemNumber.ToString(CultureInfo.InvariantCulture) + "\n\n",
+                cancellationToken).ConfigureAwait(false);
+
+            string? userName = await LogInAsync(connection, cancellationToken).ConfigureAwait(false);
+            if (userName == null)
+            {
+                return;
+            }
+
+            ConsoleUser me = new ConsoleUser(userName, _clock());
+            lock (_gate)
+            {
+                _users.Add(me);
+            }
+
+            try
+            {
+                await connection.WriteAsync("Type help for the commands.\n", cancellationToken).ConfigureAwait(false);
+                while (true)
+                {
+                    await connection.WriteAsync(Prompt, cancellationToken).ConfigureAwait(false);
+                    string? line = await connection.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                    if (line == null)
+                    {
+                        return;
+                    }
+
+                    if (!await RunCommandAsync(connection, line.Trim(), cancellationToken).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+                }
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _users.Remove(me);
+                }
+            }
+        }
+
+        private async Task<string?> LogInAsync(TelnetServerConnection connection, CancellationToken cancellationToken)
+        {
+            for (int attempt = 0; attempt < MaxLoginTries; attempt++)
+            {
+                await connection.WriteAsync("Name: ", cancellationToken).ConfigureAwait(false);
+                string? name = await connection.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (name == null)
+                {
+                    return null;
+                }
+
+                await connection.WriteAsync("Password: ", cancellationToken).ConfigureAwait(false);
+                connection.HideInput = true;
+                string? password;
+                try
+                {
+                    password = await connection.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    connection.HideInput = false;
+                }
+
+                if (password == null)
+                {
+                    return null;
+                }
+
+                name = name.Trim();
+                if (name.Length != 0 && _checkLogin(name, password))
+                {
+                    return name;
+                }
+
+                await connection.WriteAsync("Wrong name or password.\n", cancellationToken).ConfigureAwait(false);
+            }
+
+            await connection.WriteAsync("Too many tries.\n", cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+
+        // Returns false when the user is done.
+        private async Task<bool> RunCommandAsync(TelnetServerConnection connection, string line, CancellationToken cancellationToken)
+        {
+            if (line.Length == 0)
+            {
+                return true;
+            }
+
+            int space = line.IndexOf(' ');
+            string word = space < 0 ? line : line.Substring(0, space);
+            string command = Match(word);
+            string answer;
+            switch (command)
+            {
+                case "systems":
+                    answer = Systems();
+                    break;
+                case "connect":
+                    answer = "connect is not built yet.\n";
+                    break;
+                case "who":
+                    answer = Who();
+                    break;
+                case "status":
+                    answer = Status();
+                    break;
+                case "help":
+                    answer = "Commands: systems, connect, who, status, help, quit\n";
+                    break;
+                case "quit":
+                    await connection.WriteAsync("Goodbye.\n", cancellationToken).ConfigureAwait(false);
+                    return false;
+                case "":
+                    answer = "Ambiguous command: " + word + "\n";
+                    break;
+                default:
+                    answer = "No such command: " + word + ". Type help.\n";
+                    break;
+            }
+
+            await connection.WriteAsync(answer, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        // The one command name that starts with the word: the name, "" when several match, or the
+        // word itself (not a command name) when none does.
+        private static string Match(string word)
+        {
+            string lower = word.ToLowerInvariant();
+            string found = lower + "?";
+            int hits = 0;
+            for (int i = 0; i < CommandNames.Length; i++)
+            {
+                if (CommandNames[i].StartsWith(lower, StringComparison.Ordinal))
+                {
+                    found = CommandNames[i];
+                    hits++;
+                }
+            }
+
+            return hits > 1 ? string.Empty : found;
+        }
+
+        private string Systems()
+        {
+            XmsgNodeRoute[] routes = _routes();
+            if (routes.Length == 0)
+            {
+                return "No machines can be reached.\n";
+            }
+
+            StringBuilder text = new StringBuilder();
+            text.Append("System  Through  Up   Path\n");
+            for (int i = 0; i < routes.Length; i++)
+            {
+                XmsgNodeRoute r = routes[i];
+                text.Append(r.System.ToString(CultureInfo.InvariantCulture).PadRight(8));
+                text.Append((r.Through == 0 ? "-" : r.Through.ToString(CultureInfo.InvariantCulture)).PadRight(9));
+                text.Append((r.Up ? "yes" : "no").PadRight(5));
+                text.Append(r.Path).Append('\n');
+            }
+
+            return text.ToString();
+        }
+
+        private string Who()
+        {
+            StringBuilder text = new StringBuilder();
+            lock (_gate)
+            {
+                for (int i = 0; i < _users.Count; i++)
+                {
+                    text.Append(_users[i].Name.PadRight(16));
+                    text.Append("since ").Append(_users[i].Since.ToString("HH:mm", CultureInfo.InvariantCulture)).Append('\n');
+                }
+            }
+
+            return text.ToString();
+        }
+
+        private string Status()
+        {
+            XmsgNodeRoute[] routes = _routes();
+            int up = 0;
+            for (int i = 0; i < routes.Length; i++)
+            {
+                if (routes[i].Up)
+                {
+                    up++;
+                }
+            }
+
+            return "System " + _systemNumber.ToString(CultureInfo.InvariantCulture)
+                + ", " + UserCount.ToString(CultureInfo.InvariantCulture) + " console user(s), "
+                + up.ToString(CultureInfo.InvariantCulture) + " of "
+                + routes.Length.ToString(CultureInfo.InvariantCulture) + " route(s) up\n";
+        }
+
+        // One logged-in console user.
+        private sealed class ConsoleUser
+        {
+            public ConsoleUser(string name, DateTime since)
+            {
+                Name = name;
+                Since = since;
+            }
+
+            public string Name { get; }
+
+            public DateTime Since { get; }
+        }
+    }
+}

@@ -80,6 +80,12 @@ namespace RetroIO.Protocols.Telnet
         public string TerminalType { get; private set; } = string.Empty;
 
         /// <summary>
+        /// Gets or sets a value indicating whether typed characters are kept off the screen, for a
+        /// password. The line end is still echoed.
+        /// </summary>
+        public bool HideInput { get; set; }
+
+        /// <summary>
         /// Gets a value indicating whether this end echoes what the user types.
         /// </summary>
         public bool EchoesInput
@@ -247,7 +253,7 @@ namespace RetroIO.Protocols.Telnet
                     if (_line.Length > 0)
                     {
                         _line.Length--;
-                        if (echo)
+                        if (echo && !HideInput)
                         {
                             TelnetEncoder.WriteData(_output, RubOutEcho);
                         }
@@ -263,7 +269,7 @@ namespace RetroIO.Protocols.Telnet
                 }
 
                 _line.Append((char)b);
-                if (echo)
+                if (echo && !HideInput)
                 {
                     TelnetEncoder.WriteData(_output, data.Slice(i, 1));
                 }
