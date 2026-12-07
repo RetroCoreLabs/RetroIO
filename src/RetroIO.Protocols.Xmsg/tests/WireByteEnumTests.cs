@@ -110,13 +110,32 @@ namespace RetroIO.Protocols.Xmsg.Tests
         }
 
         /// <summary>
+        /// The send options measured in the second slice (nd-lang docs/measurements/xmsg-remote-hdlc-2-2026-12-06.md
+        /// section 6): XFTCM, XFWTF and XFWAK add no role bit, XFBNC gives 08h, XFROU with XFRRO gives 00h. Send only:
+        /// an incoming 08h is not measured.
+        /// </summary>
+        [Theory]
+        [InlineData((ushort)XmsgOption.XFTCM, 0x00)]
+        [InlineData((ushort)XmsgOption.XFWTF, 0x00)]
+        [InlineData((ushort)XmsgOption.XFWAK, 0x00)]
+        [InlineData((ushort)(XmsgOption.XFROU | XmsgOption.XFRRO), 0x00)]
+        [InlineData((ushort)XmsgOption.XFBNC, 0x08)]
+        public void RoleByte_SecondSlice_SendOnly(ushort options, int role)
+        {
+            Assert.True(XmsgOptionConversion.TryToRoleByte((XmsgOption)options, out byte sent));
+            Assert.Equal(role, sent);
+            Assert.False(XmsgOptionConversion.TryFromRoleByte(0x08, out _));
+        }
+
+        /// <summary>
         /// Options and bytes that were never measured are not given a meaning.
         /// </summary>
         [Fact]
         public void UnmeasuredOptionsAndBytes_AreNotGuessed()
         {
-            Assert.False(XmsgOptionConversion.TryToRoleByte(XmsgOption.XFWTF, out _));
             Assert.False(XmsgOptionConversion.TryToRoleByte(XmsgOption.XFROU, out _));
+            Assert.False(XmsgOptionConversion.TryToRoleByte(XmsgOption.XFROU | XmsgOption.XFRRO | XmsgOption.XFSEC, out _));
+            Assert.False(XmsgOptionConversion.TryToRoleByte(XmsgOption.XFSEC | XmsgOption.XFBNC, out _));
             Assert.False(XmsgOptionConversion.TryFromRoleByte(0x60, out _));
             Assert.False(XmsgOptionConversion.TryFromRoleByte(0x02, out _));
         }

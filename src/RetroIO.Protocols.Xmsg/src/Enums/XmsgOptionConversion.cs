@@ -26,7 +26,17 @@ namespace RetroIO.Protocols.Xmsg
     /// with the measurement: CHATSV sends with XFSEC and its Welcome came off the wire with 84h.
     /// </para>
     /// <para>
-    /// Only these five are known. Any other set of options has no measured byte, so <see cref="TryToRoleByte"/>
+    /// The second slice (nd-lang docs/measurements/xmsg-remote-hdlc-2-2026-12-06.md section 6, probes MONYR and
+    /// MONYS, two boots) measured more of a program's own XFSND frames, all with frame flags 82h:
+    ///  - XFTCM, XFWTF, XFWAK, each alone: role 00h (they give no role bit).
+    ///  - XFBNC alone: role 08h.
+    ///  - XFROU and XFRRO together (a letter straight to the other system's XROUT): role 00h.
+    /// These are send-only: what a SINTRAN does with an incoming 08h is not measured, and 00h already reads as no
+    /// options. XFROU, XFRRO and XFSEC together gave 80h from a probe and C4h from XMSG-COMMAND, so it is NOT
+    /// known and stays out.
+    /// </para>
+    /// <para>
+    /// Only these are known. Any other set of options has no measured byte, so <see cref="TryToRoleByte"/>
     /// says so instead of making one up, and <see cref="TryFromRoleByte"/> does not claim to know what an unmeasured
     /// byte means. Bits below bit 8 of the option word (the function code, XFSYS) never reach the role byte.
     /// </para>
@@ -68,6 +78,15 @@ namespace RetroIO.Protocols.Xmsg
                     return true;
                 case (ushort)(XmsgOption.XFFWD | XmsgOption.XFSEC):
                     role = 0xE4;
+                    return true;
+                case (ushort)XmsgOption.XFTCM:
+                case (ushort)XmsgOption.XFWTF:
+                case (ushort)XmsgOption.XFWAK:
+                case (ushort)(XmsgOption.XFROU | XmsgOption.XFRRO):
+                    role = 0x00;
+                    return true;
+                case (ushort)XmsgOption.XFBNC:
+                    role = 0x08;
                     return true;
                 default:
                     role = 0;

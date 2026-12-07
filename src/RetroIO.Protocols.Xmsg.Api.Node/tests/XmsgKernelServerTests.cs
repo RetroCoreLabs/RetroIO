@@ -354,6 +354,45 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
             Assert.Equal(letter, got);
         }
 
+        /// <summary>
+        /// A message whose XMCSM and header length word both say 0400h but whose body is 6 bytes reaches the
+        /// program as 6 bytes: the length a program sees is the body length, not XMCSM.
+        /// </summary>
+        /// <remarks>
+        /// Measured on real SINTRAN III VSX/500 L in nd100x, 2026-12-06 (nd-lang
+        /// docs/measurements/xmsg-remote-hdlc-2-2026-12-06.md, section 3, the RCVX04 row): XFRCV gave X 6 for this
+        /// frame. The header and sub-header are that frame's, from 901:00DD to the probe's port, with the port word
+        /// put in for this test's port; the information field ends at the body, as LAPB hands it over (no FCS).
+        /// </remarks>
+        [Fact]
+        public void Inbound_XmcsmLargerThanTheBody_TheProgramGetsTheBodyLength()
+        {
+            XmsgKernel kernel = new XmsgKernel(100, 0x1111, null);
+            XmsgKernelServer bridge = new XmsgKernelServer(kernel, "*KERNEL", 4);
+
+            XmsgPortNumber port;
+            kernel.OpenPort(out port);
+            XmsgMagicNumber mine;
+            kernel.ConvertPortToMagic(port, out mine);
+
+            byte[] head = FromHex("2113000E006403850000" + "0400" + "DAEF" + "21008200" + "0064" + mine.PortWord.ToString("X4") + "038500DD" + "0400");
+            byte[] body = Encoding.ASCII.GetBytes("RCVX04");
+            byte[] wire = new byte[head.Length + body.Length];
+            head.CopyTo(wire, 0);
+            body.CopyTo(wire, head.Length);
+
+            bridge.Handle(XmsgFrame.Parse(wire), new FakeTransport());
+
+            XmsgReceiveResult received = kernel.Receive(port, XmsgWaitOptions.None);
+            Assert.True(received.Received);
+            Assert.Equal(XmsgMessageType.XMTNO, received.MessageType);
+            Assert.Equal(body.Length, received.Length);
+            byte[] got = new byte[body.Length];
+            int read;
+            kernel.Read(received.Message, got, 0, out read);
+            Assert.Equal(body, got);
+        }
+
         private static byte[] FromHex(string hex)
         {
             byte[] bytes = new byte[hex.Length / 2];

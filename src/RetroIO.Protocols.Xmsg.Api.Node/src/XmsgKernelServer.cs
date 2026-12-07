@@ -702,7 +702,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             if (!XmsgOptionConversion.TryToRoleByte((XmsgOption)flags, out byte role))
             {
                 throw new NotSupportedException(
-                    "No role byte is measured for the send options " + flags + "; only none, Secure, HighPriority and both are.");
+                    "No role byte is measured for the send options " + flags + "; see XmsgOptionConversion for the measured ones.");
             }
 
             IReadOnlyList<XmsgFrame> frames = _transport.BuildFragmentedBodyDatagram(
