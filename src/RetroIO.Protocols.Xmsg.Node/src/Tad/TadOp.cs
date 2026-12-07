@@ -413,7 +413,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         ///  - 6 = the <see cref="Pass"/> value is wrong.
         ///  - 3 = TADADM gave out the TAD and started it, but the TAD did not stay taken (its datafield
         ///    owner word read 0 again). What makes that happen is NOT known yet.
-        ///  - 5 = the TAD asked for is already in use; exact meaning NOT known yet.
+        ///  - 5 = TADADM's check at 0x99bb refused (READ 2026-12-07 in TADADM K): a field (-10B) of the
+        ///    datafield that field 1 of the TAD datafield points to is non-zero, and the low byte of its
+        ///    field 5 or 50B is 3 or less. Field names NOT known; the earlier reading "already in use" is
+        ///    withdrawn.
         /// <para>
         /// None of these refusals has been seen on our wire yet.
         /// </para>
