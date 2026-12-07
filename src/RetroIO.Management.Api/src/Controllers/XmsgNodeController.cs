@@ -214,6 +214,7 @@ public class XmsgNodeController : ControllerBase
 
         // The frame log: a field not sent (null, or 0 for a number) keeps the stored value.
         bool frameLogOn = request.FrameLogEnabled ?? stored.FrameLogEnabled;
+        bool hdlcAnnounce = request.HdlcAnnounceRestart ?? stored.HdlcAnnounceRestart;
         string? frameLogPath = request.FrameLogPath == null ? stored.FrameLogPath : request.FrameLogPath.Trim();
         if (string.IsNullOrEmpty(frameLogPath))
         {
@@ -266,6 +267,7 @@ public class XmsgNodeController : ControllerBase
             HdlcPort = hdlcPort,
             HdlcMaxLines = hdlcMaxLines,
             HdlcIdleSeconds = hdlcIdleSeconds,
+            HdlcAnnounceRestart = hdlcAnnounce,
             ReachedThrough = reachedThrough,
             SerialPort = serialPort,
             SerialSpeed = serialSpeed,
@@ -388,6 +390,7 @@ public class XmsgNodeController : ControllerBase
             HdlcPort = config.HdlcPort,
             HdlcMaxLines = config.HdlcMaxLines,
             HdlcIdleSeconds = config.HdlcIdleSeconds,
+            HdlcAnnounceRestart = config.HdlcAnnounceRestart,
             ReachedThrough = config.ReachedThrough ?? string.Empty,
             SerialPort = config.SerialPort,
             SerialSpeed = config.SerialSpeed,

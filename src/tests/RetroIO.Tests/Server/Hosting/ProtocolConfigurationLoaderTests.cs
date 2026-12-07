@@ -683,6 +683,7 @@ public sealed class ProtocolConfigurationLoaderTests
             XmsgNodeServerConfiguration defaults = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, new ConfigurationBuilder().Build());
             Assert.That(defaults.HdlcMaxLines, Is.EqualTo(16));
             Assert.That(defaults.HdlcIdleSeconds, Is.EqualTo(60));
+            Assert.That(defaults.HdlcAnnounceRestart, Is.True, "the announcement is on by default");
             Assert.That(defaults.ReachedThrough, Is.EqualTo(string.Empty));
 
             IConfiguration config = new ConfigurationBuilder()
@@ -690,12 +691,14 @@ public sealed class ProtocolConfigurationLoaderTests
                 {
                     ["XmsgNode:HdlcMaxLines"] = "3",
                     ["XmsgNode:HdlcIdleSeconds"] = "5",
+                    ["XmsgNode:HdlcAnnounceRestart"] = "false",
                     ["XmsgNode:ReachedThrough"] = "102:100",
                 })
                 .Build();
             XmsgNodeServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
             Assert.That(result.HdlcMaxLines, Is.EqualTo(3));
             Assert.That(result.HdlcIdleSeconds, Is.EqualTo(5));
+            Assert.That(result.HdlcAnnounceRestart, Is.False);
             Assert.That(result.ReachedThrough, Is.EqualTo("102:100"));
         }
         finally

@@ -547,10 +547,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// every line.
         /// </para>
         /// <para>
-        /// NO XMSG RESTART ANNOUNCEMENT on HDLC unless <see cref="XmsgNodeServiceOptions.HdlcAnnounceRestart"/> is on. The RetroXmsg runner measured it against D100 over
-        /// HDLC (2026-08-04): the link went down 400 ms after the announcement and the two sides were
-        /// still out of step afterwards. The node relies on the datagram count it keeps in its state
-        /// folder instead, which the peer remembers across our restarts.
+        /// THE XMSG RESTART ANNOUNCEMENT on HDLC is sent when LAPB comes up, unless
+        /// <see cref="XmsgNodeServiceOptions.HdlcAnnounceRestart"/> is off (on by default since 2026-12-07;
+        /// the measurements are in its remarks). Without it a node that lost its counters is not answered
+        /// by D100. The RetroXmsg runner saw the link go down 400 ms after an announcement on 2026-08-04;
+        /// that was not seen again on 2026-12-06.
         /// </para>
         /// </remarks>
         private async Task RunHdlcLineLoopAsync(HdlcLine line, MultiPathLink paths, ushort peer, CancellationToken stoppingToken)

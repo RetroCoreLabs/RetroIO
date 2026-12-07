@@ -111,6 +111,12 @@ public sealed class XmsgNodeServerConfiguration
     public int HdlcIdleSeconds { get; set; } = 60;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the node sends the XMSG restart announcement when LAPB comes up on an
+    /// HDLC line. Default true; the measurements are on <c>XmsgNodeServiceOptions.HdlcAnnounceRestart</c>.
+    /// </summary>
+    public bool HdlcAnnounceRestart { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets the machines reached through a neighbour: pairs <c>machine:neighbour</c> separated by commas, such as
     /// <c>102:100</c>. Empty for none.
     /// </summary>

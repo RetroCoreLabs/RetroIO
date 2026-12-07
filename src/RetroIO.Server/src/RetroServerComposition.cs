@@ -405,6 +405,7 @@ public static class RetroServerComposition
                     o.HdlcPort = nodeConfig.HdlcPort;
                     o.HdlcMaxLines = nodeConfig.HdlcMaxLines;
                     o.HdlcIdleSeconds = nodeConfig.HdlcIdleSeconds;
+                    o.HdlcAnnounceRestart = nodeConfig.HdlcAnnounceRestart;
                     o.ReachedThrough = nodeConfig.ReachedThrough ?? string.Empty;
                     o.SerialPort = nodeConfig.SerialPort;
                     o.SerialSpeed = nodeConfig.SerialSpeed;

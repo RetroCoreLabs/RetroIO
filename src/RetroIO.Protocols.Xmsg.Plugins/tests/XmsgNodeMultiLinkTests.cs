@@ -49,12 +49,19 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// Both lines are on at once. A client reads a file over the TCP line (the first in the
-        /// sending order) while the serial line is up too, with a second line of the same machine on
-        /// it; then the TCP line closes, the serial line is plugged in again, and a client reads over
-        /// it. One node serves both, so the client keeps one state folder (one machine, one datagram
-        /// sequence).
+        /// Both lines are on. A client reads a file over the TCP line while nothing answers on the serial line yet;
+        /// then the TCP line closes, a client plugs into the serial line and reads over it. One node serves both, so
+        /// the client keeps one state folder (one machine, one datagram sequence).
         /// </summary>
+        /// <remarks>
+        /// The node sends everything to the peer on ONE line, the first that came up, because every line leads to
+        /// the same machine (<see cref="MultiPathLink"/>). Two separate clients on two lines can therefore not both be answered,
+        /// so each client reads while its line is the one the node sends on. Until 2026-12-07 this test kept the
+        /// serial line up with a bare LAPB station that spoke no XMSG while the TCP client read; it passed only
+        /// because the node had sent nothing before both lines were up and the TCP line is first in its list.
+        /// With the restart announcement on by default the node sends on the serial line as soon as it is up, and
+        /// the answers went to the bare station. Both lines up at once is <see cref="OneLineDrops_TheOtherCarriesOn"/>.
+        /// </remarks>
         /// <returns>
         /// The test.
         /// </returns>
@@ -63,30 +70,22 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             string root = NewRoot();
             int tcpPort = FreePort();
-            CrossedStreams first = new CrossedStreams();
-            CrossedStreams second = new CrossedStreams();
-            XmsgNodeService service = NewService(root, tcpPort, first, second);
+            CrossedStreams serial = new CrossedStreams();
+            XmsgNodeService service = NewService(root, tcpPort, serial, null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
 
-                using (CancellationTokenSource stationStop = new CancellationTokenSource())
+                using (IFileSource source = await OpenClientAsync(root, TcpSettings(tcpPort), null))
                 {
-                    Task station = RunLapbStationAsync(new SerialBridgeTransport(first.A), stationStop.Token);
-                    await WaitForLogAsync(service, "LAPB is up to 19999 on serial");
-
-                    using (IFileSource source = await OpenClientAsync(root, TcpSettings(tcpPort), null))
-                    {
-                        await ReadsTheFileAsync(source, "over the TCP line");
-                    }
-
-                    await WaitForLogAsync(service, "LAPB is up to 19999 on tcp from");
-                    stationStop.Cancel();
-                    await station;
+                    await ReadsTheFileAsync(source, "over the TCP line");
                 }
 
-                // The TCP line has closed and the serial line is plugged in again. A client reads over it.
-                using (IFileSource source = await OpenClientAsync(root, SerialSettings(), second))
+                await WaitForLogAsync(service, "LAPB is up to 19999 on tcp from");
+                await WaitForLogAsync(service, "to 19999 closed");
+
+                // The TCP line has closed. A client plugs into the serial line and reads over it.
+                using (IFileSource source = await OpenClientAsync(root, SerialSettings(), serial))
                 {
                     await ReadsTheFileAsync(source, "over the serial line");
                 }

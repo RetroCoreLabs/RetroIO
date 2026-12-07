@@ -449,7 +449,7 @@ public static class ProtocolConfigurationLoader
     /// Works like <see cref="LoadXmsgHubConfiguration"/>: a missing or unreadable file means the defaults (node off), and
     /// an existing file is never overwritten here. The keys XmsgNode:Enabled, XmsgNode:SystemNumber,
     /// XmsgNode:PeerSystemNumber, XmsgNode:EthernetEnabled, XmsgNode:Ethernet, XmsgNode:HdlcTcpEnabled, XmsgNode:HdlcTcpMode,
-    /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort, XmsgNode:HdlcMaxLines, XmsgNode:HdlcIdleSeconds, XmsgNode:ReachedThrough,
+    /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort, XmsgNode:HdlcMaxLines, XmsgNode:HdlcIdleSeconds, XmsgNode:HdlcAnnounceRestart, XmsgNode:ReachedThrough,
     /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:FrameLogEnabled, XmsgNode:FrameLogPath, XmsgNode:FrameLogMaxBytes,
     /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
     /// override the loaded values.
@@ -553,6 +553,10 @@ public static class ProtocolConfigurationLoader
         string? hdlcIdleSeconds = configuration["XmsgNode:HdlcIdleSeconds"];
         if (!string.IsNullOrEmpty(hdlcIdleSeconds) && int.TryParse(hdlcIdleSeconds, out int hdlcIdleSecondsNumber))
             config.HdlcIdleSeconds = hdlcIdleSecondsNumber;
+
+        string? hdlcAnnounce = configuration["XmsgNode:HdlcAnnounceRestart"];
+        if (!string.IsNullOrEmpty(hdlcAnnounce) && bool.TryParse(hdlcAnnounce, out bool hdlcAnnounceOn))
+            config.HdlcAnnounceRestart = hdlcAnnounceOn;
 
         string? reachedThrough = configuration["XmsgNode:ReachedThrough"];
         if (reachedThrough != null)

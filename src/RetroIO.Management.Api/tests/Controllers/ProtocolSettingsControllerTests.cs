@@ -278,6 +278,7 @@ public class ProtocolSettingsControllerTests
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         Assert.That(settings.HdlcMaxLines, Is.EqualTo(16), "default lines");
         Assert.That(settings.HdlcIdleSeconds, Is.EqualTo(60), "default seconds");
+        Assert.That(settings.HdlcAnnounceRestart, Is.True, "announcement on by default");
 
         settings.Enabled = true;
         settings.SystemNumber = 19998;
@@ -292,10 +293,12 @@ public class ProtocolSettingsControllerTests
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "too many seconds");
 
         settings.HdlcIdleSeconds = 30;
+        settings.HdlcAnnounceRestart = false;
         Assert.That(controller.PutSettings(settings).Result, Is.Not.InstanceOf<BadRequestObjectResult>(), "in range");
         XmsgNodeSettingsDto back = Data(controller.GetSettings());
         Assert.That(back.HdlcMaxLines, Is.EqualTo(4));
         Assert.That(back.HdlcIdleSeconds, Is.EqualTo(30));
+        Assert.That(back.HdlcAnnounceRestart, Is.False, "switched off and stored");
     }
 
     /// <summary>

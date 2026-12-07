@@ -468,6 +468,23 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
             // announce persuades the peer to do the same is the open half of task #28, and that
             // cannot be read off the wire - so record what we threw away.
             ushort discarded = _store.LoadNextFlags1(remoteNode);
+
+            // A link WE opened that has not heard the peer yet (OpenLink, no seed) holds nothing learned
+            // from the peer, so nothing in it can be stale: keep it, zeroed, or a client that speaks
+            // first is stranded. Measured 2026-12-07: both ends of an HDLC line announce when LAPB comes
+            // up; the COSMOS client opened its link, the node's announcement then dropped it, and the
+            // client's first job failed "No XMSG link to node 102 (no seed learned)" - the node is a
+            // server and never addresses the client first, so nothing rebuilt it (XmsgNodeHdlcTests).
+            if (_links.TryGetValue(remoteNode, out XmsgLink? unheard) && !unheard.SeedKnown)
+            {
+                _store.SaveNextFlags1(remoteNode, 0x0000);
+                unheard.NextFlags1 = 0x0000;
+                _pendingAccepts.Remove(remoteNode);
+                Log?.Invoke(
+                    $"[seq] node {remoteNode}: RESET to 0x0000 (was 0x{discarded:X4}); link KEPT (opened by us, no seed learned yet)");
+                return;
+            }
+
             Log?.Invoke(
                 $"[seq] node {remoteNode}: RESET to 0x0000 (was 0x{discarded:X4}); in-memory link dropped");
 

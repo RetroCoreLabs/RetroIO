@@ -198,6 +198,12 @@ public class XmsgNodeSettingsDto
     public int HdlcIdleSeconds { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the node announces its restart when an HDLC line comes up.
+    /// </summary>
+    [System.ComponentModel.Description("When on, the node sends the XMSG restart announcement and counts its own messages from 0 again each time the link on an HDLC line comes up. Without it a node that lost its saved counters is not answered by the machine on the line. On by default. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public bool? HdlcAnnounceRestart { get; set; }
+
+    /// <summary>
     /// Gets or sets the machines reached through a neighbour.
     /// </summary>
     [System.ComponentModel.Description("Machines reached through a neighbour, as machine:neighbour pairs separated by commas, such as 102:100 (machine 102 is reached through machine 100, which passes the datagrams on). Empty for none. Left out (null) when saving keeps the stored value.")]
