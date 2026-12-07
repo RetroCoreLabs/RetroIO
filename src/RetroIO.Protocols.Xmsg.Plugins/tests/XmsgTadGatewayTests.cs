@@ -22,6 +22,34 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
     public class XmsgTadGatewayTests
     {
         [Fact]
+        public void TwoUsers_OnOneMachine_GetTheirOwnPorts_AndClosingOneKeepsTheOther()
+        {
+            XmsgServerHost node = new XmsgServerHost(19999);
+            Assert.True(node.OpenLink(100));
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            GatewaySession a = gateway.Open(100, "ronny");
+            GatewaySession b = gateway.Open(100, "guest");
+
+            IReadOnlyList<XmsgFrame> sent = gateway.DrainPending(node);
+            Assert.Equal(2, gateway.SessionCount);
+            ushort first = sent[0].SubHeader!.SourcePort;
+            ushort second = sent[sent.Count - 1].SubHeader!.SourcePort;
+            Assert.NotEqual(first, second);
+            Assert.True(gateway.OwnsPort(first));
+            Assert.True(gateway.OwnsPort(second));
+
+            // Each frame carries the node's own number, one counter for the machine: never the same twice.
+            Assert.NotEqual(sent[0].Header.Flags1, sent[sent.Count - 1].Header.Flags1);
+
+            a.Close();
+            gateway.DrainPending(node);
+            Assert.False(gateway.OwnsPort(first));
+            Assert.True(gateway.OwnsPort(second));
+            Assert.Equal(1, gateway.SessionCount);
+            Assert.False(b.Completion.IsCompleted);
+        }
+
+        [Fact]
         public async Task NoLink_SaysSoAndEndsTheSession()
         {
             XmsgServerHost node = new XmsgServerHost(19999);
