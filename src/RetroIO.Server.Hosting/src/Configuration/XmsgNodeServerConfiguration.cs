@@ -171,6 +171,22 @@ public sealed class XmsgNodeServerConfiguration
     public int ProgramPort { get; set; } = 5011;
 
     /// <summary>
+    /// Gets or sets the telnet port of the login console, where a RetroServer user logs in and reaches the
+    /// SINTRAN machines. 0, the default, means no console.
+    /// </summary>
+    public int ConsolePort { get; set; }
+
+    /// <summary>
+    /// Gets or sets the address the login console listens on. Default <c>127.0.0.1</c>, this machine only.
+    /// </summary>
+    public string ConsoleBindAddress { get; set; } = "127.0.0.1";
+
+    /// <summary>
+    /// Gets or sets how many console users may be connected at once. Default 8.
+    /// </summary>
+    public int ConsoleMaxUsers { get; set; } = 8;
+
+    /// <summary>
     /// Gets or sets the secret every connecting program must send (in its own config file), or null or empty for
     /// insecure mode, where any program that reaches the port may connect. When set it is always checked, also for a
     /// program on the same machine (Ronny, 2026-11-10).

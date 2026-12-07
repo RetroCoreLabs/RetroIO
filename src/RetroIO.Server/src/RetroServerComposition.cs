@@ -419,6 +419,17 @@ public static class RetroServerComposition
                     o.PluginPort = nodeConfig.ProgramPort;
                     o.ProgramToken = nodeConfig.ProgramToken;
 
+                    // The login console checks RetroServer's own users; with no user store it is not started.
+                    o.ConsolePort = nodeConfig.ConsolePort;
+                    o.ConsoleBindAddress = nodeConfig.ConsoleBindAddress;
+                    o.ConsoleMaxUsers = nodeConfig.ConsoleMaxUsers;
+                    RetroIO.Identity.IRetroIDP? consoleUsers = FindInstance<RetroIO.Identity.IRetroIDP>(services);
+                    if (consoleUsers != null)
+                    {
+                        o.ConsoleLogin = (string user, string password) =>
+                            consoleUsers.VerifyPasswordAsync(user, password).AsTask().GetAwaiter().GetResult();
+                    }
+
                     // A level name that is not one of RetroServer's own is reported and the default kept,
                     // never guessed at.
                     Microsoft.Extensions.Logging.LogLevel programLevel;
