@@ -1,8 +1,39 @@
 # Plan: outstanding work only
 
-Next: item 2 (RetroCommander's job from Ronny, 2026-11-29). The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
+Next: Phase 1, the tests that fail now and then.
+
+The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
+
+## Who does what (two sessions work in this repository, 2026-12-07)
+
+- **Storage and file servers session:** the storage layer, user folders and rights, Econet, TNFS,
+  COSMOS file reading and writing (client and file server), disc image formats, and the management
+  endpoints for those. Its plan is this file.
+- **XMSG session:** the XMSG kernel and node, TAD, X.25, HDLC and LAPB lines, and the connect-to
+  gateway. Its plan is `src/docs/PLAN-XMSG-X25.md` in the RetroServer repository.
+- Both edit `BUGS.md` and this file: change only your own rows. Never commit, stash or revert the
+  other session's uncommitted files.
+
+## Order of work
+
+1. **Phase 1: keep main green.** The tests that fail now and then, fixed at the cause (rows in
+   BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder`, the
+   blank image "file still open" test, the OS-9 Toolshed write test, the two-adapter Ethernet
+   broadcast test, the NAT resend test.
+2. **Phase 2: server security, what is left (item 3 below).** A rights change through the
+   management API reaching the running file server without a restart; a secure pack showing all of
+   an image's users. Needs a machine: the write-protect refusal code, what a system user may
+   override.
+3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C), watched on
+   D100's console through RetroTerm; the cause of the XMSG crash of 2026-12-01.
+4. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
+   machine; the NDFS header bits and type codes (need a source); the Econet folder-or-file defect
+   (needs a real Acorn server's reply).
+5. **Phase 5: a package for RetroServer and RetroCommander,** once the uncommitted Ckd and
+   Compression work in the tree is committed by its owner (a package now would publish it).
+6. **Parked:** CP/M 3 passwords (item 1c), the open Dragon and DECB rows in BUGS.md.
 
 ## RetroCore (the sibling RetroCore repository)
 
@@ -29,10 +60,8 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    change them. Tell RetroCommander when each part is pushed.
    - The shape is agreed and written down in `RetroIO.Storage.Core/FILE-SOURCES.md`, which also
      says what is built. Its "Order of work" is the order of the parts below.
-   - **2i. Econet: attributes and one red test.** Saving, deleting, renaming and folders are done
-     (2026-11-29, 0b9cec1 and 576adcc, tested against RetroIO's own server). Left: changing a
-     file's attributes (Set object info, function 19) and the folder-or-file defect in BUGS.md,
-     which needs a real Acorn file server's Examine reply before it is fixed.
+   - **2i. Econet: one red test.** Left: the folder-or-file defect in BUGS.md, which needs a real
+     Acorn file server's Examine reply before it is fixed.
    - **2c. COSMOS source, what is left**: the Ethernet link types and HDLC on a serial port
      (2026-11-30, tested over a crossed in-memory cable against RetroIO's own file server), and
      Ethernet straight on a network adapter through Npcap (2026-11-30: two handles on the
