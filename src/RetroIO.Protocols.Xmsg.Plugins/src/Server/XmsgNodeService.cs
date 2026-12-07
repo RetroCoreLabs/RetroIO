@@ -411,6 +411,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return;
             }
 
+            // The login console, when it is switched on (a port) and has a way to check passwords.
+            using CancellationTokenSource consoleStop = new CancellationTokenSource();
+            Task consoleTask = StartConsole(self, consoleStop.Token);
+
             // The HDLC lines run on their own loops until the node stops; their own token, so they
             // stop only after the TAD users have been logged out over them.
             using CancellationTokenSource linesStop = new CancellationTokenSource();
@@ -505,6 +509,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     await XmsgNodeShutdown.WaitForEthernetQueueAsync(ethernet, ShutdownGrace, Log);
                 }
 
+                consoleStop.Cancel();
+                await consoleTask;
+
                 _machines = null;
                 linesStop.Cancel();
                 await Task.WhenAll(tcpTask, serialTask, listenerTask);
@@ -513,6 +520,62 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 await web.StopAsync(CancellationToken.None);
                 await web.DisposeAsync();
                 Telemetry.Log(LogLevel.Information, $"XMSG node {self} stopped.");
+            }
+        }
+
+        /// <summary>
+        /// Starts the login console when <see cref="XmsgNodeServiceOptions.ConsolePort"/> is set and a
+        /// login check is given; otherwise does nothing.
+        /// </summary>
+        /// <param name="self">
+        /// This node's system number.
+        /// </param>
+        /// <param name="token">
+        /// Stops the console.
+        /// </param>
+        /// <returns>
+        /// A task that completes when the console has stopped (at once when it was not started).
+        /// </returns>
+        private Task StartConsole(ushort self, CancellationToken token)
+        {
+            if (_options.ConsolePort == 0)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (_options.ConsoleLogin == null)
+            {
+                Telemetry.Log(LogLevel.Error,
+                    "XMSG node: the console is not started - it has no way to check passwords.",
+                    new KeyValuePair<string, string>("system", self.ToString()));
+                return Task.CompletedTask;
+            }
+
+            XmsgConsole console = new XmsgConsole(self, _options.ConsoleLogin, Routes, () => DateTime.Now);
+            RetroIO.Protocols.Telnet.TelnetListener listener = new RetroIO.Protocols.Telnet.TelnetListener(
+                IPAddress.Parse(_options.ConsoleBindAddress), _options.ConsolePort, console.RunAsync, _options.ConsoleMaxUsers);
+            try
+            {
+                listener.Start();
+            }
+            catch (InvalidOperationException ex)
+            {
+                listener.Dispose();
+                Telemetry.Log(LogLevel.Error, ex, "XMSG node: the console could not be started.",
+                    new KeyValuePair<string, string>("address", _options.ConsoleBindAddress + ":" + _options.ConsolePort));
+                return Task.CompletedTask;
+            }
+
+            Telemetry.Log(LogLevel.Information,
+                $"XMSG node {self}: console on telnet {_options.ConsoleBindAddress}:{_options.ConsolePort}.");
+            return RunConsoleAsync(listener, token);
+        }
+
+        private static async Task RunConsoleAsync(RetroIO.Protocols.Telnet.TelnetListener listener, CancellationToken token)
+        {
+            using (listener)
+            {
+                await listener.RunAsync(token);
             }
         }
 

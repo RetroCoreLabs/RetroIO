@@ -184,6 +184,27 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public int PluginPort { get; set; } = 5011;
 
         /// <summary>
+        /// Gets or sets the TCP port of the login console (telnet); 0, the default, means no console.
+        /// </summary>
+        public int ConsolePort { get; set; }
+
+        /// <summary>
+        /// Gets or sets the address the login console listens on; this machine only by default.
+        /// </summary>
+        public string ConsoleBindAddress { get; set; } = "127.0.0.1";
+
+        /// <summary>
+        /// Gets or sets how many console users may be connected at once.
+        /// </summary>
+        public int ConsoleMaxUsers { get; set; } = 8;
+
+        /// <summary>
+        /// Gets or sets how the console checks a user name and password (RetroServer's users). Without
+        /// it the console is not started, whatever <see cref="ConsolePort"/> says.
+        /// </summary>
+        public XmsgConsole.LoginCheck? ConsoleLogin { get; set; }
+
+        /// <summary>
         /// Gets or sets the secret every program must send when it connects, or null or empty for
         /// none (insecure mode). When set it is always checked, also on 127.0.0.1.
         /// </summary>
