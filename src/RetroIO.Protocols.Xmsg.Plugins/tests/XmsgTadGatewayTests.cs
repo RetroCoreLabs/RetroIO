@@ -50,6 +50,37 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         [Fact]
+        public void AMachineOnARoute_ThatHasNotSpokenYet_GetsALinkAndTheConnect()
+        {
+            XmsgServerHost node = new XmsgServerHost(19999);
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            gateway.OpenLink = (ushort machine) =>
+            {
+                node.OpenLink(machine);
+                return true;
+            };
+
+            gateway.Open(102, "ronny");
+            IReadOnlyList<XmsgFrame> connect = gateway.DrainPending(node);
+            Assert.NotEmpty(connect);
+            Assert.Equal(102, connect[0].Header.DestinationNode);
+            Assert.Equal(1, gateway.SessionCount);
+        }
+
+        [Fact]
+        public async Task AMachineOnNoRoute_IsToldPlainly_AndNothingIsSent()
+        {
+            XmsgServerHost node = new XmsgServerHost(19999);
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            gateway.OpenLink = (ushort machine) => false;
+
+            GatewaySession s = gateway.Open(5, "ronny");
+            Assert.Empty(gateway.DrainPending(node));
+            Assert.Contains("No route to machine 5", await s.Output.Reader.ReadAsync());
+            Assert.Equal(0, gateway.SessionCount);
+        }
+
+        [Fact]
         public async Task NoLink_SaysSoAndEndsTheSession()
         {
             XmsgServerHost node = new XmsgServerHost(19999);

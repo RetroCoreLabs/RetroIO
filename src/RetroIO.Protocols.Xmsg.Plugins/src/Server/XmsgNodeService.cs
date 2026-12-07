@@ -341,6 +341,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 ExtraServers = new IXmsgServer[] { bridge, gateway },
             });
 
+            // The console opens the link to a machine on the route table before its first frame, so it
+            // can reach a machine that has not addressed us yet; called on this loop (DrainPending).
+            gateway.OpenLink = (ushort machine) =>
+            {
+                XmsgNodeRoute[] known = Routes();
+                for (int i = 0; i < known.Length; i++)
+                {
+                    if (known[i].System == machine)
+                    {
+                        node.Host.ServerHost.OpenLink(machine);
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+
             // The programs' ports are drawn by the bridge's kernel, the sessions' by the node.
             bridge.Kernel.PortWordTaken = node.Host.ServerHost.OwnsPort;
 

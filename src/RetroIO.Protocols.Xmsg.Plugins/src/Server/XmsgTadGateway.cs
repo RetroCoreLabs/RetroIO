@@ -60,6 +60,28 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             _self = self;
         }
 
+        /// <summary>
+        /// Opens the node's link to a machine so we can speak first.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine's system number.
+        /// </param>
+        /// <returns>
+        /// False when the node has no route to the machine; then nothing is sent.
+        /// </returns>
+        public delegate bool LinkOpener(ushort machine);
+
+        /// <summary>
+        /// Gets or sets how a session's link is opened before its first frame, called on the node's
+        /// thread. Null means only machines that have already sent us something can be reached.
+        /// </summary>
+        /// <remarks>
+        /// A machine we have not heard from has no link yet, and the node cannot build a frame for it.
+        /// Opening the link first is how a file client speaks first too (Hosting <c>CosmosLink</c>);
+        /// nothing on the wire depends on the seed the link learns later (XmsgServerHost.OpenLink).
+        /// </remarks>
+        public LinkOpener? OpenLink { get; set; }
+
         /// <inheritdoc/>
         public string Name => "(console gateway)";
 
@@ -165,8 +187,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
         private IReadOnlyList<XmsgFrame> Start(GatewaySession session, IXmsgServerTransport transport)
         {
-            ushort port = transport.AllocateSessionPort();
             ushort machine = session.Machine;
+            if (OpenLink != null && !OpenLink(machine))
+            {
+                session.Output.Writer.TryWrite("No route to machine "
+                    + machine.ToString(CultureInfo.InvariantCulture) + ". Type systems for the machines this node can reach.\n");
+                session.Output.Writer.TryComplete();
+                return Array.Empty<XmsgFrame>();
+            }
+
+            ushort port = transport.AllocateSessionPort();
 
             // The seed is not used inside a node: the node builds every frame.
             TadAskerSession asker = new TadAskerSession(_self, machine, port, seed: 0,

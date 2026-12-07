@@ -225,10 +225,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 Client c = new Client(stream);
                 await LogInAsync(c);
 
-                // No line to machine 5: only the node's own loop, draining the gateway, can say so.
+                // Machine 5 is on no route: only the node's own loop, draining the gateway, can say so.
                 await c.SendAsync("connect 5");
                 string text = await c.ExpectAsync("The session has ended.");
-                Assert.Contains("Cannot reach machine 5", text);
+                Assert.Contains("No route to machine 5", text);
             });
         }
 
