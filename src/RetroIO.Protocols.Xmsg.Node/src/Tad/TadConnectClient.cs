@@ -37,6 +37,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         private const uint TerminalDataControlService = (uint)XmcsmService.TerminalData; // DC/TAD terminal data
         private const uint IamControlService = 0x00480000u; // 7WHO / 7IAM control word 0x0048 (records 3618, 3653)
 
+        // Set when the client runs inside a node, which then builds every frame (UseNodeFrames).
+        private NodeFrameBuilder? _nodeFrames;
+
         private readonly ushort _clientNode;
         private readonly ushort _serverNode;
         private readonly ushort _clientPort;
@@ -70,6 +73,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         public TadConnectClient(ushort clientNode, ushort serverNode, ushort clientPort, byte seed, IResponderSequenceStore? sequenceStore = null)
         {
             _clientNode = clientNode;
+            _nodeFrames = null;
             _serverNode = serverNode;
             _clientPort = clientPort;
             _seed = seed;
@@ -93,6 +97,46 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// Gets the per-session ACK channel (connect-channel + 4) the asker acks host frames on.
         /// </summary>
         public SintranProtocolId AckChannel { get; }
+
+        /// <summary>
+        /// Builds one frame the way the node that hosts this client numbers and stamps its frames.
+        /// </summary>
+        /// <param name="controlService">
+        /// The 32-bit control service (XMCSM word and the body's first bytes).
+        /// </param>
+        /// <param name="frameFlags">
+        /// The sub-header frame flags.
+        /// </param>
+        /// <param name="role">
+        /// The sub-header role byte.
+        /// </param>
+        /// <param name="sourcePort">
+        /// Our port.
+        /// </param>
+        /// <param name="destinationPort">
+        /// The host's port.
+        /// </param>
+        /// <param name="payload">
+        /// The letter body or TAD chain.
+        /// </param>
+        /// <returns>
+        /// The frame, numbered by the node.
+        /// </returns>
+        public delegate XmsgFrame NodeFrameBuilder(
+            uint controlService, byte frameFlags, byte role, ushort sourcePort, ushort destinationPort, byte[] payload);
+
+        /// <summary>
+        /// Hands frame building to the node this client runs inside: from now on the node numbers every
+        /// frame, and this client's own counter and seed are not used.
+        /// </summary>
+        /// <param name="builder">
+        /// The node's frame builder.
+        /// </param>
+        public void UseNodeFrames(NodeFrameBuilder builder)
+        {
+            ArgumentNullException.ThrowIfNull(builder);
+            _nodeFrames = builder;
+        }
 
         /// <summary>
         /// Gets the initial per-direction ACK counter (connect-counter + 0x0A) for the session.
@@ -474,6 +518,13 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             uint controlService, byte frameFlags, byte role,
             ushort sourcePort, ushort destinationPort, byte[] payload)
         {
+            // Inside a node the node numbers and stamps every frame: one counter per machine, so two
+            // senders to the same machine never repeat a number (UseNodeFrames).
+            if (_nodeFrames != null)
+            {
+                return _nodeFrames(controlService, frameFlags, role, sourcePort, destinationPort, payload);
+            }
+
             // On data frames the SINTRAN Flags2 frame-class IS the top 16 bits of the XMCSM word
             // (VERIFIED empirically, 601/601 data frames). Derive it here so it is never a separate
             // hand-entered value. See XMSG-PROTOCOL.md section 18.4.

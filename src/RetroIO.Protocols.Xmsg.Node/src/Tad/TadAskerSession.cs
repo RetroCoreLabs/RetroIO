@@ -50,6 +50,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
 
         private bool _terminalSetupSent;
 
+        // True when the session runs inside a node (RunInsideNode).
+        private bool _insideNode;
+
         /// <summary>
         /// The largest BDAT payload (the TAD length byte).
         /// </summary>
@@ -198,6 +201,19 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         public int WhoAnswerCount { get; private set; }
 
         /// <summary>
+        /// Runs this session inside a node: the node builds and numbers every frame and acknowledges
+        /// the host's datagrams itself, so this session sends no acknowledgement of its own.
+        /// </summary>
+        /// <param name="builder">
+        /// The node's frame builder.
+        /// </param>
+        public void RunInsideNode(TadConnectClient.NodeFrameBuilder builder)
+        {
+            _client.UseNodeFrames(builder);
+            _insideNode = true;
+        }
+
+        /// <summary>
         /// Starts the session: the connect letter to the host's port 0.
         /// </summary>
         /// <returns>
@@ -242,8 +258,13 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
 
             _client.NoteServerFrame(frame);
 
-            // Ack every host data frame (spec 22.5), then render and drive.
-            outgoing.Add(_ackReceiver.ReceiveDataFrame(frame, _ackChannel));
+            // Ack every host data frame (spec 22.5), then render and drive. Inside a node the node
+            // acknowledges every datagram to a port it owns (Hosting ClientPortOwner remarks, measured on
+            // D100 2026-11-29), so a second acknowledgement from here would be one too many.
+            if (!_insideNode)
+            {
+                outgoing.Add(_ackReceiver.ReceiveDataFrame(frame, _ackChannel));
+            }
 
             if (HasOpcode(frame, TadOp.Who))
             {
