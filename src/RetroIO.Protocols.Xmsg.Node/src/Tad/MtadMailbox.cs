@@ -123,6 +123,16 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         public const int TerminalNumber = 17;
 
         /// <summary>
+        /// MBPFL (octal 26): parity flag - 1 tells the card to clear bit 7 of output characters, 0 not.
+        /// </summary>
+        /// <remarks>
+        /// READ 2026-12-07 in MTMMO (MP-P2-TERM-DRIV.NPL line 2784): set to 1 when MTMASK is 177 (7-bit
+        /// terminal), else 0, each time SINTRAN moves an ND-500 message into the output buffer. Its value
+        /// was not read on the live mailbox.
+        /// </remarks>
+        public const int ParityFlag = 22;
+
+        /// <summary>
         /// 5MTCN (1): request = connect.
         /// </summary>
         public const int RequestConnect = 1;

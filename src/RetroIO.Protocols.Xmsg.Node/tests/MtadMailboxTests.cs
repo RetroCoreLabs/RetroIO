@@ -36,6 +36,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         [InlineData(nameof(MtadMailbox.OutputWrite), MtadMailbox.OutputWrite, "13")]
         [InlineData(nameof(MtadMailbox.OutputMax), MtadMailbox.OutputMax, "14")]
         [InlineData(nameof(MtadMailbox.SessionIdBlock), MtadMailbox.SessionIdBlock, "15")]
+        [InlineData(nameof(MtadMailbox.ParityFlag), MtadMailbox.ParityFlag, "26")]
         [InlineData(nameof(MtadMailbox.TerminalNumber), MtadMailbox.TerminalNumber, "21")]
         [InlineData(nameof(MtadMailbox.RequestConnect), MtadMailbox.RequestConnect, "1")]
         [InlineData(nameof(MtadMailbox.RequestDisconnect), MtadMailbox.RequestDisconnect, "2")]
