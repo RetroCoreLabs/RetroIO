@@ -32,7 +32,16 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// characters are ANDed with 177 or 377 octal depending on the terminal's 8-bit setting.
     /// </para>
     /// <para>
-    /// NOT known yet: the run-time values of the buffer start and size (SINTRAN variables), which of
+    /// MEASURED 2026-12-07 on the TCP/IP machine (SINTRAN VSX/500 M), a live telnet session on terminal 1029:
+    /// the output datafield's MTMBPH = 2141 octal (physical page), so @LOOK-AT PHYSICAL at 4302000 octal read
+    /// the mailbox. Word 0 = 062267 (the input datafield), word 1 = 062302, request and answer 0, input buffer
+    /// at word 40 octal, size 100 octal bytes, pointers 12/12; output buffer at word 100 octal, size 600 octal
+    /// bytes, pointers 361/361; word 21 = 2005 octal = terminal 1029. The input buffer held
+    /// 1B 1B 53 59 53 54 45 4D 0D 0D (ESC ESC SYSTEM CR CR), exactly what was typed: pointers are byte
+    /// indices and bytes are packed high byte first. Word 4 held 5; its meaning is NOT known.
+    /// </para>
+    /// <para>
+    /// NOT known yet: whether other machines use the same buffer sizes, the run-time values of the buffer start and size (SINTRAN variables), which of
     /// <see cref="Request"/> and <see cref="Response"/> carries the answer code, what the words cleared
     /// with <see cref="SessionIdBlock"/> hold, and which SINTRAN version the source is (the K03 symbol
     /// table does not list these names). No code in RetroIO uses this layout yet.
