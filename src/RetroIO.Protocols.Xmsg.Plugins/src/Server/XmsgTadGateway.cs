@@ -1,0 +1,291 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+
+using RetroIO.Protocols.Xmsg.Node;
+using RetroIO.Protocols.Xmsg.Node.Services;
+using RetroIO.Protocols.Xmsg.Node.Tad;
+
+namespace RetroIO.Protocols.Xmsg.Plugins.Server
+{
+    /// <summary>
+    /// The console's way onto SINTRAN machines: one terminal session (a TAD asker) per console user,
+    /// running inside the node.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is registered with the node like a server. <see cref="OwnsPort"/> claims each session's port,
+    /// so the node acknowledges the machine's datagrams and hands them to <see cref="Handle"/>; what a
+    /// console user does (connect, type a line, leave) is queued from the console's own thread and sent
+    /// by <see cref="DrainPending"/> on the node's thread, the one thread that touches the node.
+    /// </para>
+    /// <para>
+    /// Every frame is built and numbered by the node (<see cref="TadAskerSession.RunInsideNode"/>): the
+    /// node keeps one frame counter per machine, and a second counter would repeat numbers the machine
+    /// drops in silence.
+    /// </para>
+    /// <para>
+    /// NOT handled yet: the machine ending the session on its own (nothing in the asker reports it), and
+    /// a machine reached through a neighbour (frames are addressed to the machine itself).
+    /// </para>
+    /// </remarks>
+    public sealed class XmsgTadGateway : IXmsgServer
+    {
+        private readonly ushort _self;
+        private readonly ConcurrentQueue<Request> _requests = new ConcurrentQueue<Request>();
+        private readonly Dictionary<ushort, GatewaySession> _byPort = new Dictionary<ushort, GatewaySession>();
+
+        // Read from the console's thread for the session count, written on the node's thread.
+        private int _count;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="XmsgTadGateway"/> class.
+        /// </summary>
+        /// <param name="self">
+        /// This node's system number.
+        /// </param>
+        public XmsgTadGateway(ushort self)
+        {
+            _self = self;
+        }
+
+        /// <inheritdoc/>
+        public string Name => "(console gateway)";
+
+        /// <inheritdoc/>
+        public int LogicalPort => 0;
+
+        /// <inheritdoc/>
+        public ushort WirePort => 0;
+
+        /// <inheritdoc/>
+        public int SessionCount => Volatile.Read(ref _count);
+
+        /// <inheritdoc/>
+        public int SessionCapacity => 0;
+
+        /// <inheritdoc/>
+        public bool AdvancesOutputOnAck => false;
+
+        /// <summary>
+        /// Opens a terminal session to a SINTRAN machine for a console user. Safe from any thread.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine's system number.
+        /// </param>
+        /// <param name="userName">
+        /// The console user, sent to the machine as the user on our side (at most 16 characters).
+        /// </param>
+        /// <returns>
+        /// The session; its text arrives on <see cref="GatewaySession.Output"/>.
+        /// </returns>
+        public GatewaySession Open(ushort machine, string userName)
+        {
+            GatewaySession session = new GatewaySession(this, machine, userName);
+            _requests.Enqueue(new Request(session, RequestKind.Open, string.Empty));
+            return session;
+        }
+
+        /// <inheritdoc/>
+        public bool OwnsPort(ushort port)
+        {
+            return port != 0 && _byPort.ContainsKey(port);
+        }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<XmsgFrame> Handle(XmsgFrame incoming, IXmsgServerTransport transport)
+        {
+            GatewaySession? session;
+            if (incoming.SubHeader == null || !_byPort.TryGetValue(incoming.SubHeader.DestinationPort, out session)
+                || session.Asker == null)
+            {
+                return Array.Empty<XmsgFrame>();
+            }
+
+            return session.Asker.OnReceive(incoming);
+        }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<XmsgFrame> DrainPending(IXmsgServerTransport transport)
+        {
+            List<XmsgFrame>? outgoing = null;
+            Request request;
+            while (_requests.TryDequeue(out request))
+            {
+                IReadOnlyList<XmsgFrame> frames = Carry(request, transport);
+                if (frames.Count > 0)
+                {
+                    outgoing ??= new List<XmsgFrame>();
+                    outgoing.AddRange(frames);
+                }
+            }
+
+            return outgoing != null ? outgoing : (IReadOnlyList<XmsgFrame>)Array.Empty<XmsgFrame>();
+        }
+
+        /// <inheritdoc/>
+        public void NotifyAck(ushort remoteNode, ushort ackedFlags1)
+        {
+            // Nothing waits on acknowledgements here.
+        }
+
+        private IReadOnlyList<XmsgFrame> Carry(Request request, IXmsgServerTransport transport)
+        {
+            GatewaySession session = request.Session;
+            switch (request.Kind)
+            {
+                case RequestKind.Open:
+                    return Start(session, transport);
+                case RequestKind.Line:
+                    return session.Asker != null ? session.Asker.SendLine(request.Text) : Array.Empty<XmsgFrame>();
+                default:
+                    if (session.Asker == null)
+                    {
+                        return Array.Empty<XmsgFrame>();
+                    }
+
+                    IReadOnlyList<XmsgFrame> goodbye = session.Asker.Hangup();
+                    _byPort.Remove(session.Port);
+                    Volatile.Write(ref _count, _byPort.Count);
+                    session.Output.Writer.TryComplete();
+                    return goodbye;
+            }
+        }
+
+        private IReadOnlyList<XmsgFrame> Start(GatewaySession session, IXmsgServerTransport transport)
+        {
+            ushort port = transport.AllocateSessionPort();
+            ushort machine = session.Machine;
+
+            // The seed is not used inside a node: the node builds every frame.
+            TadAskerSession asker = new TadAskerSession(_self, machine, port, seed: 0,
+                "D" + machine.ToString(CultureInfo.InvariantCulture));
+            asker.RunInsideNode((uint service, byte flags, byte role, ushort from, ushort to, byte[] payload) =>
+                transport.BuildDatagram(machine, machine, to, from, service, flags, role, payload, XmsgAnsweredFlags1.None));
+            asker.UserName = session.UserName;
+            asker.TerminalText += (string text) => session.Output.Writer.TryWrite(text);
+
+            IReadOnlyList<XmsgFrame> connect;
+            try
+            {
+                connect = asker.Start();
+            }
+            catch (InvalidOperationException ex)
+            {
+                // The node has no link to that machine; it says so when asked to build the frame.
+                session.Output.Writer.TryWrite("Cannot reach machine "
+                    + machine.ToString(CultureInfo.InvariantCulture) + ": " + ex.Message + "\n");
+                session.Output.Writer.TryComplete();
+                return Array.Empty<XmsgFrame>();
+            }
+
+            session.Asker = asker;
+            session.Port = port;
+            _byPort[port] = session;
+            Volatile.Write(ref _count, _byPort.Count);
+            return connect;
+        }
+
+        internal void Enqueue(GatewaySession session, RequestKind kind, string text)
+        {
+            _requests.Enqueue(new Request(session, kind, text));
+        }
+
+        internal enum RequestKind
+        {
+            Open,
+            Line,
+            Close,
+        }
+
+        // One thing a console user did, waiting for the node's thread.
+        private readonly struct Request
+        {
+            public Request(GatewaySession session, RequestKind kind, string text)
+            {
+                Session = session;
+                Kind = kind;
+                Text = text;
+            }
+
+            public GatewaySession Session { get; }
+
+            public RequestKind Kind { get; }
+
+            public string Text { get; }
+        }
+    }
+
+    /// <summary>
+    /// One console user's terminal session on a SINTRAN machine.
+    /// </summary>
+    public sealed class GatewaySession
+    {
+        private readonly XmsgTadGateway _gateway;
+
+        internal GatewaySession(XmsgTadGateway gateway, ushort machine, string userName)
+        {
+            _gateway = gateway;
+            Machine = machine;
+            UserName = userName;
+        }
+
+        /// <summary>
+        /// Gets the machine's system number.
+        /// </summary>
+        public ushort Machine { get; }
+
+        /// <summary>
+        /// Gets the console user.
+        /// </summary>
+        public string UserName { get; }
+
+        /// <summary>
+        /// Gets the machine's terminal text; the channel completes when the session is closed.
+        /// </summary>
+        public Channel<string> Output { get; } = Channel.CreateUnbounded<string>(
+            new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+
+        internal TadAskerSession? Asker { get; set; }
+
+        internal ushort Port { get; set; }
+
+        /// <summary>
+        /// Sends a typed line to the machine. Safe from any thread.
+        /// </summary>
+        /// <param name="line">
+        /// The line, without its line end.
+        /// </param>
+        public void SendLine(string line)
+        {
+            _gateway.Enqueue(this, XmsgTadGateway.RequestKind.Line, line);
+        }
+
+        /// <summary>
+        /// Logs the session out on the machine and closes it. Safe from any thread.
+        /// </summary>
+        public void Close()
+        {
+            _gateway.Enqueue(this, XmsgTadGateway.RequestKind.Close, string.Empty);
+        }
+
+        /// <summary>
+        /// Waits until the session's text channel is closed.
+        /// </summary>
+        /// <returns>
+        /// A task that completes when the session has ended.
+        /// </returns>
+        public Task Completion => Output.Reader.Completion;
+    }
+}
