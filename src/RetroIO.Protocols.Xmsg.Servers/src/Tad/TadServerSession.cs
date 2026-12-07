@@ -100,9 +100,13 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         public ushort SessionWirePort { get; }
 
         /// <summary>
-        /// Gets the TAD number (ttyN) for this session.
+        /// Gets or sets the TAD number (ttyN) for this session.
         /// </summary>
-        public int TadNumber { get; }
+        /// <remarks>
+        /// Set at the connect letter to the lowest free number; a full-form connect request that asks
+        /// for one particular free TAD moves the session to that number before the port assignment.
+        /// </remarks>
+        public int TadNumber { get; set; }
 
         /// <summary>
         /// Gets or sets the current login phase.

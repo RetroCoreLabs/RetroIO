@@ -177,6 +177,51 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         }
 
         /// <summary>
+        /// Builds the session-setup frame in the FULL 7CORQ form, which asks for one particular TAD.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The 18-byte chain TADADM's code tests for (READ 2026-12-07, version K, NDInsight
+        /// SINTRAN/TAD/TADADM-CARVE.md section 5a2):
+        /// </para>
+        /// <c>06 00 | 1B 00 | 1C 01 type | 00 | 0B 02 lun(2) | 11 02 pass(2) | FF 00</c>
+        /// <para>
+        /// The 00 after the 7BADT byte is a fill byte so 7LUN starts on an even offset. No real caller
+        /// sending this form has been captured yet.
+        /// </para>
+        /// </remarks>
+        /// <param name="terminalType">
+        /// The 7BADT terminal type wanted.
+        /// </param>
+        /// <param name="logicalUnit">
+        /// The 7LUN value: the TAD's logical unit, 768 plus its index.
+        /// </param>
+        /// <param name="password">
+        /// The 7PASS value, which TADADM compares with a word SINTRAN gave it.
+        /// </param>
+        /// <returns>
+        /// The session-setup frame.
+        /// </returns>
+        public XmsgFrame BuildFullSessionSetup(byte terminalType, ushort logicalUnit, ushort password)
+        {
+            // Written out byte by byte: the builder's fill rule does not give this exact layout.
+            byte[] tad =
+            {
+                (byte)TadOp.Corq, 0x00,
+                (byte)TadOp.Keyi, 0x00,
+                (byte)TadOp.Badt, 0x01, terminalType,
+                0x00,
+                (byte)TadOp.Lun, 0x02, (byte)(logicalUnit >> 8), (byte)(logicalUnit & 0xFF),
+                (byte)TadOp.Pass, 0x02, (byte)(password >> 8), (byte)(password & 0xFF),
+                0xFF, 0x00,
+            };
+            return Assemble(controlService: SessionSetupControlService,
+                frameFlags: (byte)XmsgFrameFlags.Setup,
+                role: (byte)(XmsgSendOptions.WaitForTransfer | XmsgSendOptions.RoutedLetter),
+                sourcePort: _clientPort, destinationPort: 0x0156, payload: tad);
+        }
+
+        /// <summary>
         /// Builds the terminal-setup frame (TMOD/TTYP/DESC/OPSV) that triggers the server's MOTD burst.
         /// </summary>
         /// <returns>

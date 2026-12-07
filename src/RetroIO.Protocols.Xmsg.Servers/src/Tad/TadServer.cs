@@ -95,6 +95,16 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         public TadOutputMode OutputMode { get; set; } = TadOutputMode.CompleteSegments;
 
         /// <summary>
+        /// Gets or sets the value a full-form connect request's 7PASS must carry to be given the TAD it
+        /// asks for.
+        /// </summary>
+        /// <remarks>
+        /// In TADADM this is word 0 of the SINADD array SINTRAN hands it when it links. MEASURED
+        /// 2026-12-07 on D102 (SINTRAN K): 0. What the word means is NOT known.
+        /// </remarks>
+        public ushort ConnectPassword { get; set; }
+
+        /// <summary>
         /// Segmented output (<see cref="TadOutputMode.CompleteSegments"/>) advances window-of-1 on 100's
         /// ACK, so the host must drain on an incoming ACK. The sentinel stream advances on 100's 7DUMM
         /// commit instead, so it must NOT drain on an ACK (that sent the terminator before the DUMM
@@ -143,6 +153,21 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         // later sessions distinct. That the FIRST session matches a captured value is evidence;
         // that the SECOND is 0x03 is not - it is only guaranteed unique.
         private const byte LunIndexBase = 0x01;
+
+        // TADADM's connect-request rules, READ 2026-12-07 in its code (version K, NDInsight
+        // SINTRAN/TAD/TADADM-CARVE.md section 5a2). The chain length is the word after the body's
+        // first two bytes (TADADM's word B+1); exactly 18 is the full form.
+        private const int FullConnectRequestLength = 18;
+        private const int TadLogicalUnitBase = 768;
+        private const byte CorsGranted = 0;
+        private const byte CorsNoFreeTadOfType = 2;
+        private const byte CorsBadTadNumber = 4;
+        private const byte CorsTadInUse = 5;
+        private const byte CorsWrongPassword = 6;
+
+        // Every TAD this server holds has terminal type FF, which TADADM matches against any 7BADT
+        // value. Our sessions are not tied to a terminal type, so FF is the type that says so.
+        private const byte ServerTadType = 0xFF;
 
         // What the REAL TADADM does with this number, READ 2026-12-07 from its code (COS-TADADM:BPUN,
         // NDInsight SINTRAN/TAD/TADADM-CARVE.md section 3a; K version 114216-114226, M version same
@@ -800,9 +825,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         ///  - Its answer is a 24-byte element block held in TADADM (0x95C7 in version K) with a length
         ///    word in front; the bytes this method sends are copied from a real capture of that answer.
         /// <para>
-        /// NOT done here yet: this server does not read the request, so it never honours the full
-        /// form; it always hands out the next session (see <see cref="LunIndexBase"/>). Where TADADM's
-        /// expected 7PASS value comes from is not known.
+        /// The request is read by <see cref="CheckConnectRequest"/>: a full-form request gets the TAD it
+        /// names or a 4-byte 7CORS refusal (<c>00 07 01 code</c>), and a refused session is closed.
+        /// The refusal's bytes follow TADADM's block at 0x95D5; no refusal has been seen on a wire yet.
         /// </para>
         /// </remarks>
         /// <param name="session">
@@ -820,6 +845,22 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         private IReadOnlyList<XmsgFrame> OnSessionSetup(TadServerSession session, XmsgFrame request, IXmsgServerTransport transport)
         {
             session.SessionSetupSeen = true;
+
+            // Read the connect request the way TADADM does. A refusal ends the session here: TADADM
+            // sends only the 4-byte 7CORS and never starts the TAD.
+            byte refusal = CheckConnectRequest(session, request);
+            if (refusal != CorsGranted)
+            {
+                List<XmsgFrame> refused = new List<XmsgFrame>();
+                refused.Add(transport.BuildDatagram(
+                    session.RemoteNode, session.ClientSystem, session.ClientPort,
+                    TadAdminWirePort, SessionSetupControlService,
+                    (byte)XmsgFrameFlags.Setup, (byte)XmsgSendOptions.WakeOnStatus,
+                    new byte[] { 0x00, (byte)TadOp.Cors, 0x01, refusal },
+                    XmsgAnsweredFlags1.None));
+                CloseSession(session);
+                return refused;
+            }
 
             // Captured 102 trailer (24 bytes) with our system + session-port bytes substituted:
             //   00 | 07 05 00 00 <sys> <portHi> <portLo> | 1F 03 4C 00 00 | 00 | 0B 02 03 00 | 15 02 01 08 | FF 00
@@ -2307,6 +2348,99 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             _sessionByPort.Remove(session.SessionWirePort);
             _sessionList.Remove(session);
             SessionClosed?.Invoke(session.TadNumber, session.ClientSystem);
+        }
+
+        /// <summary>
+        /// Reads a connect request (7CORQ) as TADADM does and says whether the session may have its TAD.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The rules, READ 2026-12-07 in TADADM's code (version K, NDInsight SINTRAN/TAD/TADADM-CARVE.md
+        /// section 5a2):
+        /// </para>
+        ///  - Short form (any length but 18): any free TAD whose type equals the 7BADT value or is FF.
+        ///    Our TADs are all FF, and the session already holds the lowest free one.
+        ///  - Full form (18 bytes): the 7PASS value must equal <see cref="ConnectPassword"/> (code 6),
+        ///    7LUN minus 768 must name one of our TADs (code 4), and that TAD must be free (code 5).
+        ///    Then the session moves to that TAD.
+        /// <para>
+        /// NOT done like TADADM: when the TAD asked for is in use, TADADM first asks its owner whether it
+        /// is still there and takes the TAD over if the owner is gone (XMSG errors -19 and -25); that
+        /// part was read by a helper session and is NOT VALIDATED, so this server always answers code 5.
+        /// A request whose first element is not 06 00 gets a different answer from TADADM whose bytes
+        /// are not known; this server lets it through as before.
+        /// </para>
+        /// </remarks>
+        /// <param name="session">
+        /// The session the request belongs to.
+        /// </param>
+        /// <param name="request">
+        /// The session-setup frame.
+        /// </param>
+        /// <returns>
+        /// <see cref="CorsGranted"/>, or the 7CORS refusal code.
+        /// </returns>
+        private byte CheckConnectRequest(TadServerSession session, XmsgFrame request)
+        {
+            byte[] body = request.TrailingBytes;
+            if (body == null || body.Length < 6 || body[4] != (byte)TadOp.Corq || body[5] != 0x00)
+            {
+                return CorsGranted;
+            }
+
+            int chainLength = (body[2] << 8) | body[3];
+            if (chainLength != FullConnectRequestLength)
+            {
+                // Short form. The wanted type is matched against ServerTadType (FF = any), so the
+                // TAD the session already holds is a match.
+                return CorsGranted;
+            }
+
+            ushort logicalUnit = 0;
+            ushort password = 0;
+            bool haveUnit = false;
+            bool havePassword = false;
+            // Decoded from the body bytes, not from request.Tad: a frame built in memory (not parsed off
+            // a wire) carries only its bytes.
+            IReadOnlyList<TadMessage> messages = TadChain.Parse(new ReadOnlySpan<byte>(body, 4, body.Length - 4)).Messages;
+            for (int i = 0; i < messages.Count; i++)
+            {
+                TadMessage m = messages[i];
+                if (m.Opcode == (byte)TadOp.Lun && m.Data.Length == 2)
+                {
+                    logicalUnit = (ushort)((m.Data[0] << 8) | m.Data[1]);
+                    haveUnit = true;
+                }
+                else if (m.Opcode == (byte)TadOp.Pass && m.Data.Length == 2)
+                {
+                    password = (ushort)((m.Data[0] << 8) | m.Data[1]);
+                    havePassword = true;
+                }
+            }
+
+            // TADADM checks the password first, then the TAD number.
+            if (!havePassword || password != ConnectPassword)
+            {
+                return CorsWrongPassword;
+            }
+
+            int tadNumber = haveUnit ? logicalUnit - TadLogicalUnitBase - LunIndexBase : -1;
+            if (tadNumber < 1 || tadNumber > MaxSessions)
+            {
+                return CorsBadTadNumber;
+            }
+
+            for (int i = 0; i < _sessionList.Count; i++)
+            {
+                TadServerSession other = _sessionList[i];
+                if (other != session && other.TadNumber == tadNumber)
+                {
+                    return CorsTadInUse;
+                }
+            }
+
+            session.TadNumber = tadNumber;
+            return CorsGranted;
         }
 
         /// <summary>
