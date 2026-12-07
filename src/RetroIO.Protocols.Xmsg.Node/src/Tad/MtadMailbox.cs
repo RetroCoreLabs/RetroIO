@@ -50,7 +50,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// area, then 48 mailboxes of 0x200 bytes (400 octal words) each - the spacing measured between two
     /// live sessions. Words 23 and 24 (5 and 2 when measured) are written neither there nor by SINTRAN's
     /// MTMBINI. They are MBPID and MBEVE (SINTRAN's MTKPIOC reads them to kick the card back, see
-    /// <see cref="PiocProcessId"/>); the code that writes them is not yet found. No card code was found testing bit 2 of the flags word.
+    /// <see cref="PiocProcessId"/>); the card's kick routine 0x1c4ce writes them on every kick. No card code was found testing bit 2 of the flags word.
     /// </para>
     /// <para>
     /// MEASURED again 2026-12-07 with two sessions at once (terminals 1028 and 1029): both mailboxes sit in
@@ -178,8 +178,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// <remarks>
         /// READ 2026-12-07 in MTKPIOC (MP-P2-TERM-DRIV.NPL line 3257, "Get Pioc Proc ID"): SINTRAN reads this
         /// word and <see cref="PiocEvent"/>, then puts both into a free entry of the card's kick-to-card ring
-        /// and kicks the card with IOX HDEV+3. MEASURED value 5 in every session. Who writes it is not yet
-        /// found in the card's program (no immediate store at this offset was found).
+        /// and kicks the card with IOX HDEV+3. MEASURED value 5 in every session. READ 2026-12-07 in the card's program
+        /// (TCP-SER-B0-D02, routine 0x1c4ce, the one that puts a mailbox on the card-to-SINTRAN kick ring): it
+        /// copies the word at card address 0x7bbf4 here (move.w at 0x1c530) on every kick.
         /// </remarks>
         public const int PiocProcessId = 19;
 
@@ -188,7 +189,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// </summary>
         /// <remarks>
         /// READ 2026-12-07 in MTKPIOC (line 3258, "Get Pioc Event", a double-word load). MEASURED word 24 = 2,
-        /// word 25 = 0 in every session, so the event is 00020000 hex as one 32-bit value.
+        /// word 25 = 0 in every session, so the event is 00020000 hex as one 32-bit value. READ 2026-12-07 in the
+        /// card (routine 0x1c4ce, move.l at 0x1c54a): the value is what card routine 0x2ba7e returns when
+        /// called with 2 and the long at card address 0x7bc0c; what that routine does is NOT yet read.
         /// </remarks>
         public const int PiocEvent = 20;
 
