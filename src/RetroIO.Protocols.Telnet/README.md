@@ -4,8 +4,12 @@ The one telnet byte layer for RetroCore Labs code. It turns a received byte stre
 commands, option negotiation, subnegotiation and end-of-record marks, escapes data for sending,
 and negotiates options by the RFC 1143 "Q method", which cannot loop.
 
-It owns no socket and no thread. Feed it bytes, give it a place to write bytes. That makes it
+The byte layer owns no socket and no thread. Feed it bytes, give it a place to write bytes. That makes it
 usable over TCP, over TLS (planned: any `Stream`), inside a test, or inside an emulated machine.
+
+On top of it sits a small server side: `TelnetListener` accepts connections on one address and port
+(loopback unless the caller names another) and `TelnetServerConnection` reads typed lines from any
+`Stream` and writes text back. RetroServer's console is built on these.
 
 ## Parts
 
@@ -15,6 +19,8 @@ usable over TCP, over TLS (planned: any `Stream`), inside a test, or inside an e
 | `TelnetEncoder` | Writes escaped data, IAC commands, IAC WILL/WONT/DO/DONT and IAC SB ... IAC SE into an `IBufferWriter<byte>`. |
 | `TelnetOptionNegotiator` | RFC 1143 Q method for every option, both sides, with queued requests. An `ITelnetOptionPolicy` says what to accept. |
 | `TelnetCommand`, `TelnetOption` | The byte values, each cited to its RFC. |
+| `TelnetServerConnection` | The server end of one connection over any `Stream`: asks WILL ECHO, WILL SUPPRESS-GO-AHEAD and DO TERMINAL-TYPE, echoes typed characters, takes one back on backspace or delete, hands out whole lines, writes text with LF sent as CR LF. |
+| `TelnetListener` | Accepts TCP connections and runs one handler per connection, up to a limit; one over the limit is told the server is full. A taken port is an error, never a different port. |
 
 ## Specifications
 
@@ -23,8 +29,8 @@ RFC 854, 855, 856, 885, 1091 and 1143. Copies are kept in the RetroTerm reposito
 
 ## Not done here, on purpose
 
-- The NVT carriage-return rules (CR NUL, CR LF). They apply to text in non-binary mode and belong
-  to the caller.
+- The NVT carriage-return rules (CR NUL, CR LF) in the byte layer. They apply to text in non-binary
+  mode and belong to the caller; `TelnetServerConnection` is such a caller and applies them.
 - TLS. Planned as a wrapper over the transport, for client and server, at low priority.
 
 ## Open questions
@@ -35,5 +41,5 @@ RFC 854, 855, 856, 885, 1091 and 1143. Copies are kept in the RetroTerm reposito
 
 ## Who uses it
 
-New: RetroIO.Protocols.Tn3270. To be moved onto it, one at a time with their own tests: RetroTerm's
+New: RetroIO.Protocols.Tn3270, and RetroServer's console (through `TelnetListener`). To be moved onto it, one at a time with their own tests: RetroTerm's
 telnet client and telnet server, and RetroIO's X.25 telnet PAD and switch command line.
