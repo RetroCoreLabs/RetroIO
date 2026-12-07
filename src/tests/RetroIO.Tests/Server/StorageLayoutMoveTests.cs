@@ -88,11 +88,12 @@ public sealed class StorageLayoutMoveTests
     {
         List<StorageLayoutMoveItem> plan = StorageLayoutMove.Plan(_storage, _root, _sources);
         StorageLayoutMove.Apply(_storage, plan);
+        string failures = Failures(plan);
 
-        Assert.That(File.Exists(Path.Combine(_root, "users", "BOB", "tnfs", "GAME.ATR")), Is.True);
-        Assert.That(File.Exists(Path.Combine(_root, "public", "DEMO.ATR")), Is.True);
-        Assert.That(File.Exists(Path.Combine(_root, "Library", "FREE")), Is.True);
-        Assert.That(File.Exists(Path.Combine(_root, "users", "ALICE", "cosmos", "LETTER.SYMB")), Is.True);
+        Assert.That(File.Exists(Path.Combine(_root, "users", "BOB", "tnfs", "GAME.ATR")), Is.True, failures);
+        Assert.That(File.Exists(Path.Combine(_root, "public", "DEMO.ATR")), Is.True, failures);
+        Assert.That(File.Exists(Path.Combine(_root, "Library", "FREE")), Is.True, failures);
+        Assert.That(File.Exists(Path.Combine(_root, "users", "ALICE", "cosmos", "LETTER.SYMB")), Is.True, failures);
         Assert.That(File.Exists(Path.Combine(_temp, "econet-root", "0RetroSrv", "USER", "NOTES")), Is.True, "the shared USER folder stays");
         Assert.That(File.Exists(Path.Combine(_temp, "econet-root", "1Other", "THING")), Is.True, "other discs stay");
     }
@@ -105,6 +106,21 @@ public sealed class StorageLayoutMoveTests
         List<StorageLayoutMoveItem> plan = StorageLayoutMove.Plan(_storage, _root, _sources);
 
         Assert.That(ReasonOf(plan, "DEMO.ATR"), Does.Contain("nothing is overwritten"));
+    }
+
+    // Every move that did not happen, with its reason, so a failed check says why.
+    private static string Failures(List<StorageLayoutMoveItem> plan)
+    {
+        string text = string.Empty;
+        for (int i = 0; i < plan.Count; i++)
+        {
+            if (!plan[i].Done)
+            {
+                text += plan[i].From + ": " + plan[i].NotMovedBecause + "; ";
+            }
+        }
+
+        return text;
     }
 
     private static void Write(string path)
