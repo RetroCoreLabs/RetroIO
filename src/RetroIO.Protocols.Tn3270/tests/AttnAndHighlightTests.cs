@@ -14,8 +14,8 @@ namespace RetroIO.Protocols.Tn3270.Tests
 {
     /// <summary>
     /// ATTN locks the keyboard with the clock until the host answers (GA27-2890-4 p. 3-32;
-    /// GA23-0059-4 p. 3-20), and reserved extended highlight values are refused (GA23-0059-4
-    /// p. 4-18).
+    /// GA23-0059-4 p. 3-20), and extended highlight values are masked as the reference TN3270
+    /// terminal does (GA23-0059-4 p. 4-18 calls most of them reserved).
     /// </summary>
     public class AttnAndHighlightTests
     {
@@ -162,44 +162,77 @@ namespace RetroIO.Protocols.Tn3270.Tests
             Assert.Equal(value, d.GetFieldHighlight(0x20));
         }
 
+        // Highlight values outside the manual's list are not refused: like the reference TN3270
+        // terminal, the display keeps the low bits (mask 0x0F in SA and MF, 0x07 in SFE) and reads
+        // the rest of the record (Ronny's decision, 2026-12-07; SDSF on TK5 sends X'40').
         [Theory]
-        [InlineData(0xF8)]
-        [InlineData(0xF3)]
-        [InlineData(0x01)]
-        public void AReservedHighlightValueIsRefusedInSa(byte value)
+        [InlineData(0xF8, 0xF8)]
+        [InlineData(0xF3, 0xF3)]
+        [InlineData(0x01, 0xF1)]
+        [InlineData(0x40, 0x00)]
+        public void AnyHighlightValueIsMaskedInSa(byte value, byte stored)
         {
             var (d, errors) = Create();
-            Assert.False(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x50, Order3270.SetAttribute, 0x41, value, 0xC1)));
-            Assert.Single(errors);
-            Assert.Contains("reserved", errors[0]);
-            Assert.Equal(0, d.GetCharacterHighlight(0x10));
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x50, Order3270.SetAttribute, 0x41, value, 0xC1)));
+            Assert.Empty(errors);
+            Assert.Equal(stored, d.GetCharacterHighlight(0x10));
         }
 
         [Theory]
-        [InlineData(0xF8)]
-        [InlineData(0xF3)]
-        [InlineData(0x01)]
-        public void AReservedHighlightValueIsRefusedInSfe(byte value)
+        [InlineData(0xF8, 0x00)]
+        [InlineData(0xF3, 0xF3)]
+        [InlineData(0x01, 0xF1)]
+        [InlineData(0x40, 0x00)]
+        public void AnyHighlightValueIsMaskedInSfe(byte value, byte stored)
         {
             var (d, errors) = Create();
-            Assert.False(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.StartFieldExtended, 0x02, 0xC0, 0x40, 0x41, value)));
-            Assert.Single(errors);
-            Assert.Contains("reserved", errors[0]);
-            Assert.Equal(0, d.GetFieldHighlight(0x20));
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.StartFieldExtended, 0x02, 0xC0, 0x40, 0x41, value)));
+            Assert.Empty(errors);
+            Assert.Equal(stored, d.GetFieldHighlight(0x20));
         }
 
         [Theory]
-        [InlineData(0xF8)]
-        [InlineData(0xF3)]
-        [InlineData(0x01)]
-        public void AReservedHighlightValueIsRefusedInMf(byte value)
+        [InlineData(0xF8, 0xF8)]
+        [InlineData(0xF3, 0xF3)]
+        [InlineData(0x40, 0x00)]
+        public void AnyHighlightValueIsMaskedInMf(byte value, byte stored)
         {
             var (d, errors) = Create();
             Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.StartFieldExtended, 0x01, 0xC0, 0x40)));
-            Assert.False(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.ModifyField, 0x01, 0x41, value)));
-            Assert.Single(errors);
-            Assert.Contains("reserved", errors[0]);
-            Assert.Equal(0, d.GetFieldHighlight(0x20));
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x60, Order3270.ModifyField, 0x01, 0x41, value)));
+            Assert.Empty(errors);
+            Assert.Equal(stored, d.GetFieldHighlight(0x20));
+        }
+
+        // SDSF's status screen on TK5: highlighting X'40' in the middle of an Erase/Write with
+        // keyboard restore. The rest of the record must still be read: the text after it shows
+        // and the keyboard unlocks.
+        [Fact]
+        public void HighlightX40DoesNotStopTheRecord()
+        {
+            var (d, errors) = Create();
+            Assert.True(d.ProcessOutbound(new byte[] { Command3270.Write, 0x00 }));
+            d.Attn();
+            Assert.Equal(KeyboardLock.WaitingForHost, d.Lock);
+            Assert.True(d.ProcessOutbound(new byte[]
+            {
+                Command3270.EraseWrite, Wcc.KeyboardRestore,
+                Order3270.SetBufferAddress, 0x40, 0x40, Order3270.SetAttribute, 0x41, 0x40,
+                0xC1, 0xC2,
+            }));
+            Assert.Empty(errors);
+            Assert.Equal(KeyboardLock.None, d.Lock);
+            Assert.Equal(0x00, d.GetCharacterHighlight(0));
+        }
+
+        // An attribute type the display does not know is skipped, the rest of the order is read.
+        [Fact]
+        public void AnUnknownAttributeTypeIsSkippedInSa()
+        {
+            var (d, errors) = Create();
+            Assert.True(d.ProcessOutbound(Write(Order3270.SetBufferAddress, 0x40, 0x50, Order3270.SetAttribute, 0x47, 0x01, Order3270.SetAttribute, 0x41, 0xF2, 0xC1)));
+            Assert.Empty(errors);
+            Assert.Equal(0xF2, d.GetCharacterHighlight(0x10));
         }
     }
 }

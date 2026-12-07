@@ -5523,12 +5523,9 @@ namespace RetroIO.Protocols.Tn3270
                         _p.FieldOutliningAt[address] = value;
                         break;
                     case 0x41:
-                        if (!CheckHighlightValue(value, "SFE or MF"))
-                        {
-                            return false;
-                        }
-
-                        _p.FieldHighlight[address] = value;
+                        // SFE keeps the blink, reverse and underscore bits, MF also the
+                        // intensify bit (NormalizeHighlight).
+                        _p.FieldHighlight[address] = NormalizeHighlight(value, fromSfe ? (byte)0x07 : (byte)0x0F);
                         break;
                     case 0x42:
                         _p.FieldColor[address] = value;
@@ -5548,8 +5545,11 @@ namespace RetroIO.Protocols.Tn3270
                         _p.FieldTransparency[address] = value;
                         break;
                     default:
-                        Error("Attribute type X'" + type.ToString("X2", System.Globalization.CultureInfo.InvariantCulture) + "' is not valid in SFE or MF (p. 4-16).");
-                        return false;
+                        // An attribute type this display does not know is skipped and the
+                        // rest of the order is read, as the reference TN3270 terminal does: a
+                        // host that sends one (SDSF on TK5 does) must not lose the screen. Not reported
+                        // as a protocol error: Error() marks the whole record as failed.
+                        break;
                 }
             }
 
@@ -5608,22 +5608,28 @@ namespace RetroIO.Protocols.Tn3270
             return false;
         }
 
-        // The value of an extended highlighting attribute (type X'41') in SA, SFE or MF
-        // (GA23-0059-4 p. 4-18): "Following are valid settings for the highlighting value byte:
-        // X'00' Default, X'F0' Normal, X'F1' Blink, X'F2' Reverse video, X'F4' Underscore. All
-        // others reserved." X'F8' (intensify) is reserved too: p. 6-56 lists it as a value a
-        // display may offer in its Highlight query reply, and this display's reply does not
-        // offer it. Refused as a protocol error, the same way as a reserved character set value
-        // (CheckCharacterSetValue).
-        private bool CheckHighlightValue(byte value, string order)
+        // The value of an extended highlighting attribute (type X'41') in SA, SFE or MF.
+        // GA23-0059-4 p. 4-18 lists X'00' default, X'F0' normal, X'F1' blink, X'F2' reverse
+        // video, X'F4' underscore and calls all others reserved, and p. 4-6 says such values must
+        // be rejected. This display does NOT reject them: it does what the reference TN3270
+        // terminal does (Ronny's decision, 2026-12-07) and keeps only the low bits of the value as
+        // highlight bits - X'01' blink, X'02' reverse, X'04' underscore, X'08' intensify - with
+        // the mask 0x0F in SA and MF and 0x07 in SFE, then reads on. A rejected value used to
+        // throw away the rest of the record, keyboard restore included: SDSF's status screen on
+        // TK5 sends highlighting X'40' and the screen showed one line with the keyboard locked.
+        // The result is stored as X'F0' plus the bits (X'F2' = reverse), or X'00' when no bit is
+        // left, so X'40' becomes default. The listed values are stored unchanged.
+        private static byte NormalizeHighlight(byte value, byte mask)
         {
+            // The five listed values are kept as sent, so a read returns to the host exactly
+            // what it wrote (X'F0' stays X'F0').
             if (value == 0x00 || value == 0xF0 || value == 0xF1 || value == 0xF2 || value == 0xF4)
             {
-                return true;
+                return value;
             }
 
-            Error(order + " highlighting X'" + Hex(value) + "' is reserved (p. 4-18: all others reserved).");
-            return false;
+            int bits = value & mask;
+            return bits == 0 ? (byte)0x00 : (byte)(0xF0 | bits);
         }
 
         private bool ApplySetAttribute(byte type, byte value)
@@ -5635,12 +5641,7 @@ namespace RetroIO.Protocols.Tn3270
                     _saHighlight = _saColor = _saCharset = _saBackground = _saTransparency = 0;
                     return true;
                 case 0x41:
-                    if (!CheckHighlightValue(value, "SA"))
-                    {
-                        return false;
-                    }
-
-                    _saHighlight = value;
+                    _saHighlight = NormalizeHighlight(value, 0x0F);
                     return true;
                 case 0x42:
                     _saColor = value;
@@ -5660,8 +5661,9 @@ namespace RetroIO.Protocols.Tn3270
                     _saTransparency = value;
                     return true;
                 default:
-                    Error("Attribute type X'" + type.ToString("X2", System.Globalization.CultureInfo.InvariantCulture) + "' is not valid in SA (p. 4-16).");
-                    return false;
+                    // Skipped and the write goes on, as the reference TN3270 terminal does
+                    // (see the SFE and MF case).
+                    return true;
             }
         }
 
