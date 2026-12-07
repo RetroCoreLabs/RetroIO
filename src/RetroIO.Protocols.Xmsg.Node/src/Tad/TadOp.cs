@@ -423,7 +423,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// TADADM with a word it holds before it gives out the asked-for TAD.
         /// </summary>
         /// <remarks>
-        /// Symbol table: <c>7PASS=000021</c>. Where TADADM's expected value comes from is NOT known yet.
+        /// Symbol table: <c>7PASS=000021</c>. READ 2026-12-07 in TADADM (version K): the expected value is
+        /// word 0 of a parameter block handed to TADADM's second entry point (the code at 0x95E2, reached
+        /// through word 0x9001), so it is set when TADADM is set up. Who calls that entry, and with what
+        /// value on a real system, is NOT known yet.
         /// </remarks>
         Pass = 0x11,
 
