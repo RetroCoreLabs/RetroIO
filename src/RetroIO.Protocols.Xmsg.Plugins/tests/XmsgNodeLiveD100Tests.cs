@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
+using RetroIO.Protocols.Xmsg.Hub;
 using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Protocols.Xmsg.Plugins.Server;
 using RetroIO.Telemetry;
@@ -79,7 +80,41 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             return RunAsync(true);
         }
 
-        private async Task RunAsync(bool announce)
+        /// <summary>
+        /// Two machines on one node at once: D100 on its HDLC line and D102 on an Ethernet hub this test runs on
+        /// 127.0.0.1:5010, each writing a file to the node (RetroServer plan, Phase 5). No relay between them.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        /// <remarks>
+        /// D102 knows system 19999 over its Ethernet link (LIST-SYSTEMS on D102, 2026-12-07: link 152164, sub-address
+        /// 19999), so it reaches the node through the hub. While the test waits, a person types on D100
+        /// <c>COPY-FILE D19999(SYSTEM)."RCLIVE:TXT",(SYSTEM)RCLIVE:TXT</c> and on D102
+        /// <c>COPY-FILE D19999(SYSTEM)."RC102:TXT",(SYSTEM)</c> followed by any small file of D102's. Port 5010 must be
+        /// free: RetroServer must not run meanwhile.
+        /// </remarks>
+        [SkippableLiveFact]
+        public async Task D100AndD102WriteAFile_AtOnce()
+        {
+            HubServer hub = new HubServer(System.Net.IPAddress.Loopback, 5010);
+            hub.Start();
+            try
+            {
+                await RunAsync(true, "tcp:127.0.0.1:5010", new[] { "RCLIVE.TXT", "RC102.TXT" });
+            }
+            finally
+            {
+                hub.Stop();
+            }
+        }
+
+        private Task RunAsync(bool announce)
+        {
+            return RunAsync(announce, null, new[] { "RCLIVE.TXT" });
+        }
+
+        private async Task RunAsync(bool announce, string? ethernet, string[] files)
         {
             string root = Path.Combine(Path.GetTempPath(), "xmsg-node-live-d100-" + Guid.NewGuid().ToString("N"));
             string user = Path.Combine(root, "served", "SYSTEM");
@@ -90,7 +125,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 {
                     SystemNumber = 19999,
                     PeerSystemNumber = 100,
-                    EthernetEnabled = false,
+                    EthernetEnabled = ethernet != null,
+                    Ethernet = ethernet ?? "tcp:127.0.0.1:5010",
                     HdlcTcpEnabled = true,
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
@@ -106,32 +142,35 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
-                _output.WriteLine("Waiting up to 5 minutes for D100 to write RCLIVE.TXT into " + user);
-                string written = Path.Combine(user, "RCLIVE.TXT");
                 DateTime giveUp = DateTime.UtcNow.AddMinutes(5);
-                while (!File.Exists(written) || new FileInfo(written).Length == 0)
+                for (int f = 0; f < files.Length; f++)
                 {
-                    Assert.True(DateTime.UtcNow < giveUp, "D100 wrote no RCLIVE.TXT in 5 minutes (announce=" + announce + ")");
-                    await Task.Delay(250);
-                }
-
-                // The copy is over when the file has not grown for 10 seconds; D100's console says how it ended.
-                long size = -1;
-                DateTime still = DateTime.UtcNow;
-                while (DateTime.UtcNow - still < TimeSpan.FromSeconds(10))
-                {
-                    Assert.True(DateTime.UtcNow < giveUp, "RCLIVE.TXT was still growing after 5 minutes");
-                    long now = new FileInfo(written).Length;
-                    if (now != size)
+                    _output.WriteLine("Waiting up to 5 minutes for " + files[f] + " in " + user);
+                    string written = Path.Combine(user, files[f]);
+                    while (!File.Exists(written) || new FileInfo(written).Length == 0)
                     {
-                        size = now;
-                        still = DateTime.UtcNow;
+                        Assert.True(DateTime.UtcNow < giveUp, "no " + files[f] + " written in 5 minutes (announce=" + announce + ")");
+                        await Task.Delay(250);
                     }
 
-                    await Task.Delay(250);
-                }
+                    // The copy is over when the file has not grown for 10 seconds; the machine's console says how it ended.
+                    long size = -1;
+                    DateTime still = DateTime.UtcNow;
+                    while (DateTime.UtcNow - still < TimeSpan.FromSeconds(10))
+                    {
+                        Assert.True(DateTime.UtcNow < giveUp, files[f] + " was still growing after 5 minutes");
+                        long now = new FileInfo(written).Length;
+                        if (now != size)
+                        {
+                            size = now;
+                            still = DateTime.UtcNow;
+                        }
 
-                _output.WriteLine("RCLIVE.TXT ended at " + size + " bytes.");
+                        await Task.Delay(250);
+                    }
+
+                    _output.WriteLine(files[f] + " ended at " + size + " bytes.");
+                }
             }
             finally
             {
