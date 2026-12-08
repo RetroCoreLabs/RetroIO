@@ -630,6 +630,21 @@ public sealed class ManagementApiClient : IDisposable
     public Task<ApiResponse<object>?> DeleteGroupAsync(string groupId) =>
         DeleteAsync<object>("delete group", $"/api/v1/groups/{groupId}");
 
+    /// <summary>
+    /// Sets which rights a group grants its members (a group only grants, never refuses).
+    /// </summary>
+    /// <param name="groupId">
+    /// Identifier of the group.
+    /// </param>
+    /// <param name="request">
+    /// The four grants.
+    /// </param>
+    /// <returns>
+    /// The group as saved, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<GroupDto>?> SetGroupRightsAsync(string groupId, GroupRightsRequest request) =>
+        PutAsync<GroupRightsRequest, GroupDto>("set group rights", $"/api/v1/groups/{groupId}/rights", request);
+
     // ============================ firewall ============================
 
     /// <summary>

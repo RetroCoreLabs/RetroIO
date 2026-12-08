@@ -115,6 +115,10 @@ public class UsersController : ControllerBase
                 TnfsAllowedAddresses = request.TnfsAllowedAddresses != null ? new List<string>(request.TnfsAllowedAddresses) : new List<string>(),
                 CreatedAt = DateTime.UtcNow
             };
+            // The new rights are off until granted (Ronny, 2026-12-08): a word left out means groups.
+            string? rightProblem = RightWords.Apply(newUser, request.XmsgFileServer, request.XmsgConsole, request.XmsgSync, request.X25Call);
+            if (rightProblem != null)
+                return BadRequest(ApiResponse<UserDto>.Fail(rightProblem, "INVALID_FORMAT"));
             SetEconetFields(newUser, request.EconetFreeSpace ?? EconetUserDirectory.DefaultFreeSpace, request.EconetLowPrivilege ?? false);
             if (request.EconetLocked == true)
                 newUser.Metadata[EconetMetadataKeys.Locked] = "true";
@@ -204,6 +208,9 @@ public class UsersController : ControllerBase
                 user.AllowEconet = request.AllowEconet.Value;
             if (request.AllowDialUp.HasValue)
                 user.AllowDialUp = request.AllowDialUp.Value;
+            string? rightProblem = RightWords.Apply(user, request.XmsgFileServer, request.XmsgConsole, request.XmsgSync, request.X25Call);
+            if (rightProblem != null)
+                return BadRequest(ApiResponse<UserDto>.Fail(rightProblem, "INVALID_FORMAT"));
             if (request.EconetFreeSpace.HasValue || request.EconetLowPrivilege.HasValue)
                 SetEconetFields(user, request.EconetFreeSpace ?? ReadEconetFreeSpace(user), request.EconetLowPrivilege ?? ReadEconetLowPrivilege(user));
             if (request.EconetLocked.HasValue)
@@ -589,6 +596,10 @@ public class UsersController : ControllerBase
             TnfsAllowedAddresses = new List<string>(user.TnfsAllowedAddresses),
             AllowEconet = user.EffectiveAllowEconet,
             AllowDialUp = user.EffectiveAllowDialUp,
+            XmsgFileServer = RightWords.Word(user.AllowXmsgFileServer),
+            XmsgConsole = RightWords.Word(user.AllowXmsgConsole),
+            XmsgSync = RightWords.Word(user.AllowXmsgSync),
+            X25Call = RightWords.Word(user.AllowX25Call),
             DialUpAddress = user.DialUpAddress,
             Groups = names,
             GroupIds = ids,

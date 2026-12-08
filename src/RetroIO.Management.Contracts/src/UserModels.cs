@@ -73,6 +73,27 @@ public class UserDto
     /// Gets or sets whether the user may dial in to the emulated ISP.
     /// </summary>
     public bool AllowDialUp { get; set; }
+
+    /// <summary>
+    /// Gets or sets the user's own setting for whether they may use the XMSG file server: allow, refuse, or groups (the user's groups decide; with none granting it, no).
+    /// </summary>
+    public string XmsgFileServer { get; set; } = "groups";
+
+    /// <summary>
+    /// Gets or sets the user's own setting for whether they may log in to the XMSG console: allow, refuse, or groups (the user's groups decide; with none granting it, no).
+    /// </summary>
+    public string XmsgConsole { get; set; } = "groups";
+
+    /// <summary>
+    /// Gets or sets the user's own setting for whether they may use XMSG file sync: allow, refuse, or groups (the user's groups decide; with none granting it, no).
+    /// </summary>
+    public string XmsgSync { get; set; } = "groups";
+
+    /// <summary>
+    /// Gets or sets the user's own setting for whether they may make X.25 calls: allow, refuse, or groups (the user's groups decide; with none granting it, no).
+    /// </summary>
+    public string X25Call { get; set; } = "groups";
+
     /// <summary>
     /// Gets or sets the fixed address a dial-up call gets, or null for one from the pool.
     /// </summary>
@@ -225,6 +246,27 @@ public class CreateUserRequest
     /// Gets or sets whether the user may dial in. Null means the server's default (no).
     /// </summary>
     public bool? AllowDialUp { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may use the XMSG file server: allow, refuse, or groups. Null means groups (off until a group grants it).
+    /// </summary>
+    public string? XmsgFileServer { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may log in to the XMSG console: allow, refuse, or groups. Null means groups (off until a group grants it).
+    /// </summary>
+    public string? XmsgConsole { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may use XMSG file sync: allow, refuse, or groups. Null means groups (off until a group grants it).
+    /// </summary>
+    public string? XmsgSync { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may make X.25 calls: allow, refuse, or groups. Null means groups (off until a group grants it).
+    /// </summary>
+    public string? X25Call { get; set; }
+
     /// <summary>
     /// Gets or sets the fixed dial-up address in dotted form, or null for one from the pool.
     /// </summary>
@@ -323,6 +365,27 @@ public class UpdateUserRequest
     /// Gets or sets whether the user may dial in, or null to keep the current value.
     /// </summary>
     public bool? AllowDialUp { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may use the XMSG file server: allow, refuse, or groups; null keeps the current value.
+    /// </summary>
+    public string? XmsgFileServer { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may log in to the XMSG console: allow, refuse, or groups; null keeps the current value.
+    /// </summary>
+    public string? XmsgConsole { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may use XMSG file sync: allow, refuse, or groups; null keeps the current value.
+    /// </summary>
+    public string? XmsgSync { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may make X.25 calls: allow, refuse, or groups; null keeps the current value.
+    /// </summary>
+    public string? X25Call { get; set; }
+
     /// <summary>
     /// Gets or sets the fixed dial-up address in dotted form; null keeps the current value, an
     /// empty string clears it (the pool is used again).
@@ -424,6 +487,27 @@ public class GroupDto
     /// Gets or sets the number of members.
     /// </summary>
     public int MemberCount { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members use the XMSG file server. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsXmsgFileServer { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members log in to the XMSG console. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsXmsgConsole { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members use XMSG file sync. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsXmsgSync { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members make X.25 calls. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsX25Call { get; set; }
+
     /// <summary>
     /// Gets or sets when the group was created.
     /// </summary>
@@ -504,4 +588,30 @@ public class RenameUserProblemDto
     /// Gets or sets why it was not changed, in plain words.
     /// </summary>
     public string Reason { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// The rights a group grants its members (PUT api/v1/groups/{groupId}/rights).
+/// </summary>
+public class GroupRightsRequest
+{
+    /// <summary>
+    /// Gets or sets whether the group lets its members use the XMSG file server. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsXmsgFileServer { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members log in to the XMSG console. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsXmsgConsole { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members use XMSG file sync. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsXmsgSync { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members make X.25 calls. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsX25Call { get; set; }
 }

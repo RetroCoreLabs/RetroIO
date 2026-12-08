@@ -66,6 +66,10 @@ public class GroupsController : ControllerBase
                     GroupId = group.GroupId.ToString(),
                     GroupName = group.GroupName,
                     MemberCount = memberCount,
+                    GrantsXmsgFileServer = group.GrantsXmsgFileServer,
+                    GrantsXmsgConsole = group.GrantsXmsgConsole,
+                    GrantsXmsgSync = group.GrantsXmsgSync,
+                    GrantsX25Call = group.GrantsX25Call,
                     CreatedAt = group.CreatedAt
                 });
             }
@@ -118,6 +122,49 @@ public class GroupsController : ControllerBase
             _logger.LogError(ex, "Error creating group");
             return StatusCode(500, ApiResponse<GroupDto>.Fail("Failed to create group"));
         }
+    }
+
+    /// <summary>
+    /// Sets which rights a group grants its members; a group only grants, never refuses (Ronny, 2026-12-08).
+    /// </summary>
+    /// <param name="groupId">
+    /// The group.
+    /// </param>
+    /// <param name="request">
+    /// The four grants.
+    /// </param>
+    /// <returns>
+    /// The group as saved.
+    /// </returns>
+    [HttpPut("{groupId}/rights")]
+    public async Task<ActionResult<ApiResponse<GroupDto>>> SetGroupRights(string groupId, [FromBody] GroupRightsRequest request)
+    {
+        if (!Guid.TryParse(groupId, out Guid id))
+            return BadRequest(ApiResponse<GroupDto>.Fail("Invalid group ID format", "INVALID_FORMAT"));
+        if (request == null)
+            return BadRequest(ApiResponse<GroupDto>.Fail("No rights were sent.", "INVALID_FORMAT"));
+
+        RetroGroup? group = await _idp.GetGroupAsync(id);
+        if (group == null)
+            return NotFound(ApiResponse<GroupDto>.Fail("Group not found", "GROUP_NOT_FOUND"));
+
+        group.GrantsXmsgFileServer = request.GrantsXmsgFileServer;
+        group.GrantsXmsgConsole = request.GrantsXmsgConsole;
+        group.GrantsXmsgSync = request.GrantsXmsgSync;
+        group.GrantsX25Call = request.GrantsX25Call;
+        await _idp.UpdateGroupAsync(group);
+        await _idp.SaveAsync();
+        return Ok(ApiResponse<GroupDto>.Ok(new GroupDto
+        {
+            GroupId = group.GroupId.ToString(),
+            GroupName = group.GroupName,
+            MemberCount = group.Members.Count,
+            GrantsXmsgFileServer = group.GrantsXmsgFileServer,
+            GrantsXmsgConsole = group.GrantsXmsgConsole,
+            GrantsXmsgSync = group.GrantsXmsgSync,
+            GrantsX25Call = group.GrantsX25Call,
+            CreatedAt = group.CreatedAt,
+        }));
     }
 
     /// <summary>

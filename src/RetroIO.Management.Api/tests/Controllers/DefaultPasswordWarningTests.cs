@@ -39,7 +39,7 @@ public class DefaultPasswordWarningTests
     [Test]
     public async Task TheAdminIsListed_WhileItKeepsTheDefault_AndNotOnceItHasItsOwn()
     {
-        JsonRetroIDP idp = new JsonRetroIDP(Path.Combine(_dir, "users.json"), Path.Combine(_dir, "groups.json"));
+        using JsonRetroIDP idp = new JsonRetroIDP(Path.Combine(_dir, "users.json"), Path.Combine(_dir, "groups.json"));
         await idp.CreateUserAsync(WellKnownPrincipals.CreateAdminPrincipal());
         await idp.SetPasswordAsync(WellKnownPrincipals.AdminUserId, "retroadmin");
         SecurityController controller = new SecurityController(_dir);
