@@ -1,0 +1,115 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+
+namespace RetroIO.Identity;
+
+/// <summary>
+/// Decides whether a user has a <see cref="RetroRight"/>.
+/// </summary>
+/// <remarks>
+/// The rule (Ronny, 2026-12-08):
+///  - an inactive user has no rights.
+///  - the user's own setting, when set, decides: true grants, false refuses even if a group grants.
+///  - otherwise the user has the right when any of their groups grants it.
+///  - otherwise the user does not have it: every right is off until granted.
+/// </remarks>
+public static class RetroRights
+{
+    /// <summary>
+    /// Decides whether a user has a right.
+    /// </summary>
+    /// <param name="user">
+    /// The user.
+    /// </param>
+    /// <param name="groups">
+    /// The user's groups.
+    /// </param>
+    /// <param name="right">
+    /// The right asked for.
+    /// </param>
+    /// <returns>
+    /// True when the user has the right.
+    /// </returns>
+    public static bool Has(RetroUser user, IReadOnlyList<RetroGroup> groups, RetroRight right)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(groups);
+        if (!user.IsActive)
+        {
+            return false;
+        }
+
+        bool? own = UserSetting(user, right);
+        if (own.HasValue)
+        {
+            return own.Value;
+        }
+
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (GroupGrants(groups[i], right))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the user's own setting for a right.
+    /// </summary>
+    /// <param name="user">
+    /// The user.
+    /// </param>
+    /// <param name="right">
+    /// The right.
+    /// </param>
+    /// <returns>
+    /// True or false when set; null when the user's groups decide.
+    /// </returns>
+    public static bool? UserSetting(RetroUser user, RetroRight right)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return right switch
+        {
+            RetroRight.XmsgFileServer => user.AllowXmsgFileServer,
+            RetroRight.XmsgConsole => user.AllowXmsgConsole,
+            RetroRight.XmsgSync => user.AllowXmsgSync,
+            RetroRight.X25Call => user.AllowX25Call,
+            _ => throw new ArgumentOutOfRangeException(nameof(right), right, "Not a right."),
+        };
+    }
+
+    /// <summary>
+    /// Gets whether a group grants a right to its members.
+    /// </summary>
+    /// <param name="group">
+    /// The group.
+    /// </param>
+    /// <param name="right">
+    /// The right.
+    /// </param>
+    /// <returns>
+    /// True when the group grants it.
+    /// </returns>
+    public static bool GroupGrants(RetroGroup group, RetroRight right)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return right switch
+        {
+            RetroRight.XmsgFileServer => group.GrantsXmsgFileServer,
+            RetroRight.XmsgConsole => group.GrantsXmsgConsole,
+            RetroRight.XmsgSync => group.GrantsXmsgSync,
+            RetroRight.X25Call => group.GrantsX25Call,
+            _ => throw new ArgumentOutOfRangeException(nameof(right), right, "Not a right."),
+        };
+    }
+}

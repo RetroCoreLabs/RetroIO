@@ -108,6 +108,27 @@ namespace RetroIO.Identity
         public bool? AllowDialUp { get; set; }
 
         /// <summary>
+        /// The user's own setting for the XMSG file server; null lets the user's groups decide, and with none
+        /// granting it the user does not have it (RetroRights.Has; Ronny, 2026-12-08: off until granted).
+        /// </summary>
+        public bool? AllowXmsgFileServer { get; set; }
+
+        /// <summary>
+        /// The user's own setting for logging in to the XMSG console; null lets the groups decide (RetroRights.Has).
+        /// </summary>
+        public bool? AllowXmsgConsole { get; set; }
+
+        /// <summary>
+        /// The user's own setting for XMSG file sync; null lets the groups decide (RetroRights.Has).
+        /// </summary>
+        public bool? AllowXmsgSync { get; set; }
+
+        /// <summary>
+        /// The user's own setting for making X.25 calls; null lets the groups decide (RetroRights.Has).
+        /// </summary>
+        public bool? AllowX25Call { get; set; }
+
+        /// <summary>
         /// The fixed IPv4 address a dial-up call by this user gets, in dotted form (for example
         /// <c>10.42.0.20</c>); null for a free address from the pool. A call whose fixed address is
         /// already in use is refused.

@@ -36,6 +36,27 @@ namespace RetroIO.Identity
         public List<Guid> Members { get; set; } = new();
 
         /// <summary>
+        /// Gets or sets whether members may use the XMSG file server. A group only grants, never refuses
+        /// (Ronny, 2026-12-08); a member's own setting can still refuse it (RetroRights.Has).
+        /// </summary>
+        public bool GrantsXmsgFileServer { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether members may log in to the XMSG console.
+        /// </summary>
+        public bool GrantsXmsgConsole { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether members may use XMSG file sync.
+        /// </summary>
+        public bool GrantsXmsgSync { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether members may make X.25 calls.
+        /// </summary>
+        public bool GrantsX25Call { get; set; }
+
+        /// <summary>
         /// Created timestamp
         /// </summary>
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
