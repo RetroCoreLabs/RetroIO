@@ -325,6 +325,24 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Contains(Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes("LETTER")), Hex(walk));
         }
 
+        /// <summary>
+        /// Ronny, 2026-12-08: a secured pack also needs the file server right; an open pack does not.
+        /// </summary>
+        [Fact]
+        public void ASecurePack_RefusesTheRightPassword_WithoutTheFileServerRight_ButAnOpenPackLetsIn()
+        {
+            FaPackSet packs = new FaPackSet(name => true);
+            packs.PasswordWordOf = name => (ushort)0x6D2A;
+            packs.MayUseFileServer = name => false;
+            FaPack secure = new FaPack("SECURE", new FaUserFolders(_root), false, true);
+            FaPack open = new FaPack("OPEN", new FaUserFolders(_root), false, false);
+
+            Assert.False(packs.PasswordAccepted(secure, "RONNY", 0x6D2A), "No right");
+            Assert.True(packs.PasswordAccepted(open, "RONNY", 0));
+            packs.MayUseFileServer = name => true;
+            Assert.True(packs.PasswordAccepted(secure, "RONNY", 0x6D2A), "Right granted");
+        }
+
         [Fact]
         public void ASecurePack_RefusesAWrongPasswordWord_WithError48_AndTheConversationGetsNoFiles()
         {

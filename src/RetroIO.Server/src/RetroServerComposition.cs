@@ -338,6 +338,15 @@ public static class RetroServerComposition
                         {
                             // A pack with security on checks the SINTRAN password word stored beside the hash.
                             filePacks.PasswordWordOf = name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult()?.SintranPasswordWord;
+                            // ...and the file server right (Ronny 2026-12-08: secured packs only, off until granted).
+                            filePacks.MayUseFileServer = name =>
+                            {
+                                RetroIO.Identity.RetroUser? user = idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult();
+                                return user != null && RetroIO.Identity.RetroRights.Has(
+                                    user,
+                                    idp.GetUserGroupsAsync(user.UserId).AsTask().GetAwaiter().GetResult(),
+                                    RetroIO.Identity.RetroRight.XmsgFileServer);
+                            };
                             // The rights check judges the logged-in user with its groups and administrator standing
                             // from the shared user store, as the Econet server makes its caller.
                             filePacks.CallerOf = name =>

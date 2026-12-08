@@ -242,8 +242,22 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             }
 
             ushort? stored = lookup(user.Trim());
-            return stored.HasValue && stored.Value == sentWord;
+            if (!stored.HasValue || stored.Value != sentWord)
+            {
+                return false;
+            }
+
+            // Ronny, 2026-12-08: a secured pack also needs the user's "may use the XMSG file server" right.
+            // Packs with security off stay open to any name (returned above), as real ND machines use them.
+            Func<string, bool>? mayUse = MayUseFileServer;
+            return mayUse == null || mayUse(user.Trim());
         }
+
+        /// <summary>
+        /// Gets or sets how a user's right to use the XMSG file server is checked on a pack with security on:
+        /// given a user name, true when the user has the right. Null means no right check (only the password).
+        /// </summary>
+        public Func<string, bool>? MayUseFileServer { get; set; }
 
         /// <summary>
         /// Gets the name of the pack used when a client names none, or empty when there are no packs.
