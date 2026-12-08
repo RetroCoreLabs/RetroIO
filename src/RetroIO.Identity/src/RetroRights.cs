@@ -23,6 +23,50 @@ namespace RetroIO.Identity;
 public static class RetroRights
 {
     /// <summary>
+    /// Checks a login: the password must be right AND the user must have the right the service needs.
+    /// </summary>
+    /// <remarks>
+    /// Used by the XMSG console login (right XmsgConsole), so a user with a good password but without the right
+    /// is turned away the same way as a wrong password.
+    /// </remarks>
+    /// <param name="idp">
+    /// The identity provider, already loaded.
+    /// </param>
+    /// <param name="username">
+    /// The user name typed.
+    /// </param>
+    /// <param name="password">
+    /// The password typed.
+    /// </param>
+    /// <param name="right">
+    /// The right the service needs.
+    /// </param>
+    /// <param name="ct">
+    /// Cancels the look-ups.
+    /// </param>
+    /// <returns>
+    /// True when the password is right and the user has the right.
+    /// </returns>
+    public static async ValueTask<bool> CanLogInAsync(
+        IRetroIDP idp, string username, string password, RetroRight right, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(idp);
+        if (!await idp.VerifyPasswordAsync(username, password, ct))
+        {
+            return false;
+        }
+
+        RetroUser? user = await idp.GetUserByUsernameAsync(username, ct);
+        if (user == null)
+        {
+            return false;
+        }
+
+        RetroGroup[] groups = await idp.GetUserGroupsAsync(user.UserId, ct);
+        return Has(user, groups, right);
+    }
+
+    /// <summary>
     /// Decides whether a user has a right.
     /// </summary>
     /// <param name="user">

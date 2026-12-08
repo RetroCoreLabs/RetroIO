@@ -5,6 +5,9 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using System;
+using System.IO;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using RetroIO.Identity;
 
@@ -47,6 +50,39 @@ public class RetroRightsTests
 
         Assert.That(RetroRights.Has(refused, granting, RetroRight.X25Call), Is.False);
         Assert.That(RetroRights.Has(allowed, NoGroups, RetroRight.X25Call), Is.True);
+    }
+
+    /// <summary>
+    /// The console login: a good password is not enough, the user also needs the console right, from their own
+    /// setting or a group.
+    /// </summary>
+    [Test]
+    public async Task CanLogIn_NeedsThePassword_AndTheRight()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "retroio-rights-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using JsonRetroIDP idp = new JsonRetroIDP(Path.Combine(dir, "users.json"), Path.Combine(dir, "groups.json"));
+            await idp.LoadAsync();
+            RetroUser alice = new RetroUser { UserId = Guid.NewGuid(), Username = "ALICE" };
+            await idp.CreateUserAsync(alice);
+            await idp.SetPasswordAsync(alice.UserId, "pw");
+
+            Assert.That(await RetroRights.CanLogInAsync(idp, "ALICE", "pw", RetroRight.XmsgConsole), Is.False, "No right yet");
+
+            RetroGroup nd = new RetroGroup { GroupId = Guid.NewGuid(), GroupName = "ND", GrantsXmsgConsole = true };
+            await idp.CreateGroupAsync(nd);
+            await idp.AddUserToGroupAsync(alice.UserId, nd.GroupId);
+
+            Assert.That(await RetroRights.CanLogInAsync(idp, "ALICE", "pw", RetroRight.XmsgConsole), Is.True, "Granted by a group");
+            Assert.That(await RetroRights.CanLogInAsync(idp, "ALICE", "wrong", RetroRight.XmsgConsole), Is.False, "Wrong password");
+            Assert.That(await RetroRights.CanLogInAsync(idp, "NOBODY", "pw", RetroRight.XmsgConsole), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
     }
 
     [Test]

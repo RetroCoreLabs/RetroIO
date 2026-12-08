@@ -426,8 +426,11 @@ public static class RetroServerComposition
                     RetroIO.Identity.IRetroIDP? consoleUsers = FindInstance<RetroIO.Identity.IRetroIDP>(services);
                     if (consoleUsers != null)
                     {
+                        // Password AND the console right (Ronny 2026-12-08: off until granted).
                         o.ConsoleLogin = (string user, string password) =>
-                            consoleUsers.VerifyPasswordAsync(user, password).AsTask().GetAwaiter().GetResult();
+                            RetroIO.Identity.RetroRights.CanLogInAsync(
+                                consoleUsers, user, password, RetroIO.Identity.RetroRight.XmsgConsole)
+                                .AsTask().GetAwaiter().GetResult();
                     }
 
                     // A level name that is not one of RetroServer's own is reported and the default kept,
