@@ -53,6 +53,34 @@ public sealed class RetroIdpBootstrapSystAdminTests
         await RetroIdpBootstrap.InitializeAsync(sp);
     }
 
+    /// <summary>
+    /// Ronny, 2026-12-08: the admin has the four rights that are otherwise off until granted, from the first start
+    /// of a fresh install, and again at every start after someone switched one off.
+    /// </summary>
+    [Test]
+    public async Task Initialize_TheAdmin_HasTheFourNewRights_FreshAndAfterOneWasSwitchedOff()
+    {
+        await RunBootstrapAsync(NewIdp());
+        JsonRetroIDP fresh = NewIdp();
+        await fresh.LoadAsync();
+        RetroUser? admin = await fresh.GetUserByUsernameAsync(WellKnownPrincipals.AdminUsername);
+        Assert.That(admin, Is.Not.Null);
+        Assert.That(RetroRights.Has(admin!, new RetroGroup[0], RetroRight.XmsgConsole), Is.True, "Fresh install");
+        Assert.That(RetroRights.Has(admin!, new RetroGroup[0], RetroRight.XmsgFileServer), Is.True);
+
+        admin!.AllowXmsgConsole = false;
+        await fresh.UpdateUserAsync(admin);
+        await fresh.SaveAsync();
+        await RunBootstrapAsync(NewIdp());
+
+        JsonRetroIDP after = NewIdp();
+        await after.LoadAsync();
+        RetroUser? again = await after.GetUserByUsernameAsync(WellKnownPrincipals.AdminUsername);
+        Assert.That(again!.AllowXmsgConsole, Is.True, "Set back at the next start, as TNFS and Econet are");
+        Assert.That(again.AllowXmsgSync, Is.True);
+        Assert.That(again.AllowX25Call, Is.True);
+    }
+
     [Test]
     public async Task Initialize_PreExistingNonAdminSyst_IsPromotedToAdmin()
     {

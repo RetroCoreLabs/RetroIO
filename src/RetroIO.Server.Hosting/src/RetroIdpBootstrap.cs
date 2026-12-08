@@ -49,6 +49,9 @@ public static class RetroIdpBootstrap
             logger.LogInformation("Creating default admin user...");
 
             RetroUser newAdmin = WellKnownPrincipals.CreateAdminPrincipal();
+
+            // The same rights an existing admin is given below, from its very first start.
+            EnsureAdminProtocolAccess(newAdmin);
             await idp.CreateUserAsync(newAdmin, ct);
             await idp.SetPasswordAsync(WellKnownPrincipals.AdminUserId, DefaultPassword, ct);
 
@@ -150,6 +153,19 @@ public static class RetroIdpBootstrap
         if (admin.AllowEconet != true)
         {
             admin.AllowEconet = true;
+            changed = true;
+        }
+
+        // Ronny, 2026-12-08: the admin gets the four rights that are otherwise off until granted, at every
+        // start, the same as TNFS and Econet above, so a fresh install has someone who can use the console
+        // and the file server.
+        if (admin.AllowXmsgFileServer != true || admin.AllowXmsgConsole != true
+            || admin.AllowXmsgSync != true || admin.AllowX25Call != true)
+        {
+            admin.AllowXmsgFileServer = true;
+            admin.AllowXmsgConsole = true;
+            admin.AllowXmsgSync = true;
+            admin.AllowX25Call = true;
             changed = true;
         }
 
