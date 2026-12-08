@@ -146,7 +146,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(Root_ListsD100_AndD100ListsSystemFiles));
+                DumpLog(kind, nameof(Root_ListsD100_AndD100ListsSystemFiles), source);
             }
         }
 
@@ -167,7 +167,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(ACancelledListing_SaysGoodbye_AndTheNextListingWorks));
+                DumpLog(kind, nameof(ACancelledListing_SaysGoodbye_AndTheNextListingWorks), source);
             }
         }
 
@@ -369,7 +369,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// <param name="testName">
         /// The test's name, used in the file name.
         /// </param>
-        private void DumpLog(CosmosFileSourceKind kind, string testName)
+        private void DumpLog(CosmosFileSourceKind kind, string testName, object? source = null)
         {
             StringBuilder all = new StringBuilder();
             lock (_lines)
@@ -386,6 +386,164 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             string file = Path.Combine(folder, testName + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
             File.WriteAllText(file, all.ToString());
             _output.WriteLine("frame log kept in " + file);
+            HoldOnStall(all.ToString(), folder, source);
+        }
+
+        /// <summary>
+        /// Keeps the HDLC connection to D100 open and idle after a line stall, when asked to.
+        /// </summary>
+        /// <remarks>
+        /// RetroCore asked for this on 2026-12-08: after D100 stops answering on the line (our
+        /// side logs "N2 (10) exhausted" and sends no SABM), it reads D100's HDLC card and SINTRAN's
+        /// driver over the debugger while the line is still in that state. This runs inside the
+        /// test before the file source is disposed, so the TCP connection stays open.
+        /// Only when the environment variable RETROIO_D100_HOLD_ON_STALL is set. It writes a file
+        /// named STALL-HOLD.txt in the live-logs folder and waits until somebody deletes it, at
+        /// most 20 minutes.
+        /// While it holds, a file named SEND-RR.txt in the same folder makes it send ONE RR with
+        /// the P bit (the current N(R), the same frame the line's own polls use) and delete that
+        /// file; the bytes sent and every frame seen afterwards go to a file named STALL-RR.log
+        /// in the same folder, each line with its time. The LAPB layer is found by walking the
+        /// file source's fields, because the source does not hand it out.
+        /// </remarks>
+        /// <param name="log">
+        /// The test's whole frame log.
+        /// </param>
+        /// <param name="folder">
+        /// The live-logs folder.
+        /// </param>
+        /// <param name="source">
+        /// The open file source whose line is held, or null.
+        /// </param>
+        private void HoldOnStall(string log, string folder, object? source)
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETROIO_D100_HOLD_ON_STALL"))
+                || !log.Contains("N2 (10) exhausted", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            string marker = Path.Combine(folder, "STALL-HOLD.txt");
+            File.WriteAllText(marker, "D100 line stall held open since " + DateTime.Now.ToString("HH:mm:ss") + ". Delete this file to let the test end.\n");
+            _output.WriteLine("line stall: connection held open, waiting for " + marker + " to be deleted");
+            string trigger = Path.Combine(folder, "SEND-RR.txt");
+            string rrLog = Path.Combine(folder, "STALL-RR.log");
+            int linesBefore;
+            lock (_lines)
+            {
+                linesBefore = _lines.Count;
+            }
+
+            RetroIO.Protocols.Xmsg.Live.LapbLayer? layer = FindLapbLayer(source);
+            File.AppendAllText(rrLog, Stamp() + "hold started; LAPB layer " + (layer == null ? "NOT found, SEND-RR.txt will do nothing" : "found") + "\n");
+            if (layer != null)
+            {
+                layer.OnTransmit += body =>
+                {
+                    byte[] wire = RetroIO.Protocols.Xmsg.Live.HdlcEncoder.Encode(body);
+                    File.AppendAllText(rrLog, Stamp() + "sent body " + Convert.ToHexString(body) + " wire " + Convert.ToHexString(wire) + "\n");
+                };
+            }
+
+            DateTime until = DateTime.UtcNow.AddMinutes(20);
+            while (File.Exists(marker) && DateTime.UtcNow < until)
+            {
+                if (layer != null && File.Exists(trigger))
+                {
+                    File.Delete(trigger);
+                    File.AppendAllText(rrLog, Stamp() + "SEND-RR.txt seen: sending one RR with P\n");
+                    System.Reflection.MethodInfo? emit = typeof(RetroIO.Protocols.Xmsg.Live.LapbLayer).GetMethod("EmitSupervisory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    emit!.Invoke(layer, new object[] { RetroIO.Protocols.Xmsg.Hdlc.LapbControl.RrNibble, true, true });
+                }
+
+                lock (_lines)
+                {
+                    for (int i = linesBefore; i < _lines.Count; i++)
+                    {
+                        File.AppendAllText(rrLog, Stamp() + _lines[i] + "\n");
+                    }
+
+                    linesBefore = _lines.Count;
+                }
+
+                System.Threading.Thread.Sleep(200);
+            }
+        }
+
+        private static string Stamp()
+        {
+            return DateTime.Now.ToString("HH:mm:ss.fff") + " ";
+        }
+
+        /// <summary>
+        /// Finds the LAPB layer under a file source by walking its fields, breadth first.
+        /// </summary>
+        /// <param name="root">
+        /// The file source, or null.
+        /// </param>
+        /// <returns>
+        /// The first LAPB layer found, or null.
+        /// </returns>
+        private static RetroIO.Protocols.Xmsg.Live.LapbLayer? FindLapbLayer(object? root)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            Queue<object> todo = new Queue<object>();
+            HashSet<object> seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            todo.Enqueue(root);
+            seen.Add(root);
+            while (todo.Count > 0 && seen.Count < 20000)
+            {
+                object current = todo.Dequeue();
+                if (current is RetroIO.Protocols.Xmsg.Live.LapbLayer found)
+                {
+                    return found;
+                }
+
+                if (current is System.Collections.IEnumerable items && current is not string)
+                {
+                    try
+                    {
+                        System.Collections.IEnumerator e = items.GetEnumerator();
+                        while (e.MoveNext())
+                        {
+                            if (e.Current != null && !e.Current.GetType().IsValueType && seen.Add(e.Current))
+                            {
+                                todo.Enqueue(e.Current);
+                            }
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // A collection another thread changed while we walked it; its other
+                        // fields are still walked below.
+                    }
+                }
+
+                for (Type? t = current.GetType(); t != null && t != typeof(object); t = t.BaseType)
+                {
+                    System.Reflection.FieldInfo[] fields = t.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly);
+                    for (int i = 0; i < fields.Length; i++)
+                    {
+                        Type ft = fields[i].FieldType;
+                        if (ft.IsPrimitive || ft.IsEnum || ft == typeof(string) || ft.IsPointer || ft.IsByRefLike)
+                        {
+                            continue;
+                        }
+
+                        object? value = fields[i].GetValue(current);
+                        if (value != null && !value.GetType().IsValueType && seen.Add(value))
+                        {
+                            todo.Enqueue(value);
+                        }
+                    }
+                }
+            }
+
+            return null;
         }
 
         private void Dump(string what, IReadOnlyList<FileMetadata> list)
