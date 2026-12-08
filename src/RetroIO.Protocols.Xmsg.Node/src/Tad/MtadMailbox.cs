@@ -44,7 +44,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
     /// READ 2026-12-07 in the TCP/IP card's own program (68000, TCP-SER-B0-D02, Ghidra): when a telnet
     /// client connects, TELNET_sock_1B7F0 builds a record and TELNET_sub_1C87C writes it into the
     /// mailbox (byte offsets on the card = 2 x word): request (word 2) = 1 (connect), flags (word 4) =
-    /// the constant 5, word 27 octal = 1, client address = words 30-31, client port = words 32-33 as one
+    /// 5 (a constant set by its only caller, 0x1b908), word 27 octal = 1, client address = words 30-31, client port = words 32-33 as one
     /// 32-bit value (so word 32 is 0); then it puts an entry in its kick ring to SINTRAN (ring at 0x7bc08,
     /// 512 entries). The card sets up the shared memory itself (TELNET_sub_1C6E2): a 0x800-byte kick-ring
     /// area, then 48 mailboxes of 0x200 bytes (400 octal words) each - the spacing measured between two
@@ -235,13 +235,20 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// <remarks>
         /// MEASURED 2026-12-07: Windows showed the session going out from local port 4039; the mailbox held
         /// 007707 octal = 4039. Two earlier sessions held different values (150354, 122711 octal), as their
-        /// ports would. Word 32 was 0 every time: the card writes the port as a 32-bit value into words 32-33 (READ in its program).
+        /// ports would. Word 32 was 0 every time, and READ 2026-12-08 in the card (TCP-SER-B0-D02, caller 0x1b938): the
+        /// port is taken as a 16-bit word and zero-extended (andi 0xffff) into the 32-bit value at words 32-33,
+        /// so word 32 is always 0.
         /// </remarks>
         public const int ClientPort = 27;
 
         /// <summary>
         /// Word octal 27: set to 1 by the card when it asks SINTRAN for a connection; meaning NOT known.
         /// </summary>
+        /// <remarks>
+        /// READ 2026-12-08 in the card: the 1 is a constant put into the connect record by the only caller of
+        /// the connect routine (0x1b8ca, after routine 0x1de08 returned 0), then copied to byte 0x2e of the
+        /// mailbox by 0x1c8a4. SINTRAN never reads this word, so its meaning is OPEN.
+        /// </remarks>
         public const int CardConnectWord = 23;
 
         /// <summary>
