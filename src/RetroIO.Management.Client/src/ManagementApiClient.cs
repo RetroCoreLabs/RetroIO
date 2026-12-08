@@ -1021,6 +1021,15 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<XmsgNodeSettingsDto, XmsgNodeSettingsDto>("update XMSG node settings", "/api/v1/xmsgnode/settings", settings);
 
     /// <summary>
+    /// Gets the built-in accounts that still accept the public default password, so RetroAdmin can warn.
+    /// </summary>
+    /// <returns>
+    /// The user names (empty when none), or null on failure.
+    /// </returns>
+    public Task<ApiResponse<string[]>?> GetDefaultPasswordAccountsAsync() =>
+        GetAsync<string[]>("get accounts with the default password", "/api/v1/security/default-passwords");
+
+    /// <summary>
     /// Gets the traffic limits and audit log settings (security-config.json).
     /// </summary>
     /// <returns>

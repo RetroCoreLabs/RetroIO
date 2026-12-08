@@ -34,6 +34,26 @@ public class SecurityController : ControllerBase
     }
 
     /// <summary>
+    /// Lists the built-in accounts that still accept the public default password, for RetroAdmin's warning.
+    /// </summary>
+    /// <param name="idp">
+    /// The user store.
+    /// </param>
+    /// <param name="ct">
+    /// Cancels the checks.
+    /// </param>
+    /// <returns>
+    /// The user names; empty when every built-in account has a password of its own.
+    /// </returns>
+    [HttpGet("default-passwords")]
+    public async Task<ActionResult<ApiResponse<string[]>>> GetDefaultPasswordAccounts(
+        [FromServices] RetroIO.Identity.IRetroIDP idp, CancellationToken ct)
+    {
+        string[] names = await RetroIdpBootstrap.AccountsWithDefaultPasswordAsync(idp, ct);
+        return Ok(ApiResponse<string[]>.Ok(names));
+    }
+
+    /// <summary>
     /// Gets the settings as stored (what applies at the next start).
     /// </summary>
     /// <returns>

@@ -89,6 +89,42 @@ public static class RetroIdpBootstrap
         await idp.SaveAsync(ct);
     }
 
+    /// <summary>
+    /// Lists the built-in accounts (admin and SYST) that still accept the public default password.
+    /// </summary>
+    /// <remarks>
+    /// Ronny, 2026-12-08: the default password is not forced to change; it is WARNED about, in the
+    /// start-up log, the banner and RetroAdmin, for as long as an account still accepts it.
+    /// </remarks>
+    /// <param name="idp">
+    /// The identity provider, already loaded.
+    /// </param>
+    /// <param name="ct">
+    /// Cancels the password checks.
+    /// </param>
+    /// <returns>
+    /// The user names, empty when none still uses it.
+    /// </returns>
+    public static async Task<string[]> AccountsWithDefaultPasswordAsync(IRetroIDP idp, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(idp);
+        bool admin = await idp.VerifyPasswordAsync(WellKnownPrincipals.AdminUserId, DefaultPassword, ct);
+        bool syst = await idp.VerifyPasswordAsync(WellKnownPrincipals.SystUserId, DefaultPassword, ct);
+        string[] names = new string[(admin ? 1 : 0) + (syst ? 1 : 0)];
+        int n = 0;
+        if (admin)
+        {
+            names[n++] = WellKnownPrincipals.AdminUsername;
+        }
+
+        if (syst)
+        {
+            names[n] = WellKnownPrincipals.SystUsername;
+        }
+
+        return names;
+    }
+
     private static async Task WarnIfStillDefaultPasswordAsync(
         IRetroIDP idp, ILogger logger, Guid userId, string username, CancellationToken ct)
     {
