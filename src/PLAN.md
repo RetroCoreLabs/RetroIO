@@ -28,22 +28,11 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    override.
 3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C), watched on
    D100's console through RetroTerm; the cause of the XMSG crash of 2026-12-01.
-   **The line-stall run, only when D100 is free** (other sessions use D100's lines too: ask
-   them first, and hand the line back the moment someone else needs it; never run for hours
-   on a shared machine without Ronny's OK). Every stall seen came from the Debug build of the
-   tests; 266 Release listings had none (BUGS.md). Steps:
-   1. Wait for the turn: since 2026-12-09 one session at a time uses D100, and the queue file
-      `D100-QUEUE.md` beside the repositories (run by the RetroServer session) must name this
-      session before anything touches D100.
-   2. Build the tests in Debug. Set `RETROIO_RUN_ON_D100` to the two listing tests, separated
-      by a semicolon, and `RETROIO_D100_HOLD_ON_STALL=1`. Run them in rounds for at most 1 hour.
-   3. If a stall is held (`live-logs/STALL-HOLD.txt` appears), tell RetroCore at once so it
-      reads the HDLC card's counters; delete the file to release it.
-   4. Then the same hour in Release. A stall in Debug but none in Release points at our send
-      timing; stalls in both, or in neither, mean the build is not the cause. Compare the
-      send times between frames in both builds (the `[lapb]` lines carry a ms clock), as
-      RetroCore asked.
-   5. Write the counts and logs into the BUGS.md row, hand the line back, tell the others.
+   The line stall's causes are found (BUGS.md, 2026-12-09): RetroCore fixes its HDLC card, and
+   the LAPB resend on T1 belongs to the XMSG side. Once both are in, run the two listing tests
+   again on a PRIVATE copy of D100 (never the real one; how to make a copy and the port block
+   are in `D100-QUEUE.md` beside the repositories; point the tests at it with
+   `RETROIO_D100_HDLC_PORT`) and confirm no stall, then close the BUGS.md row.
 4. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
    machine; the NDFS header bits and type codes (need a source); the Econet folder-or-file defect
    (needs a real Acorn server's reply).
