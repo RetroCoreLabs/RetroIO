@@ -32,14 +32,18 @@ is **off** until you switch it on.
 | `EthernetEnabled` | Joins the Ethernet segment in `Ethernet`. The three link switches are independent: any number may be on at once, and all reach the same `PeerSystemNumber` as several paths to it. With none on, the node does not start. A file from before the switches (with `Link` and `HdlcMode`) keeps its one link | `true` |
 | `Ethernet` | The segment to join when `EthernetEnabled` is on; normally RetroServer's own hub, which must be on as well (`xmsghub-config.json`) | `tcp:127.0.0.1:5010` |
 | `HdlcTcpEnabled`, `HdlcTcpMode` | An HDLC line over TCP: `tcp_client` (connect to `HdlcHost`:`HdlcPort`, such as an emulated ND machine's line bridge) or `tcp_server` (wait on `HdlcPort` on this computer for the line to connect) | `false`, `tcp_client` |
-| `HdlcLinks` | A list of HDLC lines over TCP, any number of both kinds at once, beside the single line above. Entries separated by commas: `in MACHINE` (the machine dials in to `HdlcPort` on this computer) or `out MACHINE HOST:PORT` (the node dials out to it, and dials again when the line closes). Once a dial-in line is listed, only the listed machines may dial in; a dialled machine whose link names another number is closed. A dial-out entry may end with its link security: only `plain` (HDLC over plain TCP) is built; `tls`, `ssh` and `telnet` stop the node with the reason. Datagrams between two of the machines are passed on by the node. Example: `in 100, in 101, out 103 10.0.0.5:10362` | empty |
+| `HdlcLinks` | A list of HDLC lines over TCP, any number of both kinds at once, beside the single line above. Entries separated by commas: `in MACHINE` (the machine dials in to `HdlcPort` on this computer) or `out MACHINE HOST:PORT` (the node dials out to it, and dials again when the line closes). Once a dial-in line is listed, only the listed machines may dial in; a dialled machine whose link names another number is closed. An entry may end with its link security: `plain` (HDLC over plain TCP, the default), `tls` (the same inside TLS; a dial-out line checks the far end's certificate) or, on a dial-out line, `tls:PIN` (accept exactly the certificate whose SHA-256 thumbprint is PIN, 64 hex digits, for a self-signed one). The dial-in lines must all be `plain` or all `tls`. `ssh` and `telnet` stop the node with the reason. Datagrams between two of the machines are passed on by the node. Example: `in 100, in 101, out 103 10.0.0.5:10362 tls` | empty |
+| `HdlcBindAddress` | The address the HDLC listener listens on. Anything but `127.0.0.1` (such as `0.0.0.0`) only when every dial-in line says `tls`, `TlsCertificatePath` is set and RetroServer has users; a line from another computer must then log in before its first HDLC byte (see the protocol reference, "HDLC line login") | `127.0.0.1` |
+| `HdlcLoginUser`, `HdlcLoginPassword` | The user this node logs in as on its `tls` dial-out lines: a user on the FAR server, with the console right there. Empty for no login | empty |
+| `TlsCertificatePath`, `TlsCertificatePassword` | The node's certificate with its private key (a `.pfx` file), for `tls` dial-in lines and for `ProgramTlsEnabled`. The node logs its SHA-256 thumbprint at start: that is the PIN for a self-signed one | empty |
 | `HdlcSerialEnabled` | An HDLC line on `SerialPort` at `SerialSpeed`, 8N1, no flow control | `false` |
 | `HdlcHost`, `HdlcPort` | The TCP end of the HDLC line | `127.0.0.1`, `10362` |
 | `SerialPort`, `SerialSpeed` | The serial HDLC line: a port such as `COM3`, and 9600 to 921600 bits per second | none, `115200` |
 | `FrameLogEnabled` | Writes every raw frame the node sends and receives, on every link, to `FrameLogPath`: one line per frame with the time (UTC), the link (`ethernet`, `hdlc-tcp`, `hdlc-serial`), `sent` or `received`, the length and the bytes in hex | `false` |
 | `FrameLogPath` | The frame log file; empty or a relative path is inside the node's state folder (`xmsg` in the data folder) | `xmsg-frames.log` |
 | `FrameLogMaxBytes`, `FrameLogFiles` | Before a line would take the file over the limit it is renamed to `.1` (older ones move up) and a new one started; only this many old files are kept, so the log cannot fill the disc | `10485760`, `3` |
-| `ProgramBindAddress`, `ProgramPort` | Where programs connect | `127.0.0.1`, `5011` |
+| `ProgramBindAddress`, `ProgramPort` | Where programs connect. Anything but `127.0.0.1` only with `ProgramTlsEnabled` and RetroServer users; a program from another computer must then log in | `127.0.0.1`, `5011` |
+| `ProgramTlsEnabled` | The program port speaks TLS with `TlsCertificatePath`, for every program (also on this computer, which needs no login) | `false` |
 | `ProgramToken` | The secret every program must send. Empty means no check (insecure mode). When set it is always checked, also on this computer | empty |
 | `ProgramLogMinimum` | The lowest level of log line kept from programs: `Trace`, `Debug`, `Information`, `Warning`, `Error`, `Critical`, `None` | `Information` |
 | `Motd` | Middle line of the login banner of RetroServer's own terminal server | built in |
@@ -131,6 +135,21 @@ on a command line shows in the process list).
 { "Node": "http://127.0.0.1:5011", "Token": "a-long-random-secret", "Name": "*MYSERVICE", "Seats": 20 }
 ```
 
+### From another computer
+
+With `ProgramTlsEnabled` on and `ProgramBindAddress` set to an address other computers reach (such as `0.0.0.0`),
+a program connects over TLS and logs in with a RetroServer user that has the console right. Pin the node's
+certificate when it is self-signed (RetroServer logs the thumbprint at start):
+
+```csharp
+using GrpcChannel channel = PluginConnection.CreateChannel("https://server.example:5011", pinnedThumbprint: "3F2A...64 hex digits");
+await using PluginConnection node = await PluginConnection.ConnectAsync(channel, "my-sync", "1.0", token, "ronny", password);
+```
+
+Without a pin the certificate must be one the computer trusts, issued for that host name. Keep the password in the
+program's settings file, as the token. A program on the node's own computer needs no login, but a name it does give
+is checked.
+
 ## 5. Testing
 
 ```mermaid
@@ -164,6 +183,9 @@ result checked from the SINTRAN side. Its log lines show in RetroAdmin (see [Log
 |---|---|
 | `could not connect` | RetroServer is not running, the node is off, or the address/port is wrong |
 | `The node refused the Hello: -24 Wrong or missing token.` | The token differs from `ProgramToken` (-24 is XEPVR, "privilege request refused") |
+| `The node refused the Hello: -24 A program on another computer must log in` | The program connected from another address and gave no user name |
+| `The node refused the Hello: -24 Wrong user name or password.` | The login failed, or the user has no console right |
+| `RpcException` about SSL or the certificate | The node's certificate is not the pinned one, or not trusted for that host name; or the address is `http://` to a TLS port, or `https://` to a plain one |
 | `RegisterName` answers 3 (XRDDF) | Another port already holds that name |
 | A letter answers 2 (XRUNN) | Nobody holds that name |
 | Nothing arrives from SINTRAN | The node has not heard from its peer yet; RetroServer's log says `heard from <peer>; the link is up` once it has |

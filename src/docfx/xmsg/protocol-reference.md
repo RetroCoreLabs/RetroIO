@@ -6,8 +6,12 @@ collects every number a program needs. Package `retroio.xmsg.plugin.v1`, protoco
 
 ## The connection
 
-- **gRPC over HTTP/2, without TLS**, to `ProgramBindAddress:ProgramPort` (default `127.0.0.1:5011`). The port speaks
-  HTTP/2 only ("prior knowledge"); most gRPC libraries do this by themselves for an `http://` address.
+- **gRPC over HTTP/2**, to `ProgramBindAddress:ProgramPort` (default `127.0.0.1:5011`). Without TLS by default: the port
+  speaks HTTP/2 only ("prior knowledge"); most gRPC libraries do this by themselves for an `http://` address. With
+  `ProgramTlsEnabled` on, every program uses TLS (`https://`), and the port may listen on other addresses.
+- **A program from another computer logs in** with `Hello.user` and `Hello.password` (a RetroServer user with the
+  console right). "Another computer" is decided by the TCP address the program comes from: anything but `127.0.0.1`
+  and `::1`. A program on the node's own computer need not log in; a name it gives is still checked.
 - **One call, `XmsgPluginHost.Connect`, with a stream each way, open for the program's whole life.**
   The program writes `PluginRequest`s; RetroServer writes `HostEvent`s.
 - **Every request carries an `id` the program chooses.** RetroServer answers it with exactly one `Result` whose
@@ -21,7 +25,7 @@ collects every number a program needs. Package `retroio.xmsg.plugin.v1`, protoco
 ```mermaid
 stateDiagram-v2
     [*] --> Connected: Connect stream opened
-    Connected --> Refused: Hello with wrong token (XEPVR -24)
+    Connected --> Refused: Hello with wrong token, or a missing or wrong login (XEPVR -24)
     Connected --> Ready: Hello accepted (Result + NodeInfo)
     Refused --> [*]: program closes the stream
     Ready --> Ready: OpenPort / RegisterName / Send / SendLetter / Log<br/>Arrived events
@@ -29,13 +33,35 @@ stateDiagram-v2
     Released --> [*]: all ports closed, all names cleared
 ```
 
+## HDLC line login
+
+Not part of the program port: the bytes an HDLC line over TCP sends before its first HDLC byte (its first `7E`) when
+it logs in to the node's listener. Our own design (2026-12-09); no ND machine sends them. Sent only inside TLS
+(`in MACHINE tls` lines).
+
+| Bytes | Direction | Meaning |
+|---|---|---|
+| `58 4C 47 31` | line to node | `XLG1`: the login's mark and version |
+| `NN` | line to node | user name length, 1 to 64 |
+| NN bytes | line to node | user name, UTF-8 |
+| `MM` | line to node | password length, 0 to 128 |
+| MM bytes | line to node | password, UTF-8 |
+| `00` | node to line | accepted: HDLC bytes follow in both directions |
+| `01` | node to line | refused: the node closes the connection |
+
+The node reads the first byte of every TLS line. `58` starts a login, checked with RetroServer's users (the console
+right). Any other byte - on an HDLC line always `7E` - means no login and is kept as the first HDLC byte; only a line
+from `127.0.0.1` or `::1` may do that, a line from another address is closed. TLS and the login must be done within
+`HdlcIdleSeconds`. Example, user `relay`, password `pw`:
+`58 4C 47 31 05 72 65 6C 61 79 02 70 77`, answered `00`.
+
 ## Requests (program to RetroServer)
 
 `PluginRequest { uint32 id = 1; oneof body { ... } }`
 
 | Field | Message | XMSG call it stands for | Answer: `status` | Answer: `value` |
 |---|---|---|---|---|
-| 2 | `Hello` | (none; first request) | 1, or XEPVR (-24) for a wrong token | RetroServer's system number, plus `node` |
+| 2 | `Hello` | (none; first request) | 1, or XEPVR (-24) for a wrong token or login | RetroServer's system number, plus `node` |
 | 3 | `OpenPort` | XFOPN | XMSG status | the new port's magic number |
 | 4 | `ClosePort` | XFCLS | XMSG status | |
 | 5 | `RegisterName` | XSNAM, or XSCRS when `connection_port` | XROUT status | |
@@ -54,13 +80,15 @@ stateDiagram-v2
 | 3 | `string token` | Must equal RetroServer's `ProgramToken` when one is set; empty otherwise |
 | 4 | `uint32 protocol_revision` | The revision of the `.proto` file the program was built with (`PROTOCOL_REVISION_CURRENT`) |
 | 5 | `repeated string features` | What the program can do. None are defined yet |
+| 6 | `string user` | Revision 3, feature `"login"`. The RetroServer user. Required from another computer; checked whenever given |
+| 7 | `string password` | The user's password. Send it to another computer only over TLS |
 
 The accepted answer carries `Result.node`, a `NodeInfo`:
 
 | # | Field | Meaning |
 |---|---|---|
 | 1 | `uint32 protocol_revision` | RetroServer's revision |
-| 2 | `repeated string features` | `"token"`, `"returned-messages"`, `"log"`, `"remote-letters"` |
+| 2 | `repeated string features` | `"token"`, `"returned-messages"`, `"log"`, `"remote-letters"`, `"login"` |
 | 3 | `LogLevel log_minimum` | The lowest log level RetroServer keeps from this program |
 
 ### OpenPort, ClosePort

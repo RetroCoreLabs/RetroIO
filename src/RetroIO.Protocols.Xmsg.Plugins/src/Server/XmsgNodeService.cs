@@ -111,6 +111,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private volatile List<ushort>? _dialInMachines;
 
         /// <summary>
+        /// How the HDLC listener's lines are carried: plain TCP, or TLS when the list's dial-in lines say <c>tls</c>. Set
+        /// at start.
+        /// </summary>
+        private XmsgLinkSecurity _listenerSecurity;
+
+        /// <summary>
+        /// The node's certificate, loaded at start when the TLS listener or the TLS program port needs it; else null.
+        /// </summary>
+        private System.Security.Cryptography.X509Certificates.X509Certificate2? _certificate;
+
+        /// <summary>
         /// Machines on the Ethernet hub, other than the configured peer, whose link confirmed a new connection; queued by
         /// the hub's thread for the node's loop, which sends them the XMSG INIT.
         /// </summary>
@@ -245,6 +256,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 {
                     dialOut.Add(hdlcLinks[i]);
                 }
+            }
+
+            // TLS AND WHO MAY CALL FROM ANOTHER COMPUTER, checked before anything opens (XmsgLinkSecurity, Phase F).
+            string? securityRefused = CheckSecurity(hdlcLinks, dialOut);
+            if (securityRefused != null)
+            {
+                Telemetry.Log(LogLevel.Error, "XMSG node: " + securityRefused + " The node is not started.");
+                return;
             }
 
             // NO LINK ON: the node does not start, the same as a link setting that cannot be used.
@@ -513,7 +532,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // Shown by Routes() from here until the node stops.
             _machines = machines;
             Telemetry.Log(LogLevel.Information,
-                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to http://{_options.PluginBindAddress}:{_options.PluginPort}.",
+                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to {(_options.PluginTlsEnabled ? "https" : "http")}://{_options.PluginBindAddress}:{_options.PluginPort}.",
                 new KeyValuePair<string, string>("system", self.ToString()),
                 new KeyValuePair<string, string>("peer", peer.ToString()));
 
@@ -865,8 +884,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// limit is closed at once, and the log says so.
         /// </para>
         /// <para>
-        /// It listens on 127.0.0.1 only, as before: a machine on another computer needs the TLS and login of Phase 9
-        /// first.
+        /// It listens on <see cref="XmsgNodeServiceOptions.HdlcBindAddress"/>, 127.0.0.1 by default. Another address is
+        /// allowed only with TLS and RetroServer's users (checked at start), and then a line from another computer must
+        /// log in before its first HDLC byte (<see cref="XmsgHdlcLogin"/>; RunListenerLineAsync).
         /// </para>
         /// </remarks>
         private async Task RunHdlcListenerAsync(PeerLinkTable machines, CancellationToken stoppingToken)
@@ -878,7 +898,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             {
                 try
                 {
-                    listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, _options.HdlcPort);
+                    // The address was checked at start (CheckSecurity): anything but loopback only with TLS and a login.
+                    listener = new System.Net.Sockets.TcpListener(IPAddress.Parse(_options.HdlcBindAddress), _options.HdlcPort);
                     listener.Start();
                 }
                 catch (System.Net.Sockets.SocketException ex)
@@ -952,7 +973,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     }
 
                     Interlocked.Increment(ref open);
-                    lines.Add(RunCalledLineAsync(new TcpBridgeTransport(client), where, 0, machines, stoppingToken, () => Interlocked.Decrement(ref open)));
+                    lines.Add(RunListenerLineAsync(client, where, machines, stoppingToken, () => Interlocked.Decrement(ref open)));
 
                     // Forget the lines that have ended, so the list does not grow for ever.
                     for (int i = lines.Count - 1; i >= 0; i--)
@@ -969,6 +990,122 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 listener.Stop();
                 await Task.WhenAll(lines);
             }
+        }
+
+        /// <summary>
+        /// Takes one call to the HDLC listener: brings TLS up when the listener speaks TLS, reads the login before the
+        /// first HDLC byte when one is sent or needed, and then runs the line.
+        /// </summary>
+        /// <param name="client">
+        /// The call; disposed when the line ends.
+        /// </param>
+        /// <param name="where">
+        /// The line in words, for the log.
+        /// </param>
+        /// <param name="machines">
+        /// The node's links to its machines.
+        /// </param>
+        /// <param name="stoppingToken">
+        /// Stops the line.
+        /// </param>
+        /// <param name="ended">
+        /// Called once when the line has ended.
+        /// </param>
+        /// <returns>
+        /// A task that ends when the line has ended.
+        /// </returns>
+        /// <remarks>
+        /// <para>
+        /// A plain line is run at once, exactly as before TLS existed: the start checks keep a plain listener on
+        /// loopback, where no login is needed.
+        /// </para>
+        /// <para>
+        /// On a TLS line the node reads the first byte (<see cref="XmsgHdlcLogin"/> remarks): a login is checked with
+        /// RetroServer's users and answered; any other byte is given back as the first HDLC byte, which only a line
+        /// from 127.0.0.1 may do. TLS and the login must be done within
+        /// <see cref="XmsgNodeServiceOptions.HdlcIdleSeconds"/> seconds.
+        /// </para>
+        /// </remarks>
+        private async Task RunListenerLineAsync(System.Net.Sockets.TcpClient client, string where, PeerLinkTable machines, CancellationToken stoppingToken, Action ended)
+        {
+            await Task.Yield();
+            if (_listenerSecurity == XmsgLinkSecurity.Plain)
+            {
+                await RunCalledLineAsync(new TcpBridgeTransport(client), where, 0, machines, stoppingToken, ended);
+                return;
+            }
+
+            ushort self = _options.SystemNumber;
+            bool fromOtherComputer = !XmsgTls.IsLoopback((client.Client.RemoteEndPoint as IPEndPoint)?.Address);
+            System.Net.Security.SslStream tls = new System.Net.Security.SslStream(client.GetStream(), false);
+            XmsgStreamLine line = new XmsgStreamLine(tls, client);
+            string? refused = null;
+            using (CancellationTokenSource setup = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken))
+            {
+                setup.CancelAfter(TimeSpan.FromSeconds(_options.HdlcIdleSeconds));
+                try
+                {
+                    await tls.AuthenticateAsServerAsync(
+                        new System.Net.Security.SslServerAuthenticationOptions { ServerCertificate = _certificate }, setup.Token);
+                    byte[] first = new byte[1];
+                    int got = await tls.ReadAsync(first, setup.Token);
+                    if (got == 0)
+                    {
+                        refused = "closed before its first byte";
+                    }
+                    else if (first[0] == XmsgHdlcLogin.Mark)
+                    {
+                        Tuple<string, string>? login = await XmsgHdlcLogin.ReadAfterMarkAsync(tls, setup.Token);
+                        XmsgConsole.LoginCheck? check = _options.ConsoleLogin;
+                        bool accepted = login != null && check != null && check(login.Item1, login.Item2);
+                        await tls.WriteAsync(new byte[] { accepted ? XmsgHdlcLogin.Accepted : XmsgHdlcLogin.Refused }, setup.Token);
+                        await tls.FlushAsync(setup.Token);
+                        if (accepted)
+                        {
+                            Log($"XMSG node {self}: HDLC line {where} logged in as '{login!.Item1}'.");
+                        }
+                        else
+                        {
+                            refused = login == null ? "sent bytes that are not a login" : $"login as '{login.Item1}' refused";
+                        }
+                    }
+                    else if (fromOtherComputer)
+                    {
+                        refused = "is from another computer and did not log in before its first HDLC byte";
+                    }
+                    else
+                    {
+                        line.KeepByte(first[0]);
+                    }
+                }
+                catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+                {
+                    refused = $"did not finish TLS and the login in {_options.HdlcIdleSeconds} s";
+                }
+                catch (OperationCanceledException)
+                {
+                    refused = string.Empty;
+                }
+                catch (Exception ex) when (ex is System.Security.Authentication.AuthenticationException || ex is System.IO.IOException)
+                {
+                    refused = "failed in TLS or the login: " + ex.Message;
+                }
+            }
+
+            if (refused != null)
+            {
+                if (refused.Length > 0)
+                {
+                    Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: HDLC line {where} {refused}; the line is closed.",
+                        new KeyValuePair<string, string>("line", where));
+                }
+
+                line.Dispose();
+                ended();
+                return;
+            }
+
+            await RunCalledLineAsync(line, where, 0, machines, stoppingToken, ended);
         }
 
         /// <summary>
@@ -1193,8 +1330,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </returns>
         /// <remarks>
         /// A machine is often started after RetroServer, so a dial that fails is said once and tried again every
-        /// few seconds (as <see cref="OpenLineAsync"/> does for the older single line). The line is plain TCP: the
-        /// only link security built (<see cref="XmsgHdlcLinks"/> remarks).
+        /// few seconds (as <see cref="OpenLineAsync"/> does for the older single line). The line is plain TCP, or TLS
+        /// with the far end's certificate checked and, when <see cref="XmsgNodeServiceOptions.HdlcLoginUser"/> is set,
+        /// the login sent before the first HDLC byte (<see cref="DialTlsAsync"/>).
         /// </remarks>
         private async Task RunDialOutLineAsync(XmsgHdlcLink link, PeerLinkTable machines, CancellationToken stoppingToken)
         {
@@ -1203,14 +1341,28 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             bool told = false;
             while (!stoppingToken.IsCancellationRequested)
             {
-                TcpBridgeTransport? duplex = null;
+                IByteDuplex? duplex = null;
                 try
                 {
-                    duplex = await TcpBridgeTransport.ConnectAsync(link.Host, link.Port, stoppingToken);
+                    if (link.Security == XmsgLinkSecurity.Tls)
+                    {
+                        duplex = await DialTlsAsync(link, where, stoppingToken);
+                    }
+                    else
+                    {
+                        duplex = await TcpBridgeTransport.ConnectAsync(link.Host, link.Port, stoppingToken);
+                    }
                 }
                 catch (OperationCanceledException)
                 {
                     return;
+                }
+                catch (System.Security.Authentication.AuthenticationException ex)
+                {
+                    // Said every time: a refused certificate is a setting to fix, not a machine still starting.
+                    Telemetry.Log(LogLevel.Warning, ex, $"XMSG node {self}: the HDLC line {where} was not opened: the far end's certificate is refused"
+                        + (link.Pin != null ? " (it is not the pinned one)." : " (not trusted, or not for this host name)."),
+                        new KeyValuePair<string, string>("peer", link.Machine.ToString()));
                 }
                 catch (Exception ex) when (ex is System.Net.Sockets.SocketException || ex is System.IO.IOException)
                 {
@@ -1237,6 +1389,58 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     return;
                 }
             }
+        }
+
+        /// <summary>
+        /// Dials a TLS dial-out line: TCP, TLS with the far end's certificate checked (or compared with the pin), and the
+        /// login when the node has one.
+        /// </summary>
+        /// <param name="link">
+        /// The line from the list.
+        /// </param>
+        /// <param name="where">
+        /// The line in words, for the log.
+        /// </param>
+        /// <param name="token">
+        /// Stops the dial.
+        /// </param>
+        /// <returns>
+        /// The line, ready for its first HDLC byte.
+        /// </returns>
+        /// <exception cref="System.Security.Authentication.AuthenticationException">
+        /// Thrown when the certificate is refused.
+        /// </exception>
+        /// <exception cref="System.IO.IOException">
+        /// Thrown when the far node refuses the login.
+        /// </exception>
+        private async Task<IByteDuplex> DialTlsAsync(XmsgHdlcLink link, string where, CancellationToken token)
+        {
+            XmsgStreamLine line = await XmsgTls.DialAsync(link.Host, link.Port, link.Pin, token);
+            if (string.IsNullOrEmpty(_options.HdlcLoginUser))
+            {
+                return line;
+            }
+
+            bool accepted;
+            try
+            {
+                using CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+                wait.CancelAfter(TimeSpan.FromSeconds(_options.HdlcIdleSeconds));
+                accepted = await XmsgHdlcLogin.SendAsync(line.Stream, _options.HdlcLoginUser, _options.HdlcLoginPassword ?? string.Empty, wait.Token);
+            }
+            catch
+            {
+                line.Dispose();
+                throw;
+            }
+
+            if (!accepted)
+            {
+                line.Dispose();
+                throw new System.IO.IOException($"the far node refused the login as '{_options.HdlcLoginUser}' on {where}.");
+            }
+
+            return line;
         }
 
         /// <summary>
@@ -1315,6 +1519,127 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 {
                     return null;
                 }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Checks the TLS and login settings of the HDLC listener, the dial-out lines and the program port, and loads the
+        /// certificate when one is needed.
+        /// </summary>
+        /// <param name="links">
+        /// The list of HDLC lines.
+        /// </param>
+        /// <param name="dialOut">
+        /// The list's dial-out lines.
+        /// </param>
+        /// <returns>
+        /// Null when they are usable, or why not in plain words.
+        /// </returns>
+        /// <remarks>
+        /// The rules (RetroServer PLAN-XMSG-X25.md, Phase F: "no login on 127.0.0.1; TLS and login only for connections
+        /// from other machines"): the listener's dial-in lines are all plain or all TLS, because one port speaks one
+        /// way; a listener or program port on an address other than loopback needs TLS, a certificate and RetroServer's
+        /// users, or another computer could reach it with no password or send one in the clear.
+        /// </remarks>
+        private string? CheckSecurity(List<XmsgHdlcLink> links, List<XmsgHdlcLink> dialOut)
+        {
+            _listenerSecurity = XmsgLinkSecurity.Plain;
+            bool anyIn = false;
+            for (int i = 0; i < links.Count; i++)
+            {
+                if (links[i].Direction != XmsgHdlcLinkDirection.DialIn)
+                {
+                    continue;
+                }
+
+                if (anyIn && links[i].Security != _listenerSecurity)
+                {
+                    return "the list of HDLC lines: the dial-in lines must all be 'plain' or all 'tls', because they share one listening port.";
+                }
+
+                _listenerSecurity = links[i].Security;
+                anyIn = true;
+            }
+
+            if (!string.IsNullOrEmpty(_options.HdlcLoginUser)
+                && System.Text.Encoding.UTF8.GetByteCount(_options.HdlcLoginUser) > XmsgHdlcLogin.MaxUserBytes)
+            {
+                return "HdlcLoginUser is longer than " + XmsgHdlcLogin.MaxUserBytes + " bytes.";
+            }
+
+            if (System.Text.Encoding.UTF8.GetByteCount(_options.HdlcLoginPassword ?? string.Empty) > XmsgHdlcLogin.MaxPasswordBytes)
+            {
+                return "HdlcLoginPassword is longer than " + XmsgHdlcLogin.MaxPasswordBytes + " bytes.";
+            }
+
+            bool listenerTls = anyIn && _listenerSecurity == XmsgLinkSecurity.Tls;
+            bool oldListener = _options.HdlcTcpEnabled
+                && string.Equals(_options.HdlcTcpMode, XmsgNodeServiceOptions.HdlcTcpWait, StringComparison.OrdinalIgnoreCase);
+            if (anyIn || oldListener)
+            {
+                if (!IPAddress.TryParse(_options.HdlcBindAddress, out IPAddress? hdlcAddress))
+                {
+                    return $"HdlcBindAddress '{_options.HdlcBindAddress}' is not an IP address.";
+                }
+
+                if (!XmsgTls.IsLoopback(hdlcAddress))
+                {
+                    if (!listenerTls)
+                    {
+                        return $"the HDLC listener may listen on {_options.HdlcBindAddress} (reachable from other computers) only with TLS: "
+                            + "give every dial-in line 'tls' ('in MACHINE tls'). Plain lines stay on 127.0.0.1.";
+                    }
+
+                    if (_options.ConsoleLogin == null)
+                    {
+                        return $"the HDLC listener on {_options.HdlcBindAddress} needs RetroServer's users to check the login of a line from another computer, and there are none.";
+                    }
+                }
+            }
+
+            if (!IPAddress.TryParse(_options.PluginBindAddress, out IPAddress? pluginAddress))
+            {
+                return $"PluginBindAddress '{_options.PluginBindAddress}' is not an IP address.";
+            }
+
+            if (!XmsgTls.IsLoopback(pluginAddress))
+            {
+                if (!_options.PluginTlsEnabled)
+                {
+                    return $"the program port may listen on {_options.PluginBindAddress} (reachable from other computers) only with TLS (PluginTlsEnabled).";
+                }
+
+                if (_options.ConsoleLogin == null)
+                {
+                    return $"the program port on {_options.PluginBindAddress} needs RetroServer's users to check the login of a program on another computer, and there are none.";
+                }
+            }
+
+            _certificate = null;
+            if (listenerTls || _options.PluginTlsEnabled)
+            {
+                if (string.IsNullOrWhiteSpace(_options.TlsCertificatePath))
+                {
+                    return "TLS is asked for (" + (listenerTls ? "a dial-in line says 'tls'" : "PluginTlsEnabled") + ") but no certificate is set (TlsCertificatePath).";
+                }
+
+                try
+                {
+                    _certificate = XmsgTls.LoadCertificate(_options.TlsCertificatePath, _options.TlsCertificatePassword);
+                }
+                catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException || ex is System.IO.IOException || ex is UnauthorizedAccessException)
+                {
+                    return $"the certificate '{_options.TlsCertificatePath}' could not be opened: {ex.Message}";
+                }
+
+                if (!_certificate.HasPrivateKey)
+                {
+                    return $"the certificate '{_options.TlsCertificatePath}' has no private key; a .pfx file with the key is needed.";
+                }
+
+                Log($"XMSG node: TLS certificate {_certificate.Subject}, SHA-256 {XmsgTls.Sha256Thumbprint(_certificate)} (the pin for 'tls:PIN').");
             }
 
             return null;
@@ -1514,6 +1839,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             return new PluginServerHost(bridge, new XroutDirectory())
             {
                 Token = _options.ProgramToken,
+                // A program on another computer logs in with RetroServer's users, the same check as the console.
+                Login = _options.ConsoleLogin,
                 // The programs' log lines go into the same logging as RetroServer's own lines.
                 Logs = _loggerFactory,
                 LogMinimum = _options.ProgramLogMinimum,
@@ -1689,17 +2016,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// The running web host.
         /// </returns>
         /// <remarks>
-        /// Its own small web host, HTTP/2 only and without TLS: gRPC needs HTTP/2, and an endpoint
-        /// that also offers HTTP/1 without TLS can only ever give HTTP/1. Kept apart from the
-        /// management API so neither one's address settings change the other.
+        /// Its own small web host, HTTP/2 only: gRPC needs HTTP/2, and an endpoint that also offers
+        /// HTTP/1 without TLS can only ever give HTTP/1. TLS when <see cref="XmsgNodeServiceOptions.PluginTlsEnabled"/>
+        /// is on. Kept apart from the management API so neither one's address settings change the other.
         /// </remarks>
         private async Task<WebApplication> StartProgramPortAsync(PluginServerHost programs, CancellationToken token)
         {
             WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.ConfigureKestrel(kestrel =>
-                kestrel.Listen(IPAddress.Parse(_options.PluginBindAddress), _options.PluginPort,
-                    listen => listen.Protocols = HttpProtocols.Http2));
+                kestrel.Listen(IPAddress.Parse(_options.PluginBindAddress), _options.PluginPort, ConfigureProgramEndpoint));
             builder.Services.AddGrpc();
             builder.Services.AddSingleton(programs);
 
@@ -1707,6 +2033,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             web.MapGrpcService<PluginConnectionService>();
             await web.StartAsync(token);
             return web;
+        }
+
+        /// <summary>
+        /// Sets up the program port's one endpoint: HTTP/2, inside TLS with the node's certificate when
+        /// <see cref="XmsgNodeServiceOptions.PluginTlsEnabled"/> is on.
+        /// </summary>
+        /// <param name="listen">
+        /// The endpoint.
+        /// </param>
+        private void ConfigureProgramEndpoint(ListenOptions listen)
+        {
+            listen.Protocols = HttpProtocols.Http2;
+            if (_options.PluginTlsEnabled)
+            {
+                // Loaded and checked at start (CheckSecurity).
+                listen.UseHttps(_certificate!);
+            }
         }
 
         /// <summary>
@@ -1768,6 +2111,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         {
             // The meter goes with the service, so a stopped node leaves no instruments behind.
             Telemetry.Dispose();
+
+            // On Windows a certificate loaded from a .pfx keeps its key in the user's key store until it is disposed.
+            _certificate?.Dispose();
+            _certificate = null;
             base.Dispose();
         }
 

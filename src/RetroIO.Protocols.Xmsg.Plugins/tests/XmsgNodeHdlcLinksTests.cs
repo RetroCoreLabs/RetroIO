@@ -219,11 +219,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ALinkSecurityThatIsNotBuilt_StopsTheNode()
         {
             string root = NewRoot();
-            XmsgNodeService service = NewService(root, FreePort(), "out " + OutMachine + " 127.0.0.1:1 tls");
+            XmsgNodeService service = NewService(root, FreePort(), "out " + OutMachine + " 127.0.0.1:1 ssh");
             try
             {
                 await service.StartAsync(CancellationToken.None);
-                await WaitForLogAsync(service, "'tls' is not built");
+                await WaitForLogAsync(service, "SSH as the carrier of an HDLC line is not built");
                 Assert.True(HasLog(service, "The node is not started."));
             }
             finally

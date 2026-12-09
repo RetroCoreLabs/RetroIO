@@ -116,6 +116,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins
 
         internal bool SaidHello { get; set; }
 
+        /// <summary>
+        /// Gets a value indicating whether the program connected from another computer (not 127.0.0.1 or ::1). Such a
+        /// program must log in with a user name and password in its Hello. Set when the session starts.
+        /// </summary>
+        public bool FromOtherComputer { get; internal set; }
+
+        /// <summary>
+        /// Set by the gRPC thread, before the Hello is queued, when the Hello's user name and password were accepted
+        /// (<see cref="PluginServerHost.CheckLogin"/>); read on the pump thread.
+        /// </summary>
+        internal volatile bool LoginAccepted;
+
+        /// <summary>
+        /// Gets the user the program logged in as, or empty when it did not log in.
+        /// </summary>
+        public string User { get; internal set; } = string.Empty;
+
         internal bool Detached { get; set; }
 
         /// <summary>

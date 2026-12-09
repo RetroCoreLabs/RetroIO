@@ -451,7 +451,7 @@ public static class ProtocolConfigurationLoader
     /// XmsgNode:PeerSystemNumber, XmsgNode:EthernetEnabled, XmsgNode:Ethernet, XmsgNode:HdlcTcpEnabled, XmsgNode:HdlcTcpMode,
     /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort, XmsgNode:HdlcMaxLines, XmsgNode:HdlcIdleSeconds, XmsgNode:HdlcAnnounceRestart, XmsgNode:ReachedThrough,
     /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:FrameLogEnabled, XmsgNode:FrameLogPath, XmsgNode:FrameLogMaxBytes,
-    /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ConsolePort, XmsgNode:ConsoleBindAddress, XmsgNode:ConsoleMaxUsers, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum, XmsgNode:Motd, XmsgNode:RemoteNames and XmsgNode:HdlcLinks
+    /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ConsolePort, XmsgNode:ConsoleBindAddress, XmsgNode:ConsoleMaxUsers, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum, XmsgNode:Motd, XmsgNode:RemoteNames, XmsgNode:HdlcLinks, XmsgNode:HdlcBindAddress, XmsgNode:HdlcLoginUser, XmsgNode:HdlcLoginPassword, XmsgNode:TlsCertificatePath, XmsgNode:TlsCertificatePassword and XmsgNode:ProgramTlsEnabled
     /// override the loaded values.
     /// </remarks>
     /// <param name="retroFsPath">
@@ -625,6 +625,30 @@ public static class ProtocolConfigurationLoader
         string? hdlcLinks = configuration["XmsgNode:HdlcLinks"];
         if (!string.IsNullOrEmpty(hdlcLinks))
             config.HdlcLinks = hdlcLinks;
+
+        string? hdlcBind = configuration["XmsgNode:HdlcBindAddress"];
+        if (!string.IsNullOrEmpty(hdlcBind))
+            config.HdlcBindAddress = hdlcBind;
+
+        string? hdlcLoginUser = configuration["XmsgNode:HdlcLoginUser"];
+        if (!string.IsNullOrEmpty(hdlcLoginUser))
+            config.HdlcLoginUser = hdlcLoginUser;
+
+        string? hdlcLoginPassword = configuration["XmsgNode:HdlcLoginPassword"];
+        if (!string.IsNullOrEmpty(hdlcLoginPassword))
+            config.HdlcLoginPassword = hdlcLoginPassword;
+
+        string? tlsCertificate = configuration["XmsgNode:TlsCertificatePath"];
+        if (!string.IsNullOrEmpty(tlsCertificate))
+            config.TlsCertificatePath = tlsCertificate;
+
+        string? tlsPassword = configuration["XmsgNode:TlsCertificatePassword"];
+        if (!string.IsNullOrEmpty(tlsPassword))
+            config.TlsCertificatePassword = tlsPassword;
+
+        string? programTls = configuration["XmsgNode:ProgramTlsEnabled"];
+        if (!string.IsNullOrEmpty(programTls) && bool.TryParse(programTls, out bool programTlsOn))
+            config.ProgramTlsEnabled = programTlsOn;
 
         string? fileServer = configuration["XmsgNode:FileServerEnabled"];
         if (!string.IsNullOrEmpty(fileServer) && bool.TryParse(fileServer, out bool fileServerOn))

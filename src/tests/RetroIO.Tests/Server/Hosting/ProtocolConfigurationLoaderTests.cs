@@ -737,4 +737,45 @@ public sealed class ProtocolConfigurationLoaderTests
         }
     }
 
+    /// <summary>
+    /// The TLS and login settings: off and on this computer only by default, and each read from its start-up key.
+    /// </summary>
+    [Test]
+    public void LoadXmsgNodeConfiguration_TlsSettings()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+        try
+        {
+            XmsgNodeServerConfiguration plain = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, new ConfigurationBuilder().Build());
+            Assert.That(plain.HdlcBindAddress, Is.EqualTo("127.0.0.1"));
+            Assert.That(plain.ProgramTlsEnabled, Is.False);
+            Assert.That(plain.TlsCertificatePath, Is.Null);
+            Assert.That(plain.HdlcLoginUser, Is.Null);
+
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["XmsgNode:HdlcBindAddress"] = "0.0.0.0",
+                    ["XmsgNode:HdlcLoginUser"] = "relay",
+                    ["XmsgNode:HdlcLoginPassword"] = "pw",
+                    ["XmsgNode:TlsCertificatePath"] = "node.pfx",
+                    ["XmsgNode:TlsCertificatePassword"] = "certpw",
+                    ["XmsgNode:ProgramTlsEnabled"] = "true",
+                })
+                .Build();
+            XmsgNodeServerConfiguration fromKeys = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
+            Assert.That(fromKeys.HdlcBindAddress, Is.EqualTo("0.0.0.0"));
+            Assert.That(fromKeys.HdlcLoginUser, Is.EqualTo("relay"));
+            Assert.That(fromKeys.HdlcLoginPassword, Is.EqualTo("pw"));
+            Assert.That(fromKeys.TlsCertificatePath, Is.EqualTo("node.pfx"));
+            Assert.That(fromKeys.TlsCertificatePassword, Is.EqualTo("certpw"));
+            Assert.That(fromKeys.ProgramTlsEnabled, Is.True);
+        }
+        finally
+        {
+            Directory.Delete(tempPath, true);
+        }
+    }
+
 }

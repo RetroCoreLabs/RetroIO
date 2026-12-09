@@ -38,7 +38,9 @@ public class EverySettingHasAnApiFieldTests
         yield return Case(typeof(DialUpServerConfiguration), typeof(DialUpSettingsDto));
         yield return Case(typeof(XmsgHubServerConfiguration), typeof(XmsgHubSettingsDto));
         yield return Case(typeof(XmsgNodeServerConfiguration), typeof(XmsgNodeSettingsDto),
-            "ProgramToken=ProgramTokenSet+NewProgramToken", "Packs=@CosmosPackDto");
+            "ProgramToken=ProgramTokenSet+NewProgramToken", "Packs=@CosmosPackDto",
+            "HdlcLoginPassword=HdlcLoginPasswordSet+NewHdlcLoginPassword",
+            "TlsCertificatePassword=TlsCertificatePasswordSet+NewTlsCertificatePassword");
         yield return Case(typeof(SecurityServerConfiguration), typeof(SecuritySettingsDto));
         yield return Case(typeof(FirewallConfiguration), typeof(FirewallConfigDto));
         yield return Case(typeof(UnifiedMountEntry), typeof(MountDto), "Password=PasswordSet+NewPassword", "Folders=@StorageFolderSettingsDto");

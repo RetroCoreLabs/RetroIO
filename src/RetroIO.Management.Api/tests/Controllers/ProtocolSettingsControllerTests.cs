@@ -225,7 +225,7 @@ public class ProtocolSettingsControllerTests
 
     /// <summary>
     /// The list of HDLC lines: empty by default, saved through the API and loaded by the server; a save without the
-    /// field keeps it; a link security that is not built (tls) is refused, not stored.
+    /// field keeps it; a link security that is not built (ssh) is refused, not stored.
     /// </summary>
     [Test]
     public void XmsgNode_HdlcLinks_RoundTrip_AndASecurityThatIsNotBuiltIsRefused()
@@ -244,8 +244,8 @@ public class ProtocolSettingsControllerTests
         XmsgNodeSettingsDto kept = Data(controller.PutSettings(older));
         Assert.That(kept.HdlcLinks, Is.EqualTo("in 100, in 101, out 103 10.0.0.5:10362"));
 
-        kept.HdlcLinks = "out 103 10.0.0.5:10362 tls";
-        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<BadRequestObjectResult>(), "tls is not built");
+        kept.HdlcLinks = "out 103 10.0.0.5:10362 ssh";
+        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<BadRequestObjectResult>(), "ssh is not built");
         Assert.That(Data(controller.GetSettings()).HdlcLinks, Is.EqualTo("in 100, in 101, out 103 10.0.0.5:10362"), "the refused list was not stored");
     }
 

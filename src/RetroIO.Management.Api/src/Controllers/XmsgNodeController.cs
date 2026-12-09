@@ -298,6 +298,18 @@ public class XmsgNodeController : ControllerBase
             ReachedThrough = reachedThrough,
             RemoteNames = remoteNames,
             HdlcLinks = hdlcLinks,
+
+            // TLS and the login: a field left out (null) keeps the stored value; the node checks the whole set at start.
+            HdlcBindAddress = string.IsNullOrWhiteSpace(request.HdlcBindAddress) ? stored.HdlcBindAddress : request.HdlcBindAddress.Trim(),
+            HdlcLoginUser = request.HdlcLoginUser == null ? stored.HdlcLoginUser : (request.HdlcLoginUser.Trim().Length == 0 ? null : request.HdlcLoginUser.Trim()),
+            HdlcLoginPassword = request.NewHdlcLoginPassword == null
+                ? stored.HdlcLoginPassword
+                : (request.NewHdlcLoginPassword.Length == 0 ? null : request.NewHdlcLoginPassword),
+            TlsCertificatePath = request.TlsCertificatePath == null ? stored.TlsCertificatePath : (request.TlsCertificatePath.Trim().Length == 0 ? null : request.TlsCertificatePath.Trim()),
+            TlsCertificatePassword = request.NewTlsCertificatePassword == null
+                ? stored.TlsCertificatePassword
+                : (request.NewTlsCertificatePassword.Length == 0 ? null : request.NewTlsCertificatePassword),
+            ProgramTlsEnabled = request.ProgramTlsEnabled ?? stored.ProgramTlsEnabled,
             SerialPort = serialPort,
             SerialSpeed = serialSpeed,
             FrameLogEnabled = frameLogOn,
@@ -426,6 +438,12 @@ public class XmsgNodeController : ControllerBase
             ReachedThrough = config.ReachedThrough ?? string.Empty,
             RemoteNames = config.RemoteNames ?? string.Empty,
             HdlcLinks = config.HdlcLinks ?? string.Empty,
+            HdlcBindAddress = config.HdlcBindAddress,
+            HdlcLoginUser = config.HdlcLoginUser,
+            HdlcLoginPasswordSet = !string.IsNullOrEmpty(config.HdlcLoginPassword),
+            TlsCertificatePath = config.TlsCertificatePath,
+            TlsCertificatePasswordSet = !string.IsNullOrEmpty(config.TlsCertificatePassword),
+            ProgramTlsEnabled = config.ProgramTlsEnabled,
             SerialPort = config.SerialPort,
             SerialSpeed = config.SerialSpeed,
             FrameLogEnabled = config.FrameLogEnabled,

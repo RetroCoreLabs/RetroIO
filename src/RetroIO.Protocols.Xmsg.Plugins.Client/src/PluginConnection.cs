@@ -145,11 +145,111 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// <exception cref="RpcException">
         /// Thrown when the stream to the node fails, for example because its port refuses the connection.
         /// </exception>
-        public static async Task<PluginConnection> ConnectAsync(
+        public static Task<PluginConnection> ConnectAsync(
             ChannelBase channel,
             string pluginName,
             string version,
             string? token = null,
+            CancellationToken cancellationToken = default)
+        {
+            return ConnectAsync(channel, pluginName, version, token, null, null, cancellationToken);
+        }
+
+        /// <summary>
+        /// Makes the channel to a node's program port, with TLS when the address starts with <c>https://</c>.
+        /// </summary>
+        /// <param name="address">
+        /// The program port, such as <c>http://127.0.0.1:5011</c> on the same computer, or
+        /// <c>https://server.example:5011</c> for a node with TLS on (RetroServer setting PluginTlsEnabled).
+        /// </param>
+        /// <param name="pinnedThumbprint">
+        /// For TLS: the SHA-256 thumbprint (64 hex digits) the node's certificate must have, so a self-signed certificate
+        /// can be used; null to accept only a certificate the operating system trusts for that host name. RetroServer
+        /// logs its certificate's thumbprint at start.
+        /// </param>
+        /// <returns>
+        /// The channel; dispose it after the connection.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="address"/> is null.
+        /// </exception>
+        public static GrpcChannel CreateChannel(string address, string? pinnedThumbprint = null)
+        {
+            if (address == null)
+            {
+                throw new ArgumentNullException(nameof(address));
+            }
+
+            System.Net.Http.SocketsHttpHandler handler = new System.Net.Http.SocketsHttpHandler();
+            if (!string.IsNullOrEmpty(pinnedThumbprint))
+            {
+                string pin = pinnedThumbprint.ToUpperInvariant();
+                handler.SslOptions.RemoteCertificateValidationCallback =
+                    delegate (object sender, System.Security.Cryptography.X509Certificates.X509Certificate? certificate,
+                        System.Security.Cryptography.X509Certificates.X509Chain? chain, System.Net.Security.SslPolicyErrors errors)
+                    {
+                        if (certificate == null)
+                        {
+                            return false;
+                        }
+
+                        // Exactly the pinned certificate; the operating system's trust is not asked, so a
+                        // self-signed one works. Compared in a time that does not depend on the content.
+                        byte[] expected = System.Text.Encoding.ASCII.GetBytes(pin);
+                        byte[] given = System.Text.Encoding.ASCII.GetBytes(
+                            certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256).ToUpperInvariant());
+                        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(expected, given);
+                    };
+            }
+
+            return GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
+        }
+
+        /// <summary>
+        /// Opens the stream on a channel, says Hello with a login, and waits for the node's answer.
+        /// </summary>
+        /// <param name="channel">
+        /// The gRPC channel to the node; for another computer one made by <see cref="CreateChannel"/> with an
+        /// <c>https://</c> address, so the password travels inside TLS.
+        /// </param>
+        /// <param name="pluginName">
+        /// What the plug-in calls itself, for the node's logs and admin page.
+        /// </param>
+        /// <param name="version">
+        /// The plug-in's version.
+        /// </param>
+        /// <param name="token">
+        /// The secret RetroServer is configured with, or null or empty when it runs without one.
+        /// </param>
+        /// <param name="user">
+        /// The RetroServer user to log in as, or null or empty for no login (only allowed from the node's own computer).
+        /// </param>
+        /// <param name="password">
+        /// The user's password.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Ends the wait for the Hello's answer.
+        /// </param>
+        /// <returns>
+        /// The open connection.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when the channel, the name or the version is null.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the node refuses the Hello (for example a missing or wrong login) or does not answer it.
+        /// </exception>
+        /// <exception cref="RpcException">
+        /// Thrown when the stream to the node fails, for example because its port refuses the connection or its
+        /// certificate is refused.
+        /// </exception>
+        public static async Task<PluginConnection> ConnectAsync(
+            ChannelBase channel,
+            string pluginName,
+            string version,
+            string? token,
+            string? user,
+            string? password,
             CancellationToken cancellationToken = default)
         {
             if (channel == null)
@@ -177,6 +277,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
                         PluginName = pluginName,
                         Version = version,
                         Token = token ?? string.Empty,
+                        User = user ?? string.Empty,
+                        Password = password ?? string.Empty,
                         ProtocolRevision = (uint)ProtocolRevision.Current,
                     } },
                 cancellationToken).ConfigureAwait(false);

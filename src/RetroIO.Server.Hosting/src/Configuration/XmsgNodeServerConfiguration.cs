@@ -131,13 +131,51 @@ public sealed class XmsgNodeServerConfiguration
     public string RemoteNames { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the list of HDLC lines over TCP: entries separated by commas, <c>in MACHINE</c> (the machine
-    /// dials in to <see cref="HdlcPort"/> on this computer) or <c>out MACHINE HOST:PORT [plain]</c> (the node dials
-    /// out to it), such as <c>in 100, in 101, out 103 10.0.0.5:10362</c>. Any number of both kinds run at once. Once a
-    /// dial-in line is listed, only the listed machines may dial in. The link security is <c>plain</c> (HDLC over
-    /// plain TCP), the only one built; <c>tls</c>, <c>ssh</c> and <c>telnet</c> are refused. Empty for none.
+    /// Gets or sets the list of HDLC lines over TCP: entries separated by commas, <c>in MACHINE [plain|tls]</c> (the
+    /// machine dials in to <see cref="HdlcPort"/> on <see cref="HdlcBindAddress"/>) or
+    /// <c>out MACHINE HOST:PORT [plain|tls|tls:PIN]</c> (the node dials out to it), such as
+    /// <c>in 100, in 101, out 103 10.0.0.5:10362 tls</c>. Any number of both kinds run at once. Once a dial-in line is
+    /// listed, only the listed machines may dial in. <c>plain</c> (the default) is HDLC over plain TCP; <c>tls</c> the
+    /// same inside TLS, the far end's certificate checked; <c>tls:PIN</c> accepts exactly the certificate whose SHA-256
+    /// thumbprint is PIN (64 hex digits), for a self-signed one. <c>ssh</c> and <c>telnet</c> are refused. Empty for none.
     /// </summary>
     public string HdlcLinks { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the address the HDLC listener listens on. Default <c>127.0.0.1</c>, this machine only. Another
+    /// address (such as <c>0.0.0.0</c>) is taken only when every dial-in line says <c>tls</c>, a certificate is set and
+    /// RetroServer has users; a line from another computer must then log in before its first HDLC byte.
+    /// </summary>
+    public string HdlcBindAddress { get; set; } = "127.0.0.1";
+
+    /// <summary>
+    /// Gets or sets the RetroServer user this node logs in as on its TLS dial-out lines (a user on the FAR server),
+    /// or null for no login.
+    /// </summary>
+    public string? HdlcLoginUser { get; set; }
+
+    /// <summary>
+    /// Gets or sets the password of <see cref="HdlcLoginUser"/>.
+    /// </summary>
+    public string? HdlcLoginPassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets the node's TLS certificate with its private key, a .pfx file, used by TLS dial-in lines and by the
+    /// program port when <see cref="ProgramTlsEnabled"/> is on. Null for none.
+    /// </summary>
+    public string? TlsCertificatePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the password of <see cref="TlsCertificatePath"/>, or null for none.
+    /// </summary>
+    public string? TlsCertificatePassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the program port speaks TLS with <see cref="TlsCertificatePath"/>.
+    /// Default false. Needed for <see cref="ProgramBindAddress"/> other than 127.0.0.1; a program on another computer
+    /// then logs in with a RetroServer user that has the console right.
+    /// </summary>
+    public bool ProgramTlsEnabled { get; set; }
 
     /// <summary>
     /// Gets or sets the serial port of the serial HDLC line, such as <c>COM3</c> or <c>/dev/ttyUSB0</c>, or null.
@@ -177,8 +215,8 @@ public sealed class XmsgNodeServerConfiguration
     public int FrameLogFiles { get; set; } = 3;
 
     /// <summary>
-    /// Gets or sets the address programs connect to. Default <c>127.0.0.1</c>, this machine only: the
-    /// connection has no login yet.
+    /// Gets or sets the address programs connect to. Default <c>127.0.0.1</c>, this machine only. Another address is
+    /// taken only with <see cref="ProgramTlsEnabled"/> on and RetroServer users to log in with.
     /// </summary>
     public string ProgramBindAddress { get; set; } = "127.0.0.1";
 

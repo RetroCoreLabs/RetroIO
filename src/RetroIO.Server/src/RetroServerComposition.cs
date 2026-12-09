@@ -418,6 +418,12 @@ public static class RetroServerComposition
                     o.ReachedThrough = nodeConfig.ReachedThrough ?? string.Empty;
                     o.RemoteNames = nodeConfig.RemoteNames ?? string.Empty;
                     o.HdlcLinks = nodeConfig.HdlcLinks ?? string.Empty;
+                    o.HdlcBindAddress = nodeConfig.HdlcBindAddress;
+                    o.HdlcLoginUser = nodeConfig.HdlcLoginUser;
+                    o.HdlcLoginPassword = nodeConfig.HdlcLoginPassword;
+                    o.TlsCertificatePath = nodeConfig.TlsCertificatePath;
+                    o.TlsCertificatePassword = nodeConfig.TlsCertificatePassword;
+                    o.PluginTlsEnabled = nodeConfig.ProgramTlsEnabled;
                     o.SerialPort = nodeConfig.SerialPort;
                     o.SerialSpeed = nodeConfig.SerialSpeed;
 

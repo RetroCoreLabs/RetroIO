@@ -118,6 +118,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins
         public string? Token { get; set; }
 
         /// <summary>
+        /// Gets or sets how a user name and password in a Hello are checked (RetroServer's users, the same check as
+        /// the login console), or null when there are no users: then a program on another computer cannot log in.
+        /// </summary>
+        /// <remarks>
+        /// RetroServer PLAN-XMSG-X25.md, Phase F: no login on 127.0.0.1, a login for connections from other machines.
+        /// A program from another computer must give a user name and password that this accepts; one from 127.0.0.1
+        /// need not, but a name it does give is checked. The token (<see cref="Token"/>) is checked as well, for both.
+        /// </remarks>
+        public Server.XmsgConsole.LoginCheck? Login { get; set; }
+
+        /// <summary>
         /// Gets or sets where the plug-ins' log lines go, or null to drop them. RetroServer passes its
         /// own logging, so the lines show in its log view with its own lines.
         /// </summary>
@@ -145,8 +156,22 @@ namespace RetroIO.Protocols.Xmsg.Plugins
         /// </returns>
         public PluginSession Attach()
         {
+            return Attach(false);
+        }
+
+        /// <summary>
+        /// Starts a session for a newly connected plug-in. Safe from any thread.
+        /// </summary>
+        /// <param name="fromOtherComputer">
+        /// True when the program connected from an address other than 127.0.0.1 or ::1; it must then log in.
+        /// </param>
+        /// <returns>
+        /// The session. Its <see cref="PluginSession.Outbound"/> queue carries what to send back.
+        /// </returns>
+        public PluginSession Attach(bool fromOtherComputer)
+        {
             int id = System.Threading.Interlocked.Increment(ref _nextSession);
-            PluginSession session = new PluginSession(id);
+            PluginSession session = new PluginSession(id) { FromOtherComputer = fromOtherComputer };
             _work.Enqueue(new Work(session, null, WorkKind.Attach));
             _wake.Release();
             return session;
@@ -199,6 +224,38 @@ namespace RetroIO.Protocols.Xmsg.Plugins
 
             _work.Enqueue(new Work(session, null, WorkKind.Detach));
             _wake.Release();
+        }
+
+        /// <summary>
+        /// Checks the user name and password of a Hello with <see cref="Login"/>, and keeps the answer on the session.
+        /// Call on the thread that read the Hello, BEFORE it is queued with <see cref="Submit"/>: the check may be slow
+        /// (password hashing) and must not hold up the node's pump.
+        /// </summary>
+        /// <param name="session">
+        /// The program's session.
+        /// </param>
+        /// <param name="hello">
+        /// The Hello.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when either argument is null.
+        /// </exception>
+        public void CheckLogin(PluginSession session, Hello hello)
+        {
+            if (session == null)
+            {
+                throw new ArgumentNullException(nameof(session));
+            }
+
+            if (hello == null)
+            {
+                throw new ArgumentNullException(nameof(hello));
+            }
+
+            Server.XmsgConsole.LoginCheck? check = Login;
+            bool accepted = hello.User.Length > 0 && check != null && check(hello.User, hello.Password);
+            session.User = accepted ? hello.User : string.Empty;
+            session.LoginAccepted = accepted;
         }
 
         /// <summary>
@@ -296,6 +353,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins
                     if (!TokenMatches(request.Hello.Token))
                     {
                         Answer(session, request.Id, XmsgStatus.Failure(XmsgError.XEPVR).Value, 0, "Wrong or missing token.");
+                        return;
+                    }
+
+                    // A name given is always checked; a program on another computer must give one (Login remarks).
+                    if ((session.FromOtherComputer || request.Hello.User.Length > 0) && !session.LoginAccepted)
+                    {
+                        Answer(session, request.Id, XmsgStatus.Failure(XmsgError.XEPVR).Value, 0,
+                            request.Hello.User.Length == 0 ? "A program on another computer must log in (user name and password)." : "Wrong user name or password.");
                         return;
                     }
 
@@ -636,6 +701,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins
             node.Features.Add("returned-messages");
             node.Features.Add("log");
             node.Features.Add("remote-letters");
+            node.Features.Add("login");
             return node;
         }
 

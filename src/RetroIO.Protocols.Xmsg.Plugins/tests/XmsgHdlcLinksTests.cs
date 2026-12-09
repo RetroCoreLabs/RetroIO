@@ -55,14 +55,50 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         /// The security word.
         /// </param>
         [Theory]
-        [InlineData("tls")]
-        [InlineData("ssh")]
         [InlineData("telnet")]
+        [InlineData("x25")]
         public void ASecurityThatIsNotBuilt_IsRefused(string word)
         {
             Assert.False(XmsgHdlcLinks.TryParse("out 102 host:10362 " + word, out List<XmsgHdlcLink> links, out string? error));
             Assert.Empty(links);
             Assert.Contains("'" + word + "' is not built", error);
+        }
+
+        /// <summary>
+        /// SSH is refused with the plan item that names it (Ronny, 2026-12-09: "add an option for ssh later").
+        /// </summary>
+        [Fact]
+        public void Ssh_IsRefusedNamingThePlanItem()
+        {
+            Assert.False(XmsgHdlcLinks.TryParse("out 102 host:10362 ssh", out _, out string? error));
+            Assert.Contains("SSH carrier for host links", error);
+        }
+
+        /// <summary>
+        /// <c>tls</c> on both kinds of line, and <c>tls:PIN</c> on a dial-out line, are read with the pin in upper case.
+        /// </summary>
+        [Fact]
+        public void TlsEntries_AreRead()
+        {
+            string pin = new string('a', 32) + new string('0', 32);
+            Assert.True(XmsgHdlcLinks.TryParse("in 100 tls, out 102 h:1 TLS, out 103 h:2 tls:" + pin, out List<XmsgHdlcLink> links, out string? error), error);
+            Assert.Equal(XmsgLinkSecurity.Tls, links[0].Security);
+            Assert.Null(links[0].Pin);
+            Assert.Equal(XmsgLinkSecurity.Tls, links[1].Security);
+            Assert.Null(links[1].Pin);
+            Assert.Equal(XmsgLinkSecurity.Tls, links[2].Security);
+            Assert.Equal(pin.ToUpperInvariant(), links[2].Pin);
+        }
+
+        /// <summary>
+        /// A line without a security word is plain.
+        /// </summary>
+        [Fact]
+        public void NoWord_IsPlain()
+        {
+            Assert.True(XmsgHdlcLinks.TryParse("in 100, out 102 h:1", out List<XmsgHdlcLink> links, out _));
+            Assert.Equal(XmsgLinkSecurity.Plain, links[0].Security);
+            Assert.Equal(XmsgLinkSecurity.Plain, links[1].Security);
         }
 
         /// <summary>
@@ -81,7 +117,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         [InlineData("out 102 host", "not HOST:PORT")]
         [InlineData("out 102 host:70000", "not HOST:PORT")]
         [InlineData("out 102", "a dial-out line is")]
-        [InlineData("in 100 host:1", "a dial-in line is only")]
+        [InlineData("in 100 host:1", "is not built")]
+        [InlineData("in 100 tls extra", "a dial-in line is")]
+        [InlineData("in 100 tls:00", "a pin belongs on a dial-out line")]
+        [InlineData("out 102 h:1 tls:ABC", "not a SHA-256 thumbprint")]
+        [InlineData("out 102 h:1 tls:" + "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ", "not a SHA-256 thumbprint")]
         [InlineData("100", "is not 'in MACHINE'")]
         public void ABadEntry_IsRefused(string text, string said)
         {

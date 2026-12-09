@@ -49,7 +49,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins
             IServerStreamWriter<HostEvent> responseStream,
             ServerCallContext context)
         {
-            PluginSession session = _host.Attach();
+            // A program on another computer must log in (PluginServerHost.Login remarks). The address is the
+            // TCP peer Kestrel saw; a mapped IPv4 loopback counts as loopback. A connection with no IP address
+            // at all is not over a network (an in-process test server, a local pipe or socket file), so it is
+            // taken as this computer; the node's own port is always TCP, where the address is always known.
+            System.Net.IPAddress? from = context.GetHttpContext()?.Connection.RemoteIpAddress;
+            PluginSession session = _host.Attach(from != null && !Server.XmsgTls.IsLoopback(from));
             using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
 
             Task writer = WriteAsync(session, responseStream, stop.Token);
@@ -57,7 +62,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins
             {
                 while (await requestStream.MoveNext(stop.Token).ConfigureAwait(false))
                 {
-                    _host.Submit(session, requestStream.Current);
+                    PluginRequest request = requestStream.Current;
+                    if (request.BodyCase == PluginRequest.BodyOneofCase.Hello)
+                    {
+                        // Checked here, on gRPC's thread, so a slow password check never holds up the node.
+                        _host.CheckLogin(session, request.Hello);
+                    }
+
+                    _host.Submit(session, request);
                 }
             }
             catch (OperationCanceledException)

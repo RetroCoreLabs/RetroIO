@@ -218,8 +218,54 @@ public class XmsgNodeSettingsDto
     /// <summary>
     /// Gets or sets the list of HDLC lines over TCP (machines that dial in, machines the node dials out to).
     /// </summary>
-    [System.ComponentModel.Description("The list of HDLC lines over TCP, entries separated by commas: 'in MACHINE' (the machine dials in to the HDLC port on this computer) or 'out MACHINE HOST:PORT' (the node dials out to it), such as in 100, in 101, out 103 10.0.0.5:10362. Any number of both kinds run at once, beside the single line above. Once a dial-in line is listed, only the listed machines may dial in, and a dialled machine must be the one named. A dial-out entry may end with its link security; only plain (HDLC over plain TCP) is built, tls, ssh and telnet are refused. Empty for none. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    [System.ComponentModel.Description("The list of HDLC lines over TCP, entries separated by commas: 'in MACHINE' (the machine dials in to the HDLC port on this computer) or 'out MACHINE HOST:PORT' (the node dials out to it), such as in 100, in 101, out 103 10.0.0.5:10362 tls. Any number of both kinds run at once, beside the single line above. Once a dial-in line is listed, only the listed machines may dial in, and a dialled machine must be the one named. An entry may end with its link security: plain (HDLC over plain TCP, the default), tls (the same inside TLS; the far end's certificate is checked) or, on a dial-out line, tls:PIN to accept exactly the certificate whose SHA-256 thumbprint is PIN (64 hex digits), for a self-signed one. The dial-in lines must all be plain or all tls. ssh and telnet are refused. Empty for none. Applies at the next start. Left out (null) when saving keeps the stored value.")]
     public string? HdlcLinks { get; set; }
+
+    /// <summary>
+    /// Gets or sets the address the HDLC listener listens on. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("The address the HDLC listener of the dial-in lines listens on. Default 127.0.0.1, this computer only. Another address, such as 0.0.0.0, is taken only when every dial-in line says tls, a certificate is set (TlsCertificatePath) and RetroServer has users; a line from another computer must then log in with a RetroServer user that has the console right before its first HDLC byte. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public string? HdlcBindAddress { get; set; }
+
+    /// <summary>
+    /// Gets or sets the user the node logs in as on its TLS dial-out lines. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("The user this node logs in as on its TLS dial-out lines: a user on the FAR server, with the console right there. Empty for no login (the far server then takes the line only if it comes from its own 127.0.0.1). Applies at the next start. Left out (null) when saving keeps the stored value; empty removes it.")]
+    public string? HdlcLoginUser { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a password for <see cref="HdlcLoginUser"/> is set. The password itself is never sent back.
+    /// </summary>
+    public bool HdlcLoginPasswordSet { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when SAVING only, a new password for <see cref="HdlcLoginUser"/>: null keeps the one stored, empty
+    /// removes it. Never filled when reading.
+    /// </summary>
+    public string? NewHdlcLoginPassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets the node's TLS certificate file. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("The node's TLS certificate with its private key, a .pfx file, shown to TLS dial-in lines and to programs when ProgramTlsEnabled is on. The node logs its SHA-256 thumbprint at start: that is the PIN a far node or a program gives to accept a self-signed one. Applies at the next start. Left out (null) when saving keeps the stored value; empty removes it.")]
+    public string? TlsCertificatePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a password for the certificate file is set. The password itself is never sent back.
+    /// </summary>
+    public bool TlsCertificatePasswordSet { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when SAVING only, a new password for the certificate file: null keeps the one stored, empty
+    /// removes it. Never filled when reading.
+    /// </summary>
+    public string? NewTlsCertificatePassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the program port speaks TLS. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("When on, the port XMSG programs connect to speaks TLS with the certificate in TlsCertificatePath, for every program, also on this computer. Needed for a ProgramBindAddress other than 127.0.0.1; a program on another computer must then log in with a RetroServer user that has the console right. Off by default. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public bool? ProgramTlsEnabled { get; set; }
 
     /// <summary>
     /// Gets or sets the serial port of the serial HDLC line, or null.

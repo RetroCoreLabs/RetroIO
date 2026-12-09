@@ -124,13 +124,53 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public bool HdlcAnnounceRestart { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the list of HDLC lines over TCP: entries separated by commas, <c>in MACHINE</c> (the machine
-        /// dials in to <see cref="HdlcPort"/> on 127.0.0.1) or <c>out MACHINE HOST:PORT [plain]</c> (the node dials
-        /// out to it), such as <c>in 100, out 103 10.0.0.5:10362</c>. Empty for none. Any number of lines of both
+        /// Gets or sets the list of HDLC lines over TCP: entries separated by commas, <c>in MACHINE [plain|tls]</c> (the
+        /// machine dials in to <see cref="HdlcPort"/> on <see cref="HdlcBindAddress"/>) or
+        /// <c>out MACHINE HOST:PORT [plain|tls|tls:PIN]</c> (the node dials out to it), such as
+        /// <c>in 100, out 103 10.0.0.5:10362 tls</c>. Empty for none. Any number of lines of both
         /// kinds run at once, beside the older single line of <see cref="HdlcTcpEnabled"/>. Read by
         /// <see cref="XmsgHdlcLinks.TryParse"/>, whose remarks give the rules and the link security.
         /// </summary>
         public string HdlcLinks { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the address the HDLC listener of the list's dial-in lines listens on. Default <c>127.0.0.1</c>.
+        /// </summary>
+        /// <remarks>
+        /// Any other address (another computer can then call) is taken ONLY when the dial-in lines say <c>tls</c>, a
+        /// certificate is set (<see cref="TlsCertificatePath"/>) and RetroServer's users are there to check a login
+        /// (<see cref="ConsoleLogin"/>); else the node does not start and says why. A line from another computer must log
+        /// in before its first HDLC byte (<see cref="XmsgHdlcLogin"/>). Plain lines stay on this machine (RetroServer
+        /// PLAN-XMSG-X25.md, Phase F: "no login on 127.0.0.1; TLS and login only for connections from other machines").
+        /// </remarks>
+        public string HdlcBindAddress { get; set; } = "127.0.0.1";
+
+        /// <summary>
+        /// Gets or sets the user name the node logs in with on its TLS dial-out lines, or null or empty for no login (a
+        /// far node then takes the line only if it sees it coming from its own 127.0.0.1).
+        /// </summary>
+        public string? HdlcLoginUser { get; set; }
+
+        /// <summary>
+        /// Gets or sets the password for <see cref="HdlcLoginUser"/>.
+        /// </summary>
+        public string? HdlcLoginPassword { get; set; }
+
+        /// <summary>
+        /// Gets or sets the node's certificate with its private key, a PKCS#12 (.pfx) file, shown by the TLS HDLC
+        /// listener and by the program port when <see cref="PluginTlsEnabled"/> is on. Null or empty for none; a TLS
+        /// listener without one stops the node at start.
+        /// </summary>
+        /// <remarks>
+        /// RetroServer's management API has no certificate setting of its own to share (its https address uses
+        /// ASP.NET's development certificate; checked 2026-12-09 in RetroServer Program.cs), so the node has this one.
+        /// </remarks>
+        public string? TlsCertificatePath { get; set; }
+
+        /// <summary>
+        /// Gets or sets the password of <see cref="TlsCertificatePath"/>, or null or empty for none.
+        /// </summary>
+        public string? TlsCertificatePassword { get; set; }
 
         /// <summary>
         /// Gets or sets the machines reached through a neighbour: pairs <c>machine:neighbour</c> separated by commas, such
@@ -189,16 +229,26 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public int FrameLogFiles { get; set; } = 3;
 
         /// <summary>
-        /// Gets or sets the address the client-program port listens on. Default <c>127.0.0.1</c>:
-        /// this machine only, because the connection has no login yet.
+        /// Gets or sets the address the client-program port listens on. Default <c>127.0.0.1</c>: this machine only.
         /// </summary>
+        /// <remarks>
+        /// Any other address is taken ONLY with <see cref="PluginTlsEnabled"/> on, a certificate set and RetroServer's
+        /// users there (<see cref="ConsoleLogin"/>); else the node does not start and says why. A program connecting
+        /// from another computer must then give a user name and password in its Hello; one from 127.0.0.1 need not.
+        /// </remarks>
         public string PluginBindAddress { get; set; } = "127.0.0.1";
 
         /// <summary>
-        /// Gets or sets the port client programs connect to (gRPC over HTTP/2 without TLS).
-        /// Default 5011.
+        /// Gets or sets the port client programs connect to (gRPC over HTTP/2; TLS when
+        /// <see cref="PluginTlsEnabled"/> is on). Default 5011.
         /// </summary>
         public int PluginPort { get; set; } = 5011;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the program port speaks TLS, with the certificate of
+        /// <see cref="TlsCertificatePath"/>. Default false. When on, every program uses TLS, also from 127.0.0.1.
+        /// </summary>
+        public bool PluginTlsEnabled { get; set; }
 
         /// <summary>
         /// Gets or sets the TCP port of the login console (telnet); 0, the default, means no console.
