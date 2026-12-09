@@ -50,6 +50,22 @@ namespace RetroIO.Protocols.Xmsg.Fa
     /// exactly that. Duplicating the layout here would mean two copies of the same structure.
     /// </para>
     /// <para>
+    /// The same 64-byte object entry also rides in the single-file information reply (string
+    /// <c>B0 40</c>), and there it is NOT constant while the file is in use. Two captures of one file
+    /// (PATCH-FILE:OUT on D102, libxmsg vectors <c>fa_list_d100_d102.h</c> and <c>fa_read_d100_d102.h</c>,
+    /// compared byte for byte 2026-12-09) differ only in:
+    ///  - bytes 0-1, the header word: 9000 in the listing, 9303 during the read.
+    ///  - bytes 30-31, the device number: 0000, then 0240 (1100 octal).
+    ///  - bytes 36-37 and 38-39, the current and total open counts: 0/1, then 1/2.
+    ///  - bytes 44-47, the last-read date: 0, then a date.
+    ///  - bytes 60-63, the file pointer: 400078DA, then 40008F82 (why is NOT KNOWN).
+    /// Bytes 56-59 hold the byte count minus one (000045F0 for a 17905-byte file); a bare 45F1 elsewhere
+    /// in the protocol is the real count. COS-FA-SERV-E04 calls MON 215B GetObjectEntry through
+    /// a wrapper at 0x035E; that this wrapper fills the reply is NOT traced. That opening the file causes
+    /// the differences is NOT VALIDATED: the captures are 9 minutes apart.
+    /// Source: NDInsight SINTRAN/XMSG/DOC/COSMOS-RE/Analysis/COS-FA-SERV-E04-Analysis.md section 11.
+    /// </para>
+    /// <para>
     /// The 62-byte block that precedes the cursor carries the directory and user spec and is
     /// not decoded. It is handled as opaque bytes so a captured listing can be replayed
     /// exactly. Do not synthesise one.
