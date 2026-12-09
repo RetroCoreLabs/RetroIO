@@ -89,6 +89,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// <param name="systemName">
         /// The machine's name as the node's XROUT knows it, for example <c>D100</c>.
         /// </param>
+        /// <param name="serial">
+        /// The program's own reference number, 1 to 255, put in byte 0 of the letter so the program
+        /// can tell its answers apart (XMPLET's serial number). Not 0: a real SINTRAN never answers a
+        /// letter with serial 0, and the node refuses it with XRIIV.
+        /// </param>
         /// <param name="sender">
         /// The magic number of the sending port; the remote server answers it directly.
         /// </param>
@@ -97,7 +102,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// </param>
         /// <returns>
         /// <see cref="XroutError.XRSOK"/> when the letter was sent on, or
-        /// <see cref="XroutError.XRUNN"/> when the node knows no machine by that name. The remote
+        /// <see cref="XroutError.XRUNN"/> when the node knows no machine by that name, or
+        /// <see cref="XroutError.XRIIV"/> when <paramref name="serial"/> is 0. The remote
         /// server's answer, or the remote XROUT's refusal, arrives later at the sending port.
         /// </returns>
         /// <exception cref="ArgumentNullException">
@@ -107,7 +113,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// Needs a node with the <c>remote-letters</c> feature (protocol revision 2). An older node
         /// ignores the machine name and looks the name up on itself.
         /// </remarks>
-        public XroutError SendLetter(string name, string systemName, XmsgMagicNumber sender, ReadOnlySpan<byte> letter)
+        public XroutError SendLetter(string name, string systemName, byte serial, XmsgMagicNumber sender, ReadOnlySpan<byte> letter)
         {
             if (name == null)
             {
@@ -125,6 +131,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
                 {
                     Name = name,
                     System = systemName,
+                    Serial = serial,
                     FromMagic = sender.Value,
                     Data = ByteString.CopyFrom(letter),
                 },

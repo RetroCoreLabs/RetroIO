@@ -47,7 +47,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             await using PluginConnection plugin = await PluginConnection.ConnectAsync(node.Channel, "letters", "1");
 
             XmsgMagicNumber me = OpenPort(plugin);
-            XroutError sent = plugin.Names.SendLetter("CHAT-TRUNK", "D100", me, Encoding.ASCII.GetBytes("HI"));
+            XroutError sent = plugin.Names.SendLetter("CHAT-TRUNK", "D100", 0x1B, me, Encoding.ASCII.GetBytes("HI"));
             Assert.Equal(XroutError.XRSOK, sent);
 
             XmsgFrame? frame = await node.WaitForFrameAsync(Patience);
@@ -64,7 +64,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             byte[] body = raw.AsSpan(28).ToArray();
             byte[] expected = new byte[]
             {
-                0x00, 0x41, 0x00, 0x12,
+                0x1B, 0x41, 0x00, 0x12,
                 0xFF, 0x0A, (byte)'C', (byte)'H', (byte)'A', (byte)'T', (byte)'-', (byte)'T', (byte)'R', (byte)'U', (byte)'N', (byte)'K',
                 0xFE, 0x04, (byte)'D', (byte)'1', (byte)'0', (byte)'0',
                 (byte)'H', (byte)'I',
@@ -74,6 +74,29 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             // XMCSM is the body length, in the SINTRAN header and the sub-header alike.
             Assert.Equal(expected.Length, (raw[10] << 8) | raw[11]);
             Assert.Equal(expected.Length, (raw[26] << 8) | raw[27]);
+        }
+
+        /// <summary>
+        /// A letter to another machine with serial 0 is refused with XRIIV, and nothing is sent.
+        /// </summary>
+        /// <returns>
+        /// A task that completes when the test is done.
+        /// </returns>
+        /// <remarks>
+        /// MEASURED 2026-12-09 on a copy of D100: the same letter to <c>*FA-SERVER</c> was answered with serial
+        /// <c>1B</c> and never answered with serial 0, so sending one would only make the program wait forever.
+        /// </remarks>
+        [Fact]
+        public async Task LetterWithSerialZero_IsRefused()
+        {
+            await using XmsgEchoProgramTests.InMemoryNode node = await XmsgEchoProgramTests.InMemoryNode.StartAsync();
+            node.Host.FindSystem = (string name) => name == "D100" ? (ushort)100 : (ushort?)null;
+            node.Host.OpenLink = (ushort machine) => node.Node.OpenLink(machine);
+            await using PluginConnection plugin = await PluginConnection.ConnectAsync(node.Channel, "letters", "1");
+
+            XmsgMagicNumber me = OpenPort(plugin);
+            Assert.Equal(XroutError.XRIIV, plugin.Names.SendLetter("CHAT-TRUNK", "D100", 0, me, Encoding.ASCII.GetBytes("HI")));
+            Assert.Null(await node.WaitForFrameAsync(TimeSpan.FromMilliseconds(300)));
         }
 
         /// <summary>
@@ -90,7 +113,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             await using PluginConnection plugin = await PluginConnection.ConnectAsync(node.Channel, "letters", "1");
 
             XmsgMagicNumber me = OpenPort(plugin);
-            Assert.Equal(XroutError.XRUNN, plugin.Names.SendLetter("CHAT-TRUNK", "D999", me, Encoding.ASCII.GetBytes("HI")));
+            Assert.Equal(XroutError.XRUNN, plugin.Names.SendLetter("CHAT-TRUNK", "D999", 0x1B, me, Encoding.ASCII.GetBytes("HI")));
             Assert.Null(await node.WaitForFrameAsync(TimeSpan.FromMilliseconds(300)));
         }
 
@@ -108,7 +131,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             await using PluginConnection plugin = await PluginConnection.ConnectAsync(node.Channel, "letters", "1");
 
             XmsgMagicNumber me = OpenPort(plugin);
-            Assert.Equal(XroutError.XRUNN, plugin.Names.SendLetter("NOBODY", "D102", me, Encoding.ASCII.GetBytes("HI")));
+            Assert.Equal(XroutError.XRUNN, plugin.Names.SendLetter("NOBODY", "D102", 0x1B, me, Encoding.ASCII.GetBytes("HI")));
             Assert.Null(await node.WaitForFrameAsync(TimeSpan.FromMilliseconds(300)));
         }
 

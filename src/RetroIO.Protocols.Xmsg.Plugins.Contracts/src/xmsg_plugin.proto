@@ -172,6 +172,10 @@ message SendLetter {
   uint32 from_magic = 2;
   bytes data = 3;
   string system = 4;
+  // serial is the program's own reference number, 1 to 255, put in byte 0 of the letter (XMPLET's
+  // serialNumber). Only used with system; a letter to another machine with serial 0 is refused with
+  // XRIIV (illegal integer value), because a real SINTRAN never answers one (measured on a copy of D100, 2026-12-09).
+  uint32 serial = 5;
 }
 
 message HostEvent {

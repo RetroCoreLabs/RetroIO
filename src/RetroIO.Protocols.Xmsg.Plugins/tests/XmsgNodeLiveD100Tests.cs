@@ -12,8 +12,11 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
+using RetroIO.Protocols.Xmsg;
+using RetroIO.Protocols.Xmsg.Api;
 using RetroIO.Protocols.Xmsg.Hub;
 using RetroIO.Protocols.Xmsg.Ndfs;
+using RetroIO.Protocols.Xmsg.Plugins.Client;
 using RetroIO.Protocols.Xmsg.Plugins.Server;
 using RetroIO.Telemetry;
 
@@ -31,7 +34,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
     /// <remarks>
     /// <para>
     /// Runs only when the environment variable <c>RETROIO_RUN_ON_D100</c> names the test and D100's HDLC line 2
-    /// answers on 127.0.0.1:10362; otherwise SKIPPED with the reason. D100 knows system 19999 on that line as D19999
+    /// answers on 127.0.0.1:10362 (or the port in <c>RETROIO_D100_HDLC_PORT</c>, for a private copy of D100);
+    /// otherwise SKIPPED with the reason. D100 knows system 19999 on that line as D19999
     /// (LIST-SYSTEMS on D100, 2026-12-06).
     /// </para>
     /// <para>
@@ -42,7 +46,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
     public sealed class XmsgNodeLiveD100Tests
     {
         private const string NamesVariable = "RETROIO_RUN_ON_D100";
-        private const int D100Port = 10362;
+        private const string PortVariable = "RETROIO_D100_HDLC_PORT";
+        private static readonly int D100Port = int.TryParse(Environment.GetEnvironmentVariable(PortVariable), out int port) ? port : 10362;
         private readonly ITestOutputHelper _output;
 
         /// <summary>
@@ -106,6 +111,105 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             finally
             {
                 hub.Stop();
+            }
+        }
+
+        /// <summary>
+        /// A program on the node's port sends a letter to <c>*FA-SERVER</c> on D100 by name, and D100's file server
+        /// answers it.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        /// <remarks>
+        /// The letter's own data is the file client's opening request, as D100 sent it to D102 (NDInsight
+        /// <c>SINTRAN/XMSG/DOC/captures/XMSG-DEGRADE-2026-08-24/segment.pcap</c>, frame 146): <c>07E2 0000 0002 6400
+        /// A200 FF00</c>. The file server confirms with <c>07D2</c> and the request word <c>0002</c> echoed (the
+        /// xmsg-decode notes, measured on D100). Nobody types anything on D100.
+        /// </remarks>
+        [SkippableLiveFact]
+        public async Task ProgramLetterToFaServerOnD100_IsAnswered()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "xmsg-node-live-d100-" + Guid.NewGuid().ToString("N"));
+            int programPort = FreePort();
+            XmsgNodeService service = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19999,
+                    PeerSystemNumber = 100,
+                    EthernetEnabled = false,
+                    HdlcTcpEnabled = true,
+                    HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
+                    HdlcHost = "127.0.0.1",
+                    HdlcPort = D100Port,
+                    PluginPort = programPort,
+                    FrameLogEnabled = true,
+                    FrameLogPath = Path.Combine(root, "frames.log"),
+                    StateDirectory = Path.Combine(root, "node"),
+                },
+                null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                using Grpc.Net.Client.GrpcChannel channel = Grpc.Net.Client.GrpcChannel.ForAddress("http://127.0.0.1:" + programPort);
+                await using PluginConnection plugin = await PluginConnection.ConnectAsync(channel, "fa-letter", "1");
+
+                XmsgPortNumber port;
+                Assert.False(plugin.Kernel.OpenPort(out port).IsError);
+                XmsgMagicNumber me;
+                Assert.False(plugin.Kernel.ConvertPortToMagic(port, out me).IsError);
+
+                byte[] request = { 0x07, 0xE2, 0x00, 0x00, 0x00, 0x02, 0x64, 0x00, 0xA2, 0x00, 0xFF, 0x00 };
+                byte[] answer = Array.Empty<byte>();
+                DateTime giveUp = DateTime.UtcNow.AddMinutes(2);
+                DateTime nextTry = DateTime.MinValue;
+                while (answer.Length == 0)
+                {
+                    Assert.True(DateTime.UtcNow < giveUp, "no answer from *FA-SERVER on D100 in 2 minutes");
+
+                    // The link may still be coming up: XRUNN until D100 is known, so send again every 10 seconds.
+                    if (DateTime.UtcNow >= nextTry)
+                    {
+                        XroutError sent = plugin.Names.SendLetter("*FA-SERVER", "D100", 0x1B, me, request);
+                        _output.WriteLine("SendLetter: " + sent);
+                        nextTry = DateTime.UtcNow.AddSeconds(10);
+                    }
+
+                    XmsgReceiveResult arrived = plugin.Kernel.Receive(port, XmsgWaitOptions.None);
+                    if (!arrived.Received)
+                    {
+                        await Task.Delay(100);
+                        continue;
+                    }
+
+                    byte[] got = new byte[arrived.Length ?? 300];
+                    int read;
+                    plugin.Kernel.Read(arrived.Message, got, 0, out read);
+                    plugin.Kernel.ReleaseBuffer(arrived.Message);
+                    _output.WriteLine("arrived, type " + arrived.MessageType + ": " + Convert.ToHexString(got, 0, read));
+                    answer = got;
+                }
+
+                Assert.True(answer.Length >= 4, "the answer is shorter than the confirmation");
+                Assert.Equal(0x07D2, (answer[0] << 8) | answer[1]);
+                Assert.Equal(0x0002, (answer[2] << 8) | answer[3]);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+                List<TelemetryLogRecord> log = new List<TelemetryLogRecord>();
+                service.Telemetry.CollectLog(0, log);
+                for (int i = 0; i < log.Count; i++)
+                {
+                    _output.WriteLine("[node] " + log[i].Message);
+                }
+
+                service.Dispose();
+                string frames = Path.Combine(root, "frames.log");
+                if (File.Exists(frames))
+                {
+                    _output.WriteLine("[frames] kept in " + frames);
+                }
             }
         }
 

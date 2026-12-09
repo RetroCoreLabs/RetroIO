@@ -541,8 +541,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins
                 return;
             }
 
+            if (request.Serial == 0 || request.Serial > 0xFF)
+            {
+                // A letter with serial 0 is never answered by a real SINTRAN (measured on D100; see
+                // XmsgKernelServer.SendLetterToSystem), and the serial is one byte on the wire.
+                Answer(session, id, (int)XroutError.XRIIV, 0, "A letter to another machine needs a serial from 1 to 255.");
+                return;
+            }
+
             OpenLink?.Invoke(system.Value);
-            XmsgStatus sent = _bridge.SendLetterToSystem(system.Value, request.System, request.Name, from, request.Data.Span);
+            XmsgStatus sent = _bridge.SendLetterToSystem(system.Value, request.System, request.Name, (byte)request.Serial, from, request.Data.Span);
             if (sent.IsError)
             {
                 Answer(session, id, sent.Value, 0, "The letter could not be sent.");

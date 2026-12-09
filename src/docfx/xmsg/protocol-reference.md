@@ -98,6 +98,7 @@ member leaves).
 | 2 | `uint32 from_magic` | One of the program's ports; the answer comes back to it |
 | 3 | `bytes data` | The program's own data |
 | 4 | `string system` | The machine the name is on, as XROUT knows it (`D100`). Empty: this node. Revision 2, feature `"remote-letters"` |
+| 5 | `uint32 serial` | With `system` only: the program's own reference number, 1 to 255, put in byte 0 of the letter so it can tell its answers apart (XMPLET's serial number). 0 is refused with XRIIV: a real SINTRAN never answers a letter with serial 0 (measured on a copy of D100, 2026-12-09) |
 
 RetroServer puts the letter header in front of `data`, as XROUT does.
 

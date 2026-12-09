@@ -115,8 +115,9 @@ XroutError sent = node.Names.SendLetter("*MYSERVICE", me, request);  // the firs
 ```
 
 A client is the same connection: it opens a port, sends a **letter** to a name (`IXroutNames.SendLetter`), and from
-then on talks port to port with whoever answered. For a name on another machine, name the machine too:
-`node.Names.SendLetter("*MYSERVICE", "D100", me, request)`.
+then on talks port to port with whoever answered. For a name on another machine, name the machine and give a serial
+of your own from 1 to 255 (a real SINTRAN never answers serial 0):
+`node.Names.SendLetter("*MYSERVICE", "D100", 0x1B, me, request)`.
 The complete version is XPING in `tools/RetroIO.Tools.XmsgEcho/XpingClient.cs`.
 
 

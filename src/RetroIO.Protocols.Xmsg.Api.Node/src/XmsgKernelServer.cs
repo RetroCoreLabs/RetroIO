@@ -810,6 +810,9 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// <param name="name">
         /// The port or connection name on that system.
         /// </param>
+        /// <param name="serial">
+        /// The sender's own reference number, put in byte 0 of the letter. Not 0: see the remarks.
+        /// </param>
         /// <param name="sender">
         /// The magic number of the sending port. The remote server answers this port directly.
         /// </param>
@@ -823,6 +826,9 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// <exception cref="ArgumentNullException">
         /// Thrown when <paramref name="systemName"/> or <paramref name="name"/> is null.
         /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="serial"/> is 0.
+        /// </exception>
         /// <remarks>
         /// <para><b>The wire form</b></para>
         /// MEASURED from frame 146 of the capture named at <see cref="LetterFrameFlags"/>: the letter
@@ -831,8 +837,13 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// <c>0066:0873 -&gt; 0064:0857</c>). The body is the whole letter with its 4-byte header, and
         /// XMCSM is its length.
         /// <para><b>Serial</b></para>
-        /// The letter is built with serial 0. The real one carried <c>1B</c>, the sending task's own
-        /// number; a program on the plug-in port has no serial of its own to give.
+        /// The serial is the SENDER'S choice, as with XMPLET (ND-60.164.3, the XMPLET description:
+        /// "serialNumber is put into byte 0 of the letter to allow the user task ... to distinguish
+        /// this letter from other messages"). MEASURED 2026-12-09 on a copy of D100: the same letter
+        /// to <c>*FA-SERVER</c> with serial <c>1B</c> was answered at once (<c>07D2 0002 0004
+        /// 6400</c>), and with serial 0 it was acknowledged on the line and never answered, eleven
+        /// times in two minutes. Why 0 is ignored is NOT known; the manual does not say. So 0 is
+        /// refused here rather than sent into silence.
         /// <para><b>Answers</b></para>
         /// Both the remote server's answer and a refusal from the remote XROUT arrive at the
         /// sender's port as ordinary messages; nothing is waited for here.
@@ -841,6 +852,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             ushort system,
             string systemName,
             string name,
+            byte serial,
             XmsgMagicNumber sender,
             ReadOnlySpan<byte> userData)
         {
@@ -854,12 +866,18 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                 throw new ArgumentNullException(nameof(name));
             }
 
+            if (serial == 0)
+            {
+                // Measured: serial 0 is never answered (see the remarks).
+                throw new ArgumentOutOfRangeException(nameof(serial), "A letter to another system needs a serial from 1 to 255.");
+            }
+
             if (_transport == null)
             {
                 return XmsgStatus.Failure(XmsgError.XENRU);
             }
 
-            byte[] letter = XroutLetter.Build(0, name, systemName, userData);
+            byte[] letter = XroutLetter.Build(serial, name, systemName, userData);
             IReadOnlyList<XmsgFrame> frames = _transport.BuildFragmentedBodyDatagram(
                 system,
                 system,
