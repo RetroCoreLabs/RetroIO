@@ -110,6 +110,58 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// The asker answers a CESC with a CERS, as the real one does: D102's letter after the user name
+        /// (CR LF echo, element 0x13, CESC 00) is answered by D100 with a CERS (NDInsight captures
+        /// ARCHIVE-2026-07/conn-to-d102-from-100.pcapng frames 716 and 725). Without it SINTRAN never sends
+        /// the PASSWORD prompt (live on retroserver's D100 copy, 2026-12-09).
+        /// </summary>
+        [Fact]
+        public void Cesc_IsAnsweredWithCers()
+        {
+            TadAskerSession asker = new TadAskerSession(100, 102, 0x02AB, seed: 0x14, "D102");
+            asker.Start();
+            const string Frame716 = "2113000E0064006601360108DBD621009600006402AB006604C201080000000B01020D0A130200030E0100";
+            IReadOnlyList<XmsgFrame> answer = asker.OnReceive(Parse(Frame716));
+            Assert.Equal(1, CountOpcode(answer, TadOp.Cers));
+        }
+
+        /// <summary>
+        /// Counts the TAD messages with one opcode in the asker's response frames.
+        /// </summary>
+        /// <param name="frames">
+        /// The asker's response frames.
+        /// </param>
+        /// <param name="op">
+        /// The opcode to count.
+        /// </param>
+        /// <returns>
+        /// How many messages carry it.
+        /// </returns>
+        private static int CountOpcode(IReadOnlyList<XmsgFrame> frames, TadOp op)
+        {
+            int count = 0;
+            for (int i = 0; i < frames.Count; i++)
+            {
+                XmsgFrame onWire = XmsgFrame.Parse(frames[i].ToArray());
+                if (onWire.Tad == null)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<TadMessage> messages = onWire.Tad.Messages;
+                for (int j = 0; j < messages.Count; j++)
+                {
+                    if ((TadOp)messages[j].Opcode == op)
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>
         /// Parses one captured frame from hex.
         /// </summary>
         /// <param name="hex">

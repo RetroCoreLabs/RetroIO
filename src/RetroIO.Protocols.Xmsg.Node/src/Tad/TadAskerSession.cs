@@ -433,6 +433,18 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
                 outgoing.Add(_client.BuildCers());
                 _inputGranted = true;
                 SendPendingIfGranted(outgoing);
+                return;
+            }
+
+            if (HasOpcode(frame, TadOp.Cesc))
+            {
+                // A CESC is answered with a CERS (CescState: "the asker answers each CESC with a 7CERS").
+                // MEASURED: D102's letter after the user name (CR LF echo, CESC 00) is answered by D100 with
+                // a CERS (NDInsight captures ARCHIVE-2026-07/conn-to-d102-from-100.pcapng frames 716, 725),
+                // and the TAD sends the PASSWORD prompt only after it. A frame that also carries an RFI was
+                // answered above with one CERS; whether a real asker sends two then is not measured.
+                Log?.Invoke("[asker] CESC -> CERS");
+                outgoing.Add(_client.BuildCers());
             }
         }
 
