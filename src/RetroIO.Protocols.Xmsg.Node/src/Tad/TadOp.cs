@@ -439,9 +439,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// (0x1BF8), which does MON 44B GetUserEntry and stores word 9 of the user entry (bytes 18-19,
         /// the password hash) in SINADD word 0, then calls TADADM's entry 110001 on segment 36B (S3TAD).
         /// 0 = a user with no password. VALIDATED by reading the code: the RUSER call, word 9 and the
-        /// call to 110001. NOT VALIDATED: that the command is START-TADADM - that pairing comes from
-        /// reading S3COM's command table as (name, 0, routine, flags), a layout checked only against
-        /// its neighbouring entries. WHICH user's entry it reads (the name buffer at commoncode
+        /// call to 110001, and that the command is START-TADADM: S3COM's command table reads as
+        /// (name, 0, routine, flags), checked on SET-REMOTE-MODE, whose routine 0x9A83 does MON 316B
+        /// SetRemoteAccess with 1 (= remote on). WHICH user's entry it reads (the name buffer at commoncode
         /// 0xB305) is NOT known yet. TADADM and STOP-TADADM enter the same routine with 3 and 2 and do
         /// not read a user entry.
         /// </para>
