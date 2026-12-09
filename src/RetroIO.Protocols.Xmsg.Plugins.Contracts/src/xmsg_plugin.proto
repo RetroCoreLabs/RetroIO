@@ -77,9 +77,10 @@ message Hello {
 // The revision of this file. Raised by one each time something is added. The node and the program
 // each send theirs; neither refuses the other for being older or newer - features decide.
 //   1  2026-11-10  token, return_reason, protocol_revision, features, Log, NodeInfo.
+//   2  2026-12-09  SendLetter.system: a letter to a name on another machine (feature "remote-letters").
 enum ProtocolRevision {
   PROTOCOL_REVISION_UNSPECIFIED = 0;
-  PROTOCOL_REVISION_CURRENT = 1;
+  PROTOCOL_REVISION_CURRENT = 2;
 }
 
 // How serious a log line is. THE SAME NAMES AND NUMBERS AS RetroServer's own log levels
@@ -114,7 +115,7 @@ message Log {
 message NodeInfo {
   // The node's revision of this file.
   uint32 protocol_revision = 1;
-  // What the node can do, by name: "token", "returned-messages", "log".
+  // What the node can do, by name: "token", "returned-messages", "log", "remote-letters".
   repeated string features = 2;
   // The lowest log level the node keeps from this program.
   LogLevel log_minimum = 3;
@@ -162,10 +163,15 @@ message Send {
 }
 
 // Sends a letter to a name (XSLET). The node puts the XSLET header in front of data, as XROUT does.
+// system is the name of the machine the name is on, as XROUT knows it (for example "D100"); empty
+// means this node. A letter to another machine is sent on to that machine's XROUT; its answer, or
+// its refusal, arrives later at from_magic as an ordinary message. The result then only says the
+// letter was sent, or XRUNN when no machine has that name.
 message SendLetter {
   string name = 1;
   uint32 from_magic = 2;
   bytes data = 3;
+  string system = 4;
 }
 
 message HostEvent {

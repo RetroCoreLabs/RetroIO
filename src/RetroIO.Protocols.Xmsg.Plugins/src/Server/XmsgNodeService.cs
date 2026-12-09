@@ -23,6 +23,7 @@ using RetroIO.Protocols.Xmsg.Api;
 using RetroIO.Protocols.Xmsg.Api.Node;
 using RetroIO.Protocols.Xmsg.Ethernet;
 using RetroIO.Protocols.Xmsg.Hosting;
+using RetroIO.Protocols.Xmsg.ListNames;
 using RetroIO.Protocols.Xmsg.ListRouting;
 using RetroIO.Protocols.Xmsg.Live;
 using RetroIO.Protocols.Xmsg.Live.Seam;
@@ -344,6 +345,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 // The console's gateway: one terminal session per console user, run on this loop.
                 ExtraServers = new IXmsgServer[] { bridge, gateway },
             });
+
+            // A program's letter to a name on another machine names that machine as XROUT knows it
+            // (D100); the node's own name table holds those names, as XROUT's does.
+            programs.FindSystem = (string systemName) => FindSystemByName(node.Host.NameTable, systemName);
+            // The machine is on the route table (its name is in the name table), so its link may be
+            // opened before it has spoken, as the console gateway does.
+            programs.OpenLink = (ushort machine) => node.Host.ServerHost.OpenLink(machine);
 
             // The console opens the link to a machine on the route table before its first frame, so it
             // can reach a machine that has not addressed us yet; called on this loop (DrainPending).
@@ -1271,6 +1279,33 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
 
             return text.ToString();
+        }
+
+        /// <summary>
+        /// Finds a machine by the name XROUT knows it by, in the node's name table.
+        /// </summary>
+        /// <param name="table">
+        /// The node's name table.
+        /// </param>
+        /// <param name="systemName">
+        /// The machine's name, for example <c>D100</c>.
+        /// </param>
+        /// <returns>
+        /// The machine's system number, or null when no system-name row has that name.
+        /// </returns>
+        private static ushort? FindSystemByName(HostedNameTable table, string systemName)
+        {
+            IReadOnlyList<NameTableEntry> rows = table.BuildRows();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                NameTableEntry row = rows[i];
+                if (row.IsSystemName && string.Equals(row.Name, systemName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return row.System;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>

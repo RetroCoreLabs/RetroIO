@@ -779,5 +779,103 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
 
             return XmsgStatus.Completed;
         }
+
+        /// <summary>
+        /// The sub-header frame-flags byte of a letter sent to another system's XROUT.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED, one letter: D100's letter to <c>*FA-SERVER</c> on D102 (NDInsight
+        /// <c>SINTRAN/XMSG/DOC/captures/XMSG-DEGRADE-2026-08-24/segment.pcap</c>, frame 146).
+        /// </remarks>
+        public const byte LetterFrameFlags = 0x86;
+
+        /// <summary>
+        /// The sub-header role byte of a letter sent to another system's XROUT.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED, the same one letter as <see cref="LetterFrameFlags"/>. Which send options the
+        /// sending task gave to make this byte is not known; it is the byte a real letter carries.
+        /// </remarks>
+        public const byte LetterRole = 0xE4;
+
+        /// <summary>
+        /// Sends a letter to a name on another system, as XSLET with a system name does.
+        /// </summary>
+        /// <param name="system">
+        /// The number of the system the name is on.
+        /// </param>
+        /// <param name="systemName">
+        /// That system's name, written into the letter as string parameter 2.
+        /// </param>
+        /// <param name="name">
+        /// The port or connection name on that system.
+        /// </param>
+        /// <param name="sender">
+        /// The magic number of the sending port. The remote server answers this port directly.
+        /// </param>
+        /// <param name="userData">
+        /// The sender's own data, put behind the XSLET header.
+        /// </param>
+        /// <returns>
+        /// The completed status when the datagram was queued, or XENRU when no transport is
+        /// attached yet.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="systemName"/> or <paramref name="name"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// <para><b>The wire form</b></para>
+        /// MEASURED from frame 146 of the capture named at <see cref="LetterFrameFlags"/>: the letter
+        /// goes to port 0 (XROUT) of the remote system, FROM THE SENDING TASK'S OWN PORT
+        /// (<c>0064:0857</c>), and the server's answer comes straight back to that port (frame 150,
+        /// <c>0066:0873 -&gt; 0064:0857</c>). The body is the whole letter with its 4-byte header, and
+        /// XMCSM is its length.
+        /// <para><b>Serial</b></para>
+        /// The letter is built with serial 0. The real one carried <c>1B</c>, the sending task's own
+        /// number; a program on the plug-in port has no serial of its own to give.
+        /// <para><b>Answers</b></para>
+        /// Both the remote server's answer and a refusal from the remote XROUT arrive at the
+        /// sender's port as ordinary messages; nothing is waited for here.
+        /// </remarks>
+        public XmsgStatus SendLetterToSystem(
+            ushort system,
+            string systemName,
+            string name,
+            XmsgMagicNumber sender,
+            ReadOnlySpan<byte> userData)
+        {
+            if (systemName == null)
+            {
+                throw new ArgumentNullException(nameof(systemName));
+            }
+
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
+            if (_transport == null)
+            {
+                return XmsgStatus.Failure(XmsgError.XENRU);
+            }
+
+            byte[] letter = XroutLetter.Build(0, name, systemName, userData);
+            IReadOnlyList<XmsgFrame> frames = _transport.BuildFragmentedBodyDatagram(
+                system,
+                system,
+                0,
+                sender.PortWord,
+                LetterFrameFlags,
+                LetterRole,
+                letter,
+                XmsgAnsweredFlags1.None);
+
+            for (int i = 0; i < frames.Count; i++)
+            {
+                _outbound.Add(frames[i]);
+            }
+
+            return XmsgStatus.Completed;
+        }
     }
 }

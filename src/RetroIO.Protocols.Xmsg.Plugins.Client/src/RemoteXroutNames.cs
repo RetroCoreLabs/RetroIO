@@ -80,6 +80,57 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
             }));
         }
 
+        /// <summary>
+        /// Sends a letter to a name on another machine, as XSLET with a system name does.
+        /// </summary>
+        /// <param name="name">
+        /// The port or connection name on that machine.
+        /// </param>
+        /// <param name="systemName">
+        /// The machine's name as the node's XROUT knows it, for example <c>D100</c>.
+        /// </param>
+        /// <param name="sender">
+        /// The magic number of the sending port; the remote server answers it directly.
+        /// </param>
+        /// <param name="letter">
+        /// The sender's own data. The node puts the XSLET header in front of it.
+        /// </param>
+        /// <returns>
+        /// <see cref="XroutError.XRSOK"/> when the letter was sent on, or
+        /// <see cref="XroutError.XRUNN"/> when the node knows no machine by that name. The remote
+        /// server's answer, or the remote XROUT's refusal, arrives later at the sending port.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="name"/> or <paramref name="systemName"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// Needs a node with the <c>remote-letters</c> feature (protocol revision 2). An older node
+        /// ignores the machine name and looks the name up on itself.
+        /// </remarks>
+        public XroutError SendLetter(string name, string systemName, XmsgMagicNumber sender, ReadOnlySpan<byte> letter)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
+            if (systemName == null)
+            {
+                throw new ArgumentNullException(nameof(systemName));
+            }
+
+            return Status(_connection.Call(new PluginRequest
+            {
+                SendLetter = new SendLetter
+                {
+                    Name = name,
+                    System = systemName,
+                    FromMagic = sender.Value,
+                    Data = ByteString.CopyFrom(letter),
+                },
+            }));
+        }
+
         /// <inheritdoc/>
         /// <exception cref="NotSupportedException">
         /// Always: listing the node's names is not part of the plug-in contract yet.

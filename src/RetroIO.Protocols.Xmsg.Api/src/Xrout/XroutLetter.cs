@@ -52,12 +52,45 @@ namespace RetroIO.Protocols.Xmsg.Api
         /// </exception>
         public static byte[] Build(byte serial, string name, ReadOnlySpan<byte> userData)
         {
+            return Build(serial, name, null, userData);
+        }
+
+        /// <summary>
+        /// Builds a letter to a name on a named system: the XSLET header with the name as string
+        /// parameter 1 and the system name as string parameter 2, then the data.
+        /// </summary>
+        /// <param name="serial">
+        /// The sender's serial number, echoed back by XROUT on a reply.
+        /// </param>
+        /// <param name="name">
+        /// The port or connection name the letter is for.
+        /// </param>
+        /// <param name="systemName">
+        /// The name of the system the named port is on, or null for the local system.
+        /// </param>
+        /// <param name="userData">
+        /// The sender's own data, which XROUT does not look at.
+        /// </param>
+        /// <returns>
+        /// The whole letter, as the receiving server reads it.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="name"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// MEASURED: D100's letter to <c>*FA-SERVER</c> on D102 (NDInsight
+        /// <c>SINTRAN/XMSG/DOC/captures/XMSG-DEGRADE-2026-08-24/segment.pcap</c>, frame 146) is
+        /// <c>1B 41 0012 | FF 0A '*FA-SERVER' | FE 04 'D102'</c> and then the server's data: the
+        /// system name is the DESTINATION system, and the declared length counts both parameters.
+        /// </remarks>
+        public static byte[] Build(byte serial, string name, string? systemName, ReadOnlySpan<byte> userData)
+        {
             if (name == null)
             {
                 throw new ArgumentNullException(nameof(name));
             }
 
-            byte[] header = XroutRequests.SendLetter(serial, name, null, null)
+            byte[] header = XroutRequests.SendLetter(serial, name, systemName, null)
                 .ToArray(XroutMessageFraming.WithHeader);
 
             byte[] letter = new byte[header.Length + userData.Length];

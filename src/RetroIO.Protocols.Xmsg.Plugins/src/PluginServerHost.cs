@@ -498,9 +498,58 @@ namespace RetroIO.Protocols.Xmsg.Plugins
                 return;
             }
 
-            XroutError result = _directory.SendLetter(
-                request.Name, new XmsgMagicNumber(request.FromMagic), request.Data.Span);
+            XmsgMagicNumber from = new XmsgMagicNumber(request.FromMagic);
+            if (request.System.Length > 0 && !IsOwnSystem(request.System))
+            {
+                SendRemoteLetter(session, id, request, from);
+                return;
+            }
+
+            XroutError result = _directory.SendLetter(request.Name, from, request.Data.Span);
             Answer(session, id, (int)result, 0, string.Empty);
+        }
+
+        /// <summary>
+        /// Looks up a machine by the name XROUT knows it by (<c>D100</c>), as XSLET does with its
+        /// system name. Set by the node, which owns the name table; null when this host runs without
+        /// one, and then every letter to another machine is refused with XRUNN.
+        /// </summary>
+        /// <remarks>
+        /// Returns the system number, or null when no machine has that name.
+        /// </remarks>
+        public Func<string, ushort?>? FindSystem { get; set; }
+
+        /// <summary>
+        /// Opens the node's link to a machine before a letter is sent to it, so a program can write
+        /// first to a machine that has not addressed this node yet. Set by the node, called on the
+        /// thread that runs <see cref="Pump"/>; null when the host runs without a node.
+        /// </summary>
+        public Action<ushort>? OpenLink { get; set; }
+
+        private bool IsOwnSystem(string systemName)
+        {
+            ushort? system = FindSystem?.Invoke(systemName);
+            return system.HasValue && system.Value == _bridge.Kernel.SystemNumber;
+        }
+
+        private void SendRemoteLetter(PluginSession session, uint id, SendLetter request, XmsgMagicNumber from)
+        {
+            ushort? system = FindSystem?.Invoke(request.System);
+            if (!system.HasValue)
+            {
+                Answer(session, id, (int)XroutError.XRUNN, 0, "No machine is called " + request.System + ".");
+                return;
+            }
+
+            OpenLink?.Invoke(system.Value);
+            XmsgStatus sent = _bridge.SendLetterToSystem(system.Value, request.System, request.Name, from, request.Data.Span);
+            if (sent.IsError)
+            {
+                Answer(session, id, sent.Value, 0, "The letter could not be sent.");
+                return;
+            }
+
+            Answer(session, id, (int)XroutError.XRSOK, 0, string.Empty);
         }
 
         private int CollectArrivals(PluginSession session)
@@ -578,6 +627,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins
             node.Features.Add("token");
             node.Features.Add("returned-messages");
             node.Features.Add("log");
+            node.Features.Add("remote-letters");
             return node;
         }
 

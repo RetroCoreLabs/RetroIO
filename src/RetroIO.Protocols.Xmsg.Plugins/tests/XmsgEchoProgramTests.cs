@@ -273,7 +273,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         /// A node with the plug-in host behind an in-memory gRPC server, and one pump thread that is the only
         /// thread touching the node, as in a real node. Frames the node sends are collected.
         /// </summary>
-        private sealed class InMemoryNode : IAsyncDisposable
+        internal sealed class InMemoryNode : IAsyncDisposable
         {
             private readonly IHost _web;
             private readonly Thread _pump;
@@ -298,6 +298,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
 
             internal GrpcChannel Channel { get; }
+
+            internal PluginServerHost Host => _host;
+
+            internal XmsgServerHost Node => _node;
 
             internal static async Task<InMemoryNode> StartAsync()
             {

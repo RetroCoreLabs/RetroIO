@@ -2,7 +2,7 @@
 
 The connection between an XMSG program and RetroServer, for anyone writing a library in another language. The
 authority is the file `RetroIO.Protocols.Xmsg.Plugins.Contracts/src/xmsg_plugin.proto`; this page explains it and
-collects every number a program needs. Package `retroio.xmsg.plugin.v1`, protocol revision **1**.
+collects every number a program needs. Package `retroio.xmsg.plugin.v1`, protocol revision **2**.
 
 ## The connection
 
@@ -60,7 +60,7 @@ The accepted answer carries `Result.node`, a `NodeInfo`:
 | # | Field | Meaning |
 |---|---|---|
 | 1 | `uint32 protocol_revision` | RetroServer's revision |
-| 2 | `repeated string features` | `"token"`, `"returned-messages"`, `"log"` |
+| 2 | `repeated string features` | `"token"`, `"returned-messages"`, `"log"`, `"remote-letters"` |
 | 3 | `LogLevel log_minimum` | The lowest log level RetroServer keeps from this program |
 
 ### OpenPort, ClosePort
@@ -92,8 +92,21 @@ member leaves).
 
 ### SendLetter
 
-`string name = 1`, `uint32 from_magic = 2`, `bytes data = 3`. RetroServer puts the letter header in front of
-`data`, as XROUT does, and delivers it to whoever holds the name, on any machine.
+| # | Field | Meaning |
+|---|---|---|
+| 1 | `string name` | The name the letter is for |
+| 2 | `uint32 from_magic` | One of the program's ports; the answer comes back to it |
+| 3 | `bytes data` | The program's own data |
+| 4 | `string system` | The machine the name is on, as XROUT knows it (`D100`). Empty: this node. Revision 2, feature `"remote-letters"` |
+
+RetroServer puts the letter header in front of `data`, as XROUT does.
+
+- **Name on this node** (`system` empty, or the node's own name): the letter goes to whoever holds the name here.
+  The result is `XRSOK`, or `XRUNN` when nobody holds it.
+- **Name on another machine**: RetroServer sends the letter to that machine's XROUT, in the same form a SINTRAN
+  machine uses (from your own port, to port 0 of that machine, with the machine's name in the letter). The result
+  only says it was sent: `XRSOK`, or `XRUNN` when RetroServer knows no machine by that name. The server's answer,
+  or the remote XROUT's refusal, arrives later as an `Arrived` on `from_magic`.
 
 ### Log
 
