@@ -6,12 +6,22 @@
 //
 
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+
+using Grpc.Net.Client;
 
 using RetroIO.Protocols.Xmsg.Api;
 using RetroIO.Protocols.Xmsg.Api.Node;
+using RetroIO.Protocols.Xmsg.Hub;
 using RetroIO.Protocols.Xmsg.Plugins.Client;
+using RetroIO.Protocols.Xmsg.Plugins.Server;
+using RetroIO.Tools.XmsgEcho;
 
 using Xunit;
 
@@ -133,6 +143,130 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             XmsgMagicNumber me = OpenPort(plugin);
             Assert.Equal(XroutError.XRUNN, plugin.Names.SendLetter("NOBODY", "D102", 0x1B, me, Encoding.ASCII.GetBytes("HI")));
             Assert.Null(await node.WaitForFrameAsync(TimeSpan.FromMilliseconds(300)));
+        }
+
+        /// <summary>
+        /// Two nodes on one hub, each with its program port on TCP. A program on the first node sends a letter to
+        /// XECHO, a program on the second node, naming the second machine; XECHO gets it and its PONG comes back
+        /// to the sending program's own port.
+        /// </summary>
+        /// <returns>
+        /// A task that completes when the test is done.
+        /// </returns>
+        /// <remarks>
+        /// The second machine's name is the one the first node's name table gives it, "D" + its number
+        /// (HostedNameTable.DefaultSystemName). Both nodes are ours: this proves the two ends agree with each other,
+        /// not with SINTRAN. The live test ProgramLetterToFaServerOnD100_IsAnswered is the check against a real machine.
+        /// </remarks>
+        [Fact]
+        public async Task LetterToAProgramOnASecondNode_IsAnsweredOverTheProgramPorts()
+        {
+            HubServer hub = new HubServer(IPAddress.Loopback, 0);
+            hub.Start();
+            string stateA = Path.Combine(Path.GetTempPath(), "xmsg-letter-a-" + Guid.NewGuid().ToString("N"));
+            string stateB = Path.Combine(Path.GetTempPath(), "xmsg-letter-b-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stateA);
+            Directory.CreateDirectory(stateB);
+            int portA = FreePort();
+            int portB = FreePort();
+            XmsgNodeService nodeA = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19998,
+                    PeerSystemNumber = 19997,
+                    Ethernet = "tcp:127.0.0.1:" + hub.Port,
+                    PluginPort = portA,
+                    StateDirectory = stateA,
+                },
+                null);
+            XmsgNodeService nodeB = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19997,
+                    PeerSystemNumber = 19998,
+                    Ethernet = "tcp:127.0.0.1:" + hub.Port,
+                    PluginPort = portB,
+                    StateDirectory = stateB,
+                },
+                null);
+            try
+            {
+                await nodeA.StartAsync(CancellationToken.None);
+                await nodeB.StartAsync(CancellationToken.None);
+                using GrpcChannel channelA = GrpcChannel.ForAddress("http://127.0.0.1:" + portA);
+                using GrpcChannel channelB = GrpcChannel.ForAddress("http://127.0.0.1:" + portB);
+
+                await using PluginConnection echoSide = await ConnectWhenOpenAsync(channelB, "xecho");
+                StringWriter echoLines = new StringWriter();
+                XechoServer echo = new XechoServer(echoSide.Kernel, echoSide.Names, echoLines);
+                Assert.Equal(XroutError.XRSOK, echo.Open("XECHO"));
+
+                await using PluginConnection sender = await ConnectWhenOpenAsync(channelA, "letters");
+                XmsgPortNumber port;
+                Assert.False(sender.Kernel.OpenPort(out port).IsError);
+                XmsgMagicNumber me;
+                Assert.False(sender.Kernel.ConvertPortToMagic(port, out me).IsError);
+
+                Assert.Equal(XroutError.XRSOK, sender.Names.SendLetter("XECHO", "D19997", 0x1B, me, Encoding.ASCII.GetBytes("PING 5")));
+
+                string? answer = null;
+                byte[] got = new byte[300];
+                Stopwatch waited = Stopwatch.StartNew();
+                while (answer == null && waited.Elapsed < Patience)
+                {
+                    echo.Poll();
+                    XmsgReceiveResult arrived = sender.Kernel.Receive(port, XmsgWaitOptions.None);
+                    if (arrived.Received)
+                    {
+                        int read;
+                        sender.Kernel.Read(arrived.Message, got, 0, out read);
+                        sender.Kernel.ReleaseBuffer(arrived.Message);
+                        answer = Encoding.ASCII.GetString(got, 0, read);
+                    }
+                    else
+                    {
+                        await Task.Delay(5);
+                    }
+                }
+
+                Assert.Equal("XECHO READY\r\nXECHO GOT PING 5\r\n", echoLines.ToString());
+                Assert.Equal("PONG 5", answer);
+            }
+            finally
+            {
+                await nodeA.StopAsync(CancellationToken.None);
+                nodeA.Dispose();
+                await nodeB.StopAsync(CancellationToken.None);
+                nodeB.Dispose();
+                hub.Stop();
+                Directory.Delete(stateA, true);
+                Directory.Delete(stateB, true);
+            }
+        }
+
+        private static async Task<PluginConnection> ConnectWhenOpenAsync(GrpcChannel channel, string name)
+        {
+            Stopwatch waited = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    return await PluginConnection.ConnectAsync(channel, name, "1");
+                }
+                catch (Exception) when (waited.Elapsed < Patience)
+                {
+                    await Task.Delay(50);
+                }
+            }
+        }
+
+        private static int FreePort()
+        {
+            TcpListener probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return port;
         }
 
         private static XmsgMagicNumber OpenPort(PluginConnection plugin)
