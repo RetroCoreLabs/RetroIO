@@ -271,6 +271,23 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
         }
 
         /// <summary>
+        /// Gets the number of I-frames the LAPB layer sent again after a REJ from the peer (the
+        /// layer's own count, passed through for the TAD terminal's <c>xmsg</c> command).
+        /// </summary>
+        public long Retransmissions
+        {
+            get { return _link.Retransmissions; }
+        }
+
+        /// <summary>
+        /// Gets the number of REJ frames received from the peer (the LAPB layer's own count).
+        /// </summary>
+        public long RejectionsReceived
+        {
+            get { return _link.RejectionsReceived; }
+        }
+
+        /// <summary>
         /// Gets the task representing the running receive pump (null until <see cref="Start"/>), so a
         /// test can await pump completion when the transport reaches end of stream.
         /// </summary>

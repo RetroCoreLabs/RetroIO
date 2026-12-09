@@ -295,6 +295,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             new CommandDoc("tell N", "msg a user"),
             new CommandDoc("wall", "broadcast txt"),
             new CommandDoc("list", "servers|service|route"),
+            new CommandDoc("xmsg|fa", "link/file stats"),
             new CommandDoc("help", "this list"),
         };
 
@@ -343,6 +344,15 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         public delegate string RouteReportQuery();
 
         /// <summary>
+        /// Supplies the text of a statistics report (the <c>xmsg</c> and <c>fa</c> commands); the host
+        /// wires it to the part that holds the counters.
+        /// </summary>
+        /// <returns>
+        /// The report lines (without a trailing prompt).
+        /// </returns>
+        public delegate string StatisticsReportQuery();
+
+        /// <summary>
         /// Occurs when a new TAD session is opened.
         /// </summary>
         public event SessionLifecycle? SessionOpened;
@@ -363,6 +373,18 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// command reports that routing is unavailable.
         /// </summary>
         public RouteReportQuery? RouteReport { get; set; }
+
+        /// <summary>
+        /// Gets or sets the callback that supplies the per-machine link counters for <c>xmsg</c>; when
+        /// null the command reports that the statistics are unavailable.
+        /// </summary>
+        public StatisticsReportQuery? XmsgStatistics { get; set; }
+
+        /// <summary>
+        /// Gets or sets the callback that supplies the file server's counters for <c>fa</c>; when null
+        /// the command reports that there is no file server.
+        /// </summary>
+        public StatisticsReportQuery? FileServerStatistics { get; set; }
 
         /// <summary>
         /// Initialises the TAD server.
@@ -1364,6 +1386,21 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             if (string.Equals(line, "help", StringComparison.OrdinalIgnoreCase))
             {
                 EmitMenuReply(session, transport, outgoing, BuildHelpReport());
+                return;
+            }
+
+            // Statistics: the XMSG link counters per machine, and the file server's counters.
+            if (string.Equals(line, "xmsg", StringComparison.OrdinalIgnoreCase))
+            {
+                string report = XmsgStatistics != null ? XmsgStatistics() : "  (statistics unavailable)\r\n";
+                EmitMenuReply(session, transport, outgoing, "\r\n----- XMSG -----\r\n" + report + "# ");
+                return;
+            }
+
+            if (string.Equals(line, "fa", StringComparison.OrdinalIgnoreCase))
+            {
+                string report = FileServerStatistics != null ? FileServerStatistics() : "  (no file server)\r\n";
+                EmitMenuReply(session, transport, outgoing, "\r\n----- FA-SERVER -----\r\n" + report + "# ");
                 return;
             }
 

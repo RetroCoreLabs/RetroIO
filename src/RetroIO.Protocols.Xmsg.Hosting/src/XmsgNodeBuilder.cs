@@ -123,6 +123,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting
             // "list route" formats the routing table this node advertises.
             tadServer.ServerDirectory = host.ServerHost.DescribeServers;
             tadServer.RouteReport = host.FormatRouteReport;
+            // "fa" reads the file server's own counters. "xmsg" needs the links per machine, which only
+            // the caller that built them holds, so the caller wires XmsgStatistics after Build.
+            if (options.FileServer != null)
+            {
+                tadServer.FileServerStatistics = options.FileServer.FormatStatisticsReport;
+            }
 
             // REMEMBER THE ENVELOPE SEED. It is a per-link constant that survives the peer
             // rebooting, and remembering it is what lets this process address a machine it has met

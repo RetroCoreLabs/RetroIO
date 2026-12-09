@@ -8,6 +8,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Threading;
 
 using RetroIO.Protocols.Xmsg.Node.Seam;
 
@@ -407,7 +408,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 // Recorded where the frame is handed to the line, so a frame moved to another path
                 // is recorded once, on the path that took it.
                 frameLog?.Record(_paths[path].Kind, true, new ReadOnlySpan<byte>(pending.Buffer, 0, pending.Length));
-                link.SendData(new ReadOnlySpan<byte>(pending.Buffer, 0, pending.Length));
+                if (link.SendData(new ReadOnlySpan<byte>(pending.Buffer, 0, pending.Length)))
+                {
+                    _paths[path].CountSent();
+                }
+
                 ArrayPool<byte>.Shared.Return(pending.Buffer);
                 sent++;
             }
@@ -427,6 +432,29 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public int QueuedFrames(int path)
         {
             return _paths[path].Queue.Count;
+        }
+
+        /// <summary>
+        /// Takes a snapshot of every path: its kind, whether it is up, its link, and how many
+        /// frames it has carried each way. Read by the TAD terminal's <c>xmsg</c> command.
+        /// </summary>
+        /// <returns>
+        /// One entry per path, in the order the paths were added.
+        /// </returns>
+        public MultiPathCounters[] DescribePaths()
+        {
+            lock (_gate)
+            {
+                MultiPathCounters[] result = new MultiPathCounters[_count];
+                for (int i = 0; i < _count; i++)
+                {
+                    Path path = _paths[i];
+                    result[i] = new MultiPathCounters(
+                        path.Name, path.Kind, IsUp(path), path.Link, path.FramesSent, path.FramesReceived);
+                }
+
+                return result;
+            }
         }
 
         /// <inheritdoc/>
@@ -465,7 +493,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 if (!path.SendOnItsOwnThread)
                 {
                     FrameLog?.Record(path.Kind, true, payload);
-                    return path.Link!.SendData(payload);
+                    bool taken = path.Link!.SendData(payload);
+                    if (taken)
+                    {
+                        // Counted where the frame is handed to the line, as the frame log records it.
+                        path.CountSent();
+                    }
+
+                    return taken;
                 }
 
                 byte[] copy = ArrayPool<byte>.Shared.Rent(payload.Length);
@@ -558,7 +593,38 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 frameLog.Record(KindOf(link), false, new ReadOnlySpan<byte>(payload, 0, length));
             }
 
+            Path? from = PathOf(link);
+            if (from != null)
+            {
+                from.CountReceived();
+            }
+
             PayloadReceived?.Invoke(this, payload, length);
+        }
+
+        /// <summary>
+        /// Finds the path a link is on.
+        /// </summary>
+        /// <param name="link">
+        /// The link.
+        /// </param>
+        /// <returns>
+        /// The path, or null when the link is on no path.
+        /// </returns>
+        private Path? PathOf(ILink link)
+        {
+            // Read without the lock, for the same reason as KindOf: a path slot, once filled, stays.
+            int count = _count;
+            for (int i = 0; i < count; i++)
+            {
+                Path? path = _paths[i];
+                if (path != null && ReferenceEquals(path.Link, link))
+                {
+                    return path;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -695,6 +761,110 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             /// Gets the frames waiting for the path's own loop.
             /// </summary>
             public ConcurrentQueue<Pending> Queue { get; } = new ConcurrentQueue<Pending>();
+
+            // Frames handed to this path's line, and frames that came up from it. Counted with
+            // Interlocked because sending and receiving run on different threads.
+            private long _framesSent;
+            private long _framesReceived;
+
+            /// <summary>
+            /// Gets the number of frames this path's line took for sending.
+            /// </summary>
+            public long FramesSent
+            {
+                get { return Interlocked.Read(ref _framesSent); }
+            }
+
+            /// <summary>
+            /// Gets the number of frames that came up from this path's line.
+            /// </summary>
+            public long FramesReceived
+            {
+                get { return Interlocked.Read(ref _framesReceived); }
+            }
+
+            /// <summary>
+            /// Counts one frame handed to the line.
+            /// </summary>
+            public void CountSent()
+            {
+                Interlocked.Increment(ref _framesSent);
+            }
+
+            /// <summary>
+            /// Counts one frame that came up from the line.
+            /// </summary>
+            public void CountReceived()
+            {
+                Interlocked.Increment(ref _framesReceived);
+            }
         }
+    }
+    /// <summary>
+    /// A snapshot of one path of a <see cref="MultiPathLink"/>: what it is, whether it is up, and the
+    /// frames it has carried.
+    /// </summary>
+    public readonly struct MultiPathCounters
+    {
+        /// <summary>
+        /// Initialises the snapshot.
+        /// </summary>
+        /// <param name="name">
+        /// The path in words.
+        /// </param>
+        /// <param name="kind">
+        /// The kind of link.
+        /// </param>
+        /// <param name="up">
+        /// Whether the path can carry frames now.
+        /// </param>
+        /// <param name="link">
+        /// The link on the path, or null while its line is closed.
+        /// </param>
+        /// <param name="framesSent">
+        /// Frames the line took for sending.
+        /// </param>
+        /// <param name="framesReceived">
+        /// Frames that came up from the line.
+        /// </param>
+        public MultiPathCounters(string name, XmsgLinkKind kind, bool up, ILink? link, long framesSent, long framesReceived)
+        {
+            Name = name;
+            Kind = kind;
+            Up = up;
+            Link = link;
+            FramesSent = framesSent;
+            FramesReceived = framesReceived;
+        }
+
+        /// <summary>
+        /// Gets the path in words.
+        /// </summary>
+        public string Name { get; }
+
+        /// <summary>
+        /// Gets the kind of link.
+        /// </summary>
+        public XmsgLinkKind Kind { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether the path could carry frames when the snapshot was taken.
+        /// </summary>
+        public bool Up { get; }
+
+        /// <summary>
+        /// Gets the link on the path, or null while its line is closed.
+        /// </summary>
+        public ILink? Link { get; }
+
+        /// <summary>
+        /// Gets the number of frames the line took for sending.
+        /// </summary>
+        public long FramesSent { get; }
+
+        /// <summary>
+        /// Gets the number of frames that came up from the line.
+        /// </summary>
+        public long FramesReceived { get; }
     }
 }

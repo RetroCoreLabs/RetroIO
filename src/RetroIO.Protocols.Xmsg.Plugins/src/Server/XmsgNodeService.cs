@@ -384,6 +384,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return false;
             };
 
+            // The TAD terminal's "xmsg" command reads the link counters of every machine. The TAD server
+            // runs on this loop, as the table's machines are added on it.
+            node.TadServer.XmsgStatistics = machines.FormatStatisticsReport;
+
             // The programs' ports are drawn by the bridge's kernel, the sessions' by the node.
             bridge.Kernel.PortWordTaken = node.Host.ServerHost.OwnsPort;
 

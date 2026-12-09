@@ -7,6 +7,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Threading;
 using RetroIO.Protocols.Xmsg.Fa;
 using RetroIO.Protocols.Xmsg.Ndfs;
 using RetroIO.Protocols.Xmsg.Node.Services;
@@ -529,6 +532,110 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             get { return _sessions.Count; }
         }
 
+        // What the server has done since it started, for the TAD terminal's "fa" command. Counted
+        // with Interlocked so a reader on another thread never sees a torn value.
+        private long _requestsServed;
+        private long _requestsRepeated;
+        private long _requestsRefused;
+        private long _bytesRead;
+        private long _bytesWritten;
+
+        /// <summary>
+        /// Gets the number of requests this server answered (a repeated request is not counted again).
+        /// </summary>
+        public long RequestsServed
+        {
+            get { return Interlocked.Read(ref _requestsServed); }
+        }
+
+        /// <summary>
+        /// Gets the number of requests a client sent again and that got the remembered reply back.
+        /// </summary>
+        public long RequestsRepeated
+        {
+            get { return Interlocked.Read(ref _requestsRepeated); }
+        }
+
+        /// <summary>
+        /// Gets the number of requests answered with an error (a reply that starts with selector 1).
+        /// </summary>
+        public long RequestsRefused
+        {
+            get { return Interlocked.Read(ref _requestsRefused); }
+        }
+
+        /// <summary>
+        /// Gets the number of real file bytes read for clients (the zero padding of a short tail is
+        /// not counted).
+        /// </summary>
+        public long BytesRead
+        {
+            get { return Interlocked.Read(ref _bytesRead); }
+        }
+
+        /// <summary>
+        /// Gets the number of bytes stored from clients' write blocks. A write ships whole blocks, so
+        /// this counts the padding of a last block that the client later cuts off with SetEndOfFile.
+        /// </summary>
+        public long BytesWritten
+        {
+            get { return Interlocked.Read(ref _bytesWritten); }
+        }
+
+        /// <summary>
+        /// Formats the server's counters for the TAD terminal's <c>fa</c> command: one short line each.
+        /// </summary>
+        /// <returns>
+        /// The report lines (without a trailing prompt).
+        /// </returns>
+        public string FormatStatisticsReport()
+        {
+            StringBuilder sb = new StringBuilder(192);
+            AppendCounter(sb, "connections", SessionCount);
+            AppendCounter(sb, "requests", RequestsServed);
+            AppendCounter(sb, "repeated", RequestsRepeated);
+            AppendCounter(sb, "refused", RequestsRefused);
+            AppendCounter(sb, "bytes read", BytesRead);
+            AppendCounter(sb, "bytes written", BytesWritten);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Appends one "name  value" line of the statistics report.
+        /// </summary>
+        /// <param name="sb">
+        /// The report being built.
+        /// </param>
+        /// <param name="name">
+        /// What is counted.
+        /// </param>
+        /// <param name="value">
+        /// The count.
+        /// </param>
+        private static void AppendCounter(StringBuilder sb, string name, long value)
+        {
+            sb.Append("  ").Append(name.PadRight(14))
+              .Append(value.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+        }
+
+        /// <summary>
+        /// Tells whether a reply's fields are an error answer: per <see cref="ErrorFields"/>, only an
+        /// error reply carries selector 1, and it carries it first.
+        /// </summary>
+        /// <param name="fields">
+        /// The reply's QFORM fields.
+        /// </param>
+        /// <returns>
+        /// True for an error answer.
+        /// </returns>
+        private static bool IsErrorReply(byte[] fields)
+        {
+            return fields.Length >= 3
+                && fields[0] == (byte)QformTagByte.Selector
+                && fields[1] == 0x00
+                && fields[2] == 0x01;
+        }
+
         /// <summary>
         /// Gets the most concurrent conversations this server accepts.
         /// </summary>
@@ -956,10 +1063,16 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 Log?.Invoke(
                     $"[fa] system {session.ClientSystem} re-sent the request at datagram "
                     + $"Flags 1 0x{requestFlags1:X4}; replaying the same reply rather than building a new one");
+                Interlocked.Increment(ref _requestsRepeated);
                 return AckThenReply(session, incoming, transport, replay);
             }
 
             byte[]? fields = Dispatch(session, operation, sequence, body);
+            Interlocked.Increment(ref _requestsServed);
+            if (fields != null && IsErrorReply(fields))
+            {
+                Interlocked.Increment(ref _requestsRefused);
+            }
 
             if (fields == null)
             {
@@ -1826,6 +1939,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             }
 
             session.PendingDelivery = delivery;
+            Interlocked.Add(ref _bytesRead, bytesRead);
 
             Log?.Invoke(
                 $"[fa] ReadFile seq {sequence} for system {session.ClientSystem}: position {position} "
@@ -2056,6 +2170,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
 
             session.WriteOffset += FaFileDataCodec.BlockLength;
             session.WriteBytesReceived += FaFileDataCodec.BlockLength;
+            Interlocked.Add(ref _bytesWritten, FaFileDataCodec.BlockLength);
 
             byte counter = body[FaExchangeCodec.SessionHeaderOffset];
             bool marked = (counter & FaFileDataCodec.LastDataMessageFlag) != 0;

@@ -148,6 +148,48 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// Each path counts the frames its line took for sending (directly or from the queue) and the
+        /// frames that came up from it; the TAD terminal's <c>xmsg</c> command shows these counts.
+        /// </summary>
+        [Fact]
+        public void EachPath_CountsTheFramesItCarried()
+        {
+            using MultiPathLink paths = new MultiPathLink("peer", 2);
+            FakeLink direct = new FakeLink("direct") { Status = LinkStatus.Active };
+            FakeLink queued = new FakeLink("queued");
+            int a = paths.AddPath("direct", XmsgLinkKind.Ethernet, false, null);
+            int b = paths.AddPath("queued", XmsgLinkKind.HdlcTcp, true, null);
+            paths.Attach(a, direct);
+            paths.Attach(b, queued);
+
+            paths.SendData(new byte[] { 1 });
+            paths.SendData(new byte[] { 2 });
+            direct.Deliver(new byte[] { 3 });
+
+            // The direct path goes down: the next frame is queued for the line's own loop, counted
+            // only when the loop hands it to the line.
+            direct.Status = LinkStatus.Error;
+            queued.Status = LinkStatus.Active;
+            paths.SendData(new byte[] { 4 });
+            Assert.Equal(0, paths.DescribePaths()[b].FramesSent);
+            paths.SendQueued(b);
+            queued.Deliver(new byte[] { 5 });
+            queued.Deliver(new byte[] { 6 });
+
+            MultiPathCounters[] counters = paths.DescribePaths();
+            Assert.Equal(2, counters.Length);
+            Assert.Equal(XmsgLinkKind.Ethernet, counters[a].Kind);
+            Assert.False(counters[a].Up);
+            Assert.Equal(2, counters[a].FramesSent);
+            Assert.Equal(1, counters[a].FramesReceived);
+            Assert.Equal(XmsgLinkKind.HdlcTcp, counters[b].Kind);
+            Assert.True(counters[b].Up);
+            Assert.Equal(1, counters[b].FramesSent);
+            Assert.Equal(2, counters[b].FramesReceived);
+            Assert.Same(queued, counters[b].Link);
+        }
+
+        /// <summary>
         /// A link taken off its path delivers nothing more.
         /// </summary>
         [Fact]

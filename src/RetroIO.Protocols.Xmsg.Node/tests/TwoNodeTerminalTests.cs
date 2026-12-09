@@ -773,6 +773,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         [Theory]
         [InlineData("help")]
         [InlineData("list service")]
+        [InlineData("xmsg")]
+        [InlineData("fa")]
         public void ServerHost_IntrospectionCommand_IsSingleFrame(string command)
         {
             TerminalCapture terminal = new TerminalCapture();
@@ -791,6 +793,60 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Single(frames);   // exactly one frame - 100 will render it whole
             Assert.True(frames[0].BdatBytes < 255, $"'{command}' reply is {frames[0].BdatBytes} bytes; must fit one buffer");
             Assert.True(frames[0].HasRfi, "the single frame must carry the RFI");
+        }
+
+        /// <summary>
+        /// "help" names the statistics commands.
+        /// </summary>
+        [Fact]
+        public void ServerHost_Help_NamesTheStatisticsCommands()
+        {
+            string screen = RunLoggedInCommand("help");
+            Assert.Contains("xmsg|fa", screen);
+        }
+
+        /// <summary>
+        /// With nothing wired, "xmsg" and "fa" say so rather than show numbers.
+        /// </summary>
+        /// <param name="command">
+        /// The statistics command.
+        /// </param>
+        /// <param name="expected">
+        /// What the terminal must say.
+        /// </param>
+        [Theory]
+        [InlineData("xmsg", "(statistics unavailable)")]
+        [InlineData("fa", "(no file server)")]
+        public void ServerHost_StatisticsCommand_WithNothingWired_SaysSo(string command, string expected)
+        {
+            string screen = RunLoggedInCommand(command);
+            Assert.Contains(expected, screen);
+            Assert.EndsWith("# ", screen);
+        }
+
+        /// <summary>
+        /// "xmsg" shows the report the host wired in, under its own heading, then the prompt.
+        /// </summary>
+        [Fact]
+        public void ServerHost_Xmsg_ShowsTheWiredReport()
+        {
+            string screen = RunLoggedInCommand(
+                "xmsg", tad => tad.XmsgStatistics = () => "  100  HDLC  up         5      7     -     0     -\r\n");
+            Assert.Contains("----- XMSG -----", screen);
+            Assert.Contains("  100  HDLC  up         5      7     -     0     -", screen);
+            Assert.EndsWith("# ", screen);
+        }
+
+        /// <summary>
+        /// "fa" shows the file server report the host wired in, under its own heading, then the prompt.
+        /// </summary>
+        [Fact]
+        public void ServerHost_Fa_ShowsTheWiredReport()
+        {
+            string screen = RunLoggedInCommand("fa", tad => tad.FileServerStatistics = () => "  requests      3\r\n");
+            Assert.Contains("----- FA-SERVER -----", screen);
+            Assert.Contains("  requests      3", screen);
+            Assert.EndsWith("# ", screen);
         }
 
         /// <summary>
@@ -816,8 +872,27 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// </returns>
         private static string RunLoggedInCommand(string command)
         {
+            return RunLoggedInCommand(command, null);
+        }
+
+        /// <summary>
+        /// Logs a session in (SYSTEM/SYSTEM), clears the capture, runs one command, and returns the captured
+        /// terminal text, after letting the test wire the TAD server first.
+        /// </summary>
+        /// <param name="command">
+        /// The command to run.
+        /// </param>
+        /// <param name="configure">
+        /// Wires the TAD server before the session starts, or null.
+        /// </param>
+        /// <returns>
+        /// The terminal text captured for the command.
+        /// </returns>
+        private static string RunLoggedInCommand(string command, Action<TadServer>? configure)
+        {
             TerminalCapture terminal = new TerminalCapture();
-            TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
+            TadConnectClient client = BuildViaServerHost(terminal, null, out XmsgCodec clientCodec, out _, out TadServer tadServer);
+            configure?.Invoke(tadServer);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from

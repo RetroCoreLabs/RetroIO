@@ -46,6 +46,33 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// The <c>xmsg</c> report has one line per path to each machine, in machine order, with the frames each
+        /// way; counters a kind of link does not keep show a dash, never a made-up zero.
+        /// </summary>
+        [Fact]
+        public void StatisticsReport_HasOneLinePerPath_WithTheFramesEachWay()
+        {
+            using PeerLinkTable table = new PeerLinkTable("node");
+            FakeLink sintranx = AddUpMachine(table, 200);
+            FakeLink d100 = AddUpMachine(table, 100);
+
+            table.SendData(Datagram(100));
+            table.SendData(Datagram(200));
+            table.SendData(Datagram(200));
+            d100.Deliver(new byte[] { 1 });
+
+            string report = table.FormatStatisticsReport();
+
+            Assert.Equal(
+                "  Sys  Link  State   Sent   Recv   Ack  Rsnd   Dup\r\n"
+                + "  100  Other up         1      1     -     -     -\r\n"
+                + "  200  Other up         2      0     -     -     -\r\n"
+                + "  relayed 0, relay drops 0\r\n",
+                report);
+            Assert.Equal(2, sintranx.Sent.Count);
+        }
+
+        /// <summary>
         /// A machine that is not a neighbour is reached through the neighbour named for it, with the datagram unchanged.
         /// </summary>
         [Fact]

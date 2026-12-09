@@ -292,6 +292,14 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
         }
 
         /// <summary>
+        /// Gets the number of data frames the peer has sent us again (the link layer's own count).
+        /// </summary>
+        public long DuplicateDataFramesReceived
+        {
+            get { return _linkLayer.DuplicateDataFramesReceived; }
+        }
+
+        /// <summary>
         /// Gets the number of frames discarded because they came from a station other than the peer
         /// this link is bound to. On a shared segment this is expected to be non-zero and is not an
         /// error; it is exposed so a trace can show the filter working rather than a silent link.

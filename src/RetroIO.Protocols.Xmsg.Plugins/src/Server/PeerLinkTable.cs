@@ -7,8 +7,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 
+using RetroIO.Protocols.Xmsg.Live.Seam;
 using RetroIO.Protocols.Xmsg.Node.Seam;
 
 namespace RetroIO.Protocols.Xmsg.Plugins.Server
@@ -215,6 +218,90 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 ushort[] systems = new ushort[_peers.Count];
                 _peers.Keys.CopyTo(systems, 0);
                 return systems;
+            }
+        }
+
+        /// <summary>
+        /// Formats the link counters for the TAD terminal's <c>xmsg</c> command: one line per path to
+        /// each machine, then the relay counts.
+        /// </summary>
+        /// <returns>
+        /// The report lines (without a trailing prompt).
+        /// </returns>
+        /// <remarks>
+        /// Only counters that exist are shown. Sent and Recv are frames handed to and taken from the
+        /// line (<see cref="MultiPathLink"/>). Ack and Dup are the ND Ethernet link layer's own counts
+        /// (acknowledgements received, data frames the peer sent again); Rsnd is LAPB's count of
+        /// I-frames sent again after a REJ. A kind of link that keeps no such count shows a dash.
+        /// </remarks>
+        public string FormatStatisticsReport()
+        {
+            ushort[] systems = Peers();
+            Array.Sort(systems);
+            StringBuilder sb = new StringBuilder(256);
+            sb.Append("  Sys  Link  State   Sent   Recv   Ack  Rsnd   Dup\r\n");
+            for (int i = 0; i < systems.Length; i++)
+            {
+                if (!TryGetPeer(systems[i], out MultiPathLink? links) || links == null)
+                {
+                    continue;
+                }
+
+                MultiPathCounters[] paths = links.DescribePaths();
+                for (int p = 0; p < paths.Length; p++)
+                {
+                    MultiPathCounters path = paths[p];
+                    string ack = "-";
+                    string resent = "-";
+                    string duplicate = "-";
+                    if (path.Link is EthernetLink ethernet)
+                    {
+                        ack = ethernet.AcknowledgementsReceived.ToString(CultureInfo.InvariantCulture);
+                        duplicate = ethernet.DuplicateDataFramesReceived.ToString(CultureInfo.InvariantCulture);
+                    }
+                    else if (path.Link is LapbLayerAdapter lapb)
+                    {
+                        resent = lapb.Retransmissions.ToString(CultureInfo.InvariantCulture);
+                    }
+
+                    sb.Append("  ").Append(systems[i].ToString(CultureInfo.InvariantCulture).PadRight(5))
+                      .Append(KindLabel(path.Kind).PadRight(6))
+                      .Append((path.Up ? "up" : "down").PadRight(6))
+                      .Append(path.FramesSent.ToString(CultureInfo.InvariantCulture).PadLeft(6))
+                      .Append(path.FramesReceived.ToString(CultureInfo.InvariantCulture).PadLeft(7))
+                      .Append(ack.PadLeft(6))
+                      .Append(resent.PadLeft(6))
+                      .Append(duplicate.PadLeft(6))
+                      .Append("\r\n");
+                }
+            }
+
+            sb.Append("  relayed ").Append(DatagramsRelayed.ToString(CultureInfo.InvariantCulture))
+              .Append(", relay drops ").Append(RelaysDropped.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Gives a kind of link a label of at most five letters for the statistics report.
+        /// </summary>
+        /// <param name="kind">
+        /// The kind of link.
+        /// </param>
+        /// <returns>
+        /// The label.
+        /// </returns>
+        private static string KindLabel(XmsgLinkKind kind)
+        {
+            switch (kind)
+            {
+                case XmsgLinkKind.Ethernet:
+                    return "Eth";
+                case XmsgLinkKind.HdlcTcp:
+                    return "HDLC";
+                case XmsgLinkKind.HdlcSerial:
+                    return "Ser";
+                default:
+                    return "Other";
             }
         }
 

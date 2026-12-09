@@ -376,6 +376,49 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// The server's counters for the TAD terminal's <c>fa</c> command: a read adds one request and
+        /// the file's REAL bytes (not the zero padding); the same request sent again is counted as a
+        /// repeat, not as a second request; a read with nothing open is counted as refused.
+        /// </summary>
+        [Fact]
+        public void TheCountersCountRequestsRealBytesRepeatsAndRefusals()
+        {
+            const int ShortLength = 10;
+            File.WriteAllBytes(Path.Combine(_folder, ReadFileName), MakeContent(ShortLength));
+
+            XmsgServerHost host = BuildHost(out FaServer server);
+            host.Route(FaTestClient.BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));
+
+            // Nothing open yet: refused, and counted as a served request that was refused.
+            long before = server.RequestsServed;
+            host.Route(FaTestClient.BuildSessionFrame(BuildReadRequest(sequence: 2, position: 0), 0x0002));
+            Assert.Equal(before + 1, server.RequestsServed);
+            Assert.Equal(1, server.RequestsRefused);
+            Assert.Equal(0, server.BytesRead);
+
+            OpenTheFile(host, sequence: 3, flags1: 0x0004);
+            before = server.RequestsServed;
+            host.Route(FaTestClient.BuildSessionFrame(BuildReadRequest(sequence: 4, position: 0), 0x0006));
+            Assert.Equal(before + 1, server.RequestsServed);
+            Assert.Equal(ShortLength, server.BytesRead);
+            Assert.Equal(1, server.RequestsRefused);
+
+            // The same datagram again: the remembered reply goes back, nothing is read again.
+            host.Route(FaTestClient.BuildSessionFrame(BuildReadRequest(sequence: 4, position: 0), 0x0006));
+            Assert.Equal(before + 1, server.RequestsServed);
+            Assert.Equal(1, server.RequestsRepeated);
+            Assert.Equal(ShortLength, server.BytesRead);
+
+            string report = server.FormatStatisticsReport();
+            _output.WriteLine(report);
+            Assert.Contains("  bytes read    10\r\n", report);
+            Assert.Contains("  repeated      1\r\n", report);
+            Assert.Contains("  refused       1\r\n", report);
+            Assert.Contains("  connections   1\r\n", report);
+        }
+
+        /// <summary>
         /// Requires a fragment pair to carry the shape the capture shows.
         /// </summary>
         /// <param name="first">
@@ -450,7 +493,22 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// </returns>
         private XmsgServerHost BuildHost()
         {
-            FaServer server = new FaServer(new FaUserFolders(Path.GetDirectoryName(_folder)!));
+            return BuildHost(out _);
+        }
+
+        /// <summary>
+        /// Builds the host with the file server registered over the test folder, and hands back the
+        /// server so a test can read its counters.
+        /// </summary>
+        /// <param name="server">
+        /// Receives the file server.
+        /// </param>
+        /// <returns>
+        /// The host, which is also the transport the server replies through.
+        /// </returns>
+        private XmsgServerHost BuildHost(out FaServer server)
+        {
+            server = new FaServer(new FaUserFolders(Path.GetDirectoryName(_folder)!));
             server.Log += line => _output.WriteLine(line);
 
             XmsgServerHost host = new XmsgServerHost(FaTestClient.ServerNode);

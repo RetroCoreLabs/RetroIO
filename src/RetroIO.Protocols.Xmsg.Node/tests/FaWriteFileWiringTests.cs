@@ -164,6 +164,33 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// Each stored write block adds its bytes to the server's written count (the <c>fa</c> command).
+        /// </summary>
+        [Fact]
+        public void EachStoredBlockIsCountedAsBytesWritten()
+        {
+            byte[] content = MakeContent(FaFileDataCodec.ReadLength);
+
+            XmsgServerHost host = BuildHost(out FaServer server);
+            host.Route(FaTestClient.BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));
+            OpenForWrite(host, sequence: 1, flags1: 0x0002);
+            host.Route(FaTestClient.BuildSessionFrame(BuildWriteRequest(2, 0), 0x0004));
+            Assert.Equal(0, server.BytesWritten);
+
+            host.Route(FaTestClient.BuildSessionFrame(
+                BuildDataMessage(counter: 0x04, isLast: false, content, 0), 0x0006));
+            Assert.Equal(FaFileDataCodec.BlockLength, server.BytesWritten);
+
+            host.Route(FaTestClient.BuildSessionFrame(
+                BuildDataMessage(counter: 0x85, isLast: true, content, FaFileDataCodec.BlockLength), 0x0008));
+            Assert.Equal(2 * FaFileDataCodec.BlockLength, server.BytesWritten);
+            Assert.Equal(0, server.BytesRead);
+
+            CloseTheFile(host, sequence: 3, flags1: 0x000A);
+        }
+
+        /// <summary>
         /// The set-length request truncates the padded file to its true size.
         /// </summary>
         /// <remarks>
@@ -247,7 +274,22 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// </returns>
         private XmsgServerHost BuildHost()
         {
-            FaServer server = new FaServer(new FaUserFolders(Path.GetDirectoryName(_folder)!));
+            return BuildHost(out _);
+        }
+
+        /// <summary>
+        /// Builds the host with the file server registered over the test folder, and hands back the
+        /// server so a test can read its counters.
+        /// </summary>
+        /// <param name="server">
+        /// Receives the file server.
+        /// </param>
+        /// <returns>
+        /// The host, which is also the transport the server replies through.
+        /// </returns>
+        private XmsgServerHost BuildHost(out FaServer server)
+        {
+            server = new FaServer(new FaUserFolders(Path.GetDirectoryName(_folder)!));
             server.Log += line => _output.WriteLine(line);
 
             XmsgServerHost host = new XmsgServerHost(FaTestClient.ServerNode);
