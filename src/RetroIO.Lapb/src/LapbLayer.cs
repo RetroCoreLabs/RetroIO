@@ -1454,6 +1454,30 @@ namespace RetroIO.Protocols.Xmsg.Live
                         return true;
                     }
 
+                    // ND dialect with an I-frame outstanding: send the OLDEST unacknowledged I-frame again,
+                    // byte for byte, and do not poll. That is what a real SINTRAN III does, MEASURED in two
+                    // recordings (NDInsight SINTRAN/XMSG/DOC/captures): FRMR-ON-INNAK-2026-08-08/
+                    // frmr-on-innak.pcapng frames 24, 33, 35, 37, 39 (D100 sends the same N(S)=0 frame five
+                    // times, about 2 s apart, then a SABM) and ND-TO-ND-2026-08-08/
+                    // verify-conversation-word.pcapng frames 1181..1235 (D103 the same, SABM at 1237). Neither
+                    // machine ever sent RR/RNR/REJ with P, nor answered ours - so the poll this used to send
+                    // could never recover a lost I-frame, and one frame lost by the emulated HDLC card left
+                    // the line dead until N2 ran out (found by the retroio session, RetroIO BUGS.md, 2026-12-09).
+                    // Only the oldest frame goes again, as both recordings show; the rest follow from the
+                    // peer's N(R) or REJ once it has it. NOT MEASURED: a peer that stays completely silent
+                    // (in both recordings each resend drew a FRMR), and whether SINTRAN's own limit of 5 is fixed.
+                    if (!IsItu && Outstanding > 0)
+                    {
+                        byte[]? oldest = _txInfo[_acknowledgeVariable];
+                        if (oldest != null)
+                        {
+                            EmitInformation(_acknowledgeVariable, oldest);
+                            _retransmissions++;
+                            RestartT1(currentTicks);
+                            return true;
+                        }
+                    }
+
                     // Poll-first recovery (spec 5.1): RR with P=1; the peer's N(R)/REJ drives go-back-N.
                     // ITU: this is the timer recovery condition of X.25 (10/96) 2.4.5.9, and the answer with
                     // F=1 is what sends the frames again (HandleSupervisory).

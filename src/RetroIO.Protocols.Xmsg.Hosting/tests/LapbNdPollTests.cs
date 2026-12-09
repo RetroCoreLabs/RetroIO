@@ -42,5 +42,32 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 
             Assert.Empty(sent);
         }
+
+        /// <summary>
+        /// When an I-frame stays unacknowledged past T1, the same frame is sent again; no poll is sent.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED (NDInsight SINTRAN/XMSG/DOC/captures/FRMR-ON-INNAK-2026-08-08/frmr-on-innak.pcapng frames
+        /// 24 and 33): D100 sends its unacknowledged N(S)=0 frame again byte for byte after about 2 s. A poll is
+        /// useless: no real ND machine answers one.
+        /// </remarks>
+        [Fact]
+        public void AnUnacknowledgedFrame_IsSentAgainAfterT1_NotPolled()
+        {
+            LapbLayer layer = new LapbLayer(100);
+            List<string> sent = new List<string>();
+            layer.OnTransmit += body => sent.Add(Convert.ToHexString(body));
+            layer.Connect(0);
+            layer.OnFrameReceived(new LapbFrame(Convert.FromHexString("017300C8")), 10);
+
+            layer.SendInformation(Convert.FromHexString("21FE00174E1F"), 20);
+            string first = sent[sent.Count - 1];
+            sent.Clear();
+
+            layer.Tick(20 + 3001);
+
+            Assert.Single(sent);
+            Assert.Equal(first, sent[0]);
+        }
     }
 }
