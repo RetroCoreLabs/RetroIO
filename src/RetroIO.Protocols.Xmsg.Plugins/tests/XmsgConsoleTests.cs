@@ -198,6 +198,79 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             Assert.Equal(0, used!.SessionCount);
         }
 
+        [Fact]
+        public async Task Connect_ATypedLine_GoesWithItsReturn_AndABlankLineIsAReturn()
+        {
+            // MEASURED: a real CONNECT-TO sends the typed name and its Return in one letter, "sys" + CR as
+            // F3 F9 F3 8D (NDInsight captures ARCHIVE-2026-07/conn-to-d102-from-100.pcapng frame 706). Without
+            // the Return SINTRAN waits for ever at ENTER, and a blank password line sent nothing at all
+            // (live on retroserver's D100 copy, 2026-12-09). The machine has not granted input here, so the
+            // typed bytes stay counted as waiting.
+            GatewaySession? opened = null;
+            RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost node = new RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost(19999);
+            Assert.True(node.OpenLink(100));
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            XmsgConsole console = NewConsole();
+            console.Opener = (ushort machine, string name, string user) =>
+            {
+                opened = gateway.Open(machine, name, user);
+                return opened;
+            };
+
+            using CancellationTokenSource stop = new CancellationTokenSource();
+            Task pump = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    gateway.DrainPending(node);
+                    await Task.Delay(10);
+                }
+            });
+
+            try
+            {
+                await RunAsync(console, async (Client c) =>
+                {
+                    await LogInAsync(c);
+                    await c.SendAsync("connect 100");
+                    await c.ExpectAsync("Ctrl+] returns to the menu.");
+                    await c.SendAsync("SYS");
+                    await WaitForPendingAsync(() => opened, 4);
+                    await c.SendAsync(string.Empty);
+                    await WaitForPendingAsync(() => opened, 5);
+                    await c.SendRawAsync(new byte[] { 0x1D });
+                    await c.ExpectAsync("Back in the menu.");
+                });
+            }
+            finally
+            {
+                stop.Cancel();
+                await pump;
+            }
+        }
+
+        private delegate GatewaySession? SessionSource();
+
+        // Waits, with a deadline, until the session holds the expected number of typed bytes.
+        private static async Task WaitForPendingAsync(SessionSource source, int expected)
+        {
+            DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+            int seen = -1;
+            while (DateTime.UtcNow < deadline)
+            {
+                GatewaySession? session = source();
+                seen = session != null ? session.PendingInputLength : -1;
+                if (seen == expected)
+                {
+                    return;
+                }
+
+                await Task.Delay(10);
+            }
+
+            Assert.Fail("typed bytes waiting: expected " + expected + ", saw " + seen);
+        }
+
         private delegate void GatewaySeen(XmsgTadGateway gateway);
 
         // A console whose connect goes through a gateway on a stand-in node; a loop plays the node's

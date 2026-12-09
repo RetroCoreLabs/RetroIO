@@ -195,7 +195,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 case RequestKind.Open:
                     return Start(session, transport);
                 case RequestKind.Line:
-                    return session.Asker != null ? session.Asker.SendLine(request.Text) : Array.Empty<XmsgFrame>();
+                    // The console hands over a line without its end; the terminal sends the Return with the
+                    // text, as a real CONNECT-TO does ("sys" + CR in one letter, NDInsight captures
+                    // ARCHIVE-2026-07/conn-to-d102-from-100.pcapng frame 706). Without it SINTRAN waited at
+                    // ENTER for ever (live, 2026-12-09).
+                    return session.Asker != null ? session.Asker.SendLine(request.Text + "\r") : Array.Empty<XmsgFrame>();
                 default:
                     if (session.Asker == null)
                     {
@@ -332,6 +336,22 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public void SendLine(string line)
         {
             _gateway.Enqueue(this, XmsgTadGateway.RequestKind.Line, line);
+        }
+
+        /// <summary>
+        /// Gets the number of typed bytes, line ends included, that wait for the machine to grant input.
+        /// </summary>
+        /// <remarks>
+        /// 0 before the session's terminal exists on the node's thread. Read from any thread; the value
+        /// may be one step behind the node's thread.
+        /// </remarks>
+        public int PendingInputLength
+        {
+            get
+            {
+                TadAskerSession? asker = Asker;
+                return asker != null ? asker.PendingInputLength : 0;
+            }
         }
 
         /// <summary>
