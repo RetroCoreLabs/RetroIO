@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>RetroIO.Storage.Compression</PackageId>
+    <AssemblyName>RetroIO.Storage.Compression</AssemblyName>
+    <RootNamespace>RetroIO.Storage.Compression</RootNamespace>
+    <Description>Decoders for the compression formats old disk and tape image files use, written from the published format descriptions with no outside package: bzip2.</Description>
+    <PackageTags>retroio;bzip2;compression;disk-image;tape-image</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

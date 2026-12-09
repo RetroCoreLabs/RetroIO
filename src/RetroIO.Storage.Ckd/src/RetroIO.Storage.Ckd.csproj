@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>RetroIO.Storage.Ckd</PackageId>
+    <AssemblyName>RetroIO.Storage.Ckd</AssemblyName>
+    <RootNamespace>RetroIO.Storage.Ckd</RootNamespace>
+    <Description>IBM count-key-data (CKD) disk images for RetroIO: reads and writes plain and compressed (CCKD) images of 2311, 2314, 3330, 3340, 3350, 3375, 3380 and 3390 disks, track by track and record by record.</Description>
+    <PackageTags>retroio;ibm;ckd;cckd;dasd;mvs;s370</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- bzip2-compressed tracks are decoded with RetroIO's own decoder (no outside package). -->
+    <ProjectReference Include="..\..\RetroIO.Storage.Compression\src\RetroIO.Storage.Compression.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

@@ -247,6 +247,7 @@ flowchart TB
 | Package | What it is | README |
 |---|---|---|
 | `RetroIO.Storage.Core` | The abstractions: block devices, volumes, directories, files. Everything else implements these | [README](src/RetroIO.Storage.Core/README.md) |
+| `RetroIO.Storage.Compression` | Our own decoders for the compression old disk and tape image files use (bzip2), written from the published format | [README](src/RetroIO.Storage.Compression/README.md) |
 | `RetroIO.Storage.Local` | The format drivers — the largest package here, and the one that knows D64 from DragonDOS | [README](src/RetroIO.Storage.Local/README.md) |
 | `RetroIO.Storage.Ndfs` | Norsk Data NDFS: the filesystem an ND-100 boots from | [README](src/RetroIO.Storage.Ndfs/README.md) |
 | `RetroIO.Storage.Providers` | Mounting and provider resolution | [README](src/RetroIO.Storage.Providers/README.md) |
