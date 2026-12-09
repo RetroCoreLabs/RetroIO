@@ -241,6 +241,10 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         //
         // So the count is derived from the live session table. It is NOT shown that D100 reads the
         // field; what IS shown is that our value was untrue exactly when the exchange stopped.
+        //
+        // 2026-12-09: the count is taken BEFORE the caller's own session is added (see OnConnect): two real
+        // SINTRAN answers to a first connect carry 0/10. Whether the 2026-08-17 "tty1 open" was the caller's
+        // own session or another one is not recorded, so that stall neither supports nor rules this out.
         private const int SessionPoolSize = 10;
 
         /// <summary>
@@ -749,6 +753,14 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
 
             // The wire port keeps incrementing (a fresh port per session is normal); the TAD number
             // (ttyN) is the LOWEST free 1..MaxSessions so a freed tty is reused, not left climbing.
+            // Counted BEFORE this caller's session is added: the real TADADM answers the letter before it
+            // gives out any TAD (it did not even read the letter), and with nothing else open it answers 0 in
+            // use / 10 free. MEASURED 2026-12-08 twice on real SINTRAN III in nd100x: nd-lang
+            // docs/measurements/connect-to-remote-lane2-2026-12-08.md row 3 (`01 02 00 00 02 02 00 0A`) and
+            // the real side of connect-to-sintranx-lane2-2026-12-08.md. Until 2026-12-09 the count included
+            // the caller, so a first connect got 1/9 (retroserver-sintranx-2026-12-08.md section 3.1 row 2).
+            int inUseBefore = _sessions.Count;
+
             ushort sessionPort = transport.AllocateSessionPort();
             int tadNumber = AllocateTadNumber();
 
@@ -786,7 +798,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
                 session.RemoteNode, session.ClientSystem, session.ClientPort,
                 TadAdminWirePort, XsletLetterControlService,
                 (byte)XmsgFrameFlags.Setup, (byte)XmsgSendOptions.WakeOnStatus,
-                BuildAcceptTrailer(_sessions.Count),
+                BuildAcceptTrailer(inUseBefore),
                 // The connect-accept ORIGINATES too, for the same reason as the port assignment
                 // below: in 2026-04-09-0025-tad-connect-to-d102-from-d100 the real server answers a connect letter numbered
                 // 00f8 with an accept numbered 012f. All three of its setup frames are its own

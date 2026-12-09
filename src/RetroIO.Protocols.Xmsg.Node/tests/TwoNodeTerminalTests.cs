@@ -396,6 +396,37 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// TADADM's answer to the letter counts the sessions in use WITHOUT the caller: a first connect gets 0 in
+        /// use / 10 free, as two real SINTRAN III answers do (nd-lang connect-to-remote-lane2-2026-12-08.md row 3:
+        /// 01 02 00 00 02 02 00 0A), and a second connect while the first is open gets 1/9.
+        /// </summary>
+        [Fact]
+        public void ServerHost_TadadmAnswer_CountsTheSessionsBeforeTheCaller()
+        {
+            TerminalCapture terminal = new TerminalCapture();
+            TadConnectClient first = BuildViaServerHost(terminal, null, out XmsgCodec clientCodec, out _, out _);
+            List<string> answers = new List<string>();
+            clientCodec.PacketReceived += delegate (string linkId, XmsgPacketInfo packet)
+            {
+                string hex = Convert.ToHexString(packet.RawBytes);
+                int at = hex.IndexOf("00410008", StringComparison.Ordinal);
+                if (at >= 0 && at + 24 <= hex.Length)
+                {
+                    answers.Add(hex.Substring(at + 8, 16));
+                }
+            };
+
+            clientCodec.SendPacket(new XmsgPacket(first.BuildConnect("D102")));
+            clientCodec.SendPacket(new XmsgPacket(first.BuildSessionSetup()));
+            TadConnectClient second = new TadConnectClient(100, 102, 0x02C6, seed: 0x14);
+            clientCodec.SendPacket(new XmsgPacket(second.BuildConnect("D102")));
+
+            Assert.Equal(2, answers.Count);
+            Assert.Equal("010200000202000A", answers[0]);
+            Assert.Equal("0102000102020009", answers[1]);
+        }
+
+        /// <summary>
         /// Ronny, 2026-12-09: with a user store, the TAD login asks it (RetroServer's users and the console right);
         /// the old fixed SYSTEM/SYSTEM is refused, and every login asks for a password.
         /// </summary>
