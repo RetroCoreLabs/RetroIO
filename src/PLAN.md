@@ -28,6 +28,18 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    override.
 3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C), watched on
    D100's console through RetroTerm; the cause of the XMSG crash of 2026-12-01.
+   **The line-stall run, only when D100 is free** (other sessions use D100's lines too: ask
+   them first, and hand the line back the moment someone else needs it; never run for hours
+   on a shared machine without Ronny's OK). Every stall seen came from the Debug build of the
+   tests; 266 Release listings had none (BUGS.md). Steps:
+   1. Ask the sessions that use D100 whether line 2 (TCP 10362) is free, and for how long.
+   2. Build the tests in Debug. Set `RETROIO_RUN_ON_D100` to the two listing tests, separated
+      by a semicolon, and `RETROIO_D100_HOLD_ON_STALL=1`. Run them in rounds for at most 1 hour.
+   3. If a stall is held (`live-logs/STALL-HOLD.txt` appears), tell RetroCore at once so it
+      reads the HDLC card's counters; delete the file to release it.
+   4. Then the same hour in Release. A stall in Debug but none in Release points at our send
+      timing; stalls in both, or in neither, mean the build is not the cause.
+   5. Write the counts and logs into the BUGS.md row, hand the line back, tell the others.
 4. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
    machine; the NDFS header bits and type codes (need a source); the Econet folder-or-file defect
    (needs a real Acorn server's reply).
