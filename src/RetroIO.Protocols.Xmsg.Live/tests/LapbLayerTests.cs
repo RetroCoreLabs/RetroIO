@@ -279,10 +279,16 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
         }
 
         /// <summary>
-        /// A received P=1 is answered promptly with an RR carrying F=1 and the current N(R) (spec 4.8, S6).
+        /// A received RR with P=1 is not answered on the ND link, as a real SINTRAN III does not answer one.
         /// </summary>
+        /// <remarks>
+        /// MEASURED: a real SINTRAN III answers no supervisory frame with P set on this link (nd-lang
+        /// connect-to-sintranx-lane2-2026-12-08.md frames 133.273, 210.078, 336.771; 103 of our polls unanswered in
+        /// RetroIO's 1,094 live D100 logs, BUGS.md). Requirement D9 / S6 came from the standard ([STD]), not from
+        /// an ND machine, and answering made two ND stations answer each other for ever.
+        /// </remarks>
         [Fact]
-        public void ReceivedPoll_AnsweredWithFinal()
+        public void ReceivedPoll_IsNotAnswered()
         {
             List<byte[]> sent = new List<byte[]>();
             LapbLayer link = NewConnected(102, sent, null);
@@ -290,8 +296,7 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
 
             Deliver(link, 0x09, 0x11, Node100Hi, Node100Lo);   // RR P=1 N(R)=0 (0x01 | 0x10)
 
-            Assert.Single(sent);
-            Assert.Equal(new byte[] { 0x09, 0x11, Node102Hi, Node102Lo }, sent[0]);   // RR F=1 N(R)=0
+            Assert.Empty(sent);
         }
 
         /// <summary>

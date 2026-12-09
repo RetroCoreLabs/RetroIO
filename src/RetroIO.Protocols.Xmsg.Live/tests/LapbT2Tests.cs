@@ -224,11 +224,17 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
         }
 
         /// <summary>
-        /// The F=1 response to a polled RR carries the current V(R), so it settles a held
-        /// acknowledgement.
+        /// A polled RR is not answered on the ND link, so it does not settle a held acknowledgement: T2
+        /// still sends it at its deadline (changed 2026-12-09; before, the F=1 answer settled it).
         /// </summary>
+        /// <remarks>
+        /// MEASURED: a real SINTRAN III answers no supervisory frame with P set on this link (nd-lang
+        /// connect-to-sintranx-lane2-2026-12-08.md frames 133.273, 210.078, 336.771; 103 of our polls unanswered in
+        /// RetroIO's 1,094 live D100 logs, BUGS.md). Requirement D9 / S6 came from the standard ([STD]), not from
+        /// an ND machine, and answering made two ND stations answer each other for ever.
+        /// </remarks>
         [Fact]
-        public void ResponseToAPolledRr_SettlesTheHeldAcknowledgement()
+        public void APolledRr_IsNotAnswered_AndTheHeldAcknowledgementGoesAtT2()
         {
             List<byte[]> sent = new List<byte[]>();
             LapbLayer link = NewConnected(102, sent, null, WithT2());
@@ -236,13 +242,12 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
 
             DeliverAt(link, 1000, 0x09, 0x00, 0x21, 0x13, 0xAA);   // I N(S)=0: held
             DeliverAt(link, 1060, 0x09, 0x11, Node100Hi, Node100Lo);   // RR command, N(R)=0, P=1
-            Assert.Single(sent);
-            Assert.Equal(0x31, sent[0][1]);                         // RR F=1 N(R)=1
+            Assert.Empty(sent);                                      // not answered
 
-            sent.Clear();
-            Assert.False(link.Tick(1200));
-            Assert.Empty(sent);
-            Assert.Equal(0, link.T2Timeouts);
+            Assert.True(link.Tick(1200));
+            Assert.Single(sent);
+            Assert.Equal(0x21, sent[0][1]);                         // RR N(R)=1, the held acknowledgement
+            Assert.Equal(1, link.T2Timeouts);
         }
 
         /// <summary>

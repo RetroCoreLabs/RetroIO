@@ -37,11 +37,17 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
         }
 
         /// <summary>
-        /// T1 does not fire before its deadline and, on expiry with a frame outstanding, polls the peer
-        /// with RR (P=1) (spec 5.1 poll-first).
+        /// T1 does not fire before its deadline and, on expiry with a frame outstanding, sends the oldest
+        /// unacknowledged I-frame again (changed 2026-12-09 from polling with RR P=1).
         /// </summary>
+        /// <remarks>
+        /// MEASURED: real D100 and D103 send their unacknowledged I-frame again byte for byte about every 2 s and
+        /// never poll (NDInsight SINTRAN/XMSG/DOC/captures FRMR-ON-INNAK-2026-08-08/frmr-on-innak.pcapng frames 24,
+        /// 33..39; ND-TO-ND-2026-08-08/verify-conversation-word.pcapng frames 1181..1235), and no ND machine answers
+        /// a poll, so a poll could never recover a lost frame (RetroIO BUGS.md, the D100 line stall).
+        /// </remarks>
         [Fact]
-        public void T1_ExpiryWithOutstanding_PollsRrP1()
+        public void T1_ExpiryWithOutstanding_ResendsTheOldestIFrame()
         {
             List<byte[]> sent = new List<byte[]>();
             LapbLayer link = NewConnected(102, sent, null, Fast());
@@ -51,9 +57,9 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
             Assert.False(link.Tick(99));    // before the deadline: nothing
             Assert.Empty(sent);
 
-            Assert.True(link.Tick(100));    // at the deadline: poll
+            Assert.True(link.Tick(100));    // at the deadline: the I-frame again
             Assert.Single(sent);
-            Assert.Equal(new byte[] { 0x09, 0x11, Node102Hi, Node102Lo }, sent[0]);   // RR P=1 N(R)=0
+            Assert.Equal(new byte[] { 0x89, 0x00, 0x55 }, sent[0]);   // I N(S)=0 N(R)=0, 1-byte info (odd -> 0x89)
         }
 
         /// <summary>
