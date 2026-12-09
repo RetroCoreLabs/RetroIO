@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests of xmsg-sync against two of RetroIO's own XMSG nodes on one hub: the program on the first node's program
+    port, the second node's built-in *FA-SERVER serving a temporary folder as the "machine". Both ends are ours, so
+    these prove the program and RetroIO's file server agree; a run against a real SINTRAN is the live check.
+  -->
+  <PropertyGroup>
+    <AssemblyName>RetroIO.Tools.XmsgSync.Tests</AssemblyName>
+    <RootNamespace>RetroIO.Tools.XmsgSync.Tests</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroIO.Tools.XmsgSync\RetroIO.Tools.XmsgSync.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Plugins\src\RetroIO.Protocols.Xmsg.Plugins.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Hub\src\RetroIO.Protocols.Xmsg.Hub.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -87,6 +87,36 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// A letter with parameters in its header (feature <c>letter-parameters</c>) leaves the node as exactly the
+        /// APPEND-REMOTE-BATCH letter RetroIO builds against the captured one: every parameter counted in the header's
+        /// length.
+        /// </summary>
+        /// <returns>
+        /// A task that completes when the test is done.
+        /// </returns>
+        [Fact]
+        public async Task LetterWithHeaderParameters_LeavesAsTheBatchLetter()
+        {
+            await using XmsgEchoProgramTests.InMemoryNode node = await XmsgEchoProgramTests.InMemoryNode.StartAsync();
+            node.Host.FindSystem = (string name) => name == "D100" ? (ushort)100 : (ushort?)null;
+            node.Host.OpenLink = (ushort machine) => node.Node.OpenLink(machine);
+            await using PluginConnection plugin = await PluginConnection.ConnectAsync(node.Channel, "letters", "1");
+            Assert.Contains("letter-parameters", plugin.NodeFeatures);
+
+            byte[] whole = XftraRequests.AppendRemoteBatch(0x1B, "D100", "SYSTEM", "JOB:BATC", "ARBOUT:SYMB", null).ToArray();
+            byte[] plain = XroutLetter.Build(0x1B, XftraRequests.ServerName, "D100", ReadOnlySpan<byte>.Empty);
+            int dataAt = XroutLetter.UserDataOffset(whole);
+            byte[] parameters = whole.AsSpan(plain.Length, dataAt - plain.Length).ToArray();
+
+            XmsgMagicNumber me = OpenPort(plugin);
+            Assert.Equal(XroutError.XRSOK, plugin.Names.SendLetter(XftraRequests.ServerName, "D100", 0x1B, me, parameters, whole.AsSpan(dataAt)));
+
+            XmsgFrame? frame = await node.WaitForFrameAsync(Patience);
+            Assert.NotNull(frame);
+            Assert.Equal(whole, frame!.ToArray().AsSpan(28).ToArray());
+        }
+
+        /// <summary>
         /// A letter to another machine with serial 0 is refused with XRIIV, and nothing is sent.
         /// </summary>
         /// <returns>

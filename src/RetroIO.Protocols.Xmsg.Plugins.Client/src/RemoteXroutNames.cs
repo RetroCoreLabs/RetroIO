@@ -138,6 +138,66 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
             }));
         }
 
+        /// <summary>
+        /// Sends a letter to a name on another machine with more XROUT parameters inside the letter header, for a
+        /// server that reads its request from tagged parameters, such as <c>*XFTRA</c>.
+        /// </summary>
+        /// <param name="name">
+        /// The port or connection name on that machine.
+        /// </param>
+        /// <param name="systemName">
+        /// The machine's name as the node's XROUT knows it.
+        /// </param>
+        /// <param name="serial">
+        /// The program's own reference number, 1 to 255.
+        /// </param>
+        /// <param name="sender">
+        /// The magic number of the sending port.
+        /// </param>
+        /// <param name="parameters">
+        /// Parameter blocks, already encoded (tag, length, value), that the node puts after the name and the system
+        /// name inside the header, counted in its length.
+        /// </param>
+        /// <param name="letter">
+        /// The sender's own data, after the header; may be empty.
+        /// </param>
+        /// <returns>
+        /// As <see cref="SendLetter(string, string, byte, XmsgMagicNumber, ReadOnlySpan{byte})"/>.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="name"/> or <paramref name="systemName"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// Needs a node with the <c>letter-parameters</c> feature (protocol revision 4). An older node leaves the
+        /// parameters out without saying so, so check <see cref="PluginConnection.NodeFeatures"/> first.
+        /// </remarks>
+        public XroutError SendLetter(
+            string name, string systemName, byte serial, XmsgMagicNumber sender, ReadOnlySpan<byte> parameters, ReadOnlySpan<byte> letter)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
+            if (systemName == null)
+            {
+                throw new ArgumentNullException(nameof(systemName));
+            }
+
+            return Status(_connection.Call(new PluginRequest
+            {
+                SendLetter = new SendLetter
+                {
+                    Name = name,
+                    System = systemName,
+                    Serial = serial,
+                    FromMagic = sender.Value,
+                    Parameters = ByteString.CopyFrom(parameters),
+                    Data = ByteString.CopyFrom(letter),
+                },
+            }));
+        }
+
         /// <inheritdoc/>
         /// <exception cref="NotSupportedException">
         /// Always: listing the node's names is not part of the plug-in contract yet.

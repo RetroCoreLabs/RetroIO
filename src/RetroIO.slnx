@@ -350,5 +350,7 @@
     <Project Path="tools/RetroIO.Tools.NdfsPassword/RetroIO.Tools.NdfsPassword.csproj" />
     <Project Path="tools/RetroIO.Tools.TnfsStress/RetroIO.Tools.TnfsStress.csproj" />
     <Project Path="tools/RetroIO.Tools.XmsgEcho/RetroIO.Tools.XmsgEcho.csproj" />
+    <Project Path="tools/RetroIO.Tools.XmsgSync/RetroIO.Tools.XmsgSync.csproj" />
+    <Project Path="tools/RetroIO.Tools.XmsgSync.Tests/RetroIO.Tools.XmsgSync.Tests.csproj" />
   </Folder>
 </Solution>

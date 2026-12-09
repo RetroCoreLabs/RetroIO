@@ -2,7 +2,7 @@
 
 The connection between an XMSG program and RetroServer, for anyone writing a library in another language. The
 authority is the file `RetroIO.Protocols.Xmsg.Plugins.Contracts/src/xmsg_plugin.proto`; this page explains it and
-collects every number a program needs. Package `retroio.xmsg.plugin.v1`, protocol revision **2**.
+collects every number a program needs. Package `retroio.xmsg.plugin.v1`, protocol revision **4**.
 
 ## The connection
 
@@ -88,7 +88,7 @@ The accepted answer carries `Result.node`, a `NodeInfo`:
 | # | Field | Meaning |
 |---|---|---|
 | 1 | `uint32 protocol_revision` | RetroServer's revision |
-| 2 | `repeated string features` | `"token"`, `"returned-messages"`, `"log"`, `"remote-letters"`, `"login"` |
+| 2 | `repeated string features` | `"token"`, `"returned-messages"`, `"log"`, `"remote-letters"`, `"login"`, `"letter-parameters"` |
 | 3 | `LogLevel log_minimum` | The lowest log level RetroServer keeps from this program |
 
 ### OpenPort, ClosePort
@@ -127,6 +127,7 @@ member leaves).
 | 3 | `bytes data` | The program's own data |
 | 4 | `string system` | The machine the name is on, as XROUT knows it (`D100`). Empty: this node. Revision 2, feature `"remote-letters"` |
 | 5 | `uint32 serial` | With `system` only: the program's own reference number, 1 to 255, put in byte 0 of the letter so it can tell its answers apart (XMPLET's serial number). 0 is refused with XRIIV: a real SINTRAN never answers a letter with serial 0 (measured on a copy of D100, 2026-12-09) |
+| 6 | `bytes parameters` | With `system` only. Revision 4, feature `"letter-parameters"`. XROUT parameter blocks, already encoded, put after the name and system INSIDE the letter header and counted in its length; `data` still follows the header. For a server that reads its request from tagged parameters, such as `*XFTRA`'s APPEND-REMOTE-BATCH (`XftraRequests`). Empty for an ordinary letter |
 
 RetroServer puts the letter header in front of `data`, as XROUT does.
 

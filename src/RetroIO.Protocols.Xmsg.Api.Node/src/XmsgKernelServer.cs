@@ -856,6 +856,54 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             XmsgMagicNumber sender,
             ReadOnlySpan<byte> userData)
         {
+            return SendLetterToSystem(system, systemName, name, serial, sender, ReadOnlySpan<byte>.Empty, userData);
+        }
+
+        /// <summary>
+        /// Sends a letter to a name on another system with more XROUT parameters in its header.
+        /// </summary>
+        /// <param name="system">
+        /// The number of the system the name is on.
+        /// </param>
+        /// <param name="systemName">
+        /// That system's name, written into the letter as string parameter 2.
+        /// </param>
+        /// <param name="name">
+        /// The port or connection name on that system.
+        /// </param>
+        /// <param name="serial">
+        /// The sender's own reference number, 1 to 255.
+        /// </param>
+        /// <param name="sender">
+        /// The magic number of the sending port.
+        /// </param>
+        /// <param name="parameters">
+        /// More parameter blocks for the header, already encoded, or empty (<see cref="XroutLetter.Build(byte, string, string?, ReadOnlySpan{byte}, ReadOnlySpan{byte})"/>).
+        /// </param>
+        /// <param name="userData">
+        /// The sender's own data, put behind the header.
+        /// </param>
+        /// <returns>
+        /// The completed status when the datagram was queued, or XENRU when no transport is attached yet.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="systemName"/> or <paramref name="name"/> is null.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="serial"/> is 0.
+        /// </exception>
+        /// <remarks>
+        /// The same wire form as the overload without parameters; the parameters only lengthen the header.
+        /// </remarks>
+        public XmsgStatus SendLetterToSystem(
+            ushort system,
+            string systemName,
+            string name,
+            byte serial,
+            XmsgMagicNumber sender,
+            ReadOnlySpan<byte> parameters,
+            ReadOnlySpan<byte> userData)
+        {
             if (systemName == null)
             {
                 throw new ArgumentNullException(nameof(systemName));
@@ -877,7 +925,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                 return XmsgStatus.Failure(XmsgError.XENRU);
             }
 
-            byte[] letter = XroutLetter.Build(serial, name, systemName, userData);
+            byte[] letter = XroutLetter.Build(serial, name, systemName, parameters, userData);
             IReadOnlyList<XmsgFrame> frames = _transport.BuildFragmentedBodyDatagram(
                 system,
                 system,

@@ -615,7 +615,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins
             }
 
             OpenLink?.Invoke(system.Value);
-            XmsgStatus sent = _bridge.SendLetterToSystem(system.Value, request.System, request.Name, (byte)request.Serial, from, request.Data.Span);
+            // The parameters (feature "letter-parameters") go inside the header; empty for an ordinary letter.
+            XmsgStatus sent = _bridge.SendLetterToSystem(
+                system.Value, request.System, request.Name, (byte)request.Serial, from, request.Parameters.Span, request.Data.Span);
             if (sent.IsError)
             {
                 Answer(session, id, sent.Value, 0, "The letter could not be sent.");
@@ -702,6 +704,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins
             node.Features.Add("log");
             node.Features.Add("remote-letters");
             node.Features.Add("login");
+            node.Features.Add("letter-parameters");
             return node;
         }
 

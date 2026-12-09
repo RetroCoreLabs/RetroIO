@@ -6,6 +6,8 @@
   href: protocol-reference.md
 - name: Programs in any language
   href: other-languages.md
+- name: xmsg-sync (file copying)
+  href: xmsg-sync.md
 - name: Logging
   href: logging.md
 - name: Versioning and extending

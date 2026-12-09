@@ -85,9 +85,10 @@ message Hello {
 //   1  2026-11-10  token, return_reason, protocol_revision, features, Log, NodeInfo.
 //   2  2026-12-09  SendLetter.system: a letter to a name on another machine (feature "remote-letters").
 //   3  2026-12-09  Hello.user and Hello.password: a program on another computer logs in (feature "login").
+//   4  2026-12-09  SendLetter.parameters: XROUT parameters inside the letter header (feature "letter-parameters").
 enum ProtocolRevision {
   PROTOCOL_REVISION_UNSPECIFIED = 0;
-  PROTOCOL_REVISION_CURRENT = 3;
+  PROTOCOL_REVISION_CURRENT = 4;
 }
 
 // How serious a log line is. THE SAME NAMES AND NUMBERS AS RetroServer's own log levels
@@ -122,7 +123,8 @@ message Log {
 message NodeInfo {
   // The node's revision of this file.
   uint32 protocol_revision = 1;
-  // What the node can do, by name: "token", "returned-messages", "log", "remote-letters", "login".
+  // What the node can do, by name: "token", "returned-messages", "log", "remote-letters", "login",
+  // "letter-parameters".
   repeated string features = 2;
   // The lowest log level the node keeps from this program.
   LogLevel log_minimum = 3;
@@ -183,6 +185,12 @@ message SendLetter {
   // serialNumber). Only used with system; a letter to another machine with serial 0 is refused with
   // XRIIV (illegal integer value), because a real SINTRAN never answers one (measured on a copy of D100, 2026-12-09).
   uint32 serial = 5;
+  // Feature "letter-parameters" (revision 4). XROUT parameter blocks, already encoded (tag, length, value), that the
+  // node puts after the name and the system name INSIDE the letter header, so the header's length counts them; data
+  // still follows the header. Empty for an ordinary letter. Needed by a server that reads its request from tagged
+  // parameters: *XFTRA's APPEND-REMOTE-BATCH letter carries the user, the files and the operation as parameters 12, 13,
+  // 8 to 11 and 16 inside the header (XftraRequests, captured 2026-07-31). Only used with system.
+  bytes parameters = 6;
 }
 
 message HostEvent {
