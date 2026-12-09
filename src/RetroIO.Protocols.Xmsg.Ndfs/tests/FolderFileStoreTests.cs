@@ -87,6 +87,23 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
         }
 
         /// <summary>
+        /// Quotes may also wrap only the name after the user part. ND's release notes write
+        /// (211024:FL)"NOTS-SERV:PROG" (SINTRAN L and M release information), and a D100 typing
+        /// COPY-FILE D19999.(PACK-ONE:SYSTEM)"BACK:TXT",... sent exactly (PACK-ONE:SYSTEM)"BACK:TXT"
+        /// to our file server (live run 2026-12-09), which then failed to open it.
+        /// </summary>
+        [Fact]
+        public void FileName_QuotesMayWrapOnlyTheNameAfterTheUser()
+        {
+            Assert.True(FaFileName.TryParse("(PACK-ONE:SYSTEM)\"BACK:TXT\"", out FaFileName? parsed));
+            Assert.NotNull(parsed);
+            Assert.Equal("PACK-ONE", parsed!.Pack);
+            Assert.Equal("SYSTEM", parsed.User);
+            Assert.Equal("BACK", parsed.Name);
+            Assert.Equal("TXT", parsed.Type);
+        }
+
+        /// <summary>
         /// The user and the type are both optional.
         /// </summary>
         [Fact]

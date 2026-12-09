@@ -109,7 +109,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// <remarks>
         /// When a specification is quoted, the quotes wrap the WHOLE thing including the user part -
         /// <c>"(USER)NAME:TYPE"</c>, never <c>("USER")NAME</c>. That is why the quotes are stripped
-        /// before anything else is looked at.
+        /// before anything else is looked at. They may also wrap only the name after the user part,
+        /// <c>(USER)"NAME:TYPE"</c>, as ND's release notes and a live D100 both show; those are
+        /// stripped after the brackets.
         /// </remarks>
         public static bool TryParse(string? specification, out FaFileName? parsed)
         {
@@ -155,6 +157,15 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                     {
                         return false;
                     }
+                }
+
+                // The quotes may also wrap only the name after the brackets: ND's own release notes
+                // write (211024:FL)"NOTS-SERV:PROG" (SINTRAN L and M release information), and a
+                // D100 sent (PACK-ONE:SYSTEM)"BACK:TXT" to our file server on COPY-FILE (live run
+                // 2026-12-09). Left in, the quote ended up in the host file name and the open failed.
+                if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
+                {
+                    s = s.Substring(1, s.Length - 2).Trim();
                 }
 
                 if (user.Length == 0 || s.Length == 0)
