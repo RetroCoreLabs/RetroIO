@@ -28,11 +28,9 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    override.
 3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C), watched on
    D100's console through RetroTerm; the cause of the XMSG crash of 2026-12-01.
-   The line stall's causes are found (BUGS.md, 2026-12-09): RetroCore fixes its HDLC card, and
-   the LAPB resend on T1 belongs to the XMSG side. Once both are in, run the two listing tests
-   again on a PRIVATE copy of D100 (never the real one; how to make a copy and the port block
+   Runs go on a PRIVATE copy of D100, never the real one: how to make a copy and the port block
    are in `D100-QUEUE.md` beside the repositories; point the tests at it with
-   `RETROIO_D100_HDLC_PORT`) and confirm no stall, then close the BUGS.md row.
+   `RETROIO_D100_HDLC_PORT`.
 4. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
    machine; the NDFS header bits and type codes (need a source); the Econet folder-or-file defect
    (needs a real Acorn server's reply).
