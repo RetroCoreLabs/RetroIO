@@ -111,6 +111,10 @@
     href: ../../RetroIO.Server/README.md
   - name: RetroIO.Storage.Azure
     href: ../../RetroIO.Storage.Azure/README.md
+  - name: RetroIO.Storage.Ckd
+    href: ../../RetroIO.Storage.Ckd/README.md
+  - name: RetroIO.Storage.Compression
+    href: ../../RetroIO.Storage.Compression/README.md
   - name: RetroIO.Storage.Core
     href: ../../RetroIO.Storage.Core/README.md
   - name: RetroIO.Storage.Local
@@ -147,5 +151,7 @@
     href: ../../tools/RetroIO.Tools.TnfsStress/README.md
   - name: RetroIO.Tools.XmsgEcho
     href: ../../tools/RetroIO.Tools.XmsgEcho/README.md
+  - name: RetroIO.Tools.XmsgSync
+    href: ../../tools/RetroIO.Tools.XmsgSync/README.md
 - name: Changelog
   href: ../../CHANGELOG.md
