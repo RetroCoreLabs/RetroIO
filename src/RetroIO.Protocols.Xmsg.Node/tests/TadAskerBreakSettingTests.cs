@@ -126,6 +126,26 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// After LOGOUT the machine sends --EXIT-- with SYCN 0B (logged out) and then CESC 01; the asker answers
+        /// the CESC and then knows the session on the machine is over. Frames as D100 sent them to
+        /// RetroServer (system 19999) live on 2026-12-09; the real ladder is the same (NDInsight captures
+        /// ND-TO-ND-2026-08-08/nd-to-nd-scenarios.pcapng frame 1250).
+        /// </summary>
+        [Fact]
+        public void LoggedOutThenCesc_EndsTheSession()
+        {
+            TadAskerSession asker = new TadAskerSession(19999, 100, 0x0211, seed: 0x14, "D100");
+            asker.Start();
+            const string Exit = "2113000E4E1F0064000F01088F44210086004E1F02110064046B010800000012010C0D0A2D2D455849542D2D0D0A1302000B";
+            const string Cesc = "2113000E4E1F0064001001088F43210086004E1F02110064046B0108000000030E0101";
+            asker.OnReceive(Parse(Exit));
+            Assert.False(asker.SessionOver);
+            IReadOnlyList<XmsgFrame> answer = asker.OnReceive(Parse(Cesc));
+            Assert.Equal(1, CountOpcode(answer, TadOp.Cers));
+            Assert.True(asker.SessionOver);
+        }
+
+        /// <summary>
         /// Counts the TAD messages with one opcode in the asker's response frames.
         /// </summary>
         /// <param name="frames">

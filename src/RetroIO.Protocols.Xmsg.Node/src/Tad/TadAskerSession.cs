@@ -50,6 +50,11 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
 
         private bool _terminalSetupSent;
 
+        // The machine has said the user logged out (SYCN 0B); the session ends at its next CESC.
+        private bool _loggedOut;
+
+        private bool _sessionOver;
+
         // True when the session runs inside a node (RunInsideNode).
         private bool _insideNode;
 
@@ -365,6 +370,19 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         public bool KeystrokeParity { get; set; } = true;
 
         /// <summary>
+        /// Gets whether the session on the machine is over: the machine reported the user logged out
+        /// (SYCN 0B) and its closing CESC has been answered.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED: after LOGOUT a real TAD sends --EXIT-- with SYCN 0B, then CESC 01, and sends nothing
+        /// more to that terminal (NDInsight captures ND-TO-ND-2026-08-08/nd-to-nd-scenarios.pcapng frame
+        /// 1250; D100 live, 2026-12-09). The real asker answered with DUMM and CERS (frame 1256) and sent
+        /// its 7DCON only 89 s later (frame 1268), after TADADM's 7POLL (frame 1262); what made it send
+        /// the 7DCON then is not known.
+        /// </remarks>
+        public bool SessionOver => _sessionOver;
+
+        /// <summary>
         /// Gets the number of typed bytes still waiting for a grant from the host.
         /// </summary>
         public int PendingInputLength => _pendingLength;
@@ -408,6 +426,11 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         private void DriveTerminalPhase(XmsgFrame frame, List<XmsgFrame> outgoing)
         {
             TakeBreakSetting(frame);
+            if (HasSycn(frame, SycnState.LoggedOut))
+            {
+                _loggedOut = true;
+            }
+
             if (HasOpcode(frame, TadOp.Rese))
             {
                 Log?.Invoke("[asker] RESE -> RECO");
@@ -445,6 +468,11 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
                 // answered above with one CERS; whether a real asker sends two then is not measured.
                 Log?.Invoke("[asker] CESC -> CERS");
                 outgoing.Add(_client.BuildCers());
+                if (_loggedOut)
+                {
+                    // The CESC after SYCN 0B closes the logout ladder: nothing more comes (SessionOver).
+                    _sessionOver = true;
+                }
             }
         }
 
@@ -707,6 +735,40 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             }
 
             return value;
+        }
+
+        /// <summary>
+        /// Returns true when the frame's TAD chain contains a SYCN message with the given state.
+        /// </summary>
+        /// <param name="frame">
+        /// The frame to inspect.
+        /// </param>
+        /// <param name="state">
+        /// The SYCN state to look for.
+        /// </param>
+        /// <returns>
+        /// True when present.
+        /// </returns>
+        private static bool HasSycn(XmsgFrame frame, SycnState state)
+        {
+            if (frame.Tad == null)
+            {
+                return false;
+            }
+
+            // SYCN carries its state as a big-endian word: 13 02 00 0B is "logged out".
+            IReadOnlyList<TadMessage> messages = frame.Tad.Messages;
+            for (int i = 0; i < messages.Count; i++)
+            {
+                byte[] data = messages[i].Data;
+                if ((TadOp)messages[i].Opcode == TadOp.Sycn && data.Length >= 2
+                    && ((data[0] << 8) | data[1]) == (int)state)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

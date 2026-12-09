@@ -168,5 +168,39 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             Assert.Equal(0, gateway.SessionCount);
             Assert.True(s.Completion.IsCompleted);
         }
+
+        [Fact]
+        public void LogoutOnTheMachine_EndsTheSession_AndFreesThePort()
+        {
+            // D100's logout ladder as it reached RetroServer live on 2026-12-09: --EXIT-- with SYCN 0B, then
+            // CESC 01. The session's port in the frames is replaced by the one this gateway handed out.
+            XmsgServerHost node = new XmsgServerHost(19999);
+            Assert.True(node.OpenLink(100));
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            GatewaySession s = gateway.Open(100, "ronny");
+            IReadOnlyList<XmsgFrame> connect = gateway.DrainPending(node);
+            ushort port = connect[0].SubHeader!.SourcePort;
+            string ours = "4E1F" + port.ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
+            string exit = "2113000E4E1F0064000F01088F44210086004E1F02110064046B010800000012010C0D0A2D2D455849542D2D0D0A1302000B";
+            string cesc = "2113000E4E1F0064001001088F43210086004E1F02110064046B0108000000030E0101";
+            gateway.Handle(XmsgFrame.Parse(System.Convert.FromHexString(exit.Replace("4E1F0211", ours))), node);
+            Assert.True(gateway.OwnsPort(port));
+            Assert.False(s.Completion.IsCompleted);
+
+            IReadOnlyList<XmsgFrame> answer = gateway.Handle(XmsgFrame.Parse(System.Convert.FromHexString(cesc.Replace("4E1F0211", ours))), node);
+            Assert.NotEmpty(answer);
+            Assert.False(gateway.OwnsPort(port));
+            Assert.Equal(0, gateway.SessionCount);
+
+            // The machine's last text is still there to read; after it, the output is finished.
+            string text = string.Empty;
+            while (s.Output.Reader.TryRead(out string? piece))
+            {
+                text += piece;
+            }
+
+            Assert.Contains("--EXIT--", text);
+            Assert.True(s.Completion.IsCompleted);
+        }
     }
 }

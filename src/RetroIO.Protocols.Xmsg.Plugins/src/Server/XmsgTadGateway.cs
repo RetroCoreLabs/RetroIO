@@ -160,7 +160,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return Array.Empty<XmsgFrame>();
             }
 
-            return session.Asker.OnReceive(incoming);
+            IReadOnlyList<XmsgFrame> answer = session.Asker.OnReceive(incoming);
+            if (!session.Asker.SessionOver)
+            {
+                return answer;
+            }
+
+            // The user logged out on the machine (SYCN 0B, then its last CESC): the session is over, so the
+            // console user goes back to the menu and the machine gets our 7DCON. A real asker sends its 7DCON
+            // too, but 89 s later, after TADADM's 7POLL (NDInsight captures ND-TO-ND-2026-08-08/
+            // nd-to-nd-scenarios.pcapng frames 1256-1268); what made it wait is not known, so it goes now.
+            List<XmsgFrame> all = new List<XmsgFrame>(answer.Count + 1);
+            all.AddRange(answer);
+            all.AddRange(session.Asker.Hangup());
+            _byPort.Remove(session.Port);
+            Volatile.Write(ref _count, _byPort.Count);
+            session.Output.Writer.TryComplete();
+            return all;
         }
 
         /// <inheritdoc/>
