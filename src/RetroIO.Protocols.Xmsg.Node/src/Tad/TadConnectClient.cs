@@ -259,7 +259,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// The 7LUN value: the TAD's logical unit, 768 plus its index.
         /// </param>
         /// <param name="password">
-        /// The 7PASS value, which TADADM compares with a word SINTRAN gave it.
+        /// The 7PASS value, which TADADM compares with a user's password hash that START-TADADM gave it
+        /// (0 when that user has no password; see <see cref="TadOp.Pass"/>).
         /// </param>
         /// <returns>
         /// The session-setup frame.

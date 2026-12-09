@@ -432,7 +432,19 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// word 0 of SINTRAN's SINADD array (link addresses), copied by TADADM's link-to-SINTRAN routine
         /// (second entry point, code at 0x95E2, reached through word 0x9001). So SINTRAN supplies it; no
         /// operator types it. MEASURED 2026-12-07 on D102 (SINTRAN K) with <c>@LOOK-AT SEGMENT 36</c>:
-        /// the word is 0, so there a full request needs a 7PASS value of 0. What the word means is NOT known.
+        /// the word is 0, so there a full request needs a 7PASS value of 0.
+        /// <para>
+        /// READ 2026-12-09 in Ghidra (K images): the word is a user's PASSWORD hash. START-TADADM (S3COM
+        /// command table entry, routine 0x9A5C with argument 1) reaches commoncode routine 015770
+        /// (0x1BF8), which does MON 44B GetUserEntry and stores word 9 of the user entry (bytes 18-19,
+        /// the password hash) in SINADD word 0, then calls TADADM's entry 110001 on segment 36B (S3TAD).
+        /// 0 = a user with no password. VALIDATED by reading the code: the RUSER call, word 9 and the
+        /// call to 110001. NOT VALIDATED: that the command is START-TADADM - that pairing comes from
+        /// reading S3COM's command table as (name, 0, routine, flags), a layout checked only against
+        /// its neighbouring entries. WHICH user's entry it reads (the name buffer at commoncode
+        /// 0xB305) is NOT known yet. TADADM and STOP-TADADM enter the same routine with 3 and 2 and do
+        /// not read a user entry.
+        /// </para>
         /// </remarks>
         Pass = 0x11,
 

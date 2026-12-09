@@ -100,7 +100,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// </summary>
         /// <remarks>
         /// In TADADM this is word 0 of the SINADD array SINTRAN hands it when it links. MEASURED
-        /// 2026-12-07 on D102 (SINTRAN K): 0. What the word means is NOT known.
+        /// 2026-12-07 on D102 (SINTRAN K): 0. READ 2026-12-09: it is a user's password hash, read by
+        /// START-TADADM with MON 44B GetUserEntry (word 9 of the user entry); 0 = no password. Which
+        /// user is NOT known yet (see <see cref="TadOp.Pass"/>).
         /// </remarks>
         public ushort ConnectPassword { get; set; }
 
@@ -2199,6 +2201,14 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// NOT done like TADADM: when the TAD asked for is in use, TADADM first asks its owner whether it
         /// is still there and takes the TAD over if the owner is gone (XMSG errors -19 and -25); that
         /// part was read by a helper session and is NOT VALIDATED, so this server always answers code 5.
+        /// </para>
+        /// <para>
+        /// READ 2026-12-09 in Ghidra (TADADM K, routine 0x99BB): before taking a TAD over, TADADM finds
+        /// the partner datafield through word 12B of the TAD's datafield (or a physical-memory lookup
+        /// when bit 11 of word 3 is set), and lets the take-over go ahead if the partner's field -10B is
+        /// 0, or if the low byte of the TAD's own field 5 (bit 11 set) or 50B (clear) is 3 or more;
+        /// otherwise it answers code 5. Field names are NOT VALIDATED for version K, so this server does
+        /// not model the check.
         /// A request whose first element is not 06 00 gets a different answer from TADADM whose bytes
         /// are not known; this server lets it through as before.
         /// </para>
