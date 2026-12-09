@@ -110,6 +110,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// <see cref="Edrs"/> rather than <see cref="Esrs"/> - see <c>ESCDIS</c> in
         /// <c>20-COS-TAD-POF-CODE.NPL</c>.
         /// </para>
+        /// <para>
+        /// Not the same thing: the terminal DATAFIELD also has a displacement named CESC. Per the
+        /// SINTRAN III Reference Manual ND-60.128.5 page 75 (@DEFINE-LOCAL-CHARACTER), its high 8 bits
+        /// hold the CONNECT-TO LOCAL character (the byte that returns the user to their own
+        /// CONNECT-TO, default 0) and its low 8 bits the escape (user-break) character. MEASURED
+        /// 2026-12-09 on SINTRAN K: CONNECT-TO prints "LOCAL CHARACTER IS : 0 (ascii value)". The
+        /// CONNECT-TO code that compares the typed byte with it is NOT read yet.
+        /// </para>
         /// </remarks>
         Cesc = 0x0E,
 
