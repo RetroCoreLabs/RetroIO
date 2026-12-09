@@ -109,6 +109,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                     return;
                 }
 
+                // The client learns the far side's ports from its frames, as the real asker does.
+                client.NoteServerFrame(packet.Frame);
+
                 if (packet.Frame.Header.Subtype == SintranPacketSubtype.Data)
                 {
                     serverDataFlags1.Add(packet.Frame.Header.Flags1);
@@ -120,6 +123,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             serverToClient.Target = bytes => clientCodec.ProcessBytes(bytes);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
 
@@ -187,6 +191,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                     return;
                 }
 
+                // The client learns the far side's ports from its frames, as the real asker does.
+                client.NoteServerFrame(packet.Frame);
+
                 if (afterSecond)
                 {
                     afterHex = (afterHex == "(none)" ? string.Empty : afterHex)
@@ -205,6 +212,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             serverToClient.Target = bytes => clientCodec.ProcessBytes(bytes);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("who")));

@@ -44,6 +44,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
             // Drive: connect-to D102, log in as SYSTEM/SYSTEM, then type "help".
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             LogIn(client, clientCodec);
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("help")));
 
@@ -65,6 +67,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TerminalCapture okScreen = new TerminalCapture();
             TadConnectClient okClient = BuildPairedNodes(okScreen, out XmsgCodec okCodec);
             okCodec.SendPacket(new XmsgPacket(okClient.BuildConnect("D102")));
+
+            okCodec.SendPacket(new XmsgPacket(okClient.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             LogIn(okClient, okCodec);
             Assert.Contains("OK", okScreen.Text);
 
@@ -79,6 +83,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 }
             });
             badCodec.SendPacket(new XmsgPacket(badClient.BuildConnect("D102")));
+
+            badCodec.SendPacket(new XmsgPacket(badClient.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 badCodec.SendPacket(new XmsgPacket(badClient.BuildInput("SYSTEM")));   // username
@@ -101,6 +107,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildPairedNodes(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));            // answers our CESC - not input
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
@@ -135,6 +144,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildPairedNodes(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             LogIn(client, clientCodec);
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("3")));
 
@@ -153,6 +165,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildPairedNodes(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             LogIn(client, clientCodec);
 
             // 250 chars of input (under the client's own single-BDAT limit) echo back as
@@ -175,6 +190,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildPairedNodes(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             // Send the terminal-setup chain so the server captures TMOD/TTYP/DESC/OPSV (the live client
             // always sends this; the login-only path in other tests skips it).
             clientCodec.SendPacket(new XmsgPacket(client.BuildTerminalSetup()));
@@ -249,6 +267,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             });
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             LogIn(client, clientCodec);
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("4")));
 
@@ -375,6 +396,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, users, out XmsgCodec clientCodec, out _, out _);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("ronny")));   // username only - no password
 
             string screen = terminal.Text;
@@ -399,7 +423,11 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             // Two connects with DISTINCT client ports -> two distinct sessions.
             TadConnectClient client2 = new TadConnectClient(100, 102, 0x02C6, seed: 0x14);
             clientCodec.SendPacket(new XmsgPacket(client1.BuildConnect("D102")));
+
+            clientCodec.SendPacket(new XmsgPacket(client1.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client2.BuildConnect("D102")));
+
+            clientCodec.SendPacket(new XmsgPacket(client2.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
 
             Assert.Equal(2, server.SessionCount);
             Assert.Equal(2, openedTtys.Count);
@@ -417,6 +445,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, null, out XmsgCodec clientCodec, out _, out TadServer server);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password -> logged in
 
@@ -438,6 +469,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, null, out XmsgCodec clientCodec, out XmsgServerHost host, out TadServer server);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             terminal.Clear();
@@ -465,6 +499,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient c1 = BuildViaServerHost(terminal, null, out XmsgCodec clientCodec, out _, out TadServer server);
 
             clientCodec.SendPacket(new XmsgPacket(c1.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(c1.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(c1.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(c1.BuildInput("SYSTEM")));
             Assert.Equal(1, server.SessionCount);
@@ -476,6 +513,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             server.SessionOpened += (tadNumber, clientSystem) => reusedTad = tadNumber;
             TadConnectClient c2 = new TadConnectClient(100, 102, 0x02C6, seed: 0x14);
             clientCodec.SendPacket(new XmsgPacket(c2.BuildConnect("D102")));
+
+            clientCodec.SendPacket(new XmsgPacket(c2.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             Assert.Equal(1, server.SessionCount);
             Assert.Equal(1, reusedTad);   // the freed tty1 is reused, not tty2
         }
@@ -490,6 +529,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             terminal.Clear();
@@ -540,6 +582,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             terminal.Clear();
@@ -578,6 +623,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
             terminal.Clear();
@@ -746,8 +794,15 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 terminal, null, out XmsgCodec clientCodec, out _, out TadServer server);
 
             List<string> assignments = new List<string>();
+            TadConnectClient second = new TadConnectClient(100, 102, 0x02C6, seed: 0x14);
             clientCodec.PacketReceived += delegate (string linkId, XmsgPacketInfo packet)
             {
+                // Both clients see every frame; each learns only from frames to its own port.
+                if (packet.Frame.SubHeader != null && packet.Frame.SubHeader.DestinationPort == 0x02C6)
+                {
+                    second.NoteServerFrame(packet.Frame);
+                }
+
                 string hex = Convert.ToHexString(packet.RawBytes);
                 int at = hex.IndexOf("0B0203", StringComparison.Ordinal);
                 if (at >= 0 && at + 8 <= hex.Length)
@@ -757,12 +812,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             };
 
             clientCodec.SendPacket(new XmsgPacket(first.BuildConnect("D102")));
+
+
             clientCodec.SendPacket(new XmsgPacket(first.BuildSessionSetup()));
 
             // A second, independent terminal on the same server - its own client port, so the server
             // sees a distinct endpoint and allocates tty2 alongside the first.
-            TadConnectClient second = new TadConnectClient(100, 102, 0x02C6, seed: 0x14);
             clientCodec.SendPacket(new XmsgPacket(second.BuildConnect("D102")));
+
             clientCodec.SendPacket(new XmsgPacket(second.BuildSessionSetup()));
 
             Assert.Equal(2, server.SessionCount);
@@ -829,6 +886,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             };
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));
 
             // The accept, the port assignment and the priming DUMM.
@@ -858,6 +918,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("help")));
@@ -889,6 +952,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             };
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
 
@@ -934,6 +1000,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
             // A connect plus one keystroke line: each inbound data frame must draw a subtype-0x03 ACK.
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
 
             int ackCount = 0;
@@ -963,6 +1031,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
             terminal.Clear();                                                     // isolate the stat reply
@@ -998,6 +1069,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             tadServer.OutputMode = TadOutputMode.SentinelStream;   // this test pins the 255-sentinel behavior
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
             terminal.Clear();                                                     // isolate the echo reply
@@ -1032,6 +1106,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Equal(TadOutputMode.CompleteSegments, tadServer.OutputMode);   // the default
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
             terminal.Clear();                                                     // isolate the echo reply
@@ -1068,6 +1145,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             };
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
             terminal.Clear();
@@ -1170,6 +1250,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             // TMOD chain (host stays silent) -> ESCA (host: ESRS + RESE#1) -> RECO (host: RESE#2)
             // -> RECO (host: the MOTD banner). See XMSG-TAD-REAL-SETUP-REFERENCE-2026-07-07.md section 1.
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildTerminalSetup()));
             clientCodec.SendPacket(new XmsgPacket(client.BuildEsca()));
             clientCodec.SendPacket(new XmsgPacket(client.BuildReco()));
@@ -1203,6 +1285,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             };
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
 
             // TMOD chain: the host must answer NOTHING (its only frames so far are the ACKs and the
             // connect-time accept/port-assign/DUMM, which arrive before this point).
@@ -1266,6 +1351,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
 
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
+
             fromServer.Clear();
             clientCodec.SendPacket(new XmsgPacket(client.BuildBareControl(0x77)));
 
@@ -1295,6 +1383,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             };
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
 
             fromServer.Clear();
             clientCodec.SendPacket(new XmsgPacket(client.BuildBareControl((byte)TadOp.Isrq)));
@@ -1329,6 +1420,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             // Drive the whole bring-up ladder so the MOTD is out and the session is past the
             // client-driven ESCA/RECO steps - only then does an ESCA reach the escape responder.
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildTerminalSetup()));
             clientCodec.SendPacket(new XmsgPacket(client.BuildEsca()));
             clientCodec.SendPacket(new XmsgPacket(client.BuildReco()));
@@ -1415,6 +1508,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             };
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
 
             // Find the accept (the only XSLET-class frame the host sends).
             XmsgFrame? accept = null;

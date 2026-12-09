@@ -118,7 +118,13 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         private static TadConnectClient Connect(XmsgServerHost host, ushort clientPort)
         {
             TadConnectClient client = new TadConnectClient(100, ServerSystem, clientPort, seed: 0x5B);
-            host.Route(client.BuildConnect("D19999"));
+            // TADADM's answer names its port; the client learns it there, as the real CONNECT-TO does.
+            IReadOnlyList<XmsgFrame> answer = host.Route(client.BuildConnect("D19999"));
+            for (int i = 0; i < answer.Count; i++)
+            {
+                client.NoteServerFrame(answer[i]);
+            }
+
             return client;
         }
 

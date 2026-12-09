@@ -49,6 +49,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         private ushort _flags1;
         private ushort _serverSessionPort;
 
+        // The far side's *TADADM port, learned from the source port of its answer to our letter. 0 until then.
+        private ushort _tadadmPort;
+
         /// <summary>
         /// Initialises the client for a client/server node pair.
         /// </summary>
@@ -80,9 +83,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             _sequenceStore = sequenceStore ?? new NullResponderSequenceStore();
             // Resume our sequence where our previous frames to this host left off.
             _flags1 = _sequenceStore.LoadNextFlags1(serverNode);
-            // Default until learned from the host's first terminal frame; the host does not validate
-            // the dest port.
-            _serverSessionPort = 0x0211;
+            // Both far-side ports are LEARNED from the far side's frames (NoteServerFrame), never assumed.
+            // Before 2026-12-09 these were fixed at 0x0156 (TADADM) and 0x0211 (TAD), the numbers one D102
+            // happened to use; against sintranx (TADADM on 00CC) the TAD open then went to a port nobody
+            // had named (nd-lang docs/measurements/retroserver-sintranx-2026-12-08.md section 4 rows 4-5).
+            // The real CONNECT-TO sends its open to the port TADADM answered from, and the 7CORS accept
+            // names the TAD (connect-to-remote-lane2-2026-12-08.md rows 3, 5 and 7).
+            _serverSessionPort = 0;
+            _tadadmPort = 0;
 
             // The session ACK parameters are fixed by the connect frame (Flags1 = the resumed value,
             // Flags2 0x0400, XMCSM 0x04000041): channel = connect-channel + 4, counter = connect-counter
@@ -92,6 +100,16 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             AckChannel = (SintranProtocolId)(byte)((byte)connectChannel + 4);
             InitialAckCounter = (byte)(connectCounter + 0x0A);
         }
+
+        /// <summary>
+        /// Gets the far side's TAD port, or 0 while it is not known yet (no 7CORS accept and no terminal frame).
+        /// </summary>
+        public ushort ServerSessionPort => _serverSessionPort;
+
+        /// <summary>
+        /// Gets the far side's *TADADM port, or 0 until its answer to our letter has arrived.
+        /// </summary>
+        public ushort TadadmPort => _tadadmPort;
 
         /// <summary>
         /// Gets the per-session ACK channel (connect-channel + 4) the asker acks host frames on.
@@ -217,7 +235,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             return Assemble(controlService: SessionSetupControlService,
                 frameFlags: (byte)XmsgFrameFlags.Setup,
                 role: (byte)(XmsgSendOptions.WaitForTransfer | XmsgSendOptions.RoutedLetter),
-                sourcePort: _clientPort, destinationPort: 0x0156, payload: tad);
+                sourcePort: _clientPort, destinationPort: _tadadmPort, payload: tad);
         }
 
         /// <summary>
@@ -262,7 +280,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             return Assemble(controlService: SessionSetupControlService,
                 frameFlags: (byte)XmsgFrameFlags.Setup,
                 role: (byte)(XmsgSendOptions.WaitForTransfer | XmsgSendOptions.RoutedLetter),
-                sourcePort: _clientPort, destinationPort: 0x0156, payload: tad);
+                sourcePort: _clientPort, destinationPort: _tadadmPort, payload: tad);
         }
 
         /// <summary>
@@ -481,6 +499,28 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             if (frame?.SubHeader == null)
             {
                 return;
+            }
+
+            // TADADM's answer to our letter comes from its own port; the TAD open goes there (lane 2 row 3
+            // answer from 04D5, row 5 open to 04D5).
+            if (frame.XmcsmWithBodyWord == XroutSetupControlService && frame.SubHeader.SourcePort != 0)
+            {
+                _tadadmPort = frame.SubHeader.SourcePort;
+            }
+
+            // The 7CORS accept names the TAD: five data bytes, the last two are its port (lane 2 row 7:
+            // 07 05 00 00 C8 05 68 = system 200, port 0568).
+            if (frame.Tad != null)
+            {
+                System.Collections.Generic.IReadOnlyList<RetroIO.Protocols.Xmsg.SubProtocol.TadMessage> messages = frame.Tad.Messages;
+                for (int i = 0; i < messages.Count; i++)
+                {
+                    byte[] data = messages[i].Data;
+                    if ((TadOp)messages[i].Opcode == TadOp.Cors && data.Length == 5)
+                    {
+                        _serverSessionPort = (ushort)((data[3] << 8) | data[4]);
+                    }
+                }
             }
 
             // The server's terminal-data frames (XMCSM 0x01080000) carry its session port as the source.

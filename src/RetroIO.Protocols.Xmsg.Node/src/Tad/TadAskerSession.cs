@@ -383,6 +383,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// </returns>
         public IReadOnlyList<XmsgFrame> Hangup()
         {
+            // No TAD named yet (no 7CORS accept and no terminal frame): there is no far-side session to hang up,
+            // and its port is not known, so nothing is sent. Before 2026-12-09 this went to a fixed 0211.
+            if (_client.ServerSessionPort == 0)
+            {
+                Log?.Invoke("[asker] hang-up before the far side named a TAD -> nothing to send");
+                return new List<XmsgFrame>();
+            }
+
             Log?.Invoke("[asker] hang-up -> DCON");
             return new List<XmsgFrame> { _client.BuildDcon() };
         }

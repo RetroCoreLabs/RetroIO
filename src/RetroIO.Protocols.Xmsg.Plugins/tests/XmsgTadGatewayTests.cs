@@ -110,8 +110,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             Assert.True(gateway.OwnsPort(port));
             Assert.Equal(1, gateway.SessionCount);
 
+            // Closed before the far side named a TAD: there is no session there to hang up, so nothing is
+            // sent (until 2026-12-09 a DCON went to a fixed port 0211 nobody had named), and the port is freed.
             s.Close();
-            Assert.NotEmpty(gateway.DrainPending(node));
+            Assert.Empty(gateway.DrainPending(node));
             Assert.False(gateway.OwnsPort(port));
             Assert.Equal(0, gateway.SessionCount);
             Assert.True(s.Completion.IsCompleted);
