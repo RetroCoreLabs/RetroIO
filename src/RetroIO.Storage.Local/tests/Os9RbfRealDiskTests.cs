@@ -321,10 +321,28 @@ namespace RetroIO.Storage.Local.Tests
         // ---- Toolshed ----
 
         // Runs a bash script in WSL Ubuntu and gives what it printed; skips the test when WSL, Ubuntu or Toolshed is not there.
-        private string Bash(string script)
+        //
+        // The script does not see the image where the test keeps it. It is copied first into a folder on WSL's own disc, and the script reads it
+        // as "$IMG"; files the script writes to "$OUT" are copied back to outFolder at the end. Why: Toolshed reads an image in many small
+        // pieces, and through /mnt/c (the Windows disc seen from WSL) every piece is slow. Measured 2026-12-09 on NOS9_6809_L1_v030300_d64_40s_1:
+        // one "os9 copy" took 0.113 s on /mnt/c and 0.001 s in /tmp; "os9 dcheck" on uucpbb21_6809 took 1.0 s against 0.003 s. One compare runs
+        // an "os9 copy" for every file of the volume in one WSL call, so on the 80-track images the call went past the 120-second limit whenever
+        // the machine was busy (9 of 59 cases in one run, all "bash did not finish in 120 seconds"), and passed when it was not. Toolshed was
+        // never waiting for input; it was still copying. Every os9 command used here only reads the image, so nothing is copied back to it.
+        private string Bash(string image, string script, string? outFolder = null)
         {
             string scriptPath = Path.Combine(_folder, "script-" + Guid.NewGuid().ToString("N") + ".sh");
-            File.WriteAllText(scriptPath, "command -v os9 >/dev/null || echo 'Command '\\''os9'\\'' not found'\n" + script);
+            StringBuilder full = new StringBuilder();
+            full.Append("command -v os9 >/dev/null || echo 'Command '\\''os9'\\'' not found'\n");
+            full.Append("W=$(mktemp -d)\ntrap 'rm -rf \"$W\"' EXIT\n");
+            full.Append("cp ").Append(Quote(StressToolshed.WslPath(image))).Append(" \"$W/image\"\nIMG=\"$W/image\"\nOUT=\"$W/out\"\nmkdir \"$OUT\"\n");
+            full.Append(script);
+            if (outFolder != null)
+            {
+                full.Append("cp -r \"$OUT/.\" ").Append(Quote(StressToolshed.WslPath(outFolder))).Append('\n');
+            }
+
+            File.WriteAllText(scriptPath, full.ToString());
             string? text = StressToolshed.Run("bash", StressToolshed.WslPath(scriptPath));
             if (text == null || text.Replace("\0", string.Empty).Contains("Command 'os9' not found"))
             {
@@ -352,8 +370,7 @@ namespace RetroIO.Storage.Local.Tests
         // map, and no bad descriptor.
         private DcheckResult Dcheck(string image)
         {
-            string wsl = Quote(StressToolshed.WslPath(image));
-            string text = Bash("os9 dcheck " + wsl + " | grep -v '^Logical sector'\necho '@@FREE'\nos9 free " + wsl + "\n");
+            string text = Bash(image, "os9 dcheck \"$IMG\" | grep -v '^Logical sector'\necho '@@FREE'\nos9 free \"$IMG\"\n");
             Assert.That(text, Does.Contain("file structure is intact"), text);
             Assert.That(text, Does.Contain("0 previously allocated cluster found"), text);
             Assert.That(text, Does.Contain("0 clusters in file structure but not in allocation map"), text);
@@ -411,22 +428,21 @@ namespace RetroIO.Storage.Local.Tests
             List<string> files = new List<string>();
             Collect(fs, "/", directories, files);
 
-            string wsl = StressToolshed.WslPath(image);
             string outFolder = Path.Combine(_folder, "out-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(outFolder);
             StringBuilder script = new StringBuilder();
             for (int d = 0; d < directories.Count; d++)
             {
-                script.Append("echo '@@DIR ").Append(d).Append("'\nos9 dir -e ").Append(Quote(wsl + "," + directories[d])).Append('\n');
+                script.Append("echo '@@DIR ").Append(d).Append("'\nos9 dir -e \"$IMG\",").Append(Quote(directories[d])).Append('\n');
             }
 
             for (int f = 0; f < files.Count; f++)
             {
-                script.Append("os9 copy ").Append(Quote(wsl + "," + files[f])).Append(' ').Append(Quote(StressToolshed.WslPath(Path.Combine(outFolder, f + ".bin")))).Append('\n');
+                script.Append("os9 copy \"$IMG\",").Append(Quote(files[f])).Append(" \"$OUT/").Append(f).Append(".bin\"\n");
             }
 
             script.Append("echo '@@END'\n");
-            string text = Bash(script.ToString());
+            string text = Bash(image, script.ToString(), outFolder);
 
             for (int d = 0; d < directories.Count; d++)
             {
