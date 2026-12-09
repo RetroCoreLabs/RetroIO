@@ -451,7 +451,7 @@ public static class ProtocolConfigurationLoader
     /// XmsgNode:PeerSystemNumber, XmsgNode:EthernetEnabled, XmsgNode:Ethernet, XmsgNode:HdlcTcpEnabled, XmsgNode:HdlcTcpMode,
     /// XmsgNode:HdlcSerialEnabled, XmsgNode:HdlcHost, XmsgNode:HdlcPort, XmsgNode:HdlcMaxLines, XmsgNode:HdlcIdleSeconds, XmsgNode:HdlcAnnounceRestart, XmsgNode:ReachedThrough,
     /// XmsgNode:SerialPort, XmsgNode:SerialSpeed, XmsgNode:FrameLogEnabled, XmsgNode:FrameLogPath, XmsgNode:FrameLogMaxBytes,
-    /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ConsolePort, XmsgNode:ConsoleBindAddress, XmsgNode:ConsoleMaxUsers, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum and XmsgNode:Motd
+    /// XmsgNode:FrameLogFiles, XmsgNode:ProgramBindAddress, XmsgNode:ProgramPort, XmsgNode:ConsolePort, XmsgNode:ConsoleBindAddress, XmsgNode:ConsoleMaxUsers, XmsgNode:ProgramToken, XmsgNode:ProgramLogMinimum, XmsgNode:Motd and XmsgNode:RemoteNames
     /// override the loaded values.
     /// </remarks>
     /// <param name="retroFsPath">
@@ -617,6 +617,10 @@ public static class ProtocolConfigurationLoader
         string? motd = configuration["XmsgNode:Motd"];
         if (!string.IsNullOrEmpty(motd))
             config.Motd = motd;
+
+        string? remoteNames = configuration["XmsgNode:RemoteNames"];
+        if (!string.IsNullOrEmpty(remoteNames))
+            config.RemoteNames = remoteNames;
 
         string? fileServer = configuration["XmsgNode:FileServerEnabled"];
         if (!string.IsNullOrEmpty(fileServer) && bool.TryParse(fileServer, out bool fileServerOn))

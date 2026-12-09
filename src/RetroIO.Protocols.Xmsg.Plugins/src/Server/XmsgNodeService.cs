@@ -130,6 +130,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// The machines reached through a neighbour, machine then neighbour, as read at start. Never changed after.
         /// </summary>
         private List<KeyValuePair<ushort, ushort>> _reachedThrough = new List<KeyValuePair<ushort, ushort>>();
+
+        /// <summary>
+        /// The names of far machines from the setting RemoteNames, read at start.
+        /// </summary>
+        private XmsgRemoteNames _remoteNames = XmsgRemoteNames.Empty;
         private readonly ILogger _logger;
         private readonly ILoggerFactory _loggerFactory;
 
@@ -250,6 +255,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     new KeyValuePair<string, string>("reachedThrough", _options.ReachedThrough ?? string.Empty));
                 return;
             }
+
+            if (!XmsgRemoteNames.TryParse(_options.RemoteNames, out XmsgRemoteNames remoteNames, out string? namesError))
+            {
+                Telemetry.Log(LogLevel.Error, "XMSG node: names of far machines: " + namesError + " The node is not started.",
+                    new KeyValuePair<string, string>("remoteNames", _options.RemoteNames ?? string.Empty));
+                return;
+            }
+
+            _remoteNames = remoteNames;
 
             // ONE NODE ON TOP OF EVERY LINK. XMSG keeps the datagram sequence per remote system,
             // not per link (MultiPathLink remarks), so the links share one node, one TAD server,
@@ -587,6 +601,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             XmsgConsole console = new XmsgConsole(self, _options.ConsoleLogin, Routes, () => DateTime.Now)
             {
                 Opener = gateway.Open,
+                RemoteNames = _remoteNames,
             };
             RetroIO.Protocols.Telnet.TelnetListener listener = new RetroIO.Protocols.Telnet.TelnetListener(
                 IPAddress.Parse(_options.ConsoleBindAddress), _options.ConsolePort, console.RunAsync, _options.ConsoleMaxUsers);

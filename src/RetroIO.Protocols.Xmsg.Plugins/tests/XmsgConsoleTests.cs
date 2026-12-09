@@ -104,9 +104,69 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 await c.SendAsync("connect 100");
                 Assert.Contains("This console cannot connect to machines.", await c.ExpectAsync("> "));
 
+                // Since names are accepted (2026-12-09), a word is looked up in the name table, which is empty here.
                 await c.SendAsync("connect x");
+                Assert.Contains("No machine is named x", await c.ExpectAsync("> "));
+
+                await c.SendAsync("connect");
                 Assert.Contains("Use: connect N", await c.ExpectAsync("> "));
             });
+        }
+
+        [Fact]
+        public async Task Connect_ByNameOrNumber_PicksTheNameTheLetterCarries()
+        {
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            XmsgConsole console = NewConsole();
+            Assert.True(XmsgRemoteNames.TryParse("ARCHIVE:102, D102:102", out XmsgRemoteNames names, out _));
+            console.RemoteNames = names;
+            System.Collections.Generic.List<string> opened = new System.Collections.Generic.List<string>();
+            console.Opener = (ushort machine, string name, string user) =>
+            {
+                opened.Add(machine.ToString(System.Globalization.CultureInfo.InvariantCulture) + "=" + name);
+                return gateway.Open(machine, name, user);
+            };
+
+            await RunAsync(console, async (Client c) =>
+            {
+                await LogInAsync(c);
+                string[] typed = { "connect archive", "connect d102", "connect 102", "connect 100" };
+                for (int i = 0; i < typed.Length; i++)
+                {
+                    await c.SendAsync(typed[i]);
+                    await c.ExpectAsync("Ctrl+] returns to the menu.");
+                    await c.SendRawAsync(new byte[] { 0x1D });
+                    await c.ExpectAsync("Back in the menu.");
+                    await c.ExpectAsync("> ");
+                }
+            });
+
+            // A name is looked up without regard to case and sent as written in the table; a number takes the
+            // machine's first name, and a machine with none is named D and its number.
+            Assert.Equal(new[] { "102=ARCHIVE", "102=D102", "102=ARCHIVE", "100=D100" }, opened.ToArray());
+        }
+
+        [Fact]
+        public async Task Connect_AnUnknownName_IsRefusedHere_AndNothingIsOpened()
+        {
+            XmsgConsole console = NewConsole();
+            Assert.True(XmsgRemoteNames.TryParse("ARCHIVE:102", out XmsgRemoteNames names, out _));
+            console.RemoteNames = names;
+            int opened = 0;
+            console.Opener = (ushort machine, string name, string user) =>
+            {
+                opened++;
+                return new XmsgTadGateway(19999).Open(machine, name, user);
+            };
+
+            await RunAsync(console, async (Client c) =>
+            {
+                await LogInAsync(c);
+                await c.SendAsync("connect NOSUCH");
+                Assert.Contains("No machine is named NOSUCH", await c.ExpectAsync("> "));
+            });
+
+            Assert.Equal(0, opened);
         }
 
         [Fact]
@@ -153,7 +213,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             XmsgTadGateway gateway = new XmsgTadGateway(19999);
             seen?.Invoke(gateway);
             XmsgConsole console = NewConsole();
-            console.Opener = (ushort machine, string user) => gateway.Open(machine, user);
+            console.Opener = (ushort machine, string name, string user) => gateway.Open(machine, name, user);
 
             using CancellationTokenSource stop = new CancellationTokenSource();
             Task pump = Task.Run(async () =>

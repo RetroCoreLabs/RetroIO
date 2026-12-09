@@ -199,6 +199,31 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
+    /// The names of far machines: empty by default, saved through the API and loaded by the server; a save without
+    /// the field keeps them; a name given twice is refused.
+    /// </summary>
+    [Test]
+    public void XmsgNode_RemoteNames_RoundTrip_AndASaveWithoutTheFieldKeepsThem()
+    {
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        Assert.That(settings.RemoteNames, Is.EqualTo(string.Empty), "no names by default");
+        settings.RemoteNames = "D102:102, ARCHIVE:102";
+        Data(controller.PutSettings(settings));
+
+        XmsgNodeServerConfiguration loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
+        Assert.That(loaded.RemoteNames, Is.EqualTo("D102:102, ARCHIVE:102"));
+
+        XmsgNodeSettingsDto older = Data(controller.GetSettings());
+        older.RemoteNames = null;
+        XmsgNodeSettingsDto kept = Data(controller.PutSettings(older));
+        Assert.That(kept.RemoteNames, Is.EqualTo("D102:102, ARCHIVE:102"));
+
+        kept.RemoteNames = "D102:102, d102:100";
+        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<BadRequestObjectResult>(), "a name twice");
+    }
+
+    /// <summary>
     /// The three link switches saved through the API are what the server loads and what the API reads back, with two
     /// on at once; a save that leaves the link fields out (a client from before them) keeps them; the Ethernet setting
     /// is kept while Ethernet is off.

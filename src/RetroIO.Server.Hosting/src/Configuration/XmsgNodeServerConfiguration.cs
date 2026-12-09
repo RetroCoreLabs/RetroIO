@@ -123,6 +123,14 @@ public sealed class XmsgNodeServerConfiguration
     public string ReachedThrough { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the names of far machines: pairs <c>name:machine</c> separated by commas, such as
+    /// <c>D102:102, ARCHIVE:102</c>; several names may point at one machine. Empty for none, and then a machine
+    /// is named "D" and its number. The console's <c>connect</c> accepts these names, and the connect letter
+    /// carries the name, as SINTRAN's DEF-REMOTE name table does.
+    /// </summary>
+    public string RemoteNames { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the serial port of the serial HDLC line, such as <c>COM3</c> or <c>/dev/ttyUSB0</c>, or null.
     /// </summary>
     public string? SerialPort { get; set; }

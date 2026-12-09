@@ -210,6 +210,12 @@ public class XmsgNodeSettingsDto
     public string? ReachedThrough { get; set; }
 
     /// <summary>
+    /// Gets or sets the names of far machines.
+    /// </summary>
+    [System.ComponentModel.Description("Names of far machines, as name:machine pairs separated by commas, such as D102:102, ARCHIVE:102. Several names may point at one machine. The console's connect command accepts a name as well as a number, and the connect letter sent to the machine carries the name, as SINTRAN's DEF-REMOTE name table does. A machine with no name here is named D and its number. A name may not hold spaces or be all digits. Empty for none. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public string? RemoteNames { get; set; }
+
+    /// <summary>
     /// Gets or sets the serial port of the serial HDLC line, or null.
     /// </summary>
     [System.ComponentModel.Description("The serial port cabled to the machine's HDLC line when HdlcSerialEnabled is on, such as COM3 on Windows or /dev/ttyUSB0 on Linux. A port another program has open cannot be used. Left out (null) when saving keeps the stored value; empty removes it.")]

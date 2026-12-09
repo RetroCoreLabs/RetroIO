@@ -114,7 +114,32 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </returns>
         public GatewaySession Open(ushort machine, string userName)
         {
-            GatewaySession session = new GatewaySession(this, machine, userName);
+            return Open(machine, "D" + machine.ToString(CultureInfo.InvariantCulture), userName);
+        }
+
+        /// <summary>
+        /// Opens a terminal session to a SINTRAN machine for a console user, naming the machine in the connect
+        /// letter. Safe from any thread.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine's system number.
+        /// </param>
+        /// <param name="remoteName">
+        /// The machine's name, sent as parameter 2 of the connect letter (XSLET), as real SINTRAN sends the name
+        /// from its XROUT name table: capture ARCHIVE-2026-07/conn-to-d102-from-100.pcapng frame 508 carries
+        /// <c>fe 04 "D102"</c> (Communication Guide ND-60.134.2, XSLET around lines 2128-2136). See
+        /// <see cref="XmsgRemoteNames"/>.
+        /// </param>
+        /// <param name="userName">
+        /// The console user, sent to the machine as the user on our side (at most 16 characters).
+        /// </param>
+        /// <returns>
+        /// The session; its text arrives on <see cref="GatewaySession.Output"/>.
+        /// </returns>
+        public GatewaySession Open(ushort machine, string remoteName, string userName)
+        {
+            ArgumentNullException.ThrowIfNull(remoteName);
+            GatewaySession session = new GatewaySession(this, machine, remoteName, userName);
             _requests.Enqueue(new Request(session, RequestKind.Open, string.Empty));
             return session;
         }
@@ -199,8 +224,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             ushort port = transport.AllocateSessionPort();
 
             // The seed is not used inside a node: the node builds every frame.
-            TadAskerSession asker = new TadAskerSession(_self, machine, port, seed: 0,
-                "D" + machine.ToString(CultureInfo.InvariantCulture));
+            // The letter names the machine by the name the user chose or the table gave (session.RemoteName),
+            // no longer always "D" + number: SINTRAN takes it from XROUT's name table (XmsgRemoteNames remarks).
+            TadAskerSession asker = new TadAskerSession(_self, machine, port, seed: 0, session.RemoteName);
             asker.RunInsideNode((uint service, byte flags, byte role, ushort from, ushort to, byte[] payload) =>
                 transport.BuildDatagram(machine, machine, to, from, service, flags, role, payload, XmsgAnsweredFlags1.None));
             asker.UserName = session.UserName;
@@ -264,10 +290,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     {
         private readonly XmsgTadGateway _gateway;
 
-        internal GatewaySession(XmsgTadGateway gateway, ushort machine, string userName)
+        internal GatewaySession(XmsgTadGateway gateway, ushort machine, string remoteName, string userName)
         {
             _gateway = gateway;
             Machine = machine;
+            RemoteName = remoteName;
             UserName = userName;
         }
 
@@ -275,6 +302,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Gets the machine's system number.
         /// </summary>
         public ushort Machine { get; }
+
+        /// <summary>
+        /// Gets the machine's name, carried in the connect letter.
+        /// </summary>
+        public string RemoteName { get; }
 
         /// <summary>
         /// Gets the console user.

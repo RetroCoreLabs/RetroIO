@@ -130,6 +130,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public string ReachedThrough { get; set; } = string.Empty;
 
         /// <summary>
+        /// Gets or sets the names of far machines: pairs <c>name:machine</c> separated by commas, such as
+        /// <c>D102:102, ARCHIVE:102</c>; several names may point at one machine. Empty for none. The console's
+        /// <c>connect</c> takes a name from it, and the connect letter carries it, as SINTRAN's DEF-REMOTE table
+        /// does. Read by <see cref="XmsgRemoteNames.TryParse"/>.
+        /// </summary>
+        public string RemoteNames { get; set; } = string.Empty;
+
+        /// <summary>
         /// Gets or sets the serial port of the serial HDLC line, such as <c>COM3</c>.
         /// </summary>
         public string? SerialPort { get; set; }

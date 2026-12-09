@@ -26,6 +26,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// </para>
     ///  - <c>systems</c>: the machines this node can reach, and whether each route is up.
     ///  - <c>connect N</c>: a terminal session on SINTRAN machine N (its system number); Ctrl+] returns to the menu.
+    ///    <c>connect NAME</c> does the same for a name in <see cref="RemoteNames"/>.
     ///  - <c>who</c>: who is logged in on this console.
     ///  - <c>status</c>: this node's system number, console users and routes.
     ///  - <c>help</c>: the command list.
@@ -103,13 +104,22 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <param name="machine">
         /// The machine's system number.
         /// </param>
+        /// <param name="remoteName">
+        /// The machine's name, carried in the connect letter (see <see cref="XmsgRemoteNames"/>).
+        /// </param>
         /// <param name="userName">
         /// The console user.
         /// </param>
         /// <returns>
         /// The session.
         /// </returns>
-        public delegate GatewaySession SessionOpener(ushort machine, string userName);
+        public delegate GatewaySession SessionOpener(ushort machine, string remoteName, string userName);
+
+        /// <summary>
+        /// Gets or sets the table of far machine names <c>connect</c> looks a name up in, and takes a machine's
+        /// name from when given a number. Default empty: only numbers, each named "D" and the number.
+        /// </summary>
+        public XmsgRemoteNames RemoteNames { get; set; } = XmsgRemoteNames.Empty;
 
         /// <summary>
         /// Gets or sets how <c>connect</c> opens a session; null means this console cannot connect, and
@@ -279,9 +289,29 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private async Task<bool> ConnectAsync(TelnetServerConnection connection, string userName, string argument, CancellationToken cancellationToken)
         {
             ushort machine;
-            if (!ushort.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out machine) || machine == 0)
+            string remoteName;
+            if (argument.Length == 0)
             {
-                await connection.WriteAsync("Use: connect N, where N is the machine's system number.\n", cancellationToken).ConfigureAwait(false);
+                await connection.WriteAsync("Use: connect N or connect NAME, where N is the machine's system number and NAME a name from the node's name table.\n", cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+
+            if (ushort.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out machine))
+            {
+                if (machine == 0)
+                {
+                    await connection.WriteAsync("Use: connect N or connect NAME, where N is the machine's system number and NAME a name from the node's name table.\n", cancellationToken).ConfigureAwait(false);
+                    return true;
+                }
+
+                // A number: the letter carries the machine's first name in the table, or "D" and the number.
+                remoteName = RemoteNames.NameFor(machine);
+            }
+            else if (!RemoteNames.TryFind(argument, out machine, out remoteName))
+            {
+                // Refused here, before anything is sent. What real SINTRAN does with a name its XROUT table does
+                // not hold is NOT measured; this refusal is our own rule.
+                await connection.WriteAsync("No machine is named " + argument + ". Use its system number, or add the name to the node's name table (RemoteNames).\n", cancellationToken).ConfigureAwait(false);
                 return true;
             }
 
@@ -292,7 +322,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
 
             await connection.WriteAsync("Connecting to " + argument + ". Ctrl+] returns to the menu.\n", cancellationToken).ConfigureAwait(false);
-            GatewaySession session = Opener(machine, userName);
+            GatewaySession session = Opener(machine, remoteName, userName);
 
             // The machine's text goes to the user while the user's lines are read. When the session ends
             // on its own, the waiting read is stopped; a half-typed line stays in the connection.

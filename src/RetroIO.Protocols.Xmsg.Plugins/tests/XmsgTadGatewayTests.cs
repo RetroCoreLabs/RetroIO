@@ -49,6 +49,56 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             Assert.False(b.Completion.IsCompleted);
         }
 
+        /// <summary>
+        /// The connect letter carries the machine's name as parameter 2, <c>FE len name</c>, the way real SINTRAN
+        /// sends it (capture ARCHIVE-2026-07/conn-to-d102-from-100.pcapng frame 508: <c>fe 04 "D102"</c>).
+        /// </summary>
+        [Fact]
+        public void Open_WithAName_TheConnectLetterCarriesThatName()
+        {
+            XmsgServerHost node = new XmsgServerHost(19999);
+            Assert.True(node.OpenLink(102));
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            gateway.Open(102, "ARCHIVE", "ronny");
+
+            IReadOnlyList<XmsgFrame> connect = gateway.DrainPending(node);
+            Assert.NotEmpty(connect);
+            Assert.True(HasStringParameter(connect[0].ToArray(), 0xFE, "ARCHIVE"), "parameter 2 is FE 07 ARCHIVE");
+            Assert.False(HasStringParameter(connect[0].ToArray(), 0xFE, "D102"), "no name built from the number");
+        }
+
+        [Fact]
+        public void Open_WithoutAName_StillSendsDAndTheNumber()
+        {
+            XmsgServerHost node = new XmsgServerHost(19999);
+            Assert.True(node.OpenLink(102));
+            XmsgTadGateway gateway = new XmsgTadGateway(19999);
+            gateway.Open(102, "ronny");
+
+            IReadOnlyList<XmsgFrame> connect = gateway.DrainPending(node);
+            Assert.True(HasStringParameter(connect[0].ToArray(), 0xFE, "D102"));
+        }
+
+        // True when the bytes hold the block: type, length, then the ASCII text.
+        private static bool HasStringParameter(byte[] bytes, byte type, string text)
+        {
+            byte[] want = System.Text.Encoding.ASCII.GetBytes(text);
+            for (int i = 0; i + 2 + want.Length <= bytes.Length; i++)
+            {
+                if (bytes[i] != type || bytes[i + 1] != want.Length)
+                {
+                    continue;
+                }
+
+                if (System.MemoryExtensions.SequenceEqual(System.MemoryExtensions.AsSpan(bytes, i + 2, want.Length), want))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         [Fact]
         public void AMachineOnARoute_ThatHasNotSpokenYet_GetsALinkAndTheConnect()
         {
