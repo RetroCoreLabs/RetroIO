@@ -1455,15 +1455,19 @@ namespace RetroIO.Protocols.Xmsg.Live
                     }
 
                     // ND dialect with an I-frame outstanding: send the OLDEST unacknowledged I-frame again,
-                    // byte for byte, and do not poll. That is what a real SINTRAN III does, MEASURED in two
-                    // recordings (NDInsight SINTRAN/XMSG/DOC/captures): FRMR-ON-INNAK-2026-08-08/
-                    // frmr-on-innak.pcapng frames 24, 33, 35, 37, 39 (D100 sends the same N(S)=0 frame five
-                    // times, about 2 s apart, then a SABM) and ND-TO-ND-2026-08-08/
-                    // verify-conversation-word.pcapng frames 1181..1235 (D103 the same, SABM at 1237). Neither
-                    // machine ever sent RR/RNR/REJ with P, nor answered ours - so the poll this used to send
+                    // byte for byte, and do not poll. That is what a real SINTRAN III does, MEASURED
+                    // (NDInsight SINTRAN/XMSG/DOC/captures, tshark frame numbers with no display filter):
+                    // FRMR-ON-INNAK-2026-08-08/frmr-on-innak.pcapng frame 365 (D100 sends I-frame control
+                    // 0x20), frames 381, 385, 389, 393 (the same frame byte for byte, about 2 s apart), 397
+                    // (the next I-frame), 401 (SABM); D100 sends no poll in that range. Limit: our side
+                    // answered each of those frames with FRMR, and it is one recording. D100 also never
+                    // answered our polls: fa-ops.pcapng frames 75 and 93, transit-proof.pcapng frames 485
+                    // and 507 (RR with P, next D100 frame is an I-frame seconds later). (An earlier version
+                    // of this comment cited frmr-on-innak frames 24..39 and verify-conversation-word frames
+                    // 1181..1237; those numbers were wrong, corrected 2026-12-09.) So the poll this used to send
                     // could never recover a lost I-frame, and one frame lost by the emulated HDLC card left
                     // the line dead until N2 ran out (found by the retroio session, RetroIO BUGS.md, 2026-12-09).
-                    // Only the oldest frame goes again, as both recordings show; the rest follow from the
+                    // Only the oldest frame goes again, as the recording shows; the rest follow from the
                     // peer's N(R) or REJ once it has it. NOT MEASURED: a peer that stays completely silent
                     // (in both recordings each resend drew a FRMR), and whether SINTRAN's own limit of 5 is fixed.
                     if (!IsItu && Outstanding > 0)

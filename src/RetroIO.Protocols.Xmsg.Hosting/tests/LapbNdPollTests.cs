@@ -48,7 +48,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// </summary>
         /// <remarks>
         /// MEASURED (NDInsight SINTRAN/XMSG/DOC/captures/FRMR-ON-INNAK-2026-08-08/frmr-on-innak.pcapng frames
-        /// 24 and 33): D100 sends its unacknowledged N(S)=0 frame again byte for byte after about 2 s. A poll is
+        /// 365 and 381): D100 sends its unacknowledged N(S)=0 frame again byte for byte after about 2 s. A poll is
         /// useless: no real ND machine answers one.
         /// </remarks>
         [Fact]

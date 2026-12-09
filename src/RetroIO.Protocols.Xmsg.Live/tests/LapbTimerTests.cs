@@ -41,10 +41,10 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
         /// unacknowledged I-frame again (changed 2026-12-09 from polling with RR P=1).
         /// </summary>
         /// <remarks>
-        /// MEASURED: real D100 and D103 send their unacknowledged I-frame again byte for byte about every 2 s and
-        /// never poll (NDInsight SINTRAN/XMSG/DOC/captures FRMR-ON-INNAK-2026-08-08/frmr-on-innak.pcapng frames 24,
-        /// 33..39; ND-TO-ND-2026-08-08/verify-conversation-word.pcapng frames 1181..1235), and no ND machine answers
-        /// a poll, so a poll could never recover a lost frame (RetroIO BUGS.md, the D100 line stall).
+        /// MEASURED: real D100 sends its unacknowledged I-frame again byte for byte about every 2 s and does not
+        /// poll (NDInsight SINTRAN/XMSG/DOC/captures FRMR-ON-INNAK-2026-08-08/frmr-on-innak.pcapng frames 365,
+        /// 381, 385, 389, 393, then SABM at 401), and D100 did not answer our polls (fa-ops.pcapng frames 75 and
+        /// 93, transit-proof.pcapng frames 485 and 507), so a poll, so a poll could never recover a lost frame (RetroIO BUGS.md, the D100 line stall).
         /// </remarks>
         [Fact]
         public void T1_ExpiryWithOutstanding_ResendsTheOldestIFrame()
