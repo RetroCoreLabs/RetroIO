@@ -41,9 +41,16 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
     public sealed class LiveD100FactAttribute : FactAttribute
     {
         /// <summary>
-        /// The TCP port of D100's HDLC line 2.
+        /// The environment variable that gives another TCP port for D100's HDLC line 2, for a
+        /// private copy of D100 on its own ports. Empty or absent means 10362, the real D100.
         /// </summary>
-        public const int Port = 10362;
+        public const string PortVariable = "RETROIO_D100_HDLC_PORT";
+
+        /// <summary>
+        /// The TCP port of D100's HDLC line 2: 10362, or the port named by
+        /// <see cref="PortVariable"/>.
+        /// </summary>
+        public static readonly int Port = ReadPort();
 
         /// <summary>
         /// The environment variable that names the tests to run on D100: test method names,
@@ -86,6 +93,18 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         {
             string[] each = (names ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             return Array.IndexOf(each, testName) >= 0;
+        }
+
+        private static int ReadPort()
+        {
+            string? text = Environment.GetEnvironmentVariable(PortVariable);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return 10362;
+            }
+
+            // A wrong value fails loudly: a silent fall back to 10362 would run on the real D100.
+            return int.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private static bool Answers()
