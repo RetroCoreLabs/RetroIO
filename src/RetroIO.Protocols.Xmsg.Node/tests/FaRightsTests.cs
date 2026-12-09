@@ -36,6 +36,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         private const string NotReadAccess = "F20001A20049";
         private const string NotWriteAccess = "F20001A20046";
         private const string NotDirectoryAccess = "F20001A20038";
+        private const string FileAlreadyExists = "F20001A2003E";
 
         private readonly ITestOutputHelper _output;
         private readonly string _root;
@@ -102,7 +103,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         [Fact]
         public void AnotherUser_IsRefusedANewFileInTheFolder_WithError56()
         {
-            string open = Open(Host(true), "ALICE", "(BOB)N:SYMB", true);
+            string open = Create(Host(true), "ALICE", "(BOB)N:SYMB");
             Assert.Contains(NotDirectoryAccess, open);
             Assert.False(File.Exists(Path.Combine(_root, "BOB", "N.SYMB")));
         }
@@ -142,6 +143,34 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// A create (the name in quotes) of a file that is already there is refused with SINTRAN error
+        /// 62, FILE ALREADY EXISTS, and the file is left as it was.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED on D100's own file server on 2026-08-18 (NDInsight
+        /// <c>SINTRAN/XMSG/DOC/WHAT-WE-DO-NOT-KNOW.md</c>, "OPEN 2026-08-18"). Before the fix the
+        /// quotes were stripped and ignored, the open succeeded, and a create replaced the file.
+        /// </remarks>
+        [Fact]
+        public void ACreateOfAnExistingFile_IsRefusedWith62_AndTheFileIsKept()
+        {
+            string open = Create(Host(false), "BOB", "P:SYMB");
+            Assert.Contains(FileAlreadyExists, open);
+            Assert.Equal("public", File.ReadAllText(Path.Combine(_root, "BOB", "P.SYMB")));
+        }
+
+        /// <summary>
+        /// A create of a name that is not there makes the file.
+        /// </summary>
+        [Fact]
+        public void ACreateOfANewName_MakesTheFile()
+        {
+            string open = Create(Host(false), "BOB", "NEW:SYMB");
+            Assert.DoesNotContain(Refused, open);
+            Assert.True(File.Exists(Path.Combine(_root, "BOB", "NEW.SYMB")));
+        }
+
+        /// <summary>
         /// A file server over the pack, with its own rights check as the server builds it: on exactly
         /// when the pack's security is on. Every user is known with password word 0; ADMIN is an
         /// administrator; CAROL is BOB's friend.
@@ -174,7 +203,29 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// Logs in as <paramref name="user"/> with password word 0, opens <paramref name="name"/> for
         /// reading or writing, closes it, and gives the hex of the open's reply.
         /// </summary>
+        /// <remarks>
+        /// The name goes BARE, as a SINTRAN client sends it for a file that is already there. A quoted
+        /// name asks for a new file; see <see cref="Create"/>.
+        /// </remarks>
         private static string Open(XmsgServerHost host, string user, string name, bool forWrite)
+        {
+            return OpenAs(host, user, forWrite ? FaWriteRequests.OpenFile(name, 'W') : FaReadRequests.OpenFile(name));
+        }
+
+        /// <summary>
+        /// Logs in as <paramref name="user"/> and opens <paramref name="name"/> for writing with the name
+        /// in quotes, which is how a SINTRAN client asks for a new file; gives the hex of the open's reply.
+        /// </summary>
+        private static string Create(XmsgServerHost host, string user, string name)
+        {
+            return OpenAs(host, user, FaWriteRequests.OpenFile("\"" + name + "\"", 'W'));
+        }
+
+        /// <summary>
+        /// Logs in as <paramref name="user"/> with password word 0, sends the open request, closes the
+        /// file, and gives the hex of the open's reply.
+        /// </summary>
+        private static string OpenAs(XmsgServerHost host, string user, byte[] request)
         {
             host.Route(FaTestClient.BuildConnectLetter());
             IReadOnlyList<XmsgFrame> reserve = host.Route(FaTestClient.BuildSessionFrame(
@@ -182,9 +233,6 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 FaTestClient.ReserveFlags1));
             Assert.DoesNotContain(Refused, Hex(reserve));
 
-            byte[] request = forWrite
-                ? FaWriteRequests.OpenFile("\"" + name + "\"", 'W')
-                : FaReadRequests.OpenFile(name);
             IReadOnlyList<XmsgFrame> open = host.Route(FaTestClient.BuildSessionFrame(
                 FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 1, request), 0x0002));
 

@@ -1834,6 +1834,26 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return ErrorFields(reach);
             }
 
+            // QUOTES MEAN CREATE. A SINTRAN caller asks for a NEW file by quoting its name, and the
+            // quotes reach us inside the name string (FaOpenFileCodec.TryReadRequest). A create of
+            // a name that is already there is refused with SINTRAN error 62, FILE ALREADY EXISTS:
+            // MEASURED on D100's own *FA-SERVER on 2026-08-18 for a quoted write open (NDInsight
+            // SINTRAN/XMSG/DOC/WHAT-WE-DO-NOT-KNOW.md, "OPEN 2026-08-18: the sync daemon creates
+            // what it should overwrite"). Before this the quotes were stripped and ignored, so a
+            // create silently overwrote the existing file. Only a WRITE open is handled here,
+            // because only a write open was measured; what a real server does with a quoted READ
+            // open is not known.
+            if (forWrite && fileName.IndexOf('"') >= 0)
+            {
+                ushort createdNumber;
+                FaStoreStatus created = store.Create(fileName, out createdNumber);
+                if (created != FaStoreStatus.Ok)
+                {
+                    Log?.Invoke($"[fa] OpenFile (create) '{fileName}' for system {session.ClientSystem}: {created}");
+                    return ErrorFields(StatusFor(created));
+                }
+            }
+
             ushort handle;
             FaStoreStatus status = store.Open(fileName, forWrite, out handle);
             if (status != FaStoreStatus.Ok)
@@ -2439,6 +2459,11 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             if (status == FaStoreStatus.NoDirectoryAccess)
             {
                 return FaServerStatus.NoDirectoryAccess;
+            }
+
+            if (status == FaStoreStatus.AlreadyExists)
+            {
+                return FaServerStatus.FileAlreadyExists;
             }
 
             return FaServerStatus.StoreError;

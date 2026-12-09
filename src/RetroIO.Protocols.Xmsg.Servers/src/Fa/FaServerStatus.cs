@@ -112,6 +112,20 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         NoDirectoryAccess = 56,
 
         /// <summary>
+        /// A create of a file that is already there - SINTRAN error 62, <c>0x003E</c>, 076 octal,
+        /// FILE ALREADY EXISTS.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED on D100's own <c>*FA-SERVER</c> on 2026-08-18: an <c>OpenFile</c> for write
+        /// with the name in quotes (a create), of a file that was already there, was refused with
+        /// 62. Written up in NDInsight <c>SINTRAN/XMSG/DOC/WHAT-WE-DO-NOT-KNOW.md</c>, section
+        /// "OPEN 2026-08-18: the sync daemon creates what it should overwrite". The number was
+        /// recorded there; the frame bytes were not kept as a capture. The text is SINTRAN's own
+        /// (<c>SintranErrors</c>, entry 62).
+        /// </remarks>
+        FileAlreadyExists = 62,
+
+        /// <summary>
         /// The caller's rights do not allow writing the file - SINTRAN error 70, <c>0x0046</c>,
         /// NOT WRITE ACCESS.
         /// </summary>

@@ -397,6 +397,13 @@
         "evidence": "SINTRAN's own number and text: SintranErrors, from NDIX release 3 systemerrors.h"
       },
       {
+        "name": "FileAlreadyExists",
+        "value": 62,
+        "meaning": "a create (an OpenFile for write with the name in quotes) of a file that is already there (FILE ALREADY EXISTS)",
+        "status": "MEASURED",
+        "evidence": "D100's own *FA-SERVER refused a quoted write open of an existing file with 62 on 2026-08-18 (NDInsight SINTRAN/XMSG/DOC/WHAT-WE-DO-NOT-KNOW.md, OPEN 2026-08-18); the number was recorded, the frame bytes were not kept"
+      },
+      {
         "name": "NoWriteAccess",
         "value": 70,
         "meaning": "the caller's rights do not allow writing the file (NOT WRITE ACCESS)",
