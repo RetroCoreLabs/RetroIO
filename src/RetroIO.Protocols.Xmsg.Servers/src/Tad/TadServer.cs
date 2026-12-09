@@ -1189,8 +1189,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// </param>
         private void HandlePassword(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, string line)
         {
-            bool valid = _users.TryGet(session.PendingUsername, out TadUser user)
-                && string.Equals(line, user.Password, StringComparison.OrdinalIgnoreCase);
+            bool valid = _users.CheckLogin(session.PendingUsername, line, out TadUser user);
 
             if (valid)
             {

@@ -333,6 +333,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 FileServer = fileServer,
                 StateDirectory = _options.StateDirectory,
                 Motd = _options.Motd,
+                // Ronny, 2026-12-09: a SINTRAN user's CONNECT-TO logs in with the same check as the console
+                // (RetroServer's users, and the XMSG console right), never a fixed SYSTEM/SYSTEM. With no user
+                // store nobody can log in.
+                TadUsers = new RetroIO.Protocols.Xmsg.Servers.Tad.TadUserDirectory(TadLoginCheck),
                 Log = Log,
                 // Frames from every link are queued and handled on this service's own loop, the one
                 // thread that touches the node.
@@ -1549,6 +1553,26 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private void Log(string message)
         {
             Telemetry.Log(LogLevel.Information, message);
+        }
+
+        /// <summary>
+        /// Checks a TAD terminal login (a SINTRAN user's CONNECT-TO) with the console's check.
+        /// </summary>
+        /// <param name="username">
+        /// The name typed.
+        /// </param>
+        /// <param name="password">
+        /// The password typed.
+        /// </param>
+        /// <returns>
+        /// True when accepted; always false when RetroServer has no user store.
+        /// </returns>
+        private bool TadLoginCheck(string username, string password)
+        {
+            XmsgConsole.LoginCheck? check = _options.ConsoleLogin;
+            bool accepted = check != null && check(username, password);
+            Log($"TAD login '{username}': {(accepted ? "accepted" : check == null ? "refused, no user store" : "refused")}");
+            return accepted;
         }
 
         /// <summary>

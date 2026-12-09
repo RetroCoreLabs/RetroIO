@@ -73,6 +73,40 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
     {
         private readonly Dictionary<string, TadUser> _byName;
 
+        // Set when logins are checked by the host's own user store instead of the fixed list.
+        private readonly PasswordCheck? _check;
+
+        /// <summary>
+        /// Checks a name and password against a user store.
+        /// </summary>
+        /// <param name="username">
+        /// The name typed.
+        /// </param>
+        /// <param name="password">
+        /// The password typed.
+        /// </param>
+        /// <returns>
+        /// True when the login is accepted.
+        /// </returns>
+        public delegate bool PasswordCheck(string username, string password);
+
+        /// <summary>
+        /// Initialises a directory that asks a user store for every login, instead of holding accounts itself.
+        /// </summary>
+        /// <remarks>
+        /// Ronny, 2026-12-09: a SINTRAN user's CONNECT-TO into RetroServer logs in with RetroServer's own users
+        /// (and needs the XMSG console right), not a fixed SYSTEM/SYSTEM. Every login then asks for a password.
+        /// </remarks>
+        /// <param name="check">
+        /// The check; it decides every login.
+        /// </param>
+        public TadUserDirectory(PasswordCheck check)
+        {
+            ArgumentNullException.ThrowIfNull(check);
+            _byName = new Dictionary<string, TadUser>(StringComparer.OrdinalIgnoreCase);
+            _check = check;
+        }
+
         /// <summary>
         /// Initialises the directory from a set of accounts.
         /// </summary>
@@ -103,7 +137,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// Initialises the default directory: a single <c>SYSTEM</c>/<c>SYSTEM</c> account.
         /// </summary>
         public TadUserDirectory()
-            : this(null)
+            : this((IReadOnlyList<TadUser>?)null)
         {
         }
 
@@ -129,6 +163,13 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// </returns>
         public bool TryGet(string username, out TadUser user)
         {
+            if (_check != null)
+            {
+                // A user store holds no accounts here: no name logs in without a password.
+                user = null!;
+                return false;
+            }
+
             if (username != null && _byName.TryGetValue(username, out TadUser? found))
             {
                 user = found;
@@ -137,6 +178,44 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
 
             user = null!;
             return false;
+        }
+
+        /// <summary>
+        /// Checks a login: with a user store, by asking it; otherwise against the account's password.
+        /// </summary>
+        /// <param name="username">
+        /// The name typed.
+        /// </param>
+        /// <param name="password">
+        /// The password typed.
+        /// </param>
+        /// <param name="user">
+        /// On success, the account logged in.
+        /// </param>
+        /// <returns>
+        /// True when the login is accepted.
+        /// </returns>
+        public bool CheckLogin(string username, string password, out TadUser user)
+        {
+            user = null!;
+            if (string.IsNullOrEmpty(username))
+            {
+                return false;
+            }
+
+            if (_check != null)
+            {
+                if (!_check(username, password))
+                {
+                    return false;
+                }
+
+                user = new TadUser(username, null);
+                return true;
+            }
+
+            return TryGet(username, out user)
+                && string.Equals(password, user.Password, StringComparison.OrdinalIgnoreCase);
         }
     }
 }
