@@ -707,4 +707,34 @@ public sealed class ProtocolConfigurationLoaderTests
         }
     }
 
+    /// <summary>
+    /// The list of HDLC lines: read from the file and from the start-up key XmsgNode:HdlcLinks; a file whose only link
+    /// is the list does not get Ethernet switched on behind it.
+    /// </summary>
+    [Test]
+    public void LoadXmsgNodeConfiguration_HdlcLinks()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+        try
+        {
+            File.WriteAllText(Path.Combine(tempPath, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName),
+                "{ \"Enabled\": true, \"HdlcLinks\": \"in 100, out 103 10.0.0.5:10362\" }");
+            XmsgNodeServerConfiguration fromFile = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, new ConfigurationBuilder().Build());
+            Assert.That(fromFile.HdlcLinks, Is.EqualTo("in 100, out 103 10.0.0.5:10362"));
+            Assert.That(fromFile.EthernetEnabled, Is.False, "the list is a link, so Ethernet stays off");
+            Assert.That(fromFile.HdlcTcpEnabled, Is.False);
+
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["XmsgNode:HdlcLinks"] = "in 101" })
+                .Build();
+            XmsgNodeServerConfiguration fromKey = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(tempPath, config);
+            Assert.That(fromKey.HdlcLinks, Is.EqualTo("in 101"));
+        }
+        finally
+        {
+            Directory.Delete(tempPath, true);
+        }
+    }
+
 }

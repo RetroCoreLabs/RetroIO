@@ -216,6 +216,12 @@ public class XmsgNodeSettingsDto
     public string? RemoteNames { get; set; }
 
     /// <summary>
+    /// Gets or sets the list of HDLC lines over TCP (machines that dial in, machines the node dials out to).
+    /// </summary>
+    [System.ComponentModel.Description("The list of HDLC lines over TCP, entries separated by commas: 'in MACHINE' (the machine dials in to the HDLC port on this computer) or 'out MACHINE HOST:PORT' (the node dials out to it), such as in 100, in 101, out 103 10.0.0.5:10362. Any number of both kinds run at once, beside the single line above. Once a dial-in line is listed, only the listed machines may dial in, and a dialled machine must be the one named. A dial-out entry may end with its link security; only plain (HDLC over plain TCP) is built, tls, ssh and telnet are refused. Empty for none. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public string? HdlcLinks { get; set; }
+
+    /// <summary>
     /// Gets or sets the serial port of the serial HDLC line, or null.
     /// </summary>
     [System.ComponentModel.Description("The serial port cabled to the machine's HDLC line when HdlcSerialEnabled is on, such as COM3 on Windows or /dev/ttyUSB0 on Linux. A port another program has open cannot be used. Left out (null) when saving keeps the stored value; empty removes it.")]

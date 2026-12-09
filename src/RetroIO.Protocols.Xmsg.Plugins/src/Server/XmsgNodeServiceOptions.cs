@@ -124,6 +124,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public bool HdlcAnnounceRestart { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets the list of HDLC lines over TCP: entries separated by commas, <c>in MACHINE</c> (the machine
+        /// dials in to <see cref="HdlcPort"/> on 127.0.0.1) or <c>out MACHINE HOST:PORT [plain]</c> (the node dials
+        /// out to it), such as <c>in 100, out 103 10.0.0.5:10362</c>. Empty for none. Any number of lines of both
+        /// kinds run at once, beside the older single line of <see cref="HdlcTcpEnabled"/>. Read by
+        /// <see cref="XmsgHdlcLinks.TryParse"/>, whose remarks give the rules and the link security.
+        /// </summary>
+        public string HdlcLinks { get; set; } = string.Empty;
+
+        /// <summary>
         /// Gets or sets the machines reached through a neighbour: pairs <c>machine:neighbour</c> separated by commas, such
         /// as <c>102:100</c>. Empty for none. Read by <see cref="XmsgReachedThrough.TryParse"/>.
         /// </summary>

@@ -178,6 +178,12 @@ public class XmsgNodeController : ControllerBase
         {
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("Names of far machines: " + remoteNamesError));
         }
+
+        string hdlcLinks = (request.HdlcLinks == null ? stored.HdlcLinks ?? string.Empty : request.HdlcLinks).Trim();
+        if (!XmsgHdlcLinks.TryParse(hdlcLinks, out _, out string? hdlcLinksError))
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The list of HDLC lines: " + hdlcLinksError));
+        }
         string? serialPort = request.SerialPort == null ? stored.SerialPort : request.SerialPort.Trim();
         if (string.IsNullOrEmpty(serialPort))
         {
@@ -291,6 +297,7 @@ public class XmsgNodeController : ControllerBase
             HdlcAnnounceRestart = hdlcAnnounce,
             ReachedThrough = reachedThrough,
             RemoteNames = remoteNames,
+            HdlcLinks = hdlcLinks,
             SerialPort = serialPort,
             SerialSpeed = serialSpeed,
             FrameLogEnabled = frameLogOn,
@@ -418,6 +425,7 @@ public class XmsgNodeController : ControllerBase
             HdlcAnnounceRestart = config.HdlcAnnounceRestart,
             ReachedThrough = config.ReachedThrough ?? string.Empty,
             RemoteNames = config.RemoteNames ?? string.Empty,
+            HdlcLinks = config.HdlcLinks ?? string.Empty,
             SerialPort = config.SerialPort,
             SerialSpeed = config.SerialSpeed,
             FrameLogEnabled = config.FrameLogEnabled,

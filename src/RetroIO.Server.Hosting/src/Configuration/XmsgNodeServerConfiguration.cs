@@ -131,6 +131,15 @@ public sealed class XmsgNodeServerConfiguration
     public string RemoteNames { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the list of HDLC lines over TCP: entries separated by commas, <c>in MACHINE</c> (the machine
+    /// dials in to <see cref="HdlcPort"/> on this computer) or <c>out MACHINE HOST:PORT [plain]</c> (the node dials
+    /// out to it), such as <c>in 100, in 101, out 103 10.0.0.5:10362</c>. Any number of both kinds run at once. Once a
+    /// dial-in line is listed, only the listed machines may dial in. The link security is <c>plain</c> (HDLC over
+    /// plain TCP), the only one built; <c>tls</c>, <c>ssh</c> and <c>telnet</c> are refused. Empty for none.
+    /// </summary>
+    public string HdlcLinks { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the serial port of the serial HDLC line, such as <c>COM3</c> or <c>/dev/ttyUSB0</c>, or null.
     /// </summary>
     public string? SerialPort { get; set; }
@@ -269,11 +278,12 @@ public sealed class XmsgNodeServerConfiguration
     /// </summary>
     /// <remarks>
     /// A file with none of the switches gets the defaults: Ethernet on, both HDLC lines off. When the file has at
-    /// least one switch, a missing switch is off.
+    /// least one switch, a missing switch is off. A file with a list of HDLC lines (<see cref="HdlcLinks"/>) counts
+    /// as having a link, so Ethernet is not switched on behind it.
     /// </remarks>
     public void ResolveLinks()
     {
-        if (EthernetEnabled == null && HdlcTcpEnabled == null && HdlcSerialEnabled == null)
+        if (EthernetEnabled == null && HdlcTcpEnabled == null && HdlcSerialEnabled == null && string.IsNullOrWhiteSpace(HdlcLinks))
         {
             EthernetEnabled = true;
         }

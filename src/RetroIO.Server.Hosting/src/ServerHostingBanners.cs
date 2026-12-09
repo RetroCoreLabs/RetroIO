@@ -176,6 +176,13 @@ public static class ServerHostingBanners
             anyLink = true;
         }
 
+        if (!string.IsNullOrWhiteSpace(config.HdlcLinks))
+        {
+            // The list as written; the node checks it at start and says what is wrong.
+            ConsoleBox.LabelValue("  HDLC lines:      ", config.HdlcLinks + $" (dial-in on port {config.HdlcPort})");
+            anyLink = true;
+        }
+
         if (!anyLink)
         {
             ConsoleBox.LabelValue("  Links:           ", "none switched on - the node does not start");

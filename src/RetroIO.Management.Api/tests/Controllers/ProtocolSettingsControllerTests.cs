@@ -224,6 +224,32 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
+    /// The list of HDLC lines: empty by default, saved through the API and loaded by the server; a save without the
+    /// field keeps it; a link security that is not built (tls) is refused, not stored.
+    /// </summary>
+    [Test]
+    public void XmsgNode_HdlcLinks_RoundTrip_AndASecurityThatIsNotBuiltIsRefused()
+    {
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        Assert.That(settings.HdlcLinks, Is.EqualTo(string.Empty), "no lines by default");
+        settings.HdlcLinks = "in 100, in 101, out 103 10.0.0.5:10362";
+        Data(controller.PutSettings(settings));
+
+        XmsgNodeServerConfiguration loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
+        Assert.That(loaded.HdlcLinks, Is.EqualTo("in 100, in 101, out 103 10.0.0.5:10362"));
+
+        XmsgNodeSettingsDto older = Data(controller.GetSettings());
+        older.HdlcLinks = null;
+        XmsgNodeSettingsDto kept = Data(controller.PutSettings(older));
+        Assert.That(kept.HdlcLinks, Is.EqualTo("in 100, in 101, out 103 10.0.0.5:10362"));
+
+        kept.HdlcLinks = "out 103 10.0.0.5:10362 tls";
+        Assert.That(controller.PutSettings(kept).Result, Is.InstanceOf<BadRequestObjectResult>(), "tls is not built");
+        Assert.That(Data(controller.GetSettings()).HdlcLinks, Is.EqualTo("in 100, in 101, out 103 10.0.0.5:10362"), "the refused list was not stored");
+    }
+
+    /// <summary>
     /// The three link switches saved through the API are what the server loads and what the API reads back, with two
     /// on at once; a save that leaves the link fields out (a client from before them) keeps them; the Ethernet setting
     /// is kept while Ethernet is off.

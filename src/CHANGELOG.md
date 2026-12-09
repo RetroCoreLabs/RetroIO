@@ -5,6 +5,13 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- RetroServer's XMSG node takes **a list of HDLC lines over TCP, machines that dial in and machines
+  it dials out to, any number of both at once** (setting `HdlcLinks`, such as
+  `in 100, in 101, out 103 10.0.0.5:10362`; `XmsgHdlcLinks`). Before, the one HDLC line over TCP
+  either dialled or waited, so a relay could not be set up. Once a dial-in line is listed only the
+  listed machines may dial in, and a dialled machine must be the one named. Only plain TCP is built
+  as the link security; `tls`, `ssh` and `telnet` are refused by name. In `xmsgnode-config.json`,
+  `--XmsgNode:HdlcLinks` and the management API.
 - New package `RetroIO.Sdlc`: **IBM SDLC** on top of `RetroIO.Hdlc`. A decoder that names every
   SDLC command and response, modulo 8 and 128 (address kind, poll/final, N(S)/N(R), FRMR field
   decoded, plain-words text), and primary and secondary station logic in normal response mode

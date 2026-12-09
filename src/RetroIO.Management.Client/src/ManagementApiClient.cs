@@ -1012,7 +1012,10 @@ public sealed class ManagementApiClient : IDisposable
     /// Switch each link on or off on its own; any number may be on at once, all reaching the same peer machine
     /// (PeerSystemNumber) as several paths to it. EthernetEnabled uses the Ethernet setting. HdlcTcpEnabled uses
     /// HdlcTcpMode: tcp_client (with HdlcHost and HdlcPort) or tcp_server (with HdlcPort). HdlcSerialEnabled uses
-    /// SerialPort and SerialSpeed (one of 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600; 8N1). The node sends
+    /// SerialPort and SerialSpeed (one of 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600; 8N1). HdlcLinks is a
+    /// list of further HDLC lines over TCP, any number at once: "in MACHINE" (it dials in to HdlcPort) or
+    /// "out MACHINE HOST:PORT" (the node dials it); a list that cannot be read, or that names a link security other than
+    /// plain, is refused. The node sends
     /// on the first path that is up in the order Ethernet, HDLC over TCP, HDLC serial, stays on it until it goes down,
     /// takes frames from every path, and moves waiting frames to the next path that is up when the sending one goes
     /// down (RetroIO's own rule, not measured on a real ND machine). A node switched on with no link on is refused,

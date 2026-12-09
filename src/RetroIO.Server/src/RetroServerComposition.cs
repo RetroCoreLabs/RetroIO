@@ -417,6 +417,7 @@ public static class RetroServerComposition
                     o.HdlcAnnounceRestart = nodeConfig.HdlcAnnounceRestart;
                     o.ReachedThrough = nodeConfig.ReachedThrough ?? string.Empty;
                     o.RemoteNames = nodeConfig.RemoteNames ?? string.Empty;
+                    o.HdlcLinks = nodeConfig.HdlcLinks ?? string.Empty;
                     o.SerialPort = nodeConfig.SerialPort;
                     o.SerialSpeed = nodeConfig.SerialSpeed;
 

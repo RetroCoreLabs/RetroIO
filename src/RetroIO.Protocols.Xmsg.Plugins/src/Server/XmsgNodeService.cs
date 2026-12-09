@@ -105,6 +105,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private readonly HashSet<ushort> _listenerMachines = new HashSet<ushort>();
 
         /// <summary>
+        /// The machines the list of HDLC lines lets dial in, or null when the list names none (then the older
+        /// listener takes any machine). Set at start, read by every line.
+        /// </summary>
+        private volatile List<ushort>? _dialInMachines;
+
+        /// <summary>
         /// Machines on the Ethernet hub, other than the configured peer, whose link confirmed a new connection; queued by
         /// the hub's thread for the node's loop, which sends them the XMSG INIT.
         /// </summary>
@@ -217,11 +223,35 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return;
             }
 
+            // THE LIST OF HDLC LINES (dial in / dial out), read first: a list that cannot be read, or that names a
+            // link security nothing carries, stops the node with the reason (XmsgHdlcLinks remarks).
+            if (!XmsgHdlcLinks.TryParse(_options.HdlcLinks, out List<XmsgHdlcLink> hdlcLinks, out string? linksError))
+            {
+                Telemetry.Log(LogLevel.Error, "XMSG node: the list of HDLC lines: " + linksError + " The node is not started.",
+                    new KeyValuePair<string, string>("hdlcLinks", _options.HdlcLinks ?? string.Empty));
+                return;
+            }
+
+            _dialInMachines = null;
+            List<XmsgHdlcLink> dialOut = new List<XmsgHdlcLink>();
+            for (int i = 0; i < hdlcLinks.Count; i++)
+            {
+                if (hdlcLinks[i].Direction == XmsgHdlcLinkDirection.DialIn)
+                {
+                    _dialInMachines ??= new List<ushort>();
+                    _dialInMachines.Add(hdlcLinks[i].Machine);
+                }
+                else
+                {
+                    dialOut.Add(hdlcLinks[i]);
+                }
+            }
+
             // NO LINK ON: the node does not start, the same as a link setting that cannot be used.
             // A node with no way to its peer would only hold the program port open for nothing.
-            if (!_options.EthernetEnabled && !_options.HdlcTcpEnabled && !_options.HdlcSerialEnabled)
+            if (!_options.EthernetEnabled && !_options.HdlcTcpEnabled && !_options.HdlcSerialEnabled && hdlcLinks.Count == 0)
             {
-                Telemetry.Log(LogLevel.Error, "XMSG node: no link is switched on (Ethernet, HDLC over TCP, HDLC on a serial port); the node is not started.");
+                Telemetry.Log(LogLevel.Error, "XMSG node: no link is switched on (Ethernet, HDLC over TCP, HDLC on a serial port, the list of HDLC lines); the node is not started.");
                 return;
             }
 
@@ -319,9 +349,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
 
             HdlcLine? tcpLine = null;
-            bool hdlcListener = _options.HdlcTcpEnabled
+            bool oldListener = _options.HdlcTcpEnabled
                 && string.Equals(_options.HdlcTcpMode, XmsgNodeServiceOptions.HdlcTcpWait, StringComparison.OrdinalIgnoreCase);
-            if (_options.HdlcTcpEnabled && !hdlcListener)
+
+            // A dial-in entry in the list also needs the listener, whatever the older single line is set to.
+            bool hdlcListener = oldListener || _dialInMachines != null;
+            if (_options.HdlcTcpEnabled && !oldListener)
             {
                 string mode = _options.HdlcTcpMode.ToLowerInvariant();
                 tcpLine = new HdlcLine(mode, DescribeLine(mode));
@@ -470,10 +503,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             Task serialTask = serialLine != null ? RunHdlcLineLoopAsync(serialLine, paths, peer, linesStop.Token) : Task.CompletedTask;
             Task listenerTask = hdlcListener ? RunHdlcListenerAsync(machines, linesStop.Token) : Task.CompletedTask;
 
+            // One loop per dial-out line in the list, each dialling its machine again whenever its line closes.
+            Task[] dialOutTasks = new Task[dialOut.Count];
+            for (int i = 0; i < dialOut.Count; i++)
+            {
+                dialOutTasks[i] = RunDialOutLineAsync(dialOut[i], machines, linesStop.Token);
+            }
+
             // Shown by Routes() from here until the node stops.
             _machines = machines;
             Telemetry.Log(LogLevel.Information,
-                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine, hdlcListener)}. Programs connect to http://{_options.PluginBindAddress}:{_options.PluginPort}.",
+                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to http://{_options.PluginBindAddress}:{_options.PluginPort}.",
                 new KeyValuePair<string, string>("system", self.ToString()),
                 new KeyValuePair<string, string>("peer", peer.ToString()));
 
@@ -563,6 +603,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 _machines = null;
                 linesStop.Cancel();
                 await Task.WhenAll(tcpTask, serialTask, listenerTask);
+                await Task.WhenAll(dialOutTasks);
                 hub?.Dispose();
 
                 await web.StopAsync(CancellationToken.None);
@@ -911,7 +952,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     }
 
                     Interlocked.Increment(ref open);
-                    lines.Add(RunCalledLineAsync(client, where, machines, stoppingToken, () => Interlocked.Decrement(ref open)));
+                    lines.Add(RunCalledLineAsync(new TcpBridgeTransport(client), where, 0, machines, stoppingToken, () => Interlocked.Decrement(ref open)));
 
                     // Forget the lines that have ended, so the list does not grow for ever.
                     for (int i = lines.Count - 1; i >= 0; i--)
@@ -934,11 +975,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Runs one HDLC line that called the listener: it joins the machine its LAPB names, and ends when it closes, when
         /// the node stops, or when it stays silent too long.
         /// </summary>
-        /// <param name="client">
-        /// The caller's connection.
+        /// <param name="duplex">
+        /// The line's byte stream; disposed when the line ends.
         /// </param>
         /// <param name="where">
         /// The line in words, for the log.
+        /// </param>
+        /// <param name="dialledMachine">
+        /// For a line the node dialled from its list, the machine the list names there; a line whose LAPB names
+        /// another is closed. 0 for a line that called the listener.
         /// </param>
         /// <param name="machines">
         /// The node's links to its machines.
@@ -969,10 +1014,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// A line whose LAPB is not up after <see cref="XmsgNodeServiceOptions.HdlcIdleSeconds"/> seconds is closed, so
         /// a caller that never speaks HDLC cannot hold one of the listener's places for ever.
         /// </para>
+        /// <para><b>The list of HDLC lines</b></para>
+        /// <para>
+        /// When <see cref="XmsgNodeServiceOptions.HdlcLinks"/> names dial-in machines, a caller whose LAPB names a
+        /// machine not among them is closed. A line the node dialled from the list must name the machine the list
+        /// gives for it, or it is closed. The same code runs both kinds, so a dial-out line joins its machine exactly
+        /// as a dial-in line does, and a datagram between two of them is passed on by the table (PeerLinkTable).
+        /// </para>
         /// </remarks>
         private async Task RunCalledLineAsync(
-            System.Net.Sockets.TcpClient client,
+            IByteDuplex duplex,
             string where,
+            ushort dialledMachine,
             PeerLinkTable machines,
             CancellationToken stoppingToken,
             Action ended)
@@ -980,7 +1033,6 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             await Task.Yield();
             ushort self = _options.SystemNumber;
             using CancellationTokenSource lineStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-            TcpBridgeTransport duplex = new TcpBridgeTransport(client);
             LapbLayer lapb = new LapbLayer(self);
             MultiPathLink? links = null;
             int path = -1;
@@ -1012,6 +1064,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                             if (named == self)
                             {
                                 Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: the machine on HDLC line {where} says it is {named}, our own number; the line is closed.");
+                                lineStop.Cancel();
+                                return;
+                            }
+
+                            if (dialledMachine != 0 && named != dialledMachine)
+                            {
+                                Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: the machine on the dialled HDLC line {where} says it is machine {named}, but the list names {dialledMachine}; the line is closed.",
+                                    new KeyValuePair<string, string>("peer", named.ToString()));
+                                lineStop.Cancel();
+                                return;
+                            }
+
+                            List<ushort>? dialIn = _dialInMachines;
+                            if (dialledMachine == 0 && dialIn != null && !dialIn.Contains(named))
+                            {
+                                Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: HDLC line {where} says it is machine {named}, which is not a dial-in line in the list; the line is closed.",
+                                    new KeyValuePair<string, string>("peer", named.ToString()));
                                 lineStop.Cancel();
                                 return;
                             }
@@ -1101,9 +1170,80 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     }
                 }
 
-                duplex.Dispose();
+                (duplex as IDisposable)?.Dispose();
                 ended();
             }
+        }
+
+        /// <summary>
+        /// Runs one dial-out line of the list: dials the machine's host and port, runs the line until it closes, and
+        /// dials again, until the node stops.
+        /// </summary>
+        /// <param name="link">
+        /// The line from the list.
+        /// </param>
+        /// <param name="machines">
+        /// The node's links to its machines.
+        /// </param>
+        /// <param name="stoppingToken">
+        /// Stops the line.
+        /// </param>
+        /// <returns>
+        /// A task that ends when the node stops.
+        /// </returns>
+        /// <remarks>
+        /// A machine is often started after RetroServer, so a dial that fails is said once and tried again every
+        /// few seconds (as <see cref="OpenLineAsync"/> does for the older single line). The line is plain TCP: the
+        /// only link security built (<see cref="XmsgHdlcLinks"/> remarks).
+        /// </remarks>
+        private async Task RunDialOutLineAsync(XmsgHdlcLink link, PeerLinkTable machines, CancellationToken stoppingToken)
+        {
+            ushort self = _options.SystemNumber;
+            string where = "tcp " + link.Host + ":" + link.Port + " (dial out to " + link.Machine + ")";
+            bool told = false;
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                TcpBridgeTransport? duplex = null;
+                try
+                {
+                    duplex = await TcpBridgeTransport.ConnectAsync(link.Host, link.Port, stoppingToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex) when (ex is System.Net.Sockets.SocketException || ex is System.IO.IOException)
+                {
+                    if (!told)
+                    {
+                        Telemetry.Log(LogLevel.Warning, ex, $"XMSG node {self}: the HDLC line {where} could not be dialled; trying again every {LineRetry.TotalSeconds:0} s.",
+                            new KeyValuePair<string, string>("peer", link.Machine.ToString()));
+                        told = true;
+                    }
+                }
+
+                if (duplex != null)
+                {
+                    told = false;
+                    await RunCalledLineAsync(duplex, where, link.Machine, machines, stoppingToken, NothingToCount);
+                }
+
+                try
+                {
+                    await Task.Delay(LineRetry, stoppingToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The end-of-line call for a dial-out line, which holds none of the listener's places.
+        /// </summary>
+        private static void NothingToCount()
+        {
         }
 
         /// <summary>
@@ -1201,6 +1341,25 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 }
             }
 
+            if (_dialInMachines != null)
+            {
+                // The list's dial-in lines use the listener, so its limits are checked as for tcp_server.
+                if (_options.HdlcPort < 1 || _options.HdlcPort > 65535)
+                {
+                    return "the HDLC TCP port must be 1 to 65535.";
+                }
+
+                if (_options.HdlcMaxLines < 1 || _options.HdlcMaxLines > 256)
+                {
+                    return "the number of HDLC lines that may call at once must be 1 to 256.";
+                }
+
+                if (_options.HdlcIdleSeconds < 1 || _options.HdlcIdleSeconds > 3600)
+                {
+                    return "the seconds a calling HDLC line has to bring LAPB up must be 1 to 3600.";
+                }
+            }
+
             if (!_options.HdlcTcpEnabled)
             {
                 return null;
@@ -1271,10 +1430,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <param name="hdlcListener">
         /// True when the node waits for HDLC lines to call it.
         /// </param>
+        /// <param name="dialOut">
+        /// The dial-out lines of the list of HDLC lines.
+        /// </param>
         /// <returns>
         /// The links in words.
         /// </returns>
-        private string DescribeLinks(HdlcLine? tcpLine, HdlcLine? serialLine, bool hdlcListener)
+        private string DescribeLinks(HdlcLine? tcpLine, HdlcLine? serialLine, bool hdlcListener, List<XmsgHdlcLink> dialOut)
         {
             System.Text.StringBuilder text = new System.Text.StringBuilder(128);
             if (_options.EthernetEnabled)
@@ -1295,6 +1457,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             if (hdlcListener)
             {
                 text.Append(text.Length > 0 ? " and " : string.Empty).Append("HDLC ").Append(DescribeLine(XmsgNodeServiceOptions.HdlcTcpWait));
+                List<ushort>? dialIn = _dialInMachines;
+                if (dialIn != null)
+                {
+                    text.Append(" for machines ").Append(string.Join(", ", dialIn));
+                }
+            }
+
+            for (int i = 0; i < dialOut.Count; i++)
+            {
+                text.Append(text.Length > 0 ? " and " : string.Empty).Append("HDLC dial out to ").Append(dialOut[i].Machine)
+                    .Append(" at ").Append(dialOut[i].Host).Append(':').Append(dialOut[i].Port);
             }
 
             return text.ToString();
