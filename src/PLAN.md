@@ -38,7 +38,9 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    3. If a stall is held (`live-logs/STALL-HOLD.txt` appears), tell RetroCore at once so it
       reads the HDLC card's counters; delete the file to release it.
    4. Then the same hour in Release. A stall in Debug but none in Release points at our send
-      timing; stalls in both, or in neither, mean the build is not the cause.
+      timing; stalls in both, or in neither, mean the build is not the cause. Compare the
+      send times between frames in both builds (the `[lapb]` lines carry a ms clock), as
+      RetroCore asked.
    5. Write the counts and logs into the BUGS.md row, hand the line back, tell the others.
 4. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
    machine; the NDFS header bits and type codes (need a source); the Econet folder-or-file defect
