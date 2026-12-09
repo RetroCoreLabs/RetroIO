@@ -32,7 +32,9 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    them first, and hand the line back the moment someone else needs it; never run for hours
    on a shared machine without Ronny's OK). Every stall seen came from the Debug build of the
    tests; 266 Release listings had none (BUGS.md). Steps:
-   1. Ask the sessions that use D100 whether line 2 (TCP 10362) is free, and for how long.
+   1. Wait for the turn: since 2026-12-09 one session at a time uses D100, and the queue file
+      `D100-QUEUE.md` beside the repositories (run by the RetroServer session) must name this
+      session before anything touches D100.
    2. Build the tests in Debug. Set `RETROIO_RUN_ON_D100` to the two listing tests, separated
       by a semicolon, and `RETROIO_D100_HOLD_ON_STALL=1`. Run them in rounds for at most 1 hour.
    3. If a stall is held (`live-logs/STALL-HOLD.txt` appears), tell RetroCore at once so it
