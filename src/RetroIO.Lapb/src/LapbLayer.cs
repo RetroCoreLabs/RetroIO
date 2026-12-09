@@ -1066,7 +1066,14 @@ namespace RetroIO.Protocols.Xmsg.Live
                 }
             }
 
-            if (frame.PollFinal && !ReceivedIsResponse(frame.Address))
+            // ND dialect: a supervisory frame with P/F set is NOT answered. A real SINTRAN III does not answer
+            // one: MEASURED 2026-12-08 on real SINTRAN in nd100x (nd-lang docs/measurements/
+            // connect-to-sintranx-lane2-2026-12-08.md, the frames at 133.273, 210.078 and 336.771: sintranx's
+            // `09 11` / `09 31` polls got no answer, and the real side sent none of its own while idle), and our
+            // own live note on the T3 poll above says D100 ignores it too. Answering every one, as this did
+            // until 2026-12-09, made two ND stations answer each other's `09 31` for ever after 30 s idle -
+            // about 100 frames a second against sintranx (retroserver-sintranx-2026-12-08.md section 2).
+            if (frame.PollFinal && IsItu && !ReceivedIsResponse(frame.Address))
             {
                 // A COMMAND with P=1 must be answered with a response carrying F=1 and the current
                 // N(R) (X.25 2.4.5.9, ND spec 4.8). A RESPONSE with F=1 is the answer to a poll of
