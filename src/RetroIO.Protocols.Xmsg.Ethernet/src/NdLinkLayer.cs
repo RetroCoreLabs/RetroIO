@@ -1102,7 +1102,36 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 _peerNextExpected = _nextSequence;   // nothing is outstanding on a link that is gone
                 _havePeerPosition = false;           // the new connection has to place us again
                 _unpositioned = null;                // and the frame kept for a resend is stale now
+
+                // THE PEER'S REQUEST, ONCE CONFIRMED, IS THE CONNECTION - so a reopen of ours that is
+                // still waiting is over. Without this the send window stayed 0 for ever whenever our
+                // own request reached nobody: MEASURED 2026-12-09 in a hub capture of two RetroIO
+                // nodes started together (XmsgSyncTests). B's request went out 52 ms before A was on
+                // the hub and was never answered; A's request came, B confirmed it, A sent its INIT
+                // and connect letters on that connection, and B acknowledged every frame but held
+                // every answer back, waiting for a confirm of a request nobody had heard.
+                //
+                // That the confirmed request is a working connection is MEASURED on a real machine:
+                // on 2026-08-27 D100 sent a connection request, we confirmed it, and D100 sent its
+                // data on that connection (the trace above). What a real machine does with its OWN
+                // request still open at that moment is NOT known (BUGS.md, NdLinkLayer.Reopen row);
+                // the peer's confirm of it, if one comes later, is counted and changes nothing.
+                if (_reopen == ReopenStep.WaitingForConnectionConfirm)
+                {
+                    _reopen = ReopenStep.None;
+                    OnConnectionOpened?.Invoke();
+                }
+
                 DrainWaiting();
+                return true;
+            }
+
+            if (header.IsConnectionConfirm)
+            {
+                // A confirm of our request that arrives after the connection already stands - the
+                // peer's own request crossed ours and was confirmed first (see above). Counted, and
+                // nothing else: the connection it would open is open.
+                ConnectionConfirmsReceived++;
                 return true;
             }
 
