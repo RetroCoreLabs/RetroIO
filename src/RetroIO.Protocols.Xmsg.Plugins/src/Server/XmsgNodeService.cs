@@ -1158,6 +1158,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// gives for it, or it is closed. The same code runs both kinds, so a dial-out line joins its machine exactly
         /// as a dial-in line does, and a datagram between two of them is passed on by the table (PeerLinkTable).
         /// </para>
+        /// <para><b>Who sends the first SABM</b></para>
+        /// <para>
+        /// On a line the node dialled, the node does, at once. On a line that called the listener, the caller does and
+        /// the node answers it. So two of our nodes linked to each other come up: the one that dials starts the link.
+        /// </para>
         /// </remarks>
         private async Task RunCalledLineAsync(
             IByteDuplex duplex,
@@ -1269,6 +1274,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
                     XmsgNodeShutdown.DisconnectLapb(lapb, Log);
                 };
+
+                // WHO STARTS LAPB. A line the node dialled gets our SABM at once, as the older single line
+                // (RunLineAsync) and the COSMOS file source (CosmosLink) have always sent it toward D100. A line that
+                // called the listener is left to the caller, who starts it (real SINTRAN sends its own SABM when its
+                // line starts). Before 2026-12-09 a dialled line waited too, so two of our nodes linked to each other
+                // both waited for ever. A SABM crossing the far end's own is handled by LapbLayer (measured on D100,
+                // 2026-11-09). The SABM that kills a SINTRAN machine's XMSG is a different one - bringing a dead link
+                // back after N2 - and LapbLayer never sends it.
+                if (dialledMachine != 0)
+                {
+                    adapter.Initiate();
+                }
 
                 try
                 {
