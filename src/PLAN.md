@@ -20,22 +20,22 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
 
 1. **Phase 1: keep main green.** The tests that fail now and then, fixed at the cause (rows in
    BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder`, the
-   blank image "file still open" test, the OS-9 Toolshed write test, the two-adapter Ethernet
+   blank image "file still open" test, the two-adapter Ethernet
    broadcast test, the NAT resend test.
 2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the write-protect
    refusal code, what a system user may override; the answer a real file server sends when all its
    conversation slots are in use (BUGS.md).
-3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C), watched on
-   D100's console through RetroTerm; the cause of the XMSG crash of 2026-12-01.
+3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C): run a
+   private D100 copy under the debugger and catch what clears the file entry's reserved state
+   (5 in 28 listings under load, 2026-12-09); the cause of the XMSG crash of 2026-12-01.
+   A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
    Runs go on a PRIVATE copy of D100, never the real one: how to make a copy and the port block
    are in `D100-QUEUE.md` beside the repositories; point the tests at it with
    `RETROIO_D100_HDLC_PORT`.
 4. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
    machine; the NDFS header bits and type codes (need a source); the Econet folder-or-file defect
    (needs a real Acorn server's reply).
-5. **Phase 5: a package for RetroServer and RetroCommander,** once the uncommitted Ckd and
-   Compression work in the tree is committed by its owner (a package now would publish it).
-6. **Parked:** CP/M 3 passwords (item 1c), the open Dragon and DECB rows in BUGS.md.
+5. **Parked:** CP/M 3 passwords (item 1c), the open Dragon and DECB rows in BUGS.md.
 
 ## RetroCore (the sibling RetroCore repository)
 
