@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: Phase 1, the tests that fail now and then.
+Next: nothing can move without a machine, a source or another session's commit; Phase 1 waits for a flaky test to fail again.
 
 The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
 
@@ -22,10 +22,9 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder`, the
    blank image "file still open" test, the OS-9 Toolshed write test, the two-adapter Ethernet
    broadcast test, the NAT resend test.
-2. **Phase 2: server security, what is left (item 3 below).** A rights change through the
-   management API reaching the running file server without a restart; a secure pack showing all of
-   an image's users. Needs a machine: the write-protect refusal code, what a system user may
-   override.
+2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the write-protect
+   refusal code, what a system user may override; the answer a real file server sends when all its
+   conversation slots are in use (BUGS.md).
 3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C), watched on
    D100's console through RetroTerm; the cause of the XMSG crash of 2026-12-01.
    Runs go on a PRIVATE copy of D100, never the real one: how to make a copy and the port block
