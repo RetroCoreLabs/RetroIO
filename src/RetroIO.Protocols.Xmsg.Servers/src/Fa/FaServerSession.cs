@@ -460,6 +460,25 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         public bool WriteReportsCount { get; set; }
 
         /// <summary>
+        /// Gets or sets the Flags 1 of the write request that armed the current write.
+        /// </summary>
+        /// <remarks>
+        /// A real ND machine resends a datagram unchanged, Flags 1 included, when its
+        /// acknowledgement is lost. While the write's data is arriving, a message under this Flags 1
+        /// is that request again and must not arm the write a second time.
+        /// </remarks>
+        public ushort WriteRequestFlags1 { get; set; }
+
+        /// <summary>
+        /// Gets or sets the Flags 1 of the last data message stored for the current write.
+        /// </summary>
+        /// <remarks>
+        /// A message under this Flags 1 is that data message again: it is acknowledged again and
+        /// not written a second time. Zero when no block of the current write has arrived yet.
+        /// </remarks>
+        public ushort LastWriteBlockFlags1 { get; set; }
+
+        /// <summary>
         /// Gets or sets the transfer block size in bytes, which a read or write position counts in.
         /// </summary>
         /// <remarks>

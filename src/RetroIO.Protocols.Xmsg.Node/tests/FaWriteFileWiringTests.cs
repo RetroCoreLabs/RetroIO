@@ -164,6 +164,83 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// A data message sent again under the same Flags 1 is acknowledged again but not written twice.
+        /// </summary>
+        /// <remarks>
+        /// Real ND machines resend a datagram unchanged, Flags 1 included, when its acknowledgement
+        /// is lost (D100 resent dozens of messages and never changed their Flags 1; see
+        /// <c>FaServerSession.ConfirmationSent</c>). Treating the repeat as the next block would
+        /// store the first block a second time, count it as the second, and answer the write before
+        /// the real second block has arrived.
+        /// </remarks>
+        [Fact]
+        public void ARepeatedDataMessageIsAcknowledgedAgainButNotWrittenTwice()
+        {
+            byte[] content = MakeContent(FaFileDataCodec.ReadLength);
+
+            XmsgServerHost host = BuildHost();
+            host.Route(FaTestClient.BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));
+            OpenForWrite(host, sequence: 1, flags1: 0x0002);
+            host.Route(FaTestClient.BuildSessionFrame(BuildWriteRequest(2, 0), 0x0004));
+
+            host.Route(FaTestClient.BuildSessionFrame(
+                BuildDataMessage(counter: 0x04, isLast: false, content, 0), 0x0006));
+
+            // The same first block again, same Flags 1: only the acknowledgement, no reply.
+            IReadOnlyList<XmsgFrame> repeat = host.Route(FaTestClient.BuildSessionFrame(
+                BuildDataMessage(counter: 0x04, isLast: false, content, 0), 0x0006));
+            Assert.Single(repeat);
+
+            // The real second block still completes the write.
+            IReadOnlyList<XmsgFrame> second = host.Route(FaTestClient.BuildSessionFrame(
+                BuildDataMessage(counter: 0x85, isLast: true, content, FaFileDataCodec.BlockLength), 0x0008));
+            Assert.Equal(2, second.Count);
+
+            CloseTheFile(host, sequence: 3, flags1: 0x000A);
+
+            byte[] written = File.ReadAllBytes(Path.Combine(_folder, WriteFileName));
+            Assert.Equal(content, written);
+        }
+
+        /// <summary>
+        /// A write request sent again while its data is arriving does not start the write over.
+        /// </summary>
+        /// <remarks>
+        /// Same reason as <see cref="ARepeatedDataMessageIsAcknowledgedAgainButNotWrittenTwice"/>: the
+        /// repeat carries the request's Flags 1 unchanged. Arming the write again would set the
+        /// byte count back to zero and the write position back to the start, so the second block
+        /// would land on top of the first.
+        /// </remarks>
+        [Fact]
+        public void ARepeatedWriteRequestDoesNotStartTheWriteOver()
+        {
+            byte[] content = MakeContent(FaFileDataCodec.ReadLength);
+
+            XmsgServerHost host = BuildHost();
+            host.Route(FaTestClient.BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));
+            OpenForWrite(host, sequence: 1, flags1: 0x0002);
+            host.Route(FaTestClient.BuildSessionFrame(BuildWriteRequest(2, 0), 0x0004));
+            host.Route(FaTestClient.BuildSessionFrame(
+                BuildDataMessage(counter: 0x04, isLast: false, content, 0), 0x0006));
+
+            // The write request again, same Flags 1: only the acknowledgement.
+            IReadOnlyList<XmsgFrame> repeat = host.Route(FaTestClient.BuildSessionFrame(
+                BuildWriteRequest(2, 0), 0x0004));
+            Assert.Single(repeat);
+
+            IReadOnlyList<XmsgFrame> second = host.Route(FaTestClient.BuildSessionFrame(
+                BuildDataMessage(counter: 0x85, isLast: true, content, FaFileDataCodec.BlockLength), 0x0008));
+            Assert.Equal(2, second.Count);
+
+            CloseTheFile(host, sequence: 3, flags1: 0x000A);
+
+            byte[] written = File.ReadAllBytes(Path.Combine(_folder, WriteFileName));
+            Assert.Equal(content, written);
+        }
+
+        /// <summary>
         /// Each stored write block adds its bytes to the server's written count (the <c>fa</c> command).
         /// </summary>
         [Fact]

@@ -56,8 +56,10 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
     ///    <c>SiiiSpecial</c> family are all dispatched below.
     ///  - Create is served but has NOT been driven live. <c>COPY-FILE</c> does not send it - it
     ///    opens with the quotes kept in the name - so no client we have exercises the path.
-    ///  - Three operations remain uncaptured and are refused rather than guessed: <c>0x01</c>,
-    ///    <c>0x04</c> and <c>0x0D</c>. A refusal is an ANSWER; the caller does not hang.
+    ///  - Two operations remain uncaptured and are refused rather than guessed: <c>0x01</c> and
+    ///    <c>0x0D</c>. A refusal is an ANSWER; the caller does not hang. <c>0x04</c>, change file
+    ///    entry, used to be in this list; it is served since a captured change of user (see
+    ///    <c>ChangeUser</c>).
     /// </remarks>
     public sealed class FaServer : IXmsgServer
     {
@@ -988,10 +990,29 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             // tagged fields decodes file text as tags - it is recognised by a write being armed
             // and by the message being exactly one block long, never by parsing it.
             if (session.WriteOffset != FaServerSession.NoWriteInProgress
-                && messageType == FaMessageType.Request
-                && body.Length >= FaFileDataCodec.DataMessageLength)
+                && messageType == FaMessageType.Request)
             {
-                return OnWriteBlock(session, incoming, transport, body, sequenceByte);
+                // A REPEAT WHILE A WRITE WAITS FOR ITS DATA. A real ND machine resends a datagram
+                // unchanged, Flags 1 included, when our acknowledgement is lost. Taking the write
+                // request again would set the write back to its start; taking a data message again
+                // would store the same block twice and count it as the next one. Either is
+                // acknowledged again and nothing else.
+                ushort writeFlags1 = incoming.Header != null ? incoming.Header.Flags1 : (ushort)0;
+                if (writeFlags1 == session.WriteRequestFlags1
+                    || (session.LastWriteBlockFlags1 != 0 && writeFlags1 == session.LastWriteBlockFlags1))
+                {
+                    Log?.Invoke(
+                        $"[fa] system {session.ClientSystem} re-sent a message of the write in progress "
+                        + $"at Flags 1 0x{writeFlags1:X4}; acknowledging it again, nothing stored");
+                    Interlocked.Increment(ref _requestsRepeated);
+                    return One(BuildShortAck(session, incoming, transport));
+                }
+
+                if (body.Length >= FaFileDataCodec.DataMessageLength)
+                {
+                    session.LastWriteBlockFlags1 = writeFlags1;
+                    return OnWriteBlock(session, incoming, transport, body, sequenceByte);
+                }
             }
 
             if (messageType == FaMessageType.ShortAck)
@@ -1079,6 +1100,8 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 // A WriteFile that was ARMED rather than answered. Its reply belongs after the
                 // content, so all that goes out now is the acknowledgement of the request itself.
                 // See ArmWrite: a write is a read backwards.
+                session.WriteRequestFlags1 = requestFlags1;
+                session.LastWriteBlockFlags1 = 0;
                 return One(BuildShortAck(session, incoming, transport));
             }
 
