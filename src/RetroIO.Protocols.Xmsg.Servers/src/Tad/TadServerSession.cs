@@ -411,5 +411,149 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         {
             return _outstandingOutput.Remove(flags1);
         }
+
+        // --- the CESC / CERS gate ------------------------------------------------------------------
+        // MEASURED on real SINTRAN III to real SINTRAN III (new-planc docs/measurements/
+        // connect-to-remote-lane2-2026-12-08.md section 4): after the TAD sends a letter that carries a
+        // CESC (TAD type 0x0E), it sends nothing more on that session until the asker's CERS (0x21)
+        // comes back. Every CESC letter of that run is followed by the asker's `21 00` before the TAD's
+        // next letter (864.174 -> 864.274 -> 864.375; 864.575 -> 864.676 -> 864.776; 872.190 -> 872.290
+        // -> 872.390; 872.390 -> 872.491 -> 872.691), and the one letter without a CESC (`--EXIT--`,
+        // 872.691) is followed at once by the next letter in the same 0.1 s step.
+
+        private readonly List<TadHeldLetter> _heldLetters = new List<TadHeldLetter>();
+        private int _heldLetterHead;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the last letter sent carried a CESC and the asker's
+        /// CERS has not come back yet; while set, nothing more is sent on this session.
+        /// </summary>
+        public bool AwaitingCers { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the session is to be closed as soon as every held
+        /// letter has been sent and no CERS is owed any more (the end of a teardown).
+        /// </summary>
+        public bool CloseWhenReleased { get; set; }
+
+        /// <summary>
+        /// Gets the number of letters held back until the asker's CERS.
+        /// </summary>
+        public int HeldLetterCount
+        {
+            get { return _heldLetters.Count - _heldLetterHead; }
+        }
+
+        /// <summary>
+        /// Holds a letter back until the asker's CERS arrives.
+        /// </summary>
+        /// <param name="letter">
+        /// The letter to hold.
+        /// </param>
+        public void HoldLetter(TadHeldLetter letter)
+        {
+            _heldLetters.Add(letter);
+        }
+
+        /// <summary>
+        /// Takes the oldest held letter.
+        /// </summary>
+        /// <returns>
+        /// The oldest held letter.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when no letter is held.
+        /// </exception>
+        public TadHeldLetter TakeHeldLetter()
+        {
+            if (_heldLetterHead >= _heldLetters.Count)
+            {
+                throw new InvalidOperationException("No TAD letter is held on this session.");
+            }
+
+            TadHeldLetter letter = _heldLetters[_heldLetterHead];
+            _heldLetterHead++;
+            if (_heldLetterHead == _heldLetters.Count)
+            {
+                _heldLetters.Clear();
+                _heldLetterHead = 0;
+            }
+
+            return letter;
+        }
+    }
+
+    /// <summary>
+    /// What kind of frame a held letter becomes when it is sent.
+    /// </summary>
+    public enum TadHeldLetterKind
+    {
+        /// <summary>
+        /// A terminal-data letter (XMCSM 0108) from the TAD's session port.
+        /// </summary>
+        Terminal,
+
+        /// <summary>
+        /// The 0xFD notification from TADADM's port.
+        /// </summary>
+        FdNotification,
+
+        /// <summary>
+        /// A DCON sent by the TAD side.
+        /// </summary>
+        Dcon,
+    }
+
+    /// <summary>
+    /// One letter waiting for the asker's CERS before it may be sent.
+    /// </summary>
+    /// <remarks>
+    /// The frame itself is built only when the letter is sent, so it takes the link's sequence number
+    /// of that moment.
+    /// </remarks>
+    public readonly struct TadHeldLetter
+    {
+        /// <summary>
+        /// Initialises a held letter.
+        /// </summary>
+        /// <param name="kind">
+        /// What kind of frame the letter becomes.
+        /// </param>
+        /// <param name="frameFlags">
+        /// The sub-header frame-flags byte (terminal letters only).
+        /// </param>
+        /// <param name="chain">
+        /// The TAD chain (terminal letters only; empty otherwise).
+        /// </param>
+        /// <param name="carriesCesc">
+        /// True when the chain holds a CESC, so the session waits for a CERS once it is sent.
+        /// </param>
+        public TadHeldLetter(TadHeldLetterKind kind, byte frameFlags, byte[] chain, bool carriesCesc)
+        {
+            Kind = kind;
+            FrameFlags = frameFlags;
+            Chain = chain ?? Array.Empty<byte>();
+            CarriesCesc = carriesCesc;
+        }
+
+        /// <summary>
+        /// Gets what kind of frame the letter becomes.
+        /// </summary>
+        public TadHeldLetterKind Kind { get; }
+
+        /// <summary>
+        /// Gets the sub-header frame-flags byte.
+        /// </summary>
+        public byte FrameFlags { get; }
+
+        /// <summary>
+        /// Gets the TAD chain.
+        /// </summary>
+        public byte[] Chain { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether the chain holds a CESC.
+        /// </summary>
+        public bool CarriesCesc { get; }
     }
 }

@@ -388,6 +388,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("ronny")));   // username only - no password
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
 
             string screen = terminal.Text;
             Assert.Contains("OK", screen);                 // logged in
@@ -441,6 +442,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             systemCodec.SendPacket(new XmsgPacket(system.BuildConnect("D102")));
             systemCodec.SendPacket(new XmsgPacket(system.BuildSessionSetup()));
             systemCodec.SendPacket(new XmsgPacket(system.BuildInput("SYSTEM")));
+            systemCodec.SendPacket(new XmsgPacket(system.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             systemCodec.SendPacket(new XmsgPacket(system.BuildInput("SYSTEM")));
             Assert.DoesNotContain("OK", refused.Text);
 
@@ -449,9 +451,150 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             aliceCodec.SendPacket(new XmsgPacket(alice.BuildConnect("D102")));
             aliceCodec.SendPacket(new XmsgPacket(alice.BuildSessionSetup()));
             aliceCodec.SendPacket(new XmsgPacket(alice.BuildInput("ALICE")));
+            aliceCodec.SendPacket(new XmsgPacket(alice.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             Assert.Contains("PASSWORD", accepted.Text);
             aliceCodec.SendPacket(new XmsgPacket(alice.BuildInput("pw")));
+            aliceCodec.SendPacket(new XmsgPacket(alice.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             Assert.Contains("OK", accepted.Text);
+        }
+
+        /// <summary>
+        /// After the user name the real TAD sends the CESC letter, waits for the asker's CERS, and only
+        /// then sends PASSWORD, with frame flags 92 (new-planc docs/measurements/connect-to-remote-lane2-
+        /// 2026-12-08.md section 4, 864.174 / 864.274 / 864.375; retroserver-sintranx-2026-12-08.md
+        /// section 3.1 row 9).
+        /// </summary>
+        [Fact]
+        public void ServerHost_Username_HoldsPasswordUntilCers_ThenSendsItWithFlags92()
+        {
+            TerminalCapture terminal = new TerminalCapture();
+            TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
+            List<XmsgFrame> letters = CaptureTerminalLetters(clientCodec);
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));
+            letters.Clear();
+            clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+
+            Assert.Single(letters);   // only the CESC letter: 01 02 0D 0A 13 02 00 03 0E 01 00
+            Assert.Contains("01020D0A130200030E0100", BodyHex(letters[0]));
+            Assert.DoesNotContain("PASSWORD", terminal.Text);
+
+            letters.Clear();
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            Assert.Single(letters);
+            Assert.Contains("50415353574F52443A20", BodyHex(letters[0]));   // "PASSWORD: "
+            Assert.Equal((byte)0x92, letters[0].SubHeader!.FrameFlags);
+        }
+
+        /// <summary>
+        /// After the password the real TAD sends the OK letter (CESC 01), waits for the asker's CERS, and
+        /// only then sends the prompt letter (connect-to-remote-lane2-2026-12-08.md section 4,
+        /// 864.575 / 864.676 / 864.776; retroserver-sintranx-2026-12-08.md section 3.1 row 10).
+        /// </summary>
+        [Fact]
+        public void ServerHost_Password_HoldsPromptUntilCers()
+        {
+            TerminalCapture terminal = new TerminalCapture();
+            TadConnectClient client = BuildViaServerHost(terminal, out XmsgCodec clientCodec);
+            List<XmsgFrame> letters = CaptureTerminalLetters(clientCodec);
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            letters.Clear();
+            terminal.Clear();
+            clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
+
+            Assert.Single(letters);   // only the OK letter, ending 13 02 00 06 0E 01 01
+            Assert.Contains("4F4B130200060E0101", BodyHex(letters[0]));
+            Assert.DoesNotContain("# ", terminal.Text);
+
+            letters.Clear();
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            Assert.Single(letters);
+            Assert.EndsWith("# ", terminal.Text);
+            Assert.Equal((byte)0x96, letters[0].SubHeader!.FrameFlags);
+        }
+
+        /// <summary>
+        /// The leave sends its letters paced by the asker's CERS: letter 1 (CESC), CERS, letter 2 (CESC),
+        /// CERS, then letters 3 (no CESC) and 4 (CESC) together - as the real TAD does on LOGOUT
+        /// (connect-to-remote-lane2-2026-12-08.md section 4, 872.190 - 872.691;
+        /// retroserver-sintranx-2026-12-08.md section 3.1 row 12). The session stays open until the
+        /// asker's last CERS has arrived, so that CERS never meets a closed port (row 13).
+        /// </summary>
+        [Fact]
+        public void ServerHost_Leave_PacesLettersOnCers_AndClosesOnlyAfterTheLastCers()
+        {
+            TerminalCapture terminal = new TerminalCapture();
+            TadConnectClient client = BuildViaServerHost(terminal, null, out XmsgCodec clientCodec, out _, out TadServer server);
+            List<XmsgFrame> letters = CaptureTerminalLetters(clientCodec);
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            letters.Clear();
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildInput("4")));
+            Assert.Single(letters);                          // letter 1 only
+            Assert.EndsWith("0E0100", BodyHex(letters[0]));
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            Assert.Equal(2, letters.Count);                  // + letter 2
+            Assert.Contains("000403000000000301000E0100", BodyHex(letters[1]));
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            Assert.Equal(4, letters.Count);                  // + letters 3 and 4 together
+            Assert.Contains("2D2D455849542D2D", BodyHex(letters[2]));   // --EXIT--
+            Assert.EndsWith("0E0101", BodyHex(letters[3]));
+            Assert.Equal(1, server.SessionCount);            // still open: the asker owes a CERS
+
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));
+            Assert.Equal(4, letters.Count);                  // no more terminal letters
+            Assert.Equal(0, server.SessionCount);            // closed after the last CERS
+        }
+
+        /// <summary>
+        /// Collects every terminal-data letter (XMCSM 0108) the client receives.
+        /// </summary>
+        /// <param name="codec">
+        /// The client codec.
+        /// </param>
+        /// <returns>
+        /// The live list the letters are added to.
+        /// </returns>
+        private static List<XmsgFrame> CaptureTerminalLetters(XmsgCodec codec)
+        {
+            List<XmsgFrame> letters = new List<XmsgFrame>();
+            codec.PacketReceived += delegate (string linkId, XmsgPacketInfo packet)
+            {
+                XmsgFrame frame = packet.Frame;
+                if (frame.Header != null && frame.Header.Subtype == SintranPacketSubtype.Data
+                    && frame.SubHeader != null && frame.SubHeader.Xmcsm == 0x0108)
+                {
+                    letters.Add(frame);
+                }
+            };
+            return letters;
+        }
+
+        /// <summary>
+        /// Returns a frame's body as upper-case hex.
+        /// </summary>
+        /// <param name="frame">
+        /// The frame.
+        /// </param>
+        /// <returns>
+        /// The hex text.
+        /// </returns>
+        private static string BodyHex(XmsgFrame frame)
+        {
+            return Convert.ToHexString(frame.GetBodyBytes());
         }
 
         /// <summary>
@@ -494,7 +637,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password -> logged in
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
 
             Assert.Equal(1, server.Broadcast("x"));              // the one logged-in session
             Assert.Equal(1, server.InjectToTad(1, "x"));         // tty1 exists
@@ -516,7 +661,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();
 
             server.InjectToTad(1, "\r\nMessage from ronny at TAD 9: ping\r\n");
@@ -544,10 +691,19 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(c1.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(c1.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(c1.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(c1.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(c1.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(c1.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             Assert.Equal(1, server.SessionCount);
 
             clientCodec.SendPacket(new XmsgPacket(c1.BuildInput("4")));   // disconnect (immediate)
+
+            // The teardown letters carry three CESCs; the real asker answers each with a CERS, and the
+            // session is freed once the last one has arrived (connect-to-remote-lane2-2026-12-08.md
+            // section 4, 872.290 / 872.491 / 872.791).
+            clientCodec.SendPacket(new XmsgPacket(c1.BuildCers()));
+            clientCodec.SendPacket(new XmsgPacket(c1.BuildCers()));
+            clientCodec.SendPacket(new XmsgPacket(c1.BuildCers()));
             Assert.Equal(0, server.SessionCount);                        // session freed, not lingering
 
             int reusedTad = -1;
@@ -572,7 +728,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("who")));
 
@@ -623,7 +781,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput(command)));
 
@@ -662,7 +822,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput(command)));
             return terminal.Text;
@@ -953,7 +1115,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("help")));
 
             string screen = terminal.Text;
@@ -985,7 +1149,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
 
             // Poison attempt: a command frame that is valid EXCEPT its Counter, which implies link
             // seed 0x16 instead of 0x14 (the measured live poisoning signature). The server must
@@ -1032,6 +1198,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
 
             int ackCount = 0;
             for (int i = 0; i < terminal.Subtypes.Count; i++)
@@ -1062,7 +1229,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();                                                     // isolate the stat reply
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("stat")));
 
@@ -1098,7 +1267,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();                                                     // isolate the echo reply
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("3")));
 
@@ -1133,7 +1304,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();                                                     // isolate the echo reply
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("3")));        // ~560-byte 3-frame echo
 
@@ -1170,7 +1343,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // username
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));   // password
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             terminal.Clear();
             fromServer.Clear();
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("3")));        // ~560-byte 3-frame echo
@@ -1450,6 +1625,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
             // The username line makes the host inhibit escape for the password (it sends CESC 00).
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
 
             fromServer.Clear();
             clientCodec.SendPacket(new XmsgPacket(client.BuildEsca()));

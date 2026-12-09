@@ -214,7 +214,9 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             clientCodec.SendPacket(new XmsgPacket(client.BuildConnect("D102")));
             clientCodec.SendPacket(new XmsgPacket(client.BuildSessionSetup()));   // the TAD open, to the port TADADM answered from
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("SYSTEM")));
+            clientCodec.SendPacket(new XmsgPacket(client.BuildCers()));   // the asker answers the CESC, as the real CONNECT-TO does
             clientCodec.SendPacket(new XmsgPacket(client.BuildInput("who")));
 
             // Every candidate at once: zero and every Flags 1 the client actually saw. If the ack

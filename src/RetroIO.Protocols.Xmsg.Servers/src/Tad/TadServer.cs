@@ -127,6 +127,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         private const byte RecoOpcode = 0x17;   // 7RECO - reset confirm (bring-up steps 3/4)
         private const byte DummOpcode = 0x18;   // 7DUMM - 100's per-continuation consumption/display signal
         private const byte OpsvOpcode = 0x1F;
+        private const byte CersOpcode = 0x21;   // 7CERS - the asker's answer to our CESC (releases held letters)
         private const byte IsrqOpcode = 0x22;   // 7ISRQ - the peer asks how many input characters are waiting
         private const byte RlocOpcode = 0x27;   // 7RLOC - remote-local / rubout, handled in the ESCA branch
         private const byte RejeOpcode = 0xFE;   // 7REJE - the peer refused a message we sent
@@ -543,6 +544,18 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
                 return OnTerminalInput(session, incoming, transport);
             }
 
+            // A 7CERS (0x21) is the asker's answer to a CESC we sent. MEASURED (connect-to-remote-lane2-
+            // 2026-12-08.md section 4, and retroserver-sintranx-2026-12-08.md section 3.1 rows 9, 10, 12):
+            // the real TAD sends nothing more on the session between a CESC letter and this answer, so
+            // this is what releases the letters held behind it (and, at the end of a teardown, closes
+            // the session only now - after the CERS has arrived on a port that is still open).
+            if (HasOpcode(incoming, CersOpcode) && session.AwaitingCers)
+            {
+                List<XmsgFrame> released = new List<XmsgFrame>();
+                ReleaseHeldLetters(session, transport, released);
+                return released;
+            }
+
             // A 7DUMM (opcode 0x18) is 100's CONSUMPTION signal during a burst: it sends one back per
             // continuation it has displayed (1:1). Count it so DrainSessionOutput may release the next
             // continuation / the final terminator only after the prior chunk is actually on screen.
@@ -692,7 +705,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
                 // ...then, if the session is now idle and a tell / wall message is queued, begin the
                 // asynchronous inject burst (the queued text + a redrawn "# " prompt) AND send its first
                 // batch in this same drain, so an inject lands on the next 7DUMM rather than lagging a cycle.
-                if (!session.OutputActive && session.IsLoggedIn && session.HasPendingOutput)
+                // Not while a CERS is owed: the real TAD sends nothing between a CESC letter and the
+                // asker's CERS (connect-to-remote-lane2-2026-12-08.md section 4).
+                if (!session.OutputActive && session.IsLoggedIn && session.HasPendingOutput && !session.AwaitingCers)
                 {
                     StartOutputBurst(session, session.TakePendingOutput() + TerminalPrompt);
                     DrainSessionOutput(session, transport, outgoing);
@@ -1178,11 +1193,16 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             // Ask for the password with echo off (ECKM FF). No logged-in state asserted yet.
             // The CESC 00 in this chain ANNOUNCES that we have inhibited escape while the password is
             // typed, so record it - an ESCA arriving now must be answered EDRS, not ESRS.
+            //
+            // MEASURED (retroserver-sintranx-2026-12-08.md section 3.1 row 9; connect-to-remote-lane2-
+            // 2026-12-08.md section 4, 864.174 / 864.274 / 864.375): the real TAD sends this CESC letter,
+            // waits for the asker's CERS (`21 00`), and only then sends PASSWORD, with frame flags 92
+            // (not 96). SendLetter holds PASSWORD back until that CERS.
             session.EscapeEnabled = false;
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
-                .BdatText("\r\n").Sycn(SycnState.UsernameAccepted).Cesc(CescState.EscapeDisabled).Build()));
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
-                .BdatText("PASSWORD: ").Eckm(EchoStrategy.NoEcho).Rfi().Build()));
+            SendLetter(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+                .BdatText("\r\n").Sycn(SycnState.UsernameAccepted).Cesc(CescState.EscapeDisabled).Build(), true);
+            SendLetter(session, transport, outgoing, (byte)XmsgFrameFlags.DataB, new TadMessageBuilder()
+                .BdatText("PASSWORD: ").Eckm(EchoStrategy.NoEcho).Rfi().Build(), false);
             session.Phase = TadServerLoginPhase.Password;
         }
 
@@ -1217,18 +1237,18 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
                 // Instant disconnect, same path as menu "4": the teardown ladder + the host DCON (0x09),
                 // NOT the bare 0xFD notification (which leaves 100's 1-minute idle timer running).
                 session.LoginFaults++;
-                AppendTeardownLadder(session, transport, outgoing, "\r\nBYE HACKER!\r\n");
-                outgoing.Add(BuildDconIndication(session, transport));
-                CloseSession(session);   // free the session after the forced teardown
+                AppendTeardownLadder(session, transport, outgoing, "\r\nBYE HACKER!\r\n", true);
+                SendHeldKind(session, transport, outgoing, TadHeldLetterKind.Dcon);
+                CloseAfterTeardown(session);   // free the session after the forced teardown
                 return;
             }
 
             // Wrong credentials: restore echo, report the failure, back to the username prompt.
             session.LoginFaults++;
             session.Phase = TadServerLoginPhase.Username;
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+            SendLetter(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
                 .BdatText("\r\nInvalid user/password").Eckm(EchoStrategy.LocalEcho)
-                .Sycn(SycnState.WaitingForUsername).BdatText("\r\nENTER ").Rfi().Build()));
+                .Sycn(SycnState.WaitingForUsername).BdatText("\r\nENTER ").Rfi().Build(), false);
         }
 
         /// <summary>
@@ -1253,12 +1273,16 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             session.Username = user.Username;
 
             // The CESC 01 here re-enables escape now the password is in - back to answering ESRS.
+            //
+            // MEASURED (retroserver-sintranx-2026-12-08.md section 3.1 row 10; connect-to-remote-lane2-
+            // 2026-12-08.md section 4, 864.575 / 864.676 / 864.776): the real TAD sends the OK letter
+            // (it carries CESC 01), waits for the asker's CERS, then sends the prompt letter (flags 96).
             session.EscapeEnabled = true;
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+            SendLetter(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
                 .BdatText("\r\n").Eckm(EchoStrategy.LocalEcho).BdatText("OK")
-                .Sycn(SycnState.PasswordAccepted).Cesc(CescState.EscapeEnabled).Build()));
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
-                .BdatText("\r\n").Sycn(SycnState.LoggedIn).BdatText("# ").Rfi().Build()));
+                .Sycn(SycnState.PasswordAccepted).Cesc(CescState.EscapeEnabled).Build(), true);
+            SendLetter(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+                .BdatText("\r\n").Sycn(SycnState.LoggedIn).BdatText("# ").Rfi().Build(), false);
         }
 
         /// <summary>
@@ -1332,14 +1356,14 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             switch (result.Mode)
             {
                 case TadDisconnectMode.Ladder:
-                    AppendTeardownLadder(session, transport, outgoing, result.Output);
-                    CloseSession(session);   // free the session (who / TAD-number reuse) - we initiated the teardown
+                    AppendTeardownLadder(session, transport, outgoing, result.Output, true);
+                    CloseAfterTeardown(session);   // free the session (who / TAD-number reuse) - we initiated the teardown
                     break;
 
                 case TadDisconnectMode.LadderThenDcon:
-                    AppendTeardownLadder(session, transport, outgoing, result.Output);
-                    outgoing.Add(BuildDconIndication(session, transport));
-                    CloseSession(session);   // free the session; the teardown frames are already queued above
+                    AppendTeardownLadder(session, transport, outgoing, result.Output, true);
+                    SendHeldKind(session, transport, outgoing, TadHeldLetterKind.Dcon);
+                    CloseAfterTeardown(session);   // free the session once the held teardown frames are out
                     break;
 
                 default:
@@ -1698,21 +1722,262 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// <param name="farewell">
         /// The farewell text for the first ladder frame.
         /// </param>
-        private void AppendTeardownLadder(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, string farewell)
+        /// <param name="paceOnCers">
+        /// True to hold each letter behind the asker's CERS for the CESC before it, as the real TAD does;
+        /// false to send all at once (only when the link is stopping and no answer can come).
+        /// </param>
+        private void AppendTeardownLadder(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, string farewell, bool paceOnCers)
         {
+            if (!paceOnCers)
+            {
+                // The link is going away: nothing will answer, so the gate must not keep anything back.
+                session.AwaitingCers = false;
+                while (session.HeldLetterCount > 0)
+                {
+                    EmitLetter(session, transport, outgoing, session.TakeHeldLetter());
+                }
+
+                session.AwaitingCers = false;
+            }
+
+            // MEASURED pacing of the four LOGOUT letters (connect-to-remote-lane2-2026-12-08.md section 4,
+            // 872.190 - 872.691; retroserver-sintranx-2026-12-08.md section 3.1 row 12): letter 1 (CESC 00),
+            // the asker's CERS, letter 2 (CESC 00), the asker's CERS, then letters 3 (`--EXIT--`, no CESC)
+            // and 4 (CESC 01) together. SendLetter gives exactly that order from the CESC / CERS rule.
+            // Our 0xFD after the ladder is OUR OWN: on lane 2 no FD goes out at the leave (the FDs there
+            // are TADADM's 57.19 s tick, see tadadm-fd-poll-lane2-2026-12-08.md); it is held behind the
+            // last CERS like everything else.
+            //
             // The ladder inhibits escape for the two teardown frames and re-enables it at the end;
             // mirror that here so the receive side answers EDRS in between (see TadServerSession).
             session.EscapeEnabled = false;
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
-                .BdatText(farewell).Cesc(CescState.EscapeDisabled).Build()));
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
-                .Bmmx(0x00, 0x0000).Eckm(EchoStrategy.Teardown).Cesc(CescState.EscapeDisabled).Build()));
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
-                .BdatText("\r\n--EXIT--\r\n").Sycn(SycnState.LoggedOut).Build()));
+            SendOrEmit(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+                .BdatText(farewell).Cesc(CescState.EscapeDisabled).Build(), true, paceOnCers);
+            SendOrEmit(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+                .Bmmx(0x00, 0x0000).Eckm(EchoStrategy.Teardown).Cesc(CescState.EscapeDisabled).Build(), true, paceOnCers);
+            SendOrEmit(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+                .BdatText("\r\n--EXIT--\r\n").Sycn(SycnState.LoggedOut).Build(), false, paceOnCers);
             session.EscapeEnabled = true;
-            outgoing.Add(BuildTerminal(session, transport, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
-                .Cesc(CescState.EscapeEnabled).Build()));
-            outgoing.Add(BuildFdNotification(session, transport));
+            SendOrEmit(session, transport, outgoing, (byte)XmsgFrameFlags.DataA, new TadMessageBuilder()
+                .Cesc(CescState.EscapeEnabled).Build(), true, paceOnCers);
+            if (paceOnCers)
+            {
+                SendHeldKind(session, transport, outgoing, TadHeldLetterKind.FdNotification);
+            }
+            else
+            {
+                outgoing.Add(BuildFdNotification(session, transport));
+            }
+        }
+
+        /// <summary>
+        /// Sends a terminal letter through the CESC / CERS gate, or straight out when not pacing.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="transport">
+        /// The node transport.
+        /// </param>
+        /// <param name="outgoing">
+        /// The reply list.
+        /// </param>
+        /// <param name="frameFlags">
+        /// The sub-header frame-flags byte.
+        /// </param>
+        /// <param name="chain">
+        /// The TAD chain.
+        /// </param>
+        /// <param name="carriesCesc">
+        /// True when the chain holds a CESC.
+        /// </param>
+        /// <param name="pace">
+        /// True to go through the gate.
+        /// </param>
+        private void SendOrEmit(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, byte frameFlags, byte[] chain, bool carriesCesc, bool pace)
+        {
+            TadHeldLetter letter = new TadHeldLetter(TadHeldLetterKind.Terminal, frameFlags, chain, carriesCesc);
+            if (pace)
+            {
+                SendHeld(session, transport, outgoing, letter);
+            }
+            else
+            {
+                EmitLetter(session, transport, outgoing, letter);
+            }
+        }
+
+        /// <summary>
+        /// Sends a terminal letter now, or holds it when the asker's CERS for an earlier CESC is owed.
+        /// </summary>
+        /// <remarks>
+        /// The rule, MEASURED on real SINTRAN III to real SINTRAN III (connect-to-remote-lane2-2026-12-08.md
+        /// section 4): after the TAD sends a letter carrying a CESC (TAD type 0x0E) it sends nothing more
+        /// on that session until the asker's CERS (0x21) arrives. It held for every CESC letter of that run.
+        /// </remarks>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="transport">
+        /// The node transport.
+        /// </param>
+        /// <param name="outgoing">
+        /// The reply list.
+        /// </param>
+        /// <param name="frameFlags">
+        /// The sub-header frame-flags byte.
+        /// </param>
+        /// <param name="chain">
+        /// The TAD chain.
+        /// </param>
+        /// <param name="carriesCesc">
+        /// True when the chain holds a CESC, so the session waits for a CERS once it is sent.
+        /// </param>
+        private void SendLetter(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, byte frameFlags, byte[] chain, bool carriesCesc)
+        {
+            SendHeld(session, transport, outgoing, new TadHeldLetter(TadHeldLetterKind.Terminal, frameFlags, chain, carriesCesc));
+        }
+
+        /// <summary>
+        /// Sends a non-terminal frame (the 0xFD notification or a DCON) through the CESC / CERS gate.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="transport">
+        /// The node transport.
+        /// </param>
+        /// <param name="outgoing">
+        /// The reply list.
+        /// </param>
+        /// <param name="kind">
+        /// Which frame.
+        /// </param>
+        private void SendHeldKind(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, TadHeldLetterKind kind)
+        {
+            SendHeld(session, transport, outgoing, new TadHeldLetter(kind, 0, Array.Empty<byte>(), false));
+        }
+
+        /// <summary>
+        /// Sends a letter now, or holds it while a CERS is owed or earlier letters are still held.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="transport">
+        /// The node transport.
+        /// </param>
+        /// <param name="outgoing">
+        /// The reply list.
+        /// </param>
+        /// <param name="letter">
+        /// The letter.
+        /// </param>
+        private void SendHeld(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, TadHeldLetter letter)
+        {
+            if (session.AwaitingCers || session.HeldLetterCount > 0)
+            {
+                session.HoldLetter(letter);
+                return;
+            }
+
+            EmitLetter(session, transport, outgoing, letter);
+        }
+
+        /// <summary>
+        /// Builds and sends one letter, and starts waiting for a CERS when it carries a CESC.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="transport">
+        /// The node transport.
+        /// </param>
+        /// <param name="outgoing">
+        /// The reply list.
+        /// </param>
+        /// <param name="letter">
+        /// The letter.
+        /// </param>
+        private void EmitLetter(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing, TadHeldLetter letter)
+        {
+            switch (letter.Kind)
+            {
+                case TadHeldLetterKind.FdNotification:
+                    outgoing.Add(BuildFdNotification(session, transport));
+                    break;
+
+                case TadHeldLetterKind.Dcon:
+                    outgoing.Add(BuildDconIndication(session, transport));
+                    break;
+
+                default:
+                    outgoing.Add(BuildTerminal(session, transport, letter.FrameFlags, letter.Chain));
+                    break;
+            }
+
+            if (letter.CarriesCesc)
+            {
+                session.AwaitingCers = true;
+            }
+        }
+
+        /// <summary>
+        /// Handles the asker's CERS: sends the held letters up to and including the next one that carries
+        /// a CESC, then resumes any output burst, or closes the session when a teardown has finished.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="transport">
+        /// The node transport.
+        /// </param>
+        /// <param name="outgoing">
+        /// The reply list.
+        /// </param>
+        private void ReleaseHeldLetters(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing)
+        {
+            session.AwaitingCers = false;
+            while (!session.AwaitingCers && session.HeldLetterCount > 0)
+            {
+                EmitLetter(session, transport, outgoing, session.TakeHeldLetter());
+            }
+
+            if (session.AwaitingCers)
+            {
+                return;
+            }
+
+            if (session.CloseWhenReleased)
+            {
+                CloseSession(session);
+                return;
+            }
+
+            DrainSessionOutput(session, transport, outgoing);
+        }
+
+        /// <summary>
+        /// Closes a session at the end of a teardown: at once when nothing is held or owed, otherwise
+        /// once the asker's last CERS has released the held frames.
+        /// </summary>
+        /// <remarks>
+        /// Closing before that CERS arrives leaves the asker's `21 00` addressed to a closed port;
+        /// retroserver-sintranx-2026-12-08.md section 3.1 row 13 shows sintranx stopping its link on
+        /// exactly that.
+        /// </remarks>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        private void CloseAfterTeardown(TadServerSession session)
+        {
+            if (session.AwaitingCers || session.HeldLetterCount > 0)
+            {
+                session.CloseWhenReleased = true;
+                return;
+            }
+
+            CloseSession(session);
         }
 
         /// <summary>
@@ -1799,6 +2064,13 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         private void DrainSessionOutput(TadServerSession session, IXmsgServerTransport transport, List<XmsgFrame> outgoing)
         {
             if (!session.OutputActive)
+            {
+                return;
+            }
+
+            // Nothing goes out while the asker's CERS for our last CESC is owed (the CESC / CERS gate,
+            // connect-to-remote-lane2-2026-12-08.md section 4); the CERS handler drains again.
+            if (session.AwaitingCers)
             {
                 return;
             }
@@ -2162,7 +2434,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             for (int i = 0; i < open.Length; i++)
             {
                 TadServerSession session = open[i];
-                AppendTeardownLadder(session, transport, outgoing, "\r\nSERVER STOPPING - GOODBYE\r\n");
+                AppendTeardownLadder(session, transport, outgoing, "\r\nSERVER STOPPING - GOODBYE\r\n", false);
                 outgoing.Add(BuildDconIndication(session, transport));
                 CloseSession(session);
             }
