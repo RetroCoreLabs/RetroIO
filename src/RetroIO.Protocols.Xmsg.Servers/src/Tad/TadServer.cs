@@ -866,6 +866,27 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
 
             // Read the connect request the way TADADM does. A refusal ends the session here: TADADM
             // sends only the 4-byte 7CORS and never starts the TAD.
+            byte rejectedByte;
+            if (IsNotConnectRequest(request, out rejectedByte))
+            {
+                // READ 2026-12-09 in Ghidra (TADADM K, 0x9861-0x9864): the first element word is not
+                // 06 00 (7CORQ). TADADM copies the low byte of that word into 0x95DB, XFWRIs 8 bytes
+                // from 0x95D8 (4-byte head, then 00 FE 01 xx = 7REJE, length 1, that byte), XFSNDs it
+                // to the sender's port and goes back to its main loop. No TAD is granted, so the
+                // session ends here. That the XFWRI starts at 0x95D8 is NOT VALIDATED; it matches
+                // the 28-byte grant write (NDInsight SINTRAN/TAD/TADADM-CARVE.md line 449). The
+                // 4-byte head is added by the transport, as for the grant and the 7CORS refusal.
+                List<XmsgFrame> rejected = new List<XmsgFrame>();
+                rejected.Add(transport.BuildDatagram(
+                    session.RemoteNode, session.ClientSystem, session.ClientPort,
+                    TadAdminWirePort, SessionSetupControlService,
+                    (byte)XmsgFrameFlags.Setup, (byte)XmsgSendOptions.WakeOnStatus,
+                    new byte[] { 0x00, RejeOpcode, 0x01, rejectedByte },
+                    XmsgAnsweredFlags1.None));
+                CloseSession(session);
+                return rejected;
+            }
+
             byte refusal = CheckConnectRequest(session, request);
             if (refusal != CorsGranted)
             {
@@ -2472,7 +2493,8 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// <para>
         /// NOT done like TADADM: when the TAD asked for is in use, TADADM first asks its owner whether it
         /// is still there and takes the TAD over if the owner is gone (XMSG errors -19 and -25); that
-        /// part was read by a helper session and is NOT VALIDATED, so this server always answers code 5.
+        /// part was first read by a helper session, and has since been read in Ghidra (see the
+        /// 2026-12-09 paragraph below). This server still always answers code 5.
         /// </para>
         /// <para>
         /// READ 2026-12-09 in Ghidra (TADADM K, routine 0x99BB): before taking a TAD over, TADADM finds
@@ -2481,8 +2503,20 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// 0, or if the low byte of the TAD's own field 5 (bit 11 set) or 50B (clear) is 3 or more;
         /// otherwise it answers code 5. Field names are NOT VALIDATED for version K, so this server does
         /// not model the check.
-        /// A request whose first element is not 06 00 gets a different answer from TADADM whose bytes
-        /// are not known; this server lets it through as before.
+        /// A request whose first element is not 06 00 never reaches this method: see
+        /// <see cref="IsNotConnectRequest"/>, which answers it with 7REJE as TADADM does.
+        /// </para>
+        /// <para>
+        /// READ 2026-12-09 in Ghidra (TADADM K) for the TAD in use: when word -3 of the TAD datafield
+        /// is not 0 (0x98B0), TADADM calls 0x9A70. After the pre-check at 0x99BB (fields not
+        /// understood, not modelled here) it sends a secure (bit 9), high-priority (bit 13) letter to
+        /// the current owner, addressed with the owner's magic number from field -2 of the partner
+        /// datafield (0x9083). If that send fails with XEIMA (-19) or XERNA (-25) the owner is gone and
+        /// TADADM takes the TAD over (0x98B6) and grants it; if the letter is accepted it answers 7CORS
+        /// code 5 (0x98CD). Any other failure goes to 0x9953, which has not been read, so code 5 there
+        /// is NOT VALIDATED. This server cannot do the take-over: the node gives a server no way to
+        /// send a secure letter and learn whether it was delivered (RetroIO src/BUGS.md, Q group,
+        /// "TAD take-over"). So a busy TAD always gets code 5 here.
         /// </para>
         /// </remarks>
         /// <param name="session">
@@ -2499,6 +2533,9 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             byte[] body = request.TrailingBytes;
             if (body == null || body.Length < 6 || body[4] != (byte)TadOp.Corq || body[5] != 0x00)
             {
+                // Only a body too short to hold the first element word gets here
+                // (IsNotConnectRequest answers every other non-7CORQ request). What TADADM does with
+                // such a body has not been read; it is let through as before.
                 return CorsGranted;
             }
 
@@ -2555,6 +2592,44 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
 
             session.TadNumber = tadNumber;
             return CorsGranted;
+        }
+
+        /// <summary>
+        /// Says whether a session-setup's first element word is something other than 06 00 (7CORQ).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// READ 2026-12-09 in Ghidra (TADADM K): the test is at 0x9861-0x9864 on the word at B+2,
+        /// which is body bytes 4 and 5 here (after the 4-byte head). A body too short to hold that
+        /// word is not answered with 7REJE, because what TADADM does with it has not been read.
+        /// </para>
+        /// </remarks>
+        /// <param name="request">
+        /// The session-setup frame.
+        /// </param>
+        /// <param name="rejectedByte">
+        /// The low byte of the first element word, which TADADM puts in its 7REJE answer; 0 when the
+        /// method returns false.
+        /// </param>
+        /// <returns>
+        /// True when the word is there and is not 06 00.
+        /// </returns>
+        private static bool IsNotConnectRequest(XmsgFrame request, out byte rejectedByte)
+        {
+            rejectedByte = 0;
+            byte[] body = request.TrailingBytes;
+            if (body == null || body.Length < 6)
+            {
+                return false;
+            }
+
+            if (body[4] == (byte)TadOp.Corq && body[5] == 0x00)
+            {
+                return false;
+            }
+
+            rejectedByte = body[5];
+            return true;
         }
 
         /// <summary>

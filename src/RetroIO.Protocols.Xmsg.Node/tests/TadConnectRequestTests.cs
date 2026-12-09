@@ -95,6 +95,34 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Contains("0B020303", reply);
         }
 
+        /// <summary>
+        /// A request whose first element word is not 06 00 gets 7REJE and no TAD.
+        /// </summary>
+        /// <remarks>
+        /// READ 2026-12-09 in Ghidra (TADADM K, 0x9861-0x9864): TADADM answers 00 FE 01 xx after the
+        /// 4-byte head, xx being the second byte of the received first element.
+        /// </remarks>
+        [Theory]
+        [InlineData(0x0B, 0x02, "00FE0102")]
+        [InlineData(0x06, 0x03, "00FE0103")]
+        public void NotAConnectRequest_IsAnsweredWithReje_AndGetsNoTad(byte first, byte second, string expected)
+        {
+            TadServer server = NewServer(out XmsgServerHost host);
+            TadConnectClient client = Connect(host, 0x0211);
+            XmsgFrame setup = client.BuildSessionSetup();
+            byte[] body = (byte[])setup.TrailingBytes.Clone();
+            body[4] = first;
+            body[5] = second;
+            setup.TrailingBytes = body;
+
+            string reply = Hex(host.Route(setup));
+
+            Assert.Contains("00000004" + expected + "|", reply);
+            Assert.DoesNotContain("0705", reply);
+            Assert.DoesNotContain("000701", reply);
+            Assert.Equal(0, server.SessionCount);
+        }
+
         [Fact]
         public void FullFormRequest_IsEighteenBytes()
         {
