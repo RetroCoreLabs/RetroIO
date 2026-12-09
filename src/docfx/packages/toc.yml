@@ -145,5 +145,7 @@
     href: ../../tools/RetroIO.Tools.NdfsPassword/README.md
   - name: RetroIO.Tools.TnfsStress
     href: ../../tools/RetroIO.Tools.TnfsStress/README.md
+  - name: RetroIO.Tools.XmsgEcho
+    href: ../../tools/RetroIO.Tools.XmsgEcho/README.md
 - name: Changelog
   href: ../../CHANGELOG.md

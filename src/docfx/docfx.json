@@ -39,7 +39,8 @@
       }
     ],
     "resource": [
-      { "files": [ "nuget-icon.png" ], "src": "../eng", "dest": "images" }
+      { "files": [ "nuget-icon.png" ], "src": "../eng", "dest": "images" },
+      { "files": [ "xmsg/examples/**" ] }
     ],
     "output": "_site",
     "globalMetadata": {

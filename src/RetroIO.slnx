@@ -239,6 +239,20 @@
   <Folder Name="/src/RetroIO.Storage.Azure/src/">
     <Project Path="RetroIO.Storage.Azure/src/RetroIO.Storage.Azure.csproj" />
   </Folder>
+  <Folder Name="/src/RetroIO.Storage.Ckd/" />
+  <Folder Name="/src/RetroIO.Storage.Ckd/src/">
+    <Project Path="RetroIO.Storage.Ckd/src/RetroIO.Storage.Ckd.csproj" />
+  </Folder>
+  <Folder Name="/src/RetroIO.Storage.Ckd/tests/">
+    <Project Path="RetroIO.Storage.Ckd/tests/RetroIO.Storage.Ckd.Tests.csproj" />
+  </Folder>
+  <Folder Name="/src/RetroIO.Storage.Compression/" />
+  <Folder Name="/src/RetroIO.Storage.Compression/src/">
+    <Project Path="RetroIO.Storage.Compression/src/RetroIO.Storage.Compression.csproj" />
+  </Folder>
+  <Folder Name="/src/RetroIO.Storage.Compression/tests/">
+    <Project Path="RetroIO.Storage.Compression/tests/RetroIO.Storage.Compression.Tests.csproj" />
+  </Folder>
   <Folder Name="/src/RetroIO.Storage.Core/" />
   <Folder Name="/src/RetroIO.Storage.Core/src/">
     <Project Path="RetroIO.Storage.Core/src/RetroIO.Storage.Core.csproj" />
@@ -335,5 +349,6 @@
     <Project Path="tools/RetroIO.Tools.NdfsAnalyzer/RetroIO.Tools.NdfsAnalyzer.csproj" />
     <Project Path="tools/RetroIO.Tools.NdfsPassword/RetroIO.Tools.NdfsPassword.csproj" />
     <Project Path="tools/RetroIO.Tools.TnfsStress/RetroIO.Tools.TnfsStress.csproj" />
+    <Project Path="tools/RetroIO.Tools.XmsgEcho/RetroIO.Tools.XmsgEcho.csproj" />
   </Folder>
 </Solution>

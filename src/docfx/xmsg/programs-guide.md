@@ -1,7 +1,8 @@
 # Building XMSG programs
 
-How to write a server and a client in C#, set them up to reach RetroServer, and test them. The two samples in
-`samples/` are complete versions of what this page builds.
+How to write a server and a client in C#, set them up to reach RetroServer, and test them. The echo program in
+`tools/RetroIO.Tools.XmsgEcho` (`xmsg-echo`: the server XECHO and the client XPING) is a complete, tested version
+of what this page builds. For a program in another language, see [programs in any language](other-languages.md).
 
 ## 1. Switch on RetroServer's node
 
@@ -96,8 +97,9 @@ What matters:
   closed port then comes back to you as a returned message (`XMTRE`) whose sender field names the port that is gone.
 - **When the connection ends, RetroServer releases everything** the program held: every port and every name.
 
-A complete program written this way is the chat server in the ndchat repository, a separate product that plugs
-into RetroServer through this port.
+Complete programs written this way: XECHO in `tools/RetroIO.Tools.XmsgEcho/XechoServer.cs` (about 300 lines with
+its comments), and the chat server in the ndchat repository, a separate product that plugs into RetroServer
+through this port.
 
 ## 3. A client
 
@@ -114,6 +116,7 @@ XroutError sent = node.Names.SendLetter("*MYSERVICE", me, request);  // the firs
 
 A client is the same connection: it opens a port, sends a **letter** to a name (`IXroutNames.SendLetter`), and from
 then on talks port to port with whoever answered.
+The complete version is XPING in `tools/RetroIO.Tools.XmsgEcho/XpingClient.cs`.
 
 
 ## 4. The program's own settings
@@ -139,7 +142,8 @@ flowchart TD
     F --> G["A SINTRAN user runs your client,<br/>check RetroAdmin's Logs page"]
 ```
 
-The three kinds of test (the ndchat repository has a working example of each for its chat server):
+The three kinds of test (`XmsgEchoProgramTests` in `RetroIO.Protocols.Xmsg.Plugins/tests` has the last two for the
+echo program, and the ndchat repository has all three for its chat server):
 
 1. **Logic only.** Give your server a local `XmsgKernel` and an `XroutDirectory`. No sockets, runs in milliseconds.
 2. **Over the real connection, in memory.** Start a `PluginServerHost` behind an in-memory gRPC

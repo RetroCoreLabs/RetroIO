@@ -4,6 +4,8 @@
   href: programs-guide.md
 - name: Protocol reference
   href: protocol-reference.md
+- name: Programs in any language
+  href: other-languages.md
 - name: Logging
   href: logging.md
 - name: Versioning and extending

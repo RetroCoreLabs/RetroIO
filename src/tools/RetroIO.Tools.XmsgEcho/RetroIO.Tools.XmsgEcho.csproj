@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    xmsg-echo: the smallest XMSG server (XECHO) and client (XPING), run as programs plugged into RetroServer's
+    XMSG node over its program port (gRPC + protobuf, xmsg_plugin.proto). The same spec as the PLANC XECHO/XPING
+    in the ndchat repository (src/tests/README.md), so a run here can be compared line for line with one on a
+    SINTRAN machine.
+  -->
+  <PropertyGroup>
+    <AssemblyName>xmsg-echo</AssemblyName>
+    <RootNamespace>RetroIO.Tools.XmsgEcho</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Plugins.Client\src\RetroIO.Protocols.Xmsg.Plugins.Client.csproj" />
+  </ItemGroup>
+
+</Project>

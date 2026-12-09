@@ -10,6 +10,7 @@ that uses such a server. Written for developers.
 | This page | What an XMSG program is, why you would write one, and how the parts fit together |
 | [Building programs](programs-guide.md) | A server and a client step by step, the settings on both sides, the token, how to test |
 | [Protocol reference](protocol-reference.md) | Every message on the connection, field by field, and every number a program needs |
+| [Programs in any language](other-languages.md) | Where the `.proto` file is, making code from it for Python, Go, Java, C++ and others, and a whole Python client |
 | [Logging](logging.md) | Sending log lines to RetroServer, choosing what is kept, and reading them back |
 | [Versioning and extending](versioning.md) | How the connection changes without breaking programs, and how to add a message |
 
@@ -95,10 +96,12 @@ sequenceDiagram
 |---|---|
 | The connection's definition | `RetroIO.Protocols.Xmsg.Plugins.Contracts/src/xmsg_plugin.proto` (also inside the NuGet package, under `proto/`) |
 | The C# library | `RetroIO.Protocols.Xmsg.Plugins.Client` |
-| A complete program built this way | the chat server and client in the ndchat repository, a separate product |
+| A complete program built this way | the echo program `xmsg-echo` in `tools/RetroIO.Tools.XmsgEcho` (server XECHO, client XPING); the chat server and client in the ndchat repository, a separate product |
+| The same client in Python, no RetroIO code | [`examples/python/xping.py`](examples/python/xping.py) |
 | RetroServer with its XMSG node switched on | `xmsgnode-config.json` in RetroServer's data folder |
 
 **Other languages.** The connection is gRPC over HTTP/2, defined by the `.proto` file. gRPC has official libraries
 for C++, Python, Go, Java, Rust and more: run that language's protobuf tool on the file and you have the messages and
 the call. **Plain C has no official gRPC library**; use C++, or a third-party C library at your own risk. The
-[protocol reference](protocol-reference.md) lists every number you would otherwise have to dig out of the C# code.
+[protocol reference](protocol-reference.md) lists every number you would otherwise have to dig out of the C# code. The
+steps for each language: [programs in any language](other-languages.md).

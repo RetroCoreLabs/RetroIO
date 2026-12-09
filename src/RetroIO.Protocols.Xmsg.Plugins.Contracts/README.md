@@ -39,4 +39,6 @@ A letter arrives with its XSLET header first, as XROUT hands it to a SINTRAN tas
 
 - `RetroIO.Protocols.Xmsg.Plugins`: the node's side.
 - `RetroIO.Protocols.Xmsg.Plugins.Client`: the C# plug-in side.
+- Making the code for Python, Go, Java, C++ and others, and a whole Python client: `docfx/xmsg/other-languages.md`.
+- A complete program in C#: the echo program, `tools/RetroIO.Tools.XmsgEcho`.
 - The design: `docs/XMSG-PLUGIN-SERVERS.md` in the RetroServer repository.
