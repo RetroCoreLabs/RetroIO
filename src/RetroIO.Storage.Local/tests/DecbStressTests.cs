@@ -125,6 +125,11 @@ namespace RetroIO.Storage.Local.Tests
         private readonly List<ModelFile?> _slots = new List<ModelFile?>(DirectoryEntries);
         private readonly long[] _memory;
 
+        // What the file system and its device hold after each round (StressMemory.Reachable), and the image bytes the device holds at that
+        // moment. The leak check decides on these; _memory is the whole process heap and is only reported.
+        private readonly HeldGraph[] _graph;
+        private readonly long[] _held;
+
         // What StressMemory.WaitForTestHostWarmUp said before the first measurement, for the report.
         private string _hostWarmUp = string.Empty;
         private readonly string[] _names;
@@ -138,6 +143,9 @@ namespace RetroIO.Storage.Local.Tests
         private string _imagePath = string.Empty;
         private byte[] _initial = Array.Empty<byte>();
         private GenericBlockDevice? _device;
+
+        // Size of one page of the image in BlockDeviceBase, which holds and counts the image in whole pages (see HeldBytes).
+        private const int BlockDevicePageSize = 4096;
         private CountingBlockDevice? _counter;
         private DecbFileSystem? _fs;
         private int _call;
@@ -178,6 +186,8 @@ namespace RetroIO.Storage.Local.Tests
             _random = new Random(seed);
             _timings = new StressTimings(KindNames, rounds * (callsPerRound + 200), rounds);
             _memory = new long[rounds];
+            _graph = new HeldGraph[rounds];
+            _held = new long[rounds];
 
             // The probe data and the ballast that brings the disk to the probe's fill levels, made once so the probes allocate nothing.
             int[] sizes = { 0, 1, 256, 2305, 5000, 9000 };
@@ -496,6 +506,9 @@ namespace RetroIO.Storage.Local.Tests
                 }
 
                 _memory[_round] = StressMemory.Retained();
+                _held[_round] = _device!.HeldBytes;
+                _graph[_round] = StressMemory.Reachable(new object?[] { _fs, _device },
+                    new System.Reflection.Assembly[] { typeof(DecbFileSystem).Assembly, typeof(GenericBlockDevice).Assembly });
             }
 
             _device!.Dispose();
@@ -1149,12 +1162,20 @@ namespace RetroIO.Storage.Local.Tests
             }
 
             report.AppendLine();
+            report.Append("  objects / data bytes / image bytes the file system and its device held after each round:");
+            for (int i = 0; i < _rounds; i++)
+            {
+                report.Append(' ').Append(_graph[i].Objects).Append('/').Append(_graph[i].DataBytes).Append('/').Append(_held[i]);
+            }
+
+            report.AppendLine();
             report.Append("  before the first measurement: ").Append(_hostWarmUp).AppendLine();
             _timings.Describe(report, _rounds);
             _timings.DescribeProbes(report);
             TestContext.Out.WriteLine(report.ToString());
 
-            StressChecks.RequireNoLeak(_memory, report.ToString());
+            // The whole-heap figures are reported only: they count the test host, NUnit and the runtime too (see StressMemory.Reachable).
+            StressChecks.RequireNothingMoreHeld(_graph, _held, BlockDevicePageSize, report.ToString());
             StressChecks.RequireNoSlowdown(_timings, report.ToString());
         }
     }

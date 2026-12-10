@@ -178,6 +178,10 @@ namespace RetroIO.Storage.Local.Tests
         private readonly StressTimings _timings;
         private readonly long[] _memory;
 
+        // What the file system, its device and the statics of their assemblies hold after each round (StressMemory.Reachable). The leak check
+        // decides on these; _memory is the whole process heap and is only reported.
+        private readonly HeldGraph[] _graph;
+
         // What StressMemory.WaitForTestHostWarmUp said before the first measurement, for the report.
         private string _hostWarmUp = string.Empty;
         private readonly StringBuilder _notes = new StringBuilder();
@@ -249,6 +253,7 @@ namespace RetroIO.Storage.Local.Tests
             _random = new Random(seed);
             _timings = new StressTimings(KindNames, rounds * (callsPerRound + 400), rounds);
             _memory = new long[rounds];
+            _graph = new HeldGraph[rounds];
             _held = new long[rounds];
 
             // The probe data, made once so the probes allocate nothing. At most about 110 sectors are in use at once during a probe pass,
@@ -1305,6 +1310,8 @@ namespace RetroIO.Storage.Local.Tests
 
                 _held[_round] = _device!.HeldBytes;
                 _memory[_round] = StressMemory.Retained();
+                _graph[_round] = StressMemory.Reachable(new object?[] { _fs, _device, _file },
+                    new System.Reflection.Assembly[] { typeof(Os9RbfFileSystem).Assembly, typeof(GenericBlockDevice).Assembly });
             }
 
             _device!.Dispose();
@@ -2433,6 +2440,13 @@ namespace RetroIO.Storage.Local.Tests
             }
 
             report.AppendLine();
+            report.Append("  objects / data bytes the file system and its device held after each round:");
+            for (int i = 0; i < _rounds; i++)
+            {
+                report.Append(' ').Append(_graph[i].Objects).Append('/').Append(_graph[i].DataBytes);
+            }
+
+            report.AppendLine();
             report.Append("  before the first measurement: ").Append(_hostWarmUp).AppendLine();
             report.Append("  image bytes the device held after each round:");
             for (int i = 0; i < _rounds; i++)
@@ -2457,7 +2471,17 @@ namespace RetroIO.Storage.Local.Tests
                 besidesImage[i] = _memory[i] - ((_held[i] / DevicePageSize) * pageCost);
             }
 
-            StressChecks.RequireNoLeak(besidesImage, report.ToString());
+            // The whole-heap figures above (besidesImage) are reported only. They count the test host, NUnit and the runtime as well, which keep
+            // objects from other threads at times the test does not choose: on the GitHub runner they rose twice in one run while the file
+            // system held exactly the same (run 48426908755). The check decides on what the file system and its device hold.
+            report.Append("  whole heap besides the image pages, each round (reported only):");
+            for (int i = 0; i < _rounds; i++)
+            {
+                report.Append(' ').Append(besidesImage[i]);
+            }
+
+            report.AppendLine();
+            StressChecks.RequireNothingMoreHeld(_graph, _held, DevicePageSize, report.ToString());
             StressChecks.RequireNoSlowdown(_timings, report.ToString());
         }
     }

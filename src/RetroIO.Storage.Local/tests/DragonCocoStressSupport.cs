@@ -621,6 +621,46 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         /// <summary>
+        /// Fails when the file system and its device hold more after a later round than after the first one, the image pages taken off.
+        /// </summary>
+        /// <remarks>
+        /// Every round ends with every file deleted, so the volume is empty again and the file system has nothing it needs to keep that it
+        /// did not keep after round 1 (round 1 already used every call and a remount). Measured 2026-12-10 (Release, .NET 10, Windows 11) on
+        /// all ten OS-9 variants of the 500-call run: the count is the same in every round to the object and the byte. So any change at all
+        /// fails: one object kept per call is several hundred a round, and even one is something the file system kept that it should not.
+        /// The image pages the device holds are taken off exactly: each is one 4096-byte array (BlockDeviceBase), and a page is added the
+        /// first time the run writes somewhere new, which is the disk and not memory kept.
+        /// </remarks>
+        /// <param name="graph">
+        /// What <see cref="StressMemory.Reachable"/> found after each round.
+        /// </param>
+        /// <param name="heldImageBytes">
+        /// <see cref="BlockDeviceBase.HeldBytes"/> after each round, measured at the same moment.
+        /// </param>
+        /// <param name="pageSize">
+        /// The size of one held page of the image.
+        /// </param>
+        /// <param name="report">
+        /// The run report, added to the failure message.
+        /// </param>
+        public static void RequireNothingMoreHeld(HeldGraph[] graph, long[] heldImageBytes, int pageSize, string report)
+        {
+            long firstObjects = graph[0].Objects - (heldImageBytes[0] / pageSize);
+            long firstBytes = graph[0].DataBytes - heldImageBytes[0];
+            for (int i = 1; i < graph.Length; i++)
+            {
+                long objects = graph[i].Objects - (heldImageBytes[i] / pageSize);
+                long bytes = graph[i].DataBytes - heldImageBytes[i];
+                NUnit.Framework.Assert.That(objects, NUnit.Framework.Is.EqualTo(firstObjects),
+                    "after round " + (i + 1) + " the file system and its device hold " + objects + " objects besides the image pages, after round 1 "
+                    + firstObjects + "\n" + report);
+                NUnit.Framework.Assert.That(bytes, NUnit.Framework.Is.EqualTo(firstBytes),
+                    "after round " + (i + 1) + " the file system and its device hold " + bytes + " data bytes besides the image pages, after round 1 "
+                    + firstBytes + "\n" + report);
+            }
+        }
+
+        /// <summary>
         /// Fails when the fixed probe of any later round, at any fill level, read and wrote more than <see cref="BlockFactor"/> times as many
         /// blocks as in round 1. The probe times are in the report only (see <see cref="StressTimings.ProbeGrowth"/>).
         /// </summary>
@@ -806,6 +846,17 @@ namespace RetroIO.Storage.Local.Tests
     }
 
     /// <summary>
+    /// What <see cref="StressMemory.Reachable"/> found: objects and data bytes the code under test holds.
+    /// </summary>
+    /// <param name="Objects">
+    /// The number of objects reachable.
+    /// </param>
+    /// <param name="DataBytes">
+    /// The bytes of data in the reachable arrays and strings.
+    /// </param>
+    internal readonly record struct HeldGraph(long Objects, long DataBytes);
+
+    /// <summary>
     /// Memory and file handle checks shared by the stress tests.
     /// </summary>
     internal static class StressMemory
@@ -822,6 +873,265 @@ namespace RetroIO.Storage.Local.Tests
             GC.WaitForPendingFinalizers();
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, true);
             return GC.GetTotalMemory(true);
+        }
+
+        /// <summary>
+        /// Counts what the code under test holds: every object reachable from the given roots and from the static fields of the types in the
+        /// given assemblies, walked field by field after a full collection.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <see cref="Retained"/> counts every live object in the process. The test host, NUnit and the runtime keep objects too, from other
+        /// threads and at times the test does not choose, so a rise in that number is not proof that the file system kept something. On the
+        /// GitHub runner (run 48426908755, 2026-12-09) the whole heap rose by 23,280 and 29,464 bytes in two rounds of the OS-9 CoCo 40-track
+        /// run while the image pages the device held stayed at 184,320 bytes, and the same seed passed locally. This walk sees only what the
+        /// file system, its device and the static state of their assemblies keep, which is what the leak check is for.
+        /// </para>
+        /// <para>
+        /// The sizes are exact counts, not heap bytes: the number of objects, and the bytes of data in arrays and strings (element count times
+        /// element size). The runtime's object headers and padding are not counted, because .NET has no public way to read them.
+        /// </para>
+        /// </remarks>
+        /// <param name="roots">
+        /// The objects under test, for example the file system and its block device. Null entries are skipped.
+        /// </param>
+        /// <param name="staticAssemblies">
+        /// Assemblies whose static fields are walked too, so a static cache that grows is seen.
+        /// </param>
+        /// <returns>
+        /// The objects and data bytes reachable.
+        /// </returns>
+        public static HeldGraph Reachable(object?[] roots, System.Reflection.Assembly[] staticAssemblies)
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, true, true);
+
+            System.Collections.Generic.HashSet<object> seen = new System.Collections.Generic.HashSet<object>(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            System.Collections.Generic.Stack<object> pending = new System.Collections.Generic.Stack<object>();
+
+            // The walk's own field cache grows as it meets new types; marked as seen so the walk does not count itself.
+            seen.Add(FieldCache);
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i] != null)
+                {
+                    pending.Push(roots[i]!);
+                }
+            }
+
+            System.Reflection.BindingFlags staticFlags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            for (int a = 0; a < staticAssemblies.Length; a++)
+            {
+                Type[] types = staticAssemblies[a].GetTypes();
+                for (int t = 0; t < types.Length; t++)
+                {
+                    // A generic type definition has no statics of its own to read; its closed forms are reached through objects.
+                    if (types[t].ContainsGenericParameters)
+                    {
+                        continue;
+                    }
+
+                    System.Reflection.FieldInfo[] fields = types[t].GetFields(staticFlags);
+                    for (int f = 0; f < fields.Length; f++)
+                    {
+                        if (fields[f].IsLiteral || fields[f].FieldType.IsPointer)
+                        {
+                            continue;
+                        }
+
+                        object? value = fields[f].GetValue(null);
+                        if (value != null)
+                        {
+                            pending.Push(value);
+                        }
+                    }
+                }
+            }
+
+            long objects = 0;
+            long dataBytes = 0;
+            while (pending.Count > 0)
+            {
+                object item = pending.Pop();
+                Type type = item.GetType();
+                if (Skipped(type) || !seen.Add(item))
+                {
+                    continue;
+                }
+
+                objects++;
+                if (item is string text)
+                {
+                    dataBytes += text.Length * 2L;
+                    continue;
+                }
+
+                if (item is Array array)
+                {
+                    Type element = type.GetElementType()!;
+                    if (element.IsPrimitive || element.IsEnum)
+                    {
+                        dataBytes += Buffer.ByteLength(array);
+                        continue;
+                    }
+
+                    if (element.IsPointer)
+                    {
+                        continue;
+                    }
+
+                    dataBytes += array.LongLength * (element.IsValueType ? ValueSize(element) : IntPtr.Size);
+                    if (!WalkElements(element))
+                    {
+                        continue;
+                    }
+
+                    // Arrays of references, and of structs that carry references (a Dictionary's entries), are walked element by element.
+                    System.Collections.IEnumerator elements = array.GetEnumerator();
+                    while (elements.MoveNext())
+                    {
+                        PushFields(elements.Current, pending);
+                    }
+
+                    continue;
+                }
+
+                PushFields(item, pending, true);
+            }
+
+            return new HeldGraph(objects, dataBytes);
+        }
+
+        /// <summary>
+        /// Pushes the references an object or a boxed struct holds.
+        /// </summary>
+        /// <param name="item">
+        /// The object, a boxed struct, or null.
+        /// </param>
+        /// <param name="pending">
+        /// The walk's list of objects still to visit.
+        /// </param>
+        /// <param name="isObject">
+        /// True when <paramref name="item"/> was already counted as an object, so its own fields are read; false for an array element, which
+        /// is pushed as an object when it is a reference and read in place when it is a struct.
+        /// </param>
+        private static void PushFields(object? item, System.Collections.Generic.Stack<object> pending, bool isObject = false)
+        {
+            if (item == null)
+            {
+                return;
+            }
+
+            Type type = item.GetType();
+            if (!isObject && !type.IsValueType)
+            {
+                pending.Push(item);
+                return;
+            }
+
+            if (type.IsPrimitive || type.IsEnum)
+            {
+                return;
+            }
+
+            System.Reflection.FieldInfo[] fields = InstanceFields(type);
+            for (int f = 0; f < fields.Length; f++)
+            {
+                Type fieldType = fields[f].FieldType;
+                if (fieldType.IsPrimitive || fieldType.IsEnum || fieldType.IsPointer || fieldType.IsByRefLike)
+                {
+                    continue;
+                }
+
+                object? value = fields[f].GetValue(item);
+                if (value == null)
+                {
+                    continue;
+                }
+
+                if (fieldType.IsValueType)
+                {
+                    // A struct field lives inside its owner: read its fields in place, do not count it as an object.
+                    PushFields(value, pending);
+                }
+                else
+                {
+                    pending.Push(value);
+                }
+            }
+        }
+
+        // Instance fields of a type and all its base types, kept per type because the walk asks for the same few types many times.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.FieldInfo[]> FieldCache =
+            new System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.FieldInfo[]>();
+
+        private static System.Reflection.FieldInfo[] InstanceFields(Type type)
+        {
+            if (FieldCache.TryGetValue(type, out System.Reflection.FieldInfo[]? cached))
+            {
+                return cached;
+            }
+
+            System.Collections.Generic.List<System.Reflection.FieldInfo> all = new System.Collections.Generic.List<System.Reflection.FieldInfo>();
+            System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            for (Type? t = type; t != null; t = t.BaseType)
+            {
+                all.AddRange(t.GetFields(flags));
+            }
+
+            System.Reflection.FieldInfo[] result = all.ToArray();
+            FieldCache[type] = result;
+            return result;
+        }
+
+        // Reflection objects are the runtime's, shared by the whole process, and not something the code under test allocates per call.
+        private static bool Skipped(Type type)
+        {
+            return typeof(System.Reflection.MemberInfo).IsAssignableFrom(type)
+                || typeof(System.Reflection.Assembly).IsAssignableFrom(type)
+                || typeof(System.Reflection.Module).IsAssignableFrom(type)
+                || type.IsPointer;
+        }
+
+        // A struct element needs a walk only when the struct can hold a reference.
+        private static bool WalkElements(Type element)
+        {
+            if (!element.IsValueType)
+            {
+                return true;
+            }
+
+            return HoldsReference(element);
+        }
+
+        private static bool HoldsReference(Type valueType)
+        {
+            System.Reflection.FieldInfo[] fields = InstanceFields(valueType);
+            for (int f = 0; f < fields.Length; f++)
+            {
+                Type fieldType = fields[f].FieldType;
+                if (!fieldType.IsValueType)
+                {
+                    return true;
+                }
+
+                if (!fieldType.IsPrimitive && !fieldType.IsEnum && !fieldType.IsPointer && HoldsReference(fieldType))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The size of a struct as the runtime lays it out in an array: Unsafe.SizeOf<T>, called through reflection for a type known only at run time.
+        private static long ValueSize(Type valueType)
+        {
+            System.Reflection.MethodInfo sizeOf = typeof(System.Runtime.CompilerServices.Unsafe).GetMethod("SizeOf")!.MakeGenericMethod(valueType);
+            return (int)sizeOf.Invoke(null, null)!;
         }
 
         /// <summary>
