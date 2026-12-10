@@ -571,19 +571,6 @@ namespace RetroIO.Storage.Local.Tests
         public const long RoundGrowthBytes = 16 * 1024;
 
         /// <summary>
-        /// Most rounds that may show growth. Measured: one DECB run held 303 kB more from one round on and then stayed flat for the next ten
-        /// rounds (to within 56 bytes); that is a one-time step outside the file system (the runtime keeping something once), not a leak,
-        /// which grows in every round. So one step is allowed and a second one fails.
-        /// </summary>
-        public const int AllowedGrowthRounds = 1;
-
-        /// <summary>
-        /// Most the retained memory may rise over the whole run, even in one step. Four DECB disk images (161 kB each) is more than any
-        /// one-time step seen, and a leaked copy of the image every round passes it within the five rounds of the default run.
-        /// </summary>
-        public const long TotalGrowthBytes = 640 * 1024;
-
-        /// <summary>
         /// How many times more blocks a later probe may read and write than the probe of round 1. The count does not depend on the clock, so
         /// it is the same on every machine. It may still rise a little because directories keep the slots they ever had (DECB keeps deleted
         /// entries up to the end marker, OS-9 never shrinks a directory), and a lookup reads the directory up to that point. Measured
@@ -593,40 +580,13 @@ namespace RetroIO.Storage.Local.Tests
         public const double BlockFactor = 1.25;
 
         /// <summary>
-        /// Fails when the retained memory rose by more than <see cref="RoundGrowthBytes"/> in more than <see cref="AllowedGrowthRounds"/> rounds,
-        /// or by more than <see cref="TotalGrowthBytes"/> over the run.
-        /// </summary>
-        /// <param name="memory">
-        /// Retained bytes after each round, each taken with the model empty.
-        /// </param>
-        /// <param name="report">
-        /// The run report, added to the failure message.
-        /// </param>
-        public static void RequireNoLeak(long[] memory, string report)
-        {
-            int growthRounds = 0;
-            for (int i = 1; i < memory.Length; i++)
-            {
-                if (memory[i] - memory[i - 1] > RoundGrowthBytes)
-                {
-                    growthRounds++;
-                }
-            }
-
-            NUnit.Framework.Assert.That(growthRounds, NUnit.Framework.Is.LessThanOrEqualTo(AllowedGrowthRounds),
-                "the memory held after a round rose by more than " + RoundGrowthBytes + " bytes in " + growthRounds + " rounds\n" + report);
-            long growth = memory[memory.Length - 1] - memory[0];
-            NUnit.Framework.Assert.That(growth, NUnit.Framework.Is.LessThanOrEqualTo(TotalGrowthBytes),
-                "memory held after the last round is " + growth + " bytes more than after the first round\n" + report);
-        }
-
-        /// <summary>
         /// Fails when the file system and its device hold more after a later round than after the first one, the image pages taken off.
         /// </summary>
         /// <remarks>
         /// Every round ends with every file deleted, so the volume is empty again and the file system has nothing it needs to keep that it
         /// did not keep after round 1 (round 1 already used every call and a remount). Measured 2026-12-10 (Release, .NET 10, Windows 11) on
-        /// all ten OS-9 variants of the 500-call run: the count is the same in every round to the object and the byte. So any change at all
+        /// all ten OS-9 variants of the 500-call run: the count is the same in every round to the object and the byte (and on all 21 variants
+        /// of the DragonStressTests 500-operation run, measured the same day, with every file deleted after each fill). So any change at all
         /// fails: one object kept per call is several hundred a round, and even one is something the file system kept that it should not.
         /// The image pages the device holds are taken off exactly: each is one 4096-byte array (BlockDeviceBase), and a page is added the
         /// first time the run writes somewhere new, which is the disk and not memory kept.

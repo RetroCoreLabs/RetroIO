@@ -36,7 +36,9 @@ namespace RetroIO.Storage.Local.Tests
     /// Then every file is deleted and the free space must be what it was at the start (OS-9: less the sectors the root directory grew by, because
     /// RBF never shortens a directory file). The image file must then open exclusively after the driver is disposed.
     /// <para><b>Memory and speed</b></para>
-    /// Memory is compared with GC.GetTotalMemory(true) after 20 percent of the operations and at the end. Speed is compared inside one run: a
+    /// Memory: after the random operations the disk is filled and emptied three times, and each time everything the driver, its file system
+    /// and its device hold is counted exactly (StressMemory.Reachable, the image pages taken off); the count must be the same every time.
+    /// GC.GetTotalMemory(true) after 20 percent of the operations and at the end is printed for information only. Speed is compared inside one run: a
     /// probe (write, read and delete of an 8 KB file, 5 times, in three passes) runs every 50 operations, and after the last operation the disk
     /// is brought to the fill level of the earliest of those probes (files deleted or added, each checked) and the final probe runs there and is
     /// compared with that earliest one. Every variant makes that comparison; none can skip it. What is compared
@@ -1370,7 +1372,7 @@ namespace RetroIO.Storage.Local.Tests
             // Managed memory in use after a full collection, less the bytes the model itself holds (they change with the random sizes) and
             // less the pages of the image the block device holds. A page of zeros is not held until something is written to it, so the
             // device holds more each time the run writes somewhere new, up to the whole disk: those pages are the disk, not memory the file
-            // system kept (Os9RbfStressTests takes them off the same way).
+            // system kept (Os9RbfStressTests takes them off the same way). Printed in the run report only; the leak check uses Held.
             private long MemoryWithoutModel()
             {
                 long model = 0;
@@ -1384,6 +1386,17 @@ namespace RetroIO.Storage.Local.Tests
                 BlockDeviceBase device = (BlockDeviceBase)PrivateField(holder, "_blockDevice");
                 long pages = (device.HeldBytes / DevicePageSize) * StressMemory.ArrayCost(DevicePageSize);
                 return GC.GetTotalMemory(true) - model - pages;
+            }
+
+            // What the driver, its file system, its block device, the counting device and the statics of their assembly hold
+            // (StressMemory.Reachable), and the image bytes the block device holds at the same moment. The leak check decides on these.
+            private HeldGraph Held(out long heldImageBytes)
+            {
+                object holder = _driver is DragonDmkDriver ? PrivateField(_driver, "_inner") : _driver;
+                BlockDeviceBase device = (BlockDeviceBase)PrivateField(holder, "_blockDevice");
+                heldImageBytes = device.HeldBytes;
+                return StressMemory.Reachable(new object?[] { _driver, _counter },
+                    new Assembly[] { typeof(DragonDskDriver).Assembly, typeof(BlockDeviceBase).Assembly });
             }
 
             // ---- speed probe: write, read and delete an 8 KB file, five times, in three passes
@@ -1671,23 +1684,6 @@ namespace RetroIO.Storage.Local.Tests
                     Assert.That(blockRatio, Is.LessThanOrEqualTo(MaxProbeBlockRatio), "the probe read and wrote " + blockRatio.ToString("F3")
                         + " times as many blocks at the end as at op " + first[0] + " at about the same fill level: " + probeText + " (" + Where() + ")");
 
-                    // A leak shows as growth in nearly every interval. Measured on all variants (500 operations, 10 samples, model bytes taken off): most
-                    // intervals change by 0 to 2 KB, and now and then ONE interval jumps up once by 12 to 410 KB and stays there (a buffer or cache that is
-                    // allocated once; it differs from run to run with the same seed, so it is not a per-operation leak). A leak that keeps one object of 100
-                    // bytes per operation grows 5 KB per interval in all of them. So: more than 6 of the 9 intervals growing by more than 512 bytes, and
-                    // more than 32 KB in all, fails. A single big jump alone does not.
-                    int growing = 0;
-                    for (int i = 1; i < memorySamples.Count; i++)
-                    {
-                        if (memorySamples[i] - memorySamples[i - 1] > 512)
-                        {
-                            growing++;
-                        }
-                    }
-
-                    bool leak = growing > 6 && memoryEnd - memoryAtMark > 32 * 1024;
-                    Assert.That(leak, Is.False, "managed memory keeps growing: " + growing + " of " + (memorySamples.Count - 1) + " intervals grew, from " + memoryAtMark + " to " + memoryEnd + " bytes (" + Where() + ")");
-
                     if (_v.Kind == Kind.DragonDos)
                     {
                         Assert.That(_filesOverFour, Is.GreaterThan(0), "no file ever had more than four extents, so no continuation entry was exercised (" + Where() + ")");
@@ -1699,8 +1695,35 @@ namespace RetroIO.Storage.Local.Tests
                         TestContext.Out.WriteLine(seenAtEnd);
                     }
 
-                    FillTheDisk();
-                    DeleteEverything();
+                    // The leak check. The whole-heap figures printed above (memoryAtMark, memorySamples, memoryEnd) are reported only: they count
+                    // the test host, NUnit and the runtime too, which keep objects from other threads at times the test does not choose (see
+                    // StressMemory.Reachable). What decides is what the driver, its file system and its device hold, counted exactly, at points
+                    // where the disk is in the same state: every file of the test deleted. The first such point is after the random operations,
+                    // so every call (create, overwrite, delete, rename, the probe, a write that fails on a full disk) has been used once before
+                    // it. Each later round fills the disk again and deletes everything again, and must leave exactly the same held.
+                    HeldGraph[] graph = new HeldGraph[EmptyRounds];
+                    long[] heldImage = new long[EmptyRounds];
+                    for (int round = 0; round < EmptyRounds; round++)
+                    {
+                        FillTheDisk();
+                        DeleteEverything();
+                        graph[round] = Held(out heldImage[round]);
+                    }
+
+                    string heldText = _v.Name + ": objects / data bytes the driver, its file system and its device held with every file deleted, each round:";
+                    for (int i = 0; i < EmptyRounds; i++)
+                    {
+                        heldText += " " + graph[i].Objects + "/" + graph[i].DataBytes;
+                    }
+
+                    heldText += "; image bytes the device held:";
+                    for (int i = 0; i < EmptyRounds; i++)
+                    {
+                        heldText += " " + heldImage[i];
+                    }
+
+                    TestContext.Out.WriteLine(heldText);
+                    StressChecks.RequireNothingMoreHeld(graph, heldImage, DevicePageSize, heldText + " [" + Where() + "]");
 
                     Close();
                     using (FileStream exclusive = new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -1745,6 +1768,9 @@ namespace RetroIO.Storage.Local.Tests
             // write added to ReadFile of DragonDosFileSystem, DecbFileSystem and Os9RbfFileSystem at once, all 21 variants failed, at 1.685 to
             // 4.224 (the lowest is FEdit SS40, whose earliest probe is at op 250 because the disk is too full for one before that).
             private const double MaxProbeBlockRatio = StressChecks.BlockFactor;
+
+            // Rounds of fill the disk, delete everything, at the end of a run; what is held is measured after each and must not change.
+            private const int EmptyRounds = 3;
 
             private void FillTheDisk()
             {
