@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using System.Threading;
 using RetroIO.Storage.Compression;
 
 namespace RetroIO.Storage.Ckd
@@ -105,6 +106,12 @@ namespace RetroIO.Storage.Ckd
 
         /// <summary>File offset of the L1 table in a compressed image.</summary>
         public const int L1Offset = 1024;
+
+        /// <summary>How long <see cref="Open"/> keeps trying when another program has the file open, in milliseconds.</summary>
+        public const int InUseWaitMilliseconds = 2000;
+
+        /// <summary>The pause between two tries of an open that found the file in use, in milliseconds.</summary>
+        private const int InUseRetryMilliseconds = 20;
 
         private const int L2Entries = 256;
         private const int L2EntrySize = 8;
@@ -226,9 +233,7 @@ namespace RetroIO.Storage.Ckd
         public static CkdImage Open(string path, bool writable = false)
         {
             ArgumentNullException.ThrowIfNull(path);
-            FileStream file = writable
-                ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
-                : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            FileStream file = OpenFile(path, writable);
             try
             {
                 return OpenStream(path, file, writable);
@@ -457,6 +462,45 @@ namespace RetroIO.Storage.Ckd
                 _dirty = false;
             }
             _file.Flush();
+        }
+
+        /// <summary>
+        /// Open the image file. When Windows says another program has the file open (a sharing or
+        /// lock violation), the open is tried again for up to <see cref="InUseWaitMilliseconds"/>
+        /// before the error is passed on unchanged. A file just written - a new image from
+        /// <see cref="Create"/>, a copy, a download - is often opened for a moment by the virus
+        /// scanner or the search indexer right after it is closed; a writable open asks for no
+        /// sharing, so it failed during that moment (seen in the S/370 tests on 2026-12-10, which
+        /// create a disk image and open it a millisecond later).
+        /// </summary>
+        /// <param name="path">Image file.</param>
+        /// <param name="writable">True for read/write without sharing, false for read with read sharing.</param>
+        /// <returns>The open file.</returns>
+        private static FileStream OpenFile(string path, bool writable)
+        {
+            long deadline = Environment.TickCount64 + InUseWaitMilliseconds;
+            while (true)
+            {
+                try
+                {
+                    return writable
+                        ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                        : new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                }
+                catch (IOException e) when (IsInUse(e) && Environment.TickCount64 < deadline)
+                {
+                    Thread.Sleep(InUseRetryMilliseconds);
+                }
+            }
+        }
+
+        /// <summary>True when the error is Windows' ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33): another program has the file open.</summary>
+        /// <param name="e">The error.</param>
+        /// <returns>True for a file in use.</returns>
+        private static bool IsInUse(IOException e)
+        {
+            int code = e.HResult & 0xFFFF;
+            return code == 32 || code == 33;
         }
 
         /// <inheritdoc/>

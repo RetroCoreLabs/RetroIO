@@ -39,6 +39,45 @@ namespace RetroIO.Storage.Ckd.Tests
             }
         }
 
+        /// <summary>
+        /// A new image another program still has open (as a virus scanner does right after a file is
+        /// written) is opened writable once that program lets go, within the wait.
+        /// </summary>
+        [Test]
+        public void Open_WaitsForAnotherProgramToLetGoOfANewImage()
+        {
+            string path = Path.Combine(_folder, "held.3380");
+            using (CkdImage.Create(path, CkdDeviceTable.FindByName("3380"), CkdImageFormat.Plain, 3, CkdCompression.None, "TEST"))
+            {
+            }
+
+            FileStream holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using System.Threading.Timer release = new System.Threading.Timer(_ => holder.Dispose(), null, 300, System.Threading.Timeout.Infinite);
+            long started = Environment.TickCount64;
+            using CkdImage image = CkdImage.Open(path, writable: true);
+            long took = Environment.TickCount64 - started;
+            Assert.That(image.IsWritable, Is.True);
+            Assert.That(took, Is.GreaterThanOrEqualTo(250), "the open waited for the other program, it did not get in past its handle");
+            Assert.That(took, Is.LessThan(CkdImage.InUseWaitMilliseconds), "the open came as soon as the file was free");
+        }
+
+        /// <summary>An image held open for longer than the wait still fails with Windows' own file-in-use error.</summary>
+        [Test]
+        public void Open_GivesTheFileInUseErrorWhenTheImageStaysHeld()
+        {
+            string path = Path.Combine(_folder, "kept.3380");
+            using (CkdImage.Create(path, CkdDeviceTable.FindByName("3380"), CkdImageFormat.Plain, 3, CkdCompression.None, "TEST"))
+            {
+            }
+
+            using FileStream holder = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            long started = Environment.TickCount64;
+            IOException? error = Assert.Throws<IOException>(() => CkdImage.Open(path, writable: true));
+            long took = Environment.TickCount64 - started;
+            Assert.That(error!.HResult & 0xFFFF, Is.EqualTo(32), error.Message);
+            Assert.That(took, Is.GreaterThanOrEqualTo(CkdImage.InUseWaitMilliseconds - 50));
+        }
+
         /// <summary>Image track slot sizes: the 3390, 3380 and 3350 values are the ones the real TK5 volume headers carry.</summary>
         [Test]
         public void ImageTrackSize_MatchesRealVolumeHeaders()
