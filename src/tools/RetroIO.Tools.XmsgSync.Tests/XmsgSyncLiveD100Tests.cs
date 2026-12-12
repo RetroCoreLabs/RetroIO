@@ -286,8 +286,11 @@ namespace RetroIO.Tools.XmsgSync.Tests
         /// </summary>
         /// <remarks>
         /// The user is <c>RETROIO_D100_BATCH_USER</c>, or RONNY (no password on the copy). The job is
-        /// <c>@ENTER user,,,1</c>, <c>@TIME</c> and two ESCs (the Batch Guide's job file). What the job printed goes
-        /// to D100's console or the output file; the test pulls the output file back. MEASURED 2026-12-12: *XFTRA answered, the job never ran (BUGS.md).
+        /// <c>@ENTER user,password,,</c> (password from <c>RETROIO_D100_BATCH_PASSWORD</c>, empty when not set),
+        /// <c>@TIME</c> and two ESCs (the Batch Guide's job file). D100's <c>*XFTRA</c> hands the job to batch process
+        /// 2, which must be IDLE (type BATCH on the copy until LIST-BATCH-PROCESS shows it), and the output file must
+        /// exist. MEASURED 2026-12-13 on a copy: with both, the job ran and wrote 404 bytes into the output file;
+        /// without the output file D100's console printed BCH02 BATCH OUTPUT ERROR, file error 56.
         /// </remarks>
         /// <returns>
         /// The test.
@@ -321,7 +324,10 @@ namespace RetroIO.Tools.XmsgSync.Tests
                 string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
                 string job = "BJ" + stamp + ":BATC";
                 string local = Path.Combine(root, "job.batc");
-                File.WriteAllText(local, "@ENTER " + user + ",,,1\r@TIME\r\u001b\u001b");
+                // @ENTER user,password,, as the Batch Guide's sample job; the password comes from the environment
+                // only (empty for a user without one), never from a file.
+                string password = Environment.GetEnvironmentVariable("RETROIO_D100_BATCH_PASSWORD") ?? string.Empty;
+                File.WriteAllText(local, "@ENTER " + user + "," + password + ",,\r@TIME\r\u001b\u001b");
                 SyncSettings settings = new SyncSettings
                 {
                     Server = "http://127.0.0.1:" + programPort,
@@ -331,7 +337,15 @@ namespace RetroIO.Tools.XmsgSync.Tests
                 };
 
                 Assert.Equal(0, await RunAsync(settings, "push", local, "--as", job));
+
+                // The output file must already exist: MEASURED 2026-12-13, without it D100's console printed
+                // "ERROR 07 IN BCH02; BATCH OUTPUT ERROR", file error 56 NO SUCH FILE NAME, and the job wrote nothing.
+                // A push cannot make an empty file, so it is made holding one CR.
                 string output = "BO" + stamp + ":SYMB";
+                string seed = Path.Combine(root, "output-seed.symb");
+                File.WriteAllBytes(seed, new byte[] { 0x0D });
+                Assert.Equal(0, await RunAsync(settings, "push", seed, "--as", output));
+                _output.WriteLine("job " + job + ", output " + output);
                 Assert.Equal(0, await RunAsync(settings, "batch", job, "--out", output));
 
                 // The job ran when its output file is there: @TIME writes a line into it. Asked again until it
@@ -344,7 +358,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
                 }
 
                 Assert.Equal(0, pulled);
-                Assert.True(new FileInfo(back).Length > 0, "the batch output file is empty");
+                Assert.True(new FileInfo(back).Length > 1, "the batch output file holds nothing but its seed");
             }
             finally
             {
