@@ -561,8 +561,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// </summary>
     /// <remarks>
     /// The refusal is <see cref="FaStoreStatus.WrongAccess"/>, which the server reports with its
-    /// general refusal. What a real file server sends for a write-protected pack has not been
-    /// measured (BUGS.md), so no other code is made up for it.
+    /// general refusal, SINTRAN error 97 (TRANSFER ERROR). MEASURED 2026-12-12 on a private D100
+    /// copy: D100's own *FA-SERVER refused a create on a write-protected pack with the same 97 on
+    /// the open (test AReadOnlyPack_RefusesACreate_WithError97_AsD100DoesForAWriteProtectedPack).
+    /// The write protection there was RetroCore's SMD model (a read-only mount), not a real drive.
     /// </remarks>
     internal sealed class ReadOnlyFaFileStore : IFaFileStore
     {

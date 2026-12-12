@@ -276,6 +276,30 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Equal("dear ronny", File.ReadAllText(Path.Combine(_root, "Ronny", "LETTER.SYMB")));
         }
 
+        /// <summary>
+        /// A create on a read-only pack is refused on the open with SINTRAN error 97, TRANSFER ERROR, the number D100's
+        /// <c>*FA-SERVER</c> sent for a create on a write-protected pack.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-12 on a private D100 copy: the open of <c>"(RO-PACK:SYSTEM)RW211933:TXT"</c> for write was
+        /// answered <c>07F0 0002 8100 9081 9200 0592 0002 F200 01A2 0061 F200 FF</c>, selector 1 carrying 0x61.
+        /// </remarks>
+        [Fact]
+        public void AReadOnlyPack_RefusesACreate_WithError97_AsD100DoesForAWriteProtectedPack()
+        {
+            FaPackSet packs = new FaPackSet();
+            packs.Add(new FaPack("PACK-ONE", new FaUserFolders(_root), true, false));
+            XmsgServerHost host = BuildHost(packs);
+            host.Route(FaTestClient.BuildConnectLetter());
+            host.Route(FaTestClient.BuildReserve("SYSTEM"));
+
+            IReadOnlyList<XmsgFrame> open = host.Route(FaTestClient.BuildSessionFrame(
+                FaTestClient.BuildRequestEnvelope(FaOperation.OpenFile, 1, FaWriteRequests.OpenFile("\"(PACK-ONE:RONNY)NEW:SYMB\"", 'W')), 0x0002));
+
+            Assert.Contains("F20001A20061", Hex(open));
+            Assert.False(File.Exists(Path.Combine(_root, "Ronny", "NEW.SYMB")));
+        }
+
         [Fact]
         public void SecurityOn_LetsInOnlyUsersTheUserStoreKnows_SecurityOffLetsEveryoneIn()
         {

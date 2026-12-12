@@ -172,6 +172,27 @@ namespace RetroIO.Protocols.Xmsg.Tests
         }
 
         /// <summary>
+        /// Errors 73, 75 and 97, measured on a D100 copy through <c>*FA-SERVER</c>, are named in the file server's short
+        /// list with ND's words.
+        /// </summary>
+        /// <remarks>
+        /// Measured 2026-12-12 (copy block 20400, xmsg-sync's live tests), each the answer to the open request:
+        /// 73 (NOT READ ACCESS) to SYSTEM reading another user's file with public access NONE; 75 (NOT READ AND WRITE
+        /// ACCESS) to SYSTEM replacing the same file; 97 (TRANSFER ERROR) to a create on a write-protected pack, where
+        /// the terminal printed TRANSFER ERROR for the same create.
+        /// </remarks>
+        [Fact]
+        public void Errors73_75_97_AreNamedAsMeasured_InBothLists()
+        {
+            Assert.Equal("NOT READ ACCESS", SintranErrors.Describe(73));
+            Assert.Equal(" (Not read access)", Fa.FaSintranError.Describe(73));
+            Assert.Equal("NOT READ AND WRITE ACCESS", SintranErrors.Describe(75));
+            Assert.Equal(" (Not read and write access)", Fa.FaSintranError.Describe(75));
+            Assert.Equal("TRANSFER ERROR", SintranErrors.Describe(97));
+            Assert.Equal(" (Transfer error)", Fa.FaSintranError.Describe(97));
+        }
+
+        /// <summary>
         /// C7 (Ronny, 2026-12-12): a SINTRAN error the file server's short list has not seen on a machine used to show
         /// only its number. It now shows ND's words from NDIX's table, marked as not seen on a machine yet; a number the
         /// table has no words for says so.

@@ -79,6 +79,26 @@ namespace RetroIO.Protocols.Xmsg.Fa
                 case 63:
                     return " (Attempt to create too many files)";
 
+                // 111 octal. MEASURED 2026-12-12 on a private D100 copy: logged in as SYSTEM, a read
+                // through *FA-SERVER of another user's file whose public access is NONE was refused
+                // with it on the open. SYSTEM does not override the read right here, as at the
+                // terminal (NOT READ ACCESS).
+                case 73:
+                    return " (Not read access)";
+
+                // 113 octal. MEASURED 2026-12-12, the same copy and file: SYSTEM replacing it through
+                // *FA-SERVER was refused with it on the open.
+                case 75:
+                    return " (Not read and write access)";
+
+                // 141 octal. MEASURED 2026-12-12 on a private D100 copy: a create through *FA-SERVER
+                // on a pack entered and then write-protected (RetroCore's SMD model, a read-only
+                // mount) was refused with it on the open; the terminal printed TRANSFER ERROR for
+                // the same create. RetroIO's own file server sends the same number for a write to a
+                // read-only pack (FaServerStatus.StoreError, FaPackSet).
+                case 97:
+                    return " (Transfer error)";
+
                 // Ends a directory walk rather than reporting a fault.
                 case 197:
                     return " (End of directory)";

@@ -35,6 +35,9 @@ namespace RetroIO.Tools.XmsgSync.Tests
         private const string NamesVariable = "RETROIO_RUN_ON_D100";
         private const string PortVariable = "RETROIO_D100_HDLC_PORT";
         private static readonly int D100Port = int.TryParse(Environment.GetEnvironmentVariable(PortVariable), out int port) ? port : 10362;
+        private const int WriteProtectedRefusal = 97;
+        private const int NotReadAccessRefusal = 73;
+        private const int NotWriteAccessRefusal = 75;
         private readonly ITestOutputHelper _output;
 
         /// <summary>
@@ -223,6 +226,219 @@ namespace RetroIO.Tools.XmsgSync.Tests
             }
         }
 
+        /// <summary>
+        /// A create on a write-protected pack, through D100's <c>*FA-SERVER</c>, is refused with SINTRAN error
+        /// <see cref="WriteProtectedRefusal"/>.
+        /// </summary>
+        /// <remarks>
+        /// The pack is <c>RETROIO_D100_RO_PACK</c>: a second disc on the copy, entered while writable (SINTRAN writes
+        /// the master block when a directory is entered; on a write-protected unit ENTER-DIRECTORY answers MASTER
+        /// BLOCK TRANSFER ERROR) and then mounted again read-only in RetroCore. At the terminal the same create
+        /// answers TRANSFER ERROR. The write protection is RetroCore's SMD model, not a real drive.
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task CreateOnWriteProtectedPack_OnD100()
+        {
+            string pack = Environment.GetEnvironmentVariable("RETROIO_D100_RO_PACK") ?? "RO-PACK";
+            string name = "(" + pack + ":SYSTEM)RW" + DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ":TXT";
+            string output = await RunAgainstNodeAsync("SYSTEM", "push", null, "--as", name);
+            Assert.Contains("SINTRAN error " + WriteProtectedRefusal + " ", output);
+        }
+
+        /// <summary>
+        /// SYSTEM reading, through D100's <c>*FA-SERVER</c>, a file of another user whose public access is NONE.
+        /// </summary>
+        /// <remarks>
+        /// The file is <c>RETROIO_D100_OTHER_FILE</c>, made by its owner with SET-FILE-ACCESS name,N,N,RWACD. At the
+        /// terminal SYSTEM is refused with NOT READ ACCESS (2026-12-12).
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task SystemReadsOtherUsersClosedFile_OnD100()
+        {
+            string file = Environment.GetEnvironmentVariable("RETROIO_D100_OTHER_FILE") ?? "(A4USR)F1:SYMB";
+            string output = await RunAgainstNodeAsync("SYSTEM", "pull", file, "--to", null);
+            Assert.Contains("SINTRAN error " + NotReadAccessRefusal + " ", output);
+        }
+
+        /// <summary>
+        /// SYSTEM writing over, through D100's <c>*FA-SERVER</c>, a file of another user whose public access is NONE.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task SystemWritesOtherUsersClosedFile_OnD100()
+        {
+            string file = Environment.GetEnvironmentVariable("RETROIO_D100_OTHER_FILE") ?? "(A4USR)F1:SYMB";
+            string output = await RunAgainstNodeAsync("SYSTEM", "push", null, "--as", file, "--replace");
+            Assert.Contains("SINTRAN error " + NotWriteAccessRefusal + " ", output);
+        }
+
+        /// <summary>
+        /// A batch job pushed to D100 and handed to its batch queue with one <c>batch</c> run (APPEND-REMOTE-BATCH to
+        /// <c>*XFTRA</c>) gets an answer.
+        /// </summary>
+        /// <remarks>
+        /// The user is <c>RETROIO_D100_BATCH_USER</c>, or RONNY (no password on the copy). The job is
+        /// <c>@ENTER user,,,1</c>, <c>@TIME</c> and two ESCs (the Batch Guide's job file). What the job printed goes
+        /// to D100's console or the output file; the test pulls the output file back. MEASURED 2026-12-12: *XFTRA answered, the job never ran (BUGS.md).
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task BatchRun_OnD100()
+        {
+            string user = Environment.GetEnvironmentVariable("RETROIO_D100_BATCH_USER") ?? "RONNY";
+            string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            int programPort = FreePort();
+            XmsgNodeService service = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19999,
+                    PeerSystemNumber = 100,
+                    EthernetEnabled = false,
+                    HdlcTcpEnabled = true,
+                    HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
+                    HdlcHost = "127.0.0.1",
+                    HdlcPort = D100Port,
+                    PluginPort = programPort,
+                    FrameLogEnabled = true,
+                    FrameLogPath = Path.Combine(root, "frames.log"),
+                    StateDirectory = Path.Combine(root, "node"),
+                },
+                null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                string job = "BJ" + stamp + ":BATC";
+                string local = Path.Combine(root, "job.batc");
+                File.WriteAllText(local, "@ENTER " + user + ",,,1\r@TIME\r\u001b\u001b");
+                SyncSettings settings = new SyncSettings
+                {
+                    Server = "http://127.0.0.1:" + programPort,
+                    Machine = "D100",
+                    SintranUser = user,
+                    TimeoutSeconds = 120,
+                };
+
+                Assert.Equal(0, await RunAsync(settings, "push", local, "--as", job));
+                string output = "BO" + stamp + ":SYMB";
+                Assert.Equal(0, await RunAsync(settings, "batch", job, "--out", output));
+
+                // The job ran when its output file is there: @TIME writes a line into it. Asked again until it
+                // reads, at most ten times (a local APPEND-BATCH of the same job wrote 403 bytes at once).
+                string back = Path.Combine(root, "batch-output.txt");
+                int pulled = 1;
+                for (int attempt = 0; attempt < 10 && pulled != 0; attempt++)
+                {
+                    pulled = await RunAsync(settings, "pull", output, "--to", back);
+                }
+
+                Assert.Equal(0, pulled);
+                Assert.True(new FileInfo(back).Length > 0, "the batch output file is empty");
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+                service.Dispose();
+                _output.WriteLine("frame log and node state kept in " + root);
+            }
+        }
+
+        /// <summary>
+        /// Starts a node on the D100 line, runs one command and stops the node.
+        /// </summary>
+        /// <param name="sintranUser">
+        /// The SINTRAN user the program logs in as.
+        /// </param>
+        /// <param name="verb">
+        /// <c>push</c> or <c>pull</c>.
+        /// </param>
+        /// <param name="first">
+        /// The first argument; null for a push means a small local file made here.
+        /// </param>
+        /// <param name="option">
+        /// The option after it.
+        /// </param>
+        /// <param name="value">
+        /// The option's value; null for a pull means a local file name made here.
+        /// </param>
+        /// <param name="extra">
+        /// More arguments.
+        /// </param>
+        /// <returns>
+        /// Everything the program wrote.
+        /// </returns>
+        private async Task<string> RunAgainstNodeAsync(string sintranUser, string verb, string? first, string option, string? value, params string[] extra)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            int programPort = FreePort();
+            XmsgNodeService service = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19999,
+                    PeerSystemNumber = 100,
+                    EthernetEnabled = false,
+                    HdlcTcpEnabled = true,
+                    HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
+                    HdlcHost = "127.0.0.1",
+                    HdlcPort = D100Port,
+                    PluginPort = programPort,
+                    FrameLogEnabled = true,
+                    FrameLogPath = Path.Combine(root, "frames.log"),
+                    StateDirectory = Path.Combine(root, "node"),
+                },
+                null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                if (first == null)
+                {
+                    first = Path.Combine(root, "push.txt");
+                    File.WriteAllText(first, "WRITTEN BY THE LIVE TEST\r");
+                }
+
+                if (value == null)
+                {
+                    value = Path.Combine(root, "pulled.txt");
+                }
+
+                string[] args = new string[4 + extra.Length];
+                args[0] = verb;
+                args[1] = first;
+                args[2] = option;
+                args[3] = value;
+                Array.Copy(extra, 0, args, 4, extra.Length);
+                SyncSettings settings = new SyncSettings
+                {
+                    Server = "http://127.0.0.1:" + programPort,
+                    Machine = "D100",
+                    SintranUser = sintranUser,
+                    TimeoutSeconds = 120,
+                };
+                StringWriter output = new StringWriter();
+                int exit = await RunCapturedAsync(settings, output, args);
+                Assert.NotEqual(0, exit);
+                return output.ToString();
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+                service.Dispose();
+                _output.WriteLine("frame log and node state kept in " + root);
+            }
+        }
+
         private static string SyncUser()
         {
             string? user = Environment.GetEnvironmentVariable("RETROIO_D100_SYNC_USER");
@@ -240,10 +456,30 @@ namespace RetroIO.Tools.XmsgSync.Tests
 
         private async Task<int> RunAsync(SyncSettings settings, params string[] args)
         {
+            StringWriter output = new StringWriter();
+            return await RunCapturedAsync(settings, output, args);
+        }
+
+        /// <summary>
+        /// Runs one xmsg-sync command against the node, the same as <see cref="RunAsync"/>, and keeps what it wrote.
+        /// </summary>
+        /// <param name="settings">
+        /// The program's settings.
+        /// </param>
+        /// <param name="output">
+        /// Receives every line the program wrote.
+        /// </param>
+        /// <param name="args">
+        /// The command line.
+        /// </param>
+        /// <returns>
+        /// The program's exit code.
+        /// </returns>
+        private async Task<int> RunCapturedAsync(SyncSettings settings, StringWriter output, params string[] args)
+        {
             CommandLine command;
             string error;
             Assert.True(CommandLine.TryParse(args, out command, out error), error);
-            StringWriter output = new StringWriter();
             TextWriter safe = TextWriter.Synchronized(output);
 
             // The node takes a moment to reach D100 after it starts: a program connect that comes too early is tried
