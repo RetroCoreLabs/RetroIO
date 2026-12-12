@@ -14,7 +14,7 @@ using System.Text.Json;
 namespace RetroIO.Protocols.Xmsg.TestSupport
 {
     /// <summary>
-    /// Loads the machine-readable protocol registry from <c>DOC/protocols</c>.
+    /// Loads the machine-readable protocol registry from <c>RetroIO.Protocols.Xmsg.Node/DOC/protocols</c>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -24,43 +24,41 @@ namespace RetroIO.Protocols.Xmsg.TestSupport
     /// where the registry is.
     /// </para>
     /// <para>
-    /// See <c>DOC/protocols/README.md</c> for what the registry is and the rules that keep it
+    /// See <c>RetroIO.Protocols.Xmsg.Node/DOC/protocols/README.md</c> for what the registry is and the rules that keep it
     /// honest.
     /// </para>
     /// </remarks>
     public static class ProtocolRegistry
     {
         /// <summary>
+        /// Where the registry lives, relative to the <c>src</c> folder. Used in error messages.
+        /// </summary>
+        private const string RegistryFolder = "RetroIO.Protocols.Xmsg.Node/DOC/protocols";
+
+        /// <summary>
         /// Loads one registry file.
         /// </summary>
         /// <param name="fileName">
-        /// The file name inside <c>DOC/protocols</c>, for example <c>sintran-wire.json</c>.
+        /// The file name inside the registry folder, for example <c>sintran-wire.json</c>.
         /// </param>
         /// <returns>
         /// The parsed document. The caller owns it and should dispose it.
         /// </returns>
         /// <exception cref="FileNotFoundException">
-        /// Thrown when the file cannot be found above the test binary.
+        /// Thrown when the file is not in the registry folder.
         /// </exception>
         public static JsonDocument Load(string fileName)
         {
-            // Walk up from the test binary until the repository folder appears. A fixed relative
-            // depth breaks the moment a test project moves.
-            DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
+            string candidate = Path.Combine(FolderPath(), fileName);
+            if (!File.Exists(candidate))
             {
-                string candidate = Path.Combine(dir.FullName, "DOC", "protocols", fileName);
-                if (File.Exists(candidate))
-                {
-                    return JsonDocument.Parse(File.ReadAllText(candidate));
-                }
-
-                dir = dir.Parent;
+                throw new FileNotFoundException(
+                    RegistryFolder + "/" + fileName + " was not found"
+                    + ". The registry is required: it is the statement of what the wire IS.",
+                    candidate);
             }
 
-            throw new FileNotFoundException(
-                "DOC/protocols/" + fileName + " was not found above " + AppContext.BaseDirectory
-                + ". The registry is required: it is the statement of what the wire IS.");
+            return JsonDocument.Parse(File.ReadAllText(candidate));
         }
 
 
@@ -68,14 +66,22 @@ namespace RetroIO.Protocols.Xmsg.TestSupport
         /// The folder the registries live in.
         /// </summary>
         /// <returns>
-        /// The absolute path to <c>DOC/protocols</c>.
+        /// The absolute path to <c>RetroIO.Protocols.Xmsg.Node/DOC/protocols</c>.
         /// </returns>
         public static string FolderPath()
         {
+            // Walk up from the test binary until the source folder that holds the registry
+            // appears. A fixed relative depth breaks the moment a test project moves.
+            //
+            // The folder is named in full on purpose. Until 2026-12-12 this looked for the first
+            // folder called DOC/protocols, which found a DIFFERENT copy depending on where the test
+            // project sat: the Node tests met the Node copy, the RetroIO.Protocols.Xmsg tests met
+            // an older copy in src/DOC/protocols (added 2026-10-18 only because GitHub's runner had
+            // no DOC folder above those tests). The two copies had drifted apart. There is now one.
             DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null)
             {
-                string candidate = Path.Combine(dir.FullName, "DOC", "protocols");
+                string candidate = Path.Combine(dir.FullName, "RetroIO.Protocols.Xmsg.Node", "DOC", "protocols");
                 if (Directory.Exists(candidate))
                 {
                     return candidate;
@@ -85,7 +91,7 @@ namespace RetroIO.Protocols.Xmsg.TestSupport
             }
 
             throw new DirectoryNotFoundException(
-                "DOC/protocols was not found above " + AppContext.BaseDirectory);
+                RegistryFolder + " was not found above " + AppContext.BaseDirectory);
         }
 
         /// <summary>

@@ -40,7 +40,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// Layers, bottom to top:
     ///  - The stream: <see cref="Stream"/> from a subclass. This class only reads and writes bytes.
     ///  - HDLC framing and LAPB: one <see cref="HdlcLapbLine"/>, the same line the runtime's serial transport uses
-    ///    (src/DOC/SERIAL-X25-ONE-PATH-PLAN.md). A frame with a bad FCS, too short, aborted or with a wrong address is
+    ///    (see the RetroIO.Link README, "X.25 on a serial line"). A frame with a bad FCS, too short, aborted or with a wrong address is
     ///    thrown away and counted; LAPB recovers it by its own timers. This class carries no framing or LAPB of its own.
     ///  - X.25: one <see cref="X25Layer"/> for the whole port (a trunk is one link, so there is one packet layer, and the
     ///    logical channel numbers on the wire are the channel numbers the engine uses; nothing is renumbered).

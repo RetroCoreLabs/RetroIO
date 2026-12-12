@@ -84,6 +84,33 @@ differ:
 
 Receive needs no such option: unescaping is a blind XOR `0x20`, so a decoder reads either.
 
+## Rules the code keeps, and why
+
+Each of these was read in the standard, and the first three were real defects in the old framers
+(merged into this package on 2026-09-06, each pinned by a test that went red when the fix landed):
+
+- **A flag always ends the frame in progress.** One flag may close one frame and open the next
+  (X.25 clause 2.2.1); a framer that treated a flag as an on/off switch lost the second frame.
+- **A run of flags is time fill** (clause 2.2.4), not a string of empty frames. With the on/off
+  model, whether the next frame was seen depended on whether the run was odd or even long.
+- **The end of a buffer is not the end of a frame.** The decoder keeps a partial frame across reads.
+- **Errors are results, not exceptions.** `HdlcDecodeStatus` tells `BadFcs`, `Runt`, `Overlong` and
+  `Aborted` apart. A runt (fewer than 4 octets, X.25 2.3.5.3 b) and an abort (escape followed by a
+  flag, 2.3.5.3 f) are thrown away silently and are not FCS errors, so they are counted separately.
+- **The maximum length is checked on the unstuffed octets, as they arrive**, and frame length is
+  always counted unstuffed (X.25 2.2.7 note).
+- **The FCS residue is `0xF0B8`.** X.25 writes it bit-reversed as `0001110100001111` = `0x1D0F`; it
+  is the same value, so do not "fix" one to match the other. The two FCS methods have different
+  names (`ComputeTransmitFcs` gives the complemented value to send, `ComputeResidue` the raw
+  register) because the old helpers had one name for both and differed by a complement.
+- **No bit stuffing.** The enum value exists, the options refuse it. Every capture we have is
+  byte-stuffed, and on real lines a hardware box does the bit-stuffed side.
+- **Thread safety:** `HdlcFcs`, the options and the encoder are pure and safe on any thread. A
+  decoder is not: one per direction of one link, with no lock inside.
+
+Not known: whether any real ND or SINTRAN peer ever sends one shared flag between two frames. The
+captures hold `7E 7E` pairs but no single shared flag.
+
 ## References
 
 ITU-T X.25 (10/96) clause 2, ITU-T Q.921 (09/97), RFC 1662. Clause numbers are cited in the XML

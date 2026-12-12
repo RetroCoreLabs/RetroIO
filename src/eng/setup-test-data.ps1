@@ -1,5 +1,5 @@
 # Creates the directory junctions that make today's test data appear where the walk-up code expects it.
-# Nothing is copied. See Migration/RetroIO code migration.md section 8. Idempotent.
+# Nothing is copied. Idempotent.
 # Every folder is named on the command line; the places differ from machine to machine. Example:
 #   .\setup-test-data.ps1 -RetroFsImages <RetroFS repo>\demo\test-images -XmsgDoc <NDInsight repo>\SINTRAN\XMSG\DOC `
 #                          -X25Pcap <X25Emulator repo>\pcap -RclRoot <folder that holds the RetroIO checkout>

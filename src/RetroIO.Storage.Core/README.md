@@ -182,7 +182,7 @@ comes back unchanged through copy in and copy out under every option choice.
 | Metadata | `FileMetadata`, `DirectoryEntry`, `PropertyDescriptor` |
 | Describing a volume | `VolumeInfo`, `VolumeInfoSection`, `VolumeInfoField`, `VolumeAllocationMap`, `IVolumeInfoProvider`, `VolumeInfoBuilder` |
 
-## Two details worth knowing
+## Three details worth knowing
 
 **`IVolumeInfoProvider` is optional.** `VolumeInfoBuilder` uses a driver's own rich description when it
 implements the interface, and assembles a generic one from what every driver must expose when it does
@@ -190,3 +190,10 @@ not. Callers must handle both — a driver without it is not broken.
 
 **URNs are the addressing scheme.** `urn:retrofs:` plus a `FileSystemScheme` (`bsd:///path`,
 `d64:///path`) names a filesystem explicitly when detection should not be trusted to guess.
+
+**Two detectors find `RetroIO.Storage.Local` by name, at run time.** `DiskImageDetector` and
+`PartitionDetector` load the assembly `RetroIO.Storage.Local` and the types
+`RetroIO.Storage.Local.DriverFactory` and `RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager` by
+their names through reflection. A rename of any of these still compiles, and the detectors then answer
+"Unknown" or "no partitions" instead of failing. Search for `Assembly.Load(` when renaming anything in
+`RetroIO.Storage.Local`.

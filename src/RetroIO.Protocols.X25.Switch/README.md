@@ -165,7 +165,7 @@ so a file shorter than you expect is not necessarily incomplete.
 |---|---|---|
 | `xot` (default when the key is missing) | `XotSwitchPort` | RFC 1613, one TCP connection per call, for routers such as a Cisco |
 | `hdlc-tcp`, `hdlc-ppp` (same thing) | `HdlcTcpSwitchPort` | A DCE port listens, a DTE port dials (and redials every 2 s) and sends the SABM |
-| `hdlc-serial` | `HdlcSerialSwitchPort` | `device`, `baud`, `databits`, `parity`, `stopbits`, `flow`; both ends send a SABM; the device is opened again every 2 s if it goes away |
+| `hdlc-serial` | `HdlcSerialSwitchPort` | `device`, `baud`, `databits` (8 only), `parity` (`none` only), `stopbits` (1 or 2), `flow` (`rtscts` or `none`); `starts_link = yes` (this end sends the first SABM) or `no` (it waits for the peer's), and `escape_control = yes` (escape every byte below 0x20 too) or `no` (only 0x7E and 0x7D), both required with no default; the device is opened again every 2 s if it goes away. What goes on the wire is in the [RetroIO.Link README](../RetroIO.Link/README.md) |
 
 A written transport that is none of these makes `SwitchConfigLoader` throw `InvalidDataException`. The HDLC ports
 also read `lapb_t1`, `lapb_t2`, `lapb_t3`, `lapb_n2` and `lapb_k` (defaults T1 3000 ms, T2 0, T3 30000 ms, N2 10,

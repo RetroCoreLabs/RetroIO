@@ -15,7 +15,7 @@ namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
     /// The one framing-and-LAPB line in RetroIO.Link that the runtime and the switch are to share
-    /// (plan src/DOC/SERIAL-X25-ONE-PATH-PLAN.md, step "add the component, used by nothing").
+    /// (the one-path plan of 2026-12-03, finished 2026-12-05; what it settled is in the RetroIO.Link README).
     /// </summary>
     /// <remarks>
     /// These tests were written before the class existed; their first run failed to build because

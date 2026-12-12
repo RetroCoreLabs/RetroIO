@@ -23,7 +23,7 @@ namespace RetroIO.Link
     /// </summary>
     /// <remarks>
     /// The framing and LAPB are one <see cref="HdlcLapbLine"/>, the same line the runtime's serial transport and the
-    /// switch's HDLC ports use (src/DOC/SERIAL-X25-ONE-PATH-PLAN.md, "serial and TCP"). This class only runs the TCP
+    /// switch's HDLC ports use (decided 2026-12-03 for serial and TCP; see the RetroIO.Link README, "X.25 on a serial line"). This class only runs the TCP
     /// connection, listening or dialling, and gives the line the bytes. It escapes every control octet as well as the
     /// flag and the escape, as it always did, and it sets the link up only when <see cref="Connect"/> is called.
     /// </remarks>

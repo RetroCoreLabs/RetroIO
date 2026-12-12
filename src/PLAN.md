@@ -108,3 +108,24 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      read/write, security); archive search (md5, id, pack name, image name, product, size, kind)
      and mount by md5; rights view AND change per file or folder (Ronny chose this). Every setting
      carries a plain-words description. Tell RetroServer the commit and package version for each.
+
+4. **Left over from the move into RetroIO (September 2026).** Listed in the migration record as "not
+   this migration"; each checked still open on 2026-12-12. None is urgent.
+   - Two classes named `PartitionDetector`: `RetroIO.Storage.Core/src/PartitionDetector.cs` and
+     `RetroIO.Storage.Core/src/Partitions/PartitionDetector.cs`.
+   - `RetroIO.Security` is referenced by no project in RetroIO, RetroServer, RetroCommander or
+     RetroX25. Keep or drop is Ronny's call.
+   - Names: the namespace `RetroIO.Protocols.X25.Protocols` says "Protocols" twice; the package name
+     `RetroIO.Security.Implementation` says nothing about what it holds.
+   - `ManagementHost` and `MonitorHost` live in the `RetroX25.Switch` app (RetroX25 repository), not
+     in a RetroIO package. The migration plan wanted them in a hosting package so RetroServer could
+     use them; whether RetroServer still needs them is not checked.
+   - RetroX25: one themed X.25 desktop app in place of `RetroX25.Desktop`, `RetroX25.Monitor.Desktop`
+     and `RetroX25.Xot`, with RetroTerm's themes (decided 2026-09-02, D10 of the migration plan). Not
+     started; it belongs in RetroX25's own plan.
+   - The old source repositories RetroFS and X25Emulator (Azure DevOps): a banner saying where the
+     code went, then made read-only. Not checked whether this was done.
+   - `tests/RetroIO.Protocols.X25.Tests/PacketAnalysis100to102.txt` is read by no test, and its frame
+     labels are guesses ("FRMR or similar"). Keep or remove is Ronny's call.
+   - From the X.25 demo-network work (September 2026), not checked since: a failed call through the
+     C# runtime was never cleared, so one failure made the later calls in a run fail too.

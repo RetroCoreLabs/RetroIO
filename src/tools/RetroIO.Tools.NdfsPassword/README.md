@@ -177,6 +177,7 @@ Output includes exact CHANGE-PAGE commands with calculated page numbers and offs
 | `clear <image> <user>` | Clear password programmatically | **Yes** |
 | `instructions <image> <user>` | Get manual instructions | No |
 | `manual <image> <user>` | Same as instructions | No |
+| `hexedit <image> <user>` (or `hex`) | Only the hex-editor part: the byte offset in the image file and the two bytes to change | No |
 | `help` | Show help | No |
 
 ## Examples
@@ -198,6 +199,21 @@ ndfs-password instructions disk.img ADMIN
 ndfs-password manual disk.img ADMIN > instructions.txt
 ```
 
+## Where the password is on the disk
+
+Taken from `NdfsFileSystem.GetPasswordClearInstructions`, which builds the instruction text:
+
+- The master block (page 0) points at the **user file's index block**. Each 4-byte pointer in it names
+  one data page of the user file; there are at most 8 of them.
+- A data page holds **32 users**, 32 words (64 bytes) each. User `n` is in data page `n / 32`, entry
+  `n % 32`.
+- The **password is word 9** (octal 11) of the user's entry: bytes 18 and 19 of it, a big-endian
+  16-bit value. 0 means no password.
+- So the byte offset in the image file is `data page * page size + (n % 32) * 64 + 18`. `hexedit`
+  prints that number, and a `dd` line that writes `00 00` there.
+- FILE-SYSTEM-INVESTIGATOR (`DUMP-PAGE`, `CHANGE-PAGE`) takes the page number and the word number in
+  **octal**; the `instructions` text gives them that way.
+
 ## Security Notes
 
 - **Audit Trail**: Log when this tool is used
@@ -217,16 +233,16 @@ ndfs-password manual disk.img ADMIN > instructions.txt
 ## Build & Run
 
 ```powershell
-# Build
-dotnet build -c Release
+# Build (from the project folder)
+dotnet build -c Release -nodeReuse:false
 
 # Run
-.\bin\Release\net9.0\ndfs-password.exe list disk.img
+.\bin\Release\net10.0\ndfs-password.exe list disk.img
 ```
 
-Or use from project root:
+Or from `src`:
 ```powershell
-dotnet run --project tools\NdfsPasswordTool -- list disk.img
+dotnet run --project tools\RetroIO.Tools.NdfsPassword -- list disk.img
 ```
 
 ## Exit Codes
@@ -236,7 +252,7 @@ dotnet run --project tools\NdfsPasswordTool -- list disk.img
 
 ## Requirements
 
-- .NET 9.0 or later
+- .NET 10 (the version pinned in `src/global.json`)
 - Windows/Linux/macOS
 
 ## License

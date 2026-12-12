@@ -98,6 +98,34 @@ flowchart TB
     class ST,TT sock
 ```
 
+## X.25 on a serial line: what goes on the wire
+
+Every HDLC serial line, in the runtime and in the switch, runs on one `HdlcLapbLine`. What it sends:
+
+- **Byte-stuffed (asynchronous) HDLC**, never bit-stuffed: flag `0x7E`, escape `0x7D` with the next
+  byte XORed by `0x20`, and an FCS-16 on every frame (`HdlcFramerOptions.X25`, `HdlcFcs`). The
+  framer options refuse bit stuffing. The largest frame is 4105 bytes before stuffing.
+- Why byte-stuffed: these lines feed a hardware box that turns byte-stuffed HDLC into bit-stuffed
+  HDLC for real machines (Ronny, 2026-12-03). The box undoes the byte stuffing by the specification,
+  so it reads a frame the same whether the bytes below `0x20` are escaped or not (Ronny, 2026-12-04).
+- **Escaping is a setting per line**, with no default: every byte below `0x20` as well as `0x7E` and
+  `0x7D` (the RFC 1662 rule), or only `0x7E` and `0x7D` (the X.25 clause 2.2.2.2 minimum; the real ND
+  machines send only that in every XMSG capture we have). Escaping the low bytes matters only where a TCP or serial hop
+  in between might act on control codes such as flow-control characters.
+- **8 data bits, no parity.** Every byte of a frame, the FCS too, uses all 8 bits; anything else is
+  refused at start with the setting named.
+- **One protocol per line.** X.25 and XMSG are never on the same serial line at the same time
+  (Ronny, 2026-12-03), so a line does not sort frames into the two.
+- The LAPB role (DTE or DCE addresses), who sends the first SABM, and the escaping must all be set;
+  none has a default. In the runtime they are `X25Link.Role`, `X25Link.InitiateLinkSetup` and
+  `X25Link.EscapeControlOctets` on the serial interface; in the switch they are the port's mode,
+  `starts_link` and `escape_control`.
+- X.25 packet-layer state is not kept here: the line hands whole packets up and takes whole packets
+  down. What happens when the link comes up (a fresh engine and a Restart) is done by the runtime or
+  the switch above it.
+- Serial ports are opened by one `SerialPortOpener` (DTR on; RTS on when there is no flow control).
+  The XMSG serial bridge opens its own port.
+
 ## Key types
 
 | Type | Role |

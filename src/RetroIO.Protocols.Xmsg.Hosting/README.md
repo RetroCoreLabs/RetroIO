@@ -17,6 +17,12 @@ work against a real ND machine takes more than that, and every piece of it was l
 - **Shutdown has to say goodbye.** Stopping with TAD sessions open killed D100's XMSG once. Closing the socket
   without a LAPB DISC left the next connection repeating SABM until someone reset the link by hand.
   `XmsgNodeShutdown` does both.
+- **One system number, one process.** The ND keeps that sequence per system NUMBER, not per connection. Two
+  processes that both call themselves, say, 19999 leave one of them behind for good: the machine still
+  acknowledges its frames at the link layer but answers nothing above it, which looks exactly like a dead file
+  server. Check for another node with the same number before suspecting a bug. The machines must also know the
+  number (`DEF-REMOTE` and `DEF-NETWORK-CONN`, and the boot files), so a new number is set up on every machine
+  first.
 - **The two transports must be built the same way.** The runner built the node twice, once for HDLC and once
   for Ethernet, and the copies drifted: logs, the seed store and the restart announcement were each missing on
   one path. `XmsgNodeBuilder` is the single copy.

@@ -30,7 +30,7 @@ namespace RetroIO.Protocols.Xmsg.Tests
     /// <para>
     /// A JSON file describing the wire is worth nothing on its own - it becomes another document
     /// that drifts, which is the problem it was written to solve. This test is what makes it
-    /// authoritative: change the layout in C# without changing <c>DOC/protocols/sintran-wire.json</c>
+    /// authoritative: change the layout in C# without changing <c>RetroIO.Protocols.Xmsg.Node/DOC/protocols/sintran-wire.json</c>
     /// and the build fails, and vice versa.
     /// </para>
     /// <para><b>What it checks, and what it deliberately does not</b></para>
