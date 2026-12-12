@@ -84,7 +84,16 @@ namespace RetroIO.Protocols.Xmsg.Fa
                     return " (End of directory)";
 
                 default:
-                    return " (not carved yet - do not guess at it)";
+                    // C7 (Ronny, 2026-12-12): ND's words from NDIX's systemerrors.h (SintranErrors), which agrees with
+                    // every measured name above except 197. Marked, because no machine has sent it to us yet.
+                    if (SintranErrors.IsMeaningful(status))
+                    {
+                        string text = SintranErrors.Describe(status);
+                        return " (" + text.Substring(0, 1) + text.Substring(1).ToLowerInvariant()
+                            + " - ND's text from NDIX's table, not seen from a machine yet)";
+                    }
+
+                    return " (not in SINTRAN's error table)";
             }
         }
     }

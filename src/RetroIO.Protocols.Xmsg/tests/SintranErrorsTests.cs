@@ -170,5 +170,19 @@ namespace RetroIO.Protocols.Xmsg.Tests
             Assert.Equal("ATTEMPT TO CREATE TOO MANY FILES", SintranErrors.Describe(63));
             Assert.Equal(" (Attempt to create too many files)", Fa.FaSintranError.Describe(63));
         }
+
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): a SINTRAN error the file server's short list has not seen on a machine used to show
+        /// only its number. It now shows ND's words from NDIX's table, marked as not seen on a machine yet; a number the
+        /// table has no words for says so.
+        /// </summary>
+        [Fact]
+        public void AnErrorNotInTheShortList_ShowsNdixsWords_MarkedAsNotSeenYet()
+        {
+            // 3 is "END OF FILE" in NDIX's systemerrors.h, and is not in the file server's measured list.
+            Assert.Equal(" (End of file - ND's text from NDIX's table, not seen from a machine yet)", Fa.FaSintranError.Describe(3));
+            Assert.Equal(" (not in SINTRAN's error table)", Fa.FaSintranError.Describe(0));
+            Assert.Equal(" (not in SINTRAN's error table)", Fa.FaSintranError.Describe(300));
+        }
     }
 }
