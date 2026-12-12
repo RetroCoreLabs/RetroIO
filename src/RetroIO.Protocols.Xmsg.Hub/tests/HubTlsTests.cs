@@ -228,6 +228,44 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         /// <summary>
         /// An uplink that pins another certificate never joins the far hub, and says why.
         /// </summary>
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): with the far hub down, the uplink used to retry every 2 s and log nothing. Now the
+        /// first failure is logged once with the address and the reason, and the same reason is not logged again on every
+        /// try.
+        /// </summary>
+        [Fact]
+        public void AnUplinkToAHubThatIsDown_IsLoggedOnceWithTheReason()
+        {
+            TcpListener probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+
+            ConcurrentQueue<string> log = new ConcurrentQueue<string>();
+            HubServer near = new HubServer(IPAddress.Loopback, 0, "127.0.0.1", port);
+            near.Log += log.Enqueue;
+            near.Start();
+            try
+            {
+                WaitUntil(() => near.UplinkAttempts >= 3, "the uplink tried three times");
+                int lines = 0;
+                string[] all = log.ToArray();
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (all[i].Contains("cannot reach the far hub at 127.0.0.1:" + port, StringComparison.Ordinal))
+                    {
+                        lines++;
+                    }
+                }
+
+                Assert.Equal(1, lines);
+            }
+            finally
+            {
+                near.Stop();
+            }
+        }
+
         [Fact]
         public void AnUplinkPinningAnotherCertificate_NeverJoins()
         {

@@ -105,6 +105,102 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// C7 (Ronny, 2026-12-12): a dial-out line whose login the far node refuses used to be logged once as "could not
+        /// be dialled" and then never again. A refused login is a setting to fix, so it is told plainly on every try.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task ADialOutLoginThatIsRefused_IsToldOnEveryTry()
+        {
+            using TestFolder root = new TestFolder();
+            using X509Certificate2 farCertificate = MakeCertificate("far");
+            int outPort = FreePort();
+            using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+            // The far node: takes TLS, reads the login, answers 01 (refused) and hangs up, again and again.
+            TcpListener far = new TcpListener(IPAddress.Loopback, outPort);
+            far.Start();
+            Task refuser = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    TcpClient client;
+                    try
+                    {
+                        client = await far.AcceptTcpClientAsync(stop.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+
+                    using (client)
+                    using (SslStream tls = new SslStream(client.GetStream(), false))
+                    {
+                        try
+                        {
+                            await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = farCertificate }, stop.Token);
+                            // The login: the 4-byte mark, then the name and the password, each after its length byte.
+                            byte[] buffer = new byte[256];
+                            await tls.ReadExactlyAsync(buffer.AsMemory(0, 5), stop.Token);
+                            int nameLength = buffer[4];
+                            await tls.ReadExactlyAsync(buffer.AsMemory(0, nameLength + 1), stop.Token);
+                            int passwordLength = buffer[nameLength];
+                            await tls.ReadExactlyAsync(buffer.AsMemory(0, passwordLength), stop.Token);
+                            await tls.WriteAsync(new byte[] { 0x01 }, stop.Token);
+                            await tls.FlushAsync(stop.Token);
+                        }
+                        catch (Exception ex) when (ex is IOException || ex is OperationCanceledException || ex is System.Security.Authentication.AuthenticationException)
+                        {
+                            // The node hung up first, or the test is over.
+                        }
+                    }
+                }
+            });
+
+            XmsgNodeServiceOptions options = NewOptions(root, FreePort(),
+                "out " + OutMachine + " 127.0.0.1:" + outPort + " tls:" + XmsgTls.Sha256Thumbprint(farCertificate), "127.0.0.1");
+            options.HdlcLoginUser = User;
+            options.HdlcLoginPassword = "wrong";
+            XmsgNodeService service = new XmsgNodeService(options, null, null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                DateTime giveUp = DateTime.UtcNow.AddSeconds(30);
+                while (CountLog(service, "refused the login as '" + User + "'") < 2)
+                {
+                    Assert.True(DateTime.UtcNow < giveUp, "the refused login was not told on each try");
+                    await Task.Delay(50);
+                }
+            }
+            finally
+            {
+                await StopAsync(service);
+                stop.Cancel();
+                far.Stop();
+                await refuser;
+            }
+        }
+
+        private static int CountLog(XmsgNodeService service, string text)
+        {
+            List<TelemetryLogRecord> said = new List<TelemetryLogRecord>();
+            service.Telemetry.CollectLog(0, said);
+            int count = 0;
+            for (int i = 0; i < said.Count; i++)
+            {
+                if (said[i].Message.Contains(text, StringComparison.Ordinal))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>
         /// The node refuses a far end whose certificate is not the pinned one, and one that no authority it trusts has
         /// signed; the line is never opened and the log says why.
         /// </summary>

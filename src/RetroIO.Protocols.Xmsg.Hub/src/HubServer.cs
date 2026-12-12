@@ -781,15 +781,31 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// </summary>
         private void UplinkLoop()
         {
+            // C7 (Ronny, 2026-12-12): the reason the last try failed. A failure is logged when its reason is new, so a far
+            // hub that is down is told once, not every 2 s, and a change (down, then refusing the login) is told again.
+            string lastFailure = string.Empty;
             while (!_stopRequested)
             {
+                Interlocked.Increment(ref _uplinkAttempts);
                 TcpClient client = new TcpClient();
                 try
                 {
                     client.Connect(_uplinkHost!, _uplinkPort);
+                    if (lastFailure.Length > 0)
+                    {
+                        Raise($"uplink: reached the far hub at {_uplinkHost}:{_uplinkPort} again");
+                        lastFailure = string.Empty;
+                    }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    string reason = $"uplink: cannot reach the far hub at {_uplinkHost}:{_uplinkPort}: {ex.Message}; trying again every 2 s";
+                    if (reason != lastFailure)
+                    {
+                        Raise(reason);
+                        lastFailure = reason;
+                    }
+
                     try { client.Close(); } catch (Exception) { }
                     if (_stopRequested)
                     {
@@ -1117,6 +1133,13 @@ namespace RetroIO.Protocols.Xmsg.Hub
 
             return true;
         }
+
+        /// <summary>
+        /// Gets how many times the uplink has tried to reach the far hub since the hub started.
+        /// </summary>
+        public int UplinkAttempts => Volatile.Read(ref _uplinkAttempts);
+
+        private int _uplinkAttempts;
 
         /// <summary>
         /// Raises the log event.

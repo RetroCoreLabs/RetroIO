@@ -1355,7 +1355,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         {
             ushort self = _options.SystemNumber;
             string where = "tcp " + link.Host + ":" + link.Port + " (dial out to " + link.Machine + ")";
-            bool told = false;
+            string told = string.Empty;
             while (!stoppingToken.IsCancellationRequested)
             {
                 IByteDuplex? duplex = null;
@@ -1381,19 +1381,29 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                         + (link.Pin != null ? " (it is not the pinned one)." : " (not trusted, or not for this host name)."),
                         new KeyValuePair<string, string>("peer", link.Machine.ToString()));
                 }
+                catch (LoginRefusedException ex)
+                {
+                    // C7 (Ronny, 2026-12-12): said every time, as a refused certificate is: a refused login is a setting
+                    // to fix (the user, the password, or the user's right on the far node), not a machine still starting.
+                    Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: {ex.Message} Check HdlcLoginUser and its password, and that the user may use XMSG on the far node; trying again every {LineRetry.TotalSeconds:0} s.",
+                        new KeyValuePair<string, string>("peer", link.Machine.ToString()));
+                    told = string.Empty;
+                }
                 catch (Exception ex) when (ex is System.Net.Sockets.SocketException || ex is System.IO.IOException)
                 {
-                    if (!told)
+                    // Told once per reason, with the reason: a far end that is down is said once, and said again when the
+                    // reason changes.
+                    if (told != ex.Message)
                     {
-                        Telemetry.Log(LogLevel.Warning, ex, $"XMSG node {self}: the HDLC line {where} could not be dialled; trying again every {LineRetry.TotalSeconds:0} s.",
+                        Telemetry.Log(LogLevel.Warning, ex, $"XMSG node {self}: the HDLC line {where} could not be dialled: {ex.Message} Trying again every {LineRetry.TotalSeconds:0} s.",
                             new KeyValuePair<string, string>("peer", link.Machine.ToString()));
-                        told = true;
+                        told = ex.Message;
                     }
                 }
 
                 if (duplex != null)
                 {
-                    told = false;
+                    told = string.Empty;
                     await RunCalledLineAsync(duplex, where, link.Machine, machines, stoppingToken, NothingToCount);
                 }
 
@@ -1405,6 +1415,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 {
                     return;
                 }
+            }
+        }
+
+        /// <summary>
+        /// The far node answered the dial-out line's login with a refusal.
+        /// </summary>
+        private sealed class LoginRefusedException : System.IO.IOException
+        {
+            /// <summary>
+            /// Creates the exception.
+            /// </summary>
+            /// <param name="message">
+            /// What was refused, and on which line.
+            /// </param>
+            public LoginRefusedException(string message)
+                : base(message)
+            {
             }
         }
 
@@ -1454,7 +1481,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             if (!accepted)
             {
                 line.Dispose();
-                throw new System.IO.IOException($"the far node refused the login as '{_options.HdlcLoginUser}' on {where}.");
+                throw new LoginRefusedException($"the far node refused the login as '{_options.HdlcLoginUser}' on {where}.");
             }
 
             return line;
