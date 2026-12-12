@@ -64,6 +64,12 @@ public class ProtocolServerStateDto
     /// Gets or sets whether the server is running now.
     /// </summary>
     public bool Running { get; set; }
+
+    /// <summary>
+    /// Gets or sets why the server is not running although it was switched on: its last start or run ended with this
+    /// error (for example a port another program holds). Empty when the server runs, is switched off, or has not failed.
+    /// </summary>
+    public string FailureReason { get; set; } = string.Empty;
 }
 
 /// <summary>

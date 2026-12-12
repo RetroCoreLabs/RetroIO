@@ -251,7 +251,18 @@ public sealed class DriveWireServerService : BackgroundService
         {
             _listeningNow.TrySetException(ex);
             Telemetry.Log(LogLevel.Error, ex, $"could not listen on {address}:{_options.Port}");
-            throw;
+
+            // C7: the reason names the address and port, so a user can tell which setting to change or which program to
+            // close. The switch shows it as the server's failure reason. An error after the listener was up is not a
+            // listen failure and goes on unchanged.
+            if (LocalEndPoint != null)
+            {
+                throw;
+            }
+
+            throw new IOException(
+                $"DriveWire cannot listen on TCP {address}:{_options.Port}: {ex.Message}. Another program may hold the port.",
+                ex);
         }
         finally
         {

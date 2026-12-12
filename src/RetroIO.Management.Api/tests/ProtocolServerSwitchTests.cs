@@ -152,6 +152,48 @@ public sealed class ProtocolServerSwitchTests
         Assert.That(await WaitUntilAsync(false), Is.True, "Enabled off on the settings page closes the port at once");
     }
 
+    /// <summary>
+    /// C7 (Ronny, 2026-12-12): a TNFS port that another program holds must not stop RetroServer. Only TNFS is marked as
+    /// failed, with a reason that names the port, and the management API keeps answering.
+    /// </summary>
+    [Test]
+    public async Task PortTakenAtStart_OnlyTnfsFails_WithAReasonThatNamesThePort_AndTheApiKeepsAnswering()
+    {
+        WriteTnfsConfig(enabled: true);
+        TcpListener holder = new TcpListener(IPAddress.Any, _tcpPort);
+        holder.Start();
+        try
+        {
+            await using WebApplication app = await StartServerAsync();
+            using ManagementApiClient client = MakeClient(app);
+
+            ProtocolServerStateDto? tnfs = null;
+            Stopwatch clock = Stopwatch.StartNew();
+            while (clock.Elapsed < Deadline)
+            {
+                ApiResponse<List<ProtocolServerStateDto>>? list = await client.GetProtocolServersAsync();
+                Assert.That(list, Is.Not.Null);
+                Assert.That(list!.Success, Is.True, "the management API still answers");
+                tnfs = FindTnfs(list.Data!);
+                if (!string.IsNullOrEmpty(tnfs.FailureReason))
+                {
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+
+            Assert.That(tnfs, Is.Not.Null);
+            Assert.That(tnfs!.Running, Is.False);
+            Assert.That(tnfs.FailureReason, Does.Contain(_tcpPort.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                "the reason names the port that could not be used");
+        }
+        finally
+        {
+            holder.Stop();
+        }
+    }
+
     [Test]
     public async Task AnUnknownProtocol_IsRefused()
     {

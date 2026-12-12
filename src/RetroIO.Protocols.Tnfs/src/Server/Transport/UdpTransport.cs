@@ -116,7 +116,18 @@ public sealed class UdpTransport : ITransport
         if (OperatingSystem.IsWindows())
             socket.IOControl(SioUdpConnReset, [0, 0, 0, 0], null);
 
-        socket.Bind(new IPEndPoint(IPAddress.Any, _port));
+        try
+        {
+            socket.Bind(new IPEndPoint(IPAddress.Any, _port));
+        }
+        catch (SocketException ex)
+        {
+            socket.Dispose();
+
+            // C7: the reason names the port, so a user can tell which setting to change or which program to close.
+            throw new IOException(
+                $"TNFS cannot listen on UDP port {_port}: {ex.Message}. Another program may hold the port.", ex);
+        }
 
         _logger.LogInformation("UDP transport listening on port {Port}", _port);
         return socket;

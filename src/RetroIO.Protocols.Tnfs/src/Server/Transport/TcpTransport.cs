@@ -178,7 +178,17 @@ public sealed class TcpTransport : ITransport
     /// </summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        _listener.Start();
+        try
+        {
+            _listener.Start();
+        }
+        catch (SocketException ex)
+        {
+            // C7: the reason names the port, so a user can tell which setting to change or which program to close.
+            throw new IOException(
+                $"TNFS cannot listen on TCP port {_port}: {ex.Message}. Another program may hold the port.", ex);
+        }
+
         _logger.LogInformation("TCP transport listening on port {Port}", _port);
 
         try

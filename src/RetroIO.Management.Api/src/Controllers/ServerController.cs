@@ -117,6 +117,7 @@ public class ServerController : ControllerBase
             Name = protocolSwitch.Name,
             Enabled = protocolSwitch.IsEnabled,
             Running = protocolSwitch.IsRunning,
+            FailureReason = protocolSwitch.FailureReason,
         };
     }
 

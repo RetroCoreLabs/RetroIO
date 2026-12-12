@@ -42,6 +42,7 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
     private bool _firstStartDone;
     private bool _running;
     private bool _disposed;
+    private string _failureReason = string.Empty;
 
     /// <summary>
     /// Creates the switch. The server itself is made later, by <see cref="Attach"/>, when the container is built.
@@ -94,6 +95,12 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
     /// Gets a value indicating whether the protocol's config file has it switched on.
     /// </summary>
     public bool IsEnabled => _readEnabled();
+
+    /// <summary>
+    /// Gets why the server is not running although it was switched on: the error its last start or run ended with, for
+    /// example a port another program holds. Empty when it runs, is switched off, or has not failed.
+    /// </summary>
+    public string FailureReason => Volatile.Read(ref _failureReason);
 
     /// <summary>
     /// Gets the protocol server, or null before the container has made it.
@@ -150,7 +157,15 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
             return;
         }
 
-        await ApplyAsync(true, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ApplyAsync(true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // C7 (Ronny, 2026-12-12): one server that cannot start (a taken port) must not stop RetroServer. It is marked
+            // failed with the reason, already logged by ApplyAsync, and every other server and the management API go on.
+        }
     }
 
     /// <summary>
@@ -209,7 +224,18 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
             {
                 IHostedService server = _server ?? throw new InvalidOperationException(
                     $"The {Name} server has not been made yet, so it cannot be started.");
-                await server.StartAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await server.StartAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Volatile.Write(ref _failureReason, DescribeFailure(ex));
+                    _logger?.LogError("{Name} could not start: {Reason}", Name, FailureReason);
+                    throw;
+                }
+
+                Volatile.Write(ref _failureReason, string.Empty);
                 Volatile.Write(ref _running, true);
                 WatchRun(server);
                 _logger?.LogInformation("{Name} started", Name);
@@ -218,6 +244,7 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
             {
                 // Marked stopped first, so the watch on the run does not report the end of this stop as a failure.
                 Volatile.Write(ref _running, false);
+                Volatile.Write(ref _failureReason, string.Empty);
                 IHostedService? server = _server;
                 if (server != null)
                 {
@@ -257,13 +284,56 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
             {
                 if (ended.IsFaulted && ReferenceEquals(background.ExecuteTask, ended))
                 {
+                    Volatile.Write(ref _failureReason, DescribeFailure(ended.Exception!));
                     Volatile.Write(ref _running, false);
-                    _logger?.LogError(ended.Exception, "{Name} stopped with an error and is not running", Name);
+                    _logger?.LogError("{Name} stopped with an error and is not running: {Reason}", Name, FailureReason);
                 }
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Makes the one-line reason a failed start or run is shown with: the messages of the exception and every exception
+    /// inside it, outermost first, with no stack trace. An aggregate from a task is unwrapped first.
+    /// </summary>
+    /// <param name="ex">
+    /// The exception the start or run ended with.
+    /// </param>
+    /// <returns>
+    /// The reason, for example "TNFS cannot listen on TCP port 16384: Only one usage of each socket address ...".
+    /// </returns>
+    public static string DescribeFailure(Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        Exception? current = ex;
+        if (current is AggregateException aggregate && aggregate.InnerExceptions.Count == 1)
+        {
+            current = aggregate.InnerExceptions[0];
+        }
+
+        System.Text.StringBuilder text = new System.Text.StringBuilder();
+        while (current != null)
+        {
+            string message = current.Message;
+
+            // An outer message that already holds the inner one (the bind sites write "...: " + inner message) is not
+            // repeated.
+            if (text.Length == 0 || text.ToString().IndexOf(message, StringComparison.Ordinal) < 0)
+            {
+                if (text.Length > 0)
+                {
+                    text.Append(": ");
+                }
+
+                text.Append(message);
+            }
+
+            current = current.InnerException;
+        }
+
+        return text.ToString();
     }
 
     /// <summary>
