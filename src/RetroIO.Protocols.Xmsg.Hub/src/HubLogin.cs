@@ -79,6 +79,31 @@ namespace RetroIO.Protocols.Xmsg.Hub
         public const byte Refused = 0x01;
 
         /// <summary>
+        /// Refused: the user name or the password is wrong (the same code as <see cref="Refused"/>).
+        /// </summary>
+        public const byte WrongNameOrPassword = 0x01;
+
+        /// <summary>
+        /// Refused: this hub has no login set up, so no login can be accepted.
+        /// </summary>
+        public const byte NoLoginSetUp = 0x02;
+
+        /// <summary>
+        /// Refused: the hub is full.
+        /// </summary>
+        public const byte ServerFull = 0x03;
+
+        /// <summary>
+        /// Refused: the name and password are right, but the user may not join.
+        /// </summary>
+        public const byte NotAllowed = 0x04;
+
+        /// <summary>
+        /// Refused: the login's version (the fourth byte of "XLG1") is not one the hub knows.
+        /// </summary>
+        public const byte VersionNotKnown = 0x05;
+
+        /// <summary>
         /// The longest user name, in UTF-8 bytes.
         /// </summary>
         public const int MaxUserBytes = 64;
@@ -132,6 +157,114 @@ namespace RetroIO.Protocols.Xmsg.Hub
         }
 
         /// <summary>
+        /// Gets the words for an answer code.
+        /// </summary>
+        /// <param name="code">
+        /// The answer's first byte.
+        /// </param>
+        /// <returns>
+        /// The words, for example "wrong user name or password".
+        /// </returns>
+        public static string Describe(byte code)
+        {
+            switch (code)
+            {
+                case Accepted:
+                    return "accepted";
+                case WrongNameOrPassword:
+                    return "wrong user name or password";
+                case NoLoginSetUp:
+                    return "no login is set up on this server";
+                case ServerFull:
+                    return "the server is full";
+                case NotAllowed:
+                    return "the user is not allowed to join";
+                case VersionNotKnown:
+                    return "the login version is not known to this server";
+                default:
+                    return "refused with code " + code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        /// <summary>
+        /// Builds an answer: the code, and after a refusal a length byte and the code's words in UTF-8.
+        /// </summary>
+        /// <remarks>
+        /// C7 (Ronny, 2026-12-12). A reader from before the reason codes reads one byte and treats every non-zero byte
+        /// as refused; the connection is closed after a refusal, so such a reader never reads the bytes after it.
+        /// </remarks>
+        /// <param name="code">
+        /// The answer code.
+        /// </param>
+        /// <returns>
+        /// The bytes to send.
+        /// </returns>
+        public static byte[] EncodeAnswer(byte code)
+        {
+            if (code == Accepted)
+            {
+                return new byte[] { Accepted };
+            }
+
+            byte[] words = Encoding.UTF8.GetBytes(Describe(code));
+            int length = Math.Min(words.Length, 255);
+            byte[] bytes = new byte[2 + length];
+            bytes[0] = code;
+            bytes[1] = (byte)length;
+            Array.Copy(words, 0, bytes, 2, length);
+            return bytes;
+        }
+
+        /// <summary>
+        /// Reads the hub's answer to a login: the code and, after a refusal, its words when the hub sent them.
+        /// </summary>
+        /// <param name="stream">
+        /// The connection.
+        /// </param>
+        /// <param name="reason">
+        /// The hub's words, or the code's own words when the hub sent only the code (a hub from before the reason codes),
+        /// or "the connection closed before an answer".
+        /// </param>
+        /// <returns>
+        /// The code, or <see cref="Refused"/> when the connection closed first.
+        /// </returns>
+        public static byte ReadAnswer(Stream stream, out string reason)
+        {
+            byte[] one = new byte[1];
+            if (stream.Read(one, 0, 1) != 1)
+            {
+                reason = "the connection closed before an answer";
+                return Refused;
+            }
+
+            byte code = one[0];
+            reason = Describe(code);
+            if (code == Accepted)
+            {
+                return code;
+            }
+
+            try
+            {
+                byte[] length = new byte[1];
+                if (stream.Read(length, 0, 1) == 1 && length[0] > 0)
+                {
+                    byte[] words = new byte[length[0]];
+                    if (ReadExactly(stream, words, words.Length))
+                    {
+                        reason = Encoding.UTF8.GetString(words);
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // A hub from before the reason codes closes after the one byte; its code's words stand.
+            }
+
+            return code;
+        }
+
+        /// <summary>
         /// Sends the login and waits for the hub's answer.
         /// </summary>
         /// <param name="stream">
@@ -157,9 +290,8 @@ namespace RetroIO.Protocols.Xmsg.Hub
             byte[] login = Encode(user, password);
             stream.Write(login, 0, login.Length);
             stream.Flush();
-            byte[] answer = new byte[1];
-            int got = stream.Read(answer, 0, 1);
-            return got == 1 && answer[0] == Accepted;
+            string reason;
+            return ReadAnswer(stream, out reason) == Accepted;
         }
 
         /// <summary>
@@ -179,12 +311,42 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// </returns>
         public static bool ReadAfterMark(Stream stream, out string user, out string password)
         {
+            bool versionKnown;
+            return ReadAfterMark(stream, out user, out password, out versionKnown);
+        }
+
+        /// <summary>
+        /// Reads the rest of a login whose first byte was already read, and says whether its version is known.
+        /// </summary>
+        /// <param name="stream">
+        /// The connection.
+        /// </param>
+        /// <param name="user">
+        /// The user name, or empty.
+        /// </param>
+        /// <param name="password">
+        /// The password, or empty.
+        /// </param>
+        /// <param name="versionKnown">
+        /// False when the bytes start "XLG" but the version byte is not '1'.
+        /// </param>
+        /// <returns>
+        /// True when the bytes are a login.
+        /// </returns>
+        public static bool ReadAfterMark(Stream stream, out string user, out string password, out bool versionKnown)
+        {
             user = string.Empty;
             password = string.Empty;
-
+            versionKnown = true;
             byte[] rest = new byte[3];
-            if (!ReadExactly(stream, rest, 3) || rest[0] != Header[1] || rest[1] != Header[2] || rest[2] != Header[3])
+            if (!ReadExactly(stream, rest, 3) || rest[0] != Header[1] || rest[1] != Header[2])
             {
+                return false;
+            }
+
+            if (rest[2] != Header[3])
+            {
+                versionKnown = false;
                 return false;
             }
 

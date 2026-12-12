@@ -47,7 +47,24 @@ it logs in to the node's listener. Our own design (2026-12-09); no ND machine se
 | `MM` | line to node | password length, 0 to 128 |
 | MM bytes | line to node | password, UTF-8 |
 | `00` | node to line | accepted: HDLC bytes follow in both directions |
-| `01` | node to line | refused: the node closes the connection |
+| `01` to `05` | node to line | refused, with the reason (table below); the node closes the connection |
+| `LL` | node to line | after a refusal only: the length of the reason's words, 0 to 255 |
+| LL bytes | node to line | the reason's words, UTF-8, for example `wrong user name or password` |
+
+The answer codes (2026-12-12):
+
+| Code | Meaning |
+|---|---|
+| `00` | accepted |
+| `01` | wrong user name or password |
+| `02` | no login is set up on this server |
+| `03` | the server is full |
+| `04` | the user is not allowed (name and password are right, the right is missing) |
+| `05` | the login version (the fourth byte of `XLG1`) is not known |
+
+A reader from before the codes reads one byte and treats every non-zero byte as refused; it never reads the bytes
+after it, because the connection is closed. An answer is sent only after the line sent the `58` mark: a line that
+sends no login gets no answer byte. Bytes after `58` that are not a login of a known shape get `01`.
 
 The node reads the first byte of every TLS line. `58` starts a login, checked with RetroServer's users (the console
 right). Any other byte - on an HDLC line always `7E` - means no login and is kept as the first HDLC byte; only a line

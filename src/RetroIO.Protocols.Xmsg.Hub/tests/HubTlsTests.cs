@@ -161,6 +161,59 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         }
 
         /// <summary>
+        /// C7 (Ronny, 2026-12-12): the hub answers a login with a reason code and words, so the caller can tell a wrong
+        /// password from a hub with no login set up and from a login version it does not know. Old callers read one byte
+        /// and treat every non-zero byte as refused, so the code and its text come after the same first byte.
+        /// </summary>
+        /// <param name="setUp">
+        /// False for a hub that has no login check at all.
+        /// </param>
+        /// <param name="version">
+        /// The fourth byte of the login mark: '1' is the version the hub knows.
+        /// </param>
+        /// <param name="password">
+        /// The password sent.
+        /// </param>
+        /// <param name="code">
+        /// The answer expected.
+        /// </param>
+        /// <param name="words">
+        /// Part of the text expected after it.
+        /// </param>
+        [Theory]
+        [InlineData(true, (byte)'1', "wrong", 0x01, "wrong user name or password")]
+        [InlineData(false, (byte)'1', Password, 0x02, "no login is set up")]
+        [InlineData(true, (byte)'9', Password, 0x05, "login version is not known")]
+        public void ALoginIsAnsweredWithAReasonCodeAndItsWords(bool setUp, byte version, string password, byte code, string words)
+        {
+            using X509Certificate2 certificate = MakeCertificate("hub");
+            HubServer hub = new HubServer(IPAddress.Loopback, 0);
+            hub.EnableTls(IPAddress.Loopback, 0, certificate, setUp ? CheckLogin : null);
+            hub.Start();
+            try
+            {
+                using TcpClient client = new TcpClient();
+                client.Connect(IPAddress.Loopback, hub.TlsPort);
+                using SslStream tls = new SslStream(client.GetStream(), false, (object sender, X509Certificate? c, X509Chain? chain, SslPolicyErrors errors) => true);
+                tls.AuthenticateAsClient("hub");
+                client.ReceiveTimeout = 10000;
+                byte[] login = HubLogin.Encode(User, password);
+                login[3] = version;
+                tls.Write(login, 0, login.Length);
+                tls.Flush();
+
+                string reason;
+                byte answer = HubLogin.ReadAnswer(tls, out reason);
+                Assert.Equal(code, answer);
+                Assert.Contains(words, reason, StringComparison.Ordinal);
+            }
+            finally
+            {
+                hub.Stop();
+            }
+        }
+
+        /// <summary>
         /// On a TLS port that other computers reach, a member from another address (this computer's own network address,
         /// which is not loopback) with no login is closed before its hello; one that logs in joins.
         /// </summary>

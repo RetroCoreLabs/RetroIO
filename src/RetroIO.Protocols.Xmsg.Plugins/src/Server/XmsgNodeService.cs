@@ -1055,18 +1055,38 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     }
                     else if (first[0] == XmsgHdlcLogin.Mark)
                     {
-                        Tuple<string, string>? login = await XmsgHdlcLogin.ReadAfterMarkAsync(tls, setup.Token);
+                        Tuple<int, string, string>? login = await XmsgHdlcLogin.ReadLoginAfterMarkAsync(tls, setup.Token);
                         XmsgConsole.LoginCheck? check = _options.ConsoleLogin;
-                        bool accepted = login != null && check != null && check(login.Item1, login.Item2);
-                        await tls.WriteAsync(new byte[] { accepted ? XmsgHdlcLogin.Accepted : XmsgHdlcLogin.Refused }, setup.Token);
-                        await tls.FlushAsync(setup.Token);
-                        if (accepted)
+
+                        // C7 (Ronny, 2026-12-12): the answer says which reason it is. Sent only after the login mark.
+                        byte answer;
+                        if (login == null)
                         {
-                            Log($"XMSG node {self}: HDLC line {where} logged in as '{login!.Item1}'.");
+                            answer = XmsgHdlcLogin.Refused;
+                        }
+                        else if (login.Item1 == 0)
+                        {
+                            answer = XmsgHdlcLogin.VersionNotKnown;
+                        }
+                        else if (check == null)
+                        {
+                            answer = XmsgHdlcLogin.NoLoginSetUp;
                         }
                         else
                         {
-                            refused = login == null ? "sent bytes that are not a login" : $"login as '{login.Item1}' refused";
+                            answer = check(login.Item2, login.Item3) ? XmsgHdlcLogin.Accepted : XmsgHdlcLogin.WrongNameOrPassword;
+                        }
+
+                        await tls.WriteAsync(XmsgHdlcLogin.EncodeAnswer(answer), setup.Token);
+                        await tls.FlushAsync(setup.Token);
+                        if (answer == XmsgHdlcLogin.Accepted)
+                        {
+                            Log($"XMSG node {self}: HDLC line {where} logged in as '{login!.Item2}'.");
+                        }
+                        else
+                        {
+                            refused = login == null ? "sent bytes that are not a login"
+                                : $"login as '{login.Item2}' refused: {XmsgHdlcLogin.Describe(answer)}";
                         }
                     }
                     else if (fromOtherComputer)
@@ -1465,12 +1485,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return line;
             }
 
-            bool accepted;
+            Tuple<byte, string> answer;
             try
             {
                 using CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(token);
                 wait.CancelAfter(TimeSpan.FromSeconds(_options.HdlcIdleSeconds));
-                accepted = await XmsgHdlcLogin.SendAsync(line.Stream, _options.HdlcLoginUser, _options.HdlcLoginPassword ?? string.Empty, wait.Token);
+                byte[] login = XmsgHdlcLogin.Encode(_options.HdlcLoginUser, _options.HdlcLoginPassword ?? string.Empty);
+                await line.Stream.WriteAsync(login, wait.Token);
+                await line.Stream.FlushAsync(wait.Token);
+                answer = await XmsgHdlcLogin.ReadAnswerAsync(line.Stream, wait.Token);
             }
             catch
             {
@@ -1478,10 +1501,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 throw;
             }
 
-            if (!accepted)
+            if (answer.Item1 != XmsgHdlcLogin.Accepted)
             {
                 line.Dispose();
-                throw new LoginRefusedException($"the far node refused the login as '{_options.HdlcLoginUser}' on {where}.");
+                throw new LoginRefusedException($"the far node refused the login as '{_options.HdlcLoginUser}' on {where}: {answer.Item2}.");
             }
 
             return line;

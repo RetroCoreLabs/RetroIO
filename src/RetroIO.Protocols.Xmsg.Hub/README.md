@@ -45,8 +45,9 @@ change. A member on the TLS port speaks the same hello and frames inside TLS, wi
 file (`TlsCertificatePath`); the hub logs the certificate's SHA-256 thumbprint at start.
 
 Right after TLS is up a member may send a login (`HubLogin`): `58 4C 47 31` ("XLG1"), the user name's length and the
-name, the password's length and the password, all UTF-8. The hub answers `00` (accepted, the hello follows) or `01`
-(refused, closed). These are the same bytes the XMSG node takes on a TLS HDLC line. A member from 127.0.0.1 may join
+name, the password's length and the password, all UTF-8. The hub answers `00` (accepted, the hello follows) or a
+refusal code with its words (`01` wrong name or password, `02` no login set up, `03` full, `04` not allowed, `05` login
+version not known; then a length byte and the words in UTF-8), and closes. See the protocol reference. These are the same bytes the XMSG node takes on a TLS HDLC line. A member from 127.0.0.1 may join
 without a login; one from any other address must log in, and a login that is sent is always checked. RetroServer checks
 it against its own users (the XMSG console right). A TLS port on an address other than loopback is refused at start
 when there are no users to check against.

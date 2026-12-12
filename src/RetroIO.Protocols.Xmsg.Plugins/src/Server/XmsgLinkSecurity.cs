@@ -77,6 +77,31 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public const byte Refused = 0x01;
 
         /// <summary>
+        /// Refused: the user name or the password is wrong (the same code as <see cref="Refused"/>).
+        /// </summary>
+        public const byte WrongNameOrPassword = 0x01;
+
+        /// <summary>
+        /// Refused: this node has no login set up, so no login can be accepted.
+        /// </summary>
+        public const byte NoLoginSetUp = 0x02;
+
+        /// <summary>
+        /// Refused: the node is full.
+        /// </summary>
+        public const byte ServerFull = 0x03;
+
+        /// <summary>
+        /// Refused: the name and password are right, but the user may not use this line.
+        /// </summary>
+        public const byte NotAllowed = 0x04;
+
+        /// <summary>
+        /// Refused: the login's version (the fourth byte of "XLG1") is not one the node knows.
+        /// </summary>
+        public const byte VersionNotKnown = 0x05;
+
+        /// <summary>
         /// The longest user name, in UTF-8 bytes.
         /// </summary>
         public const int MaxUserBytes = 64;
@@ -152,9 +177,132 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             byte[] login = Encode(user, password);
             await stream.WriteAsync(login, token);
             await stream.FlushAsync(token);
-            byte[] answer = new byte[1];
-            int got = await stream.ReadAsync(answer, token);
-            return got == 1 && answer[0] == Accepted;
+            Tuple<byte, string> answer = await ReadAnswerAsync(stream, token);
+            return answer.Item1 == Accepted;
+        }
+
+        /// <summary>
+        /// Gets the words for an answer code.
+        /// </summary>
+        /// <param name="code">
+        /// The answer's first byte.
+        /// </param>
+        /// <returns>
+        /// The words, for example "wrong user name or password".
+        /// </returns>
+        public static string Describe(byte code)
+        {
+            switch (code)
+            {
+                case Accepted:
+                    return "accepted";
+                case WrongNameOrPassword:
+                    return "wrong user name or password";
+                case NoLoginSetUp:
+                    return "no login is set up on this server";
+                case ServerFull:
+                    return "the server is full";
+                case NotAllowed:
+                    return "the user is not allowed to use this line";
+                case VersionNotKnown:
+                    return "the login version is not known to this server";
+                default:
+                    return "refused with code " + code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        /// <summary>
+        /// Builds an answer: the code, and after a refusal a length byte and the code's words in UTF-8.
+        /// </summary>
+        /// <remarks>
+        /// C7 (Ronny, 2026-12-12). A reader from before the reason codes reads one byte and treats every non-zero byte
+        /// as refused; the line is closed after a refusal, so such a reader never reads the bytes after it. The same
+        /// format as the hub's login answer (HubLogin in the hub package).
+        /// </remarks>
+        /// <param name="code">
+        /// The answer code.
+        /// </param>
+        /// <returns>
+        /// The bytes to send.
+        /// </returns>
+        public static byte[] EncodeAnswer(byte code)
+        {
+            if (code == Accepted)
+            {
+                return new byte[] { Accepted };
+            }
+
+            byte[] words = Encoding.UTF8.GetBytes(Describe(code));
+            int length = Math.Min(words.Length, 255);
+            byte[] bytes = new byte[2 + length];
+            bytes[0] = code;
+            bytes[1] = (byte)length;
+            Array.Copy(words, 0, bytes, 2, length);
+            return bytes;
+        }
+
+        /// <summary>
+        /// Reads the node's answer to a login: the code and, after a refusal, its words when the node sent them.
+        /// </summary>
+        /// <param name="stream">
+        /// The line.
+        /// </param>
+        /// <param name="token">
+        /// Stops the read.
+        /// </param>
+        /// <returns>
+        /// The code (<see cref="Refused"/> when the line closed first) and the words.
+        /// </returns>
+        public static async Task<Tuple<byte, string>> ReadAnswerAsync(Stream stream, CancellationToken token)
+        {
+            byte[] one = new byte[1];
+            if (await stream.ReadAsync(one, token) != 1)
+            {
+                return Tuple.Create(Refused, "the line closed before an answer");
+            }
+
+            byte code = one[0];
+            string reason = Describe(code);
+            if (code == Accepted)
+            {
+                return Tuple.Create(code, reason);
+            }
+
+            try
+            {
+                byte[] length = new byte[1];
+                if (await stream.ReadAsync(length, token) == 1 && length[0] > 0)
+                {
+                    byte[] words = new byte[length[0]];
+                    await stream.ReadExactlyAsync(words, token);
+                    reason = Encoding.UTF8.GetString(words);
+                }
+            }
+            catch (IOException)
+            {
+                // A node from before the reason codes closes after the one byte; its code's words stand.
+            }
+
+            return Tuple.Create(code, reason);
+        }
+
+        /// <summary>
+        /// Says whether the three bytes after the mark are a login version this node knows ("LG1").
+        /// </summary>
+        /// <param name="rest">
+        /// The three bytes.
+        /// </param>
+        /// <returns>
+        /// 1 for a known login, 0 for "XLG" with another version, -1 for bytes that are not a login.
+        /// </returns>
+        internal static int CheckVersion(byte[] rest)
+        {
+            if (rest[0] != Header[1] || rest[1] != Header[2])
+            {
+                return -1;
+            }
+
+            return rest[2] == Header[3] ? 1 : 0;
         }
 
         /// <summary>
@@ -171,11 +319,37 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </returns>
         public static async Task<Tuple<string, string>?> ReadAfterMarkAsync(Stream stream, CancellationToken token)
         {
+            Tuple<int, string, string>? read = await ReadLoginAfterMarkAsync(stream, token);
+            return read != null && read.Item1 == 1 ? Tuple.Create(read.Item2, read.Item3) : null;
+        }
+
+        /// <summary>
+        /// Reads the rest of a login whose first byte (<see cref="Mark"/>) was already read, and says whether its version
+        /// is known.
+        /// </summary>
+        /// <param name="stream">
+        /// The line.
+        /// </param>
+        /// <param name="token">
+        /// Stops the read.
+        /// </param>
+        /// <returns>
+        /// The version state (1 known, 0 "XLG" with another version, the name and password then empty) with the user
+        /// name and password, or null when the bytes are not a login.
+        /// </returns>
+        public static async Task<Tuple<int, string, string>?> ReadLoginAfterMarkAsync(Stream stream, CancellationToken token)
+        {
             byte[] rest = new byte[3];
             await stream.ReadExactlyAsync(rest, token);
-            if (rest[0] != Header[1] || rest[1] != Header[2] || rest[2] != Header[3])
+            int version = CheckVersion(rest);
+            if (version < 0)
             {
                 return null;
+            }
+
+            if (version == 0)
+            {
+                return Tuple.Create(0, string.Empty, string.Empty);
             }
 
             byte[] length = new byte[1];
@@ -195,7 +369,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             byte[] secret = new byte[length[0]];
             await stream.ReadExactlyAsync(secret, token);
-            return Tuple.Create(Encoding.UTF8.GetString(name), Encoding.UTF8.GetString(secret));
+            return Tuple.Create(1, Encoding.UTF8.GetString(name), Encoding.UTF8.GetString(secret));
         }
     }
 

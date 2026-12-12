@@ -679,18 +679,41 @@ namespace RetroIO.Protocols.Xmsg.Hub
                 {
                     string user;
                     string password;
-                    bool isLogin = HubLogin.ReadAfterMark(tls, out user, out password);
+                    bool versionKnown;
+                    bool isLogin = HubLogin.ReadAfterMark(tls, out user, out password, out versionKnown);
                     HubLoginCheck? check = _loginCheck;
-                    bool accepted = isLogin && check != null && check(user, password);
-                    tls.Write(new byte[] { accepted ? HubLogin.Accepted : HubLogin.Refused }, 0, 1);
+
+                    // C7 (Ronny, 2026-12-12): the answer says which reason it is. Sent only here, after the caller sent
+                    // the login mark: a caller on this computer may send the hub hello instead, and gets no answer byte.
+                    byte answer;
+                    if (!versionKnown)
+                    {
+                        answer = HubLogin.VersionNotKnown;
+                    }
+                    else if (!isLogin)
+                    {
+                        answer = HubLogin.Refused;
+                    }
+                    else if (check == null)
+                    {
+                        answer = HubLogin.NoLoginSetUp;
+                    }
+                    else
+                    {
+                        answer = check(user, password) ? HubLogin.Accepted : HubLogin.WrongNameOrPassword;
+                    }
+
+                    byte[] reply = HubLogin.EncodeAnswer(answer);
+                    tls.Write(reply, 0, reply.Length);
                     tls.Flush();
-                    if (accepted)
+                    if (answer == HubLogin.Accepted)
                     {
                         Raise($"TLS member {where} logged in as '{user}'");
                     }
                     else
                     {
-                        refused = !isLogin ? "sent bytes that are not a login" : $"login as '{user}' refused";
+                        refused = !isLogin && versionKnown ? "sent bytes that are not a login"
+                            : $"login as '{user}' refused: {HubLogin.Describe(answer)}";
                     }
                 }
                 else if (fromOtherComputer)
@@ -760,9 +783,16 @@ namespace RetroIO.Protocols.Xmsg.Hub
             try
             {
                 tls.AuthenticateAsClient(_uplinkHost!);
-                if (_uplinkUser != null && !HubLogin.Send(tls, _uplinkUser, _uplinkPassword))
+                if (_uplinkUser != null)
                 {
-                    throw new IOException($"the far hub refused the login as '{_uplinkUser}'");
+                    byte[] login = HubLogin.Encode(_uplinkUser, _uplinkPassword ?? string.Empty);
+                    tls.Write(login, 0, login.Length);
+                    tls.Flush();
+                    string reason;
+                    if (HubLogin.ReadAnswer(tls, out reason) != HubLogin.Accepted)
+                    {
+                        throw new IOException($"the far hub refused the login as '{_uplinkUser}': {reason}");
+                    }
                 }
             }
             catch

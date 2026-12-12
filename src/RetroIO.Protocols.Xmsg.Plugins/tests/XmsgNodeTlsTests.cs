@@ -184,6 +184,53 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
         }
 
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): the node answers a line login with a reason code and its words: 01 for a wrong name or
+        /// password, 05 for a login version it does not know. An old reader sees only a non-zero first byte.
+        /// </summary>
+        /// <param name="version">
+        /// The fourth byte of the login mark.
+        /// </param>
+        /// <param name="password">
+        /// The password sent.
+        /// </param>
+        /// <param name="code">
+        /// The answer expected.
+        /// </param>
+        /// <param name="words">
+        /// Part of the text expected after it.
+        /// </param>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Theory]
+        [InlineData((byte)'1', "wrong", 0x01, "wrong user name or password")]
+        [InlineData((byte)'9', Password, 0x05, "login version is not known")]
+        public async Task ALineLoginIsAnsweredWithAReasonCodeAndItsWords(byte version, string password, byte code, string words)
+        {
+            using TestFolder root = new TestFolder();
+            int listenPort = FreePort();
+            using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            XmsgNodeService service = NewService(root, listenPort, "in " + InMachine + " tls");
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                using XmsgStreamLine line = await DialNodeAsync("127.0.0.1", listenPort, root.NodePin, stop.Token);
+                byte[] login = XmsgHdlcLogin.Encode(User, password);
+                login[3] = version;
+                await line.Stream.WriteAsync(login, stop.Token);
+                await line.Stream.FlushAsync(stop.Token);
+
+                Tuple<byte, string> answer = await XmsgHdlcLogin.ReadAnswerAsync(line.Stream, stop.Token);
+                Assert.Equal(code, answer.Item1);
+                Assert.Contains(words, answer.Item2, StringComparison.Ordinal);
+            }
+            finally
+            {
+                await StopAsync(service);
+            }
+        }
+
         private static int CountLog(XmsgNodeService service, string text)
         {
             List<TelemetryLogRecord> said = new List<TelemetryLogRecord>();
@@ -289,7 +336,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     Assert.False(await XmsgHdlcLogin.SendAsync(wrong.Stream, User, "wrong", stop.Token));
                 }
 
-                await WaitForLogAsync(service, "login as '" + User + "' refused; the line is closed");
+                await WaitForLogAsync(service, "login as '" + User + "' refused: wrong user name or password; the line is closed");
 
                 XmsgStreamLine right = await DialNodeAsync("127.0.0.1", listenPort, root.NodePin, stop.Token);
                 Assert.True(await XmsgHdlcLogin.SendAsync(right.Stream, User, Password, stop.Token));
