@@ -37,8 +37,63 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
     /// letters and TAD sessions decoded elsewhere in this repo are unaffected - they are built by
     /// their own code paths.
     /// </remarks>
-    public sealed class XmsgKernelServer : IXmsgServer, IXmsgDatagramSink, IXmsgNameOwner, IXmsgRejectAware
+    public sealed class XmsgKernelServer : IXmsgServer, IXmsgDatagramSink, IXmsgNameOwner, IXmsgRejectAware, IXmsgExchangeAware
     {
+        /// <summary>
+        /// The time between one send of an un-ACKed secure message and the next.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED on lane 2 (SINTRAN III VSX/500 L on nd100x; nd-lang
+        /// <c>docs/measurements/xmsg-repeat-resend-2026-12-07.md</c>, section 3): gaps of 19.83 to
+        /// 19.93 s in three runs, the same bytes each time. NOT MEASURED there: whether the period
+        /// runs on emulated or wall-clock time. A real D100 capture (BUGS.md, our own resends) showed
+        /// about 40 s between its resend sweeps; the two do not agree and only lane 2 was measured
+        /// through to the give-up.
+        /// </remarks>
+        public static readonly TimeSpan ResendInterval = TimeSpan.FromMilliseconds(19900);
+
+        /// <summary>
+        /// How many times an un-ACKed secure message is sent again after its first send.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED on lane 2, the same file, section 3: the first send plus 3 resends, in all three runs.
+        /// </remarks>
+        public const int MaxResends = 3;
+
+        /// <summary>
+        /// How long after its first send an un-ACKed secure message is given up and returned to the
+        /// sending port as XMTRE with XERNA.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED on lane 2, the same file, section 3: 79.7 s after the first send in runs C and D,
+        /// about 20 s after the last resend; nothing goes on the wire then and the link stays up.
+        /// </remarks>
+        public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMilliseconds(79700);
+
+        /// <summary>
+        /// Secure messages sent and not yet fully ACKed, oldest first, for the resend check. Guarded
+        /// by <see cref="_unacked"/>.
+        /// </summary>
+        private readonly List<SentSecure> _kept = new List<SentSecure>();
+
+        /// <summary>
+        /// Sends held back because the node they go to needs a reachability exchange first (after a
+        /// give-up), in the order they were made. Guarded by <see cref="_unacked"/>.
+        /// </summary>
+        private readonly List<HeldSend> _held = new List<HeldSend>();
+
+        /// <summary>
+        /// Nodes whose next datagram must be preceded by our reachability request (19h FFFF): a
+        /// message to them was given up. Guarded by <see cref="_unacked"/>.
+        /// </summary>
+        private readonly HashSet<ushort> _needsExchange = new HashSet<ushort>();
+
+        /// <summary>
+        /// Nodes our reachability request has gone to and whose answer is not in yet; sends to them
+        /// are held. Guarded by <see cref="_unacked"/>.
+        /// </summary>
+        private readonly HashSet<ushort> _exchangeSent = new HashSet<ushort>();
+
         /// <summary>
         /// Secure messages sent and not yet ACKed, by <c>(node shifted left 16) | Flags 1</c> of each
         /// frame that carries them. A refusal of any of those frames returns the message; an ACK of
@@ -580,9 +635,16 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// <returns>
         /// The queued datagrams, in order; empty when nothing is pending.
         /// </returns>
+        /// <remarks>
+        /// Also the resend check, on the <see cref="Clock"/>: an un-ACKed secure message is sent
+        /// again every <see cref="ResendInterval"/> up to <see cref="MaxResends"/> times, the same
+        /// frames each time, and given up after <see cref="GiveUpAfter"/> (see
+        /// <see cref="CheckResends"/>).
+        /// </remarks>
         public IReadOnlyList<XmsgFrame> DrainPending(IXmsgServerTransport transport)
         {
             _transport = transport;
+            CheckResends();
             if (_outbound.Count == 0)
             {
                 return Array.Empty<XmsgFrame>();
@@ -611,7 +673,169 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         {
             lock (_unacked)
             {
-                _unacked.Remove(SentKey(remoteNode, ackedFlags1));
+                uint key = SentKey(remoteNode, ackedFlags1);
+                if (_unacked.Remove(key, out SentSecure? sent))
+                {
+                    sent.MarkAcked(key);
+                    if (sent.AllAcked)
+                    {
+                        _kept.Remove(sent);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the clock the resends are timed on. The system clock unless a test sets
+        /// another.
+        /// </summary>
+        public TimeProvider Clock { get; set; } = TimeProvider.System;
+
+        /// <summary>
+        /// Sends every un-ACKed secure message again that is due, and gives up the ones that have
+        /// waited <see cref="GiveUpAfter"/>.
+        /// </summary>
+        /// <remarks>
+        /// <para><b>The rule (lane 2, measured; see <see cref="ResendInterval"/>)</b></para>
+        /// Resend number n (1 to <see cref="MaxResends"/>) goes out n times
+        /// <see cref="ResendInterval"/> after the first send: the same frames, only those not ACKed
+        /// yet. At <see cref="GiveUpAfter"/> the message is returned to the sending port as XMTRE with
+        /// XERNA (-25, remote system not available), nothing goes on the wire, and the next datagram
+        /// to that node is preceded by our reachability request (19h FFFF): lane 2's give-up cleared
+        /// "reachability exchanged" and its next datagram started with a 19h.
+        /// </remarks>
+        private void CheckResends()
+        {
+            List<SentSecure>? givenUp = null;
+            lock (_unacked)
+            {
+                long now = Clock.GetTimestamp();
+                for (int i = 0; i < _kept.Count; i++)
+                {
+                    SentSecure sent = _kept[i];
+                    TimeSpan waited = Clock.GetElapsedTime(sent.SentAt, now);
+                    if (waited >= GiveUpAfter)
+                    {
+                        givenUp ??= new List<SentSecure>();
+                        givenUp.Add(sent);
+                        continue;
+                    }
+
+                    while (sent.Resends < MaxResends && waited >= ResendInterval * (sent.Resends + 1))
+                    {
+                        sent.Resends++;
+                        sent.AddUnackedFramesTo(_outbound);
+                    }
+                }
+
+                if (givenUp != null)
+                {
+                    for (int i = 0; i < givenUp.Count; i++)
+                    {
+                        Forget(givenUp[i]);
+                        _needsExchange.Add(givenUp[i].RemoteNode);
+                    }
+                }
+            }
+
+            if (givenUp != null)
+            {
+                for (int i = 0; i < givenUp.Count; i++)
+                {
+                    _kernel.DeliverReturned(givenUp[i].Sender, givenUp[i].Destination, givenUp[i].Data, XmsgError.XERNA);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Drops a kept message and every frame key that points at it. The caller holds the lock.
+        /// </summary>
+        /// <param name="sent">
+        /// The message to drop.
+        /// </param>
+        private void Forget(SentSecure sent)
+        {
+            for (int i = 0; i < sent.Keys.Length; i++)
+            {
+                _unacked.Remove(sent.Keys[i]);
+            }
+
+            _kept.Remove(sent);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// <para><b>A completed exchange</b></para>
+        /// Every secure message to that node still waiting for its ACK is given up at once and
+        /// returned as XMTRE with XERNA; it is not resent. MEASURED on lane 2 (the resend measurement,
+        /// section 4, runs B and E: the node's 19h answered while a datagram waited).
+        /// <para><b>Either way</b></para>
+        /// The node no longer needs our request, and sends held for it are built now, at the count
+        /// the answer left: 0 after a completed exchange (lane 2's datagram after its own 19h went out
+        /// after the 13h, at 0000), the saved count after an INNAK (measured 2026-12-12 on a D100
+        /// copy: an INNAK keeps the count it expects from us).
+        /// </remarks>
+        public void NotifyExchangeEnded(ushort remoteNode, bool completed)
+        {
+            List<SentSecure>? givenUp = null;
+            List<HeldSend>? release = null;
+            lock (_unacked)
+            {
+                if (completed)
+                {
+                    for (int i = _kept.Count - 1; i >= 0; i--)
+                    {
+                        if (_kept[i].RemoteNode == remoteNode)
+                        {
+                            givenUp ??= new List<SentSecure>();
+                            givenUp.Insert(0, _kept[i]);
+                        }
+                    }
+
+                    if (givenUp != null)
+                    {
+                        for (int i = 0; i < givenUp.Count; i++)
+                        {
+                            Forget(givenUp[i]);
+                        }
+                    }
+                }
+
+                _needsExchange.Remove(remoteNode);
+                _exchangeSent.Remove(remoteNode);
+                for (int i = 0; i < _held.Count; i++)
+                {
+                    if (_held[i].Destination.SystemNumber == remoteNode)
+                    {
+                        release ??= new List<HeldSend>();
+                        release.Add(_held[i]);
+                    }
+                }
+
+                if (release != null)
+                {
+                    for (int i = 0; i < release.Count; i++)
+                    {
+                        _held.Remove(release[i]);
+                    }
+                }
+            }
+
+            if (givenUp != null)
+            {
+                for (int i = 0; i < givenUp.Count; i++)
+                {
+                    _kernel.DeliverReturned(givenUp[i].Sender, givenUp[i].Destination, givenUp[i].Data, XmsgError.XERNA);
+                }
+            }
+
+            if (release != null && _transport != null)
+            {
+                for (int i = 0; i < release.Count; i++)
+                {
+                    HeldSend held = release[i];
+                    BuildAndQueue(held.Destination, held.Sender, held.Data, held.Secure, held.Role);
+                }
             }
         }
 
@@ -633,10 +857,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                     return;
                 }
 
-                for (int i = 0; i < sent.Keys.Length; i++)
-                {
-                    _unacked.Remove(sent.Keys[i]);
-                }
+                Forget(sent);
             }
 
             _kernel.DeliverReturned(sent.Sender, sent.Destination, sent.Data, error);
@@ -652,12 +873,20 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// </summary>
         private sealed class SentSecure
         {
-            internal SentSecure(XmsgMagicNumber destination, XmsgMagicNumber sender, byte[] data, uint[] keys)
+            private readonly XmsgFrame[] _frames;
+            private readonly bool[] _acked;
+            private int _ackedCount;
+
+            internal SentSecure(XmsgMagicNumber destination, XmsgMagicNumber sender, byte[] data, uint[] keys, XmsgFrame[] frames, long sentAt)
             {
                 Destination = destination;
                 Sender = sender;
                 Data = data;
                 Keys = keys;
+                _frames = frames;
+                _acked = new bool[frames.Length];
+                SentAt = sentAt;
+                RemoteNode = destination.SystemNumber;
             }
 
             internal XmsgMagicNumber Destination { get; }
@@ -667,6 +896,89 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             internal byte[] Data { get; }
 
             internal uint[] Keys { get; }
+
+            /// <summary>
+            /// Gets the node the message went to.
+            /// </summary>
+            internal ushort RemoteNode { get; }
+
+            /// <summary>
+            /// Gets the clock timestamp of the first send.
+            /// </summary>
+            internal long SentAt { get; }
+
+            /// <summary>
+            /// Gets or sets how many times the message has been sent again.
+            /// </summary>
+            internal int Resends { get; set; }
+
+            /// <summary>
+            /// Gets whether every frame of the message has been ACKed.
+            /// </summary>
+            internal bool AllAcked
+            {
+                get { return _ackedCount == _acked.Length; }
+            }
+
+            /// <summary>
+            /// Marks the frame with this key as ACKed.
+            /// </summary>
+            /// <param name="key">
+            /// The frame's key.
+            /// </param>
+            internal void MarkAcked(uint key)
+            {
+                for (int i = 0; i < Keys.Length; i++)
+                {
+                    if (Keys[i] == key && !_acked[i])
+                    {
+                        _acked[i] = true;
+                        _ackedCount++;
+                    }
+                }
+            }
+
+            /// <summary>
+            /// Adds every frame not ACKed yet to a send list, the same frames as the first send.
+            /// </summary>
+            /// <param name="outbound">
+            /// The list to add to.
+            /// </param>
+            internal void AddUnackedFramesTo(List<XmsgFrame> outbound)
+            {
+                for (int i = 0; i < _frames.Length; i++)
+                {
+                    if (!_acked[i])
+                    {
+                        outbound.Add(_frames[i]);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// A send held until a reachability exchange with its node has ended.
+        /// </summary>
+        private sealed class HeldSend
+        {
+            internal HeldSend(XmsgMagicNumber destination, XmsgMagicNumber sender, byte[] data, bool secure, byte role)
+            {
+                Destination = destination;
+                Sender = sender;
+                Data = data;
+                Secure = secure;
+                Role = role;
+            }
+
+            internal XmsgMagicNumber Destination { get; }
+
+            internal XmsgMagicNumber Sender { get; }
+
+            internal byte[] Data { get; }
+
+            internal bool Secure { get; }
+
+            internal byte Role { get; }
         }
 
         /// <summary>
@@ -742,14 +1054,59 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                     "No role byte is measured for the send options " + flags + "; see XmsgOptionConversion for the measured ones.");
             }
 
-            IReadOnlyList<XmsgFrame> frames = _transport.BuildFragmentedBodyDatagram(
+            bool secure = (flags & XmsgSendFlags.Secure) != 0;
+            ushort node = destination.SystemNumber;
+            lock (_unacked)
+            {
+                // After a give-up the node needs a reachability exchange first: our 19h goes out
+                // once, and this send (and any after it) waits for the answer (NotifyExchangeEnded).
+                // Lane 2 did the same: the datagram after its give-up was preceded by a 19h FFFF and
+                // went out after the 13h (resend measurement, sections 3 and 4).
+                if (_needsExchange.Contains(node) || _exchangeSent.Contains(node))
+                {
+                    if (_needsExchange.Remove(node))
+                    {
+                        _exchangeSent.Add(node);
+                        _outbound.Add(XmsgFrameBuilder.ReachabilityRequest(node, _transport.NodeNumber, 0x00));
+                    }
+
+                    _held.Add(new HeldSend(destination, sender, userData.ToArray(), secure, role));
+                    return XmsgStatus.Completed;
+                }
+            }
+
+            BuildAndQueue(destination, sender, userData.ToArray(), secure, role);
+            return XmsgStatus.Completed;
+        }
+
+        /// <summary>
+        /// Builds a message's frames, queues them, and keeps a secure one for its ACK.
+        /// </summary>
+        /// <param name="destination">
+        /// The magic number of the port on the other system.
+        /// </param>
+        /// <param name="sender">
+        /// The magic number of the sending port.
+        /// </param>
+        /// <param name="data">
+        /// The user data.
+        /// </param>
+        /// <param name="secure">
+        /// Whether the message was sent secure.
+        /// </param>
+        /// <param name="role">
+        /// The sub-header role byte.
+        /// </param>
+        private void BuildAndQueue(XmsgMagicNumber destination, XmsgMagicNumber sender, byte[] data, bool secure, byte role)
+        {
+            IReadOnlyList<XmsgFrame> frames = _transport!.BuildFragmentedBodyDatagram(
                 destination.SystemNumber,
                 destination.SystemNumber,
                 destination.PortWord,
                 sender.PortWord,
                 FrameFlags,
                 role,
-                userData.ToArray(),
+                data,
                 // ORIGINATED: the API's Send is a fresh message, not an answer to a received one.
                 XmsgAnsweredFlags1.None);
 
@@ -758,26 +1115,29 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                 _outbound.Add(frames[i]);
             }
 
-            // Keep a SECURE message until the far side ACKs it, so a refusal can return it.
-            if ((flags & XmsgSendFlags.Secure) != 0)
+            // Keep a SECURE message until the far side ACKs it, so a refusal can return it and the
+            // resend check can send it again (CheckResends).
+            if (secure)
             {
                 uint[] keys = new uint[frames.Count];
+                XmsgFrame[] copy = new XmsgFrame[frames.Count];
                 for (int i = 0; i < frames.Count; i++)
                 {
                     keys[i] = SentKey(frames[i].Header.DestinationNode, frames[i].Header.Flags1);
+                    copy[i] = frames[i];
                 }
 
-                SentSecure kept = new SentSecure(destination, sender, userData.ToArray(), keys);
+                SentSecure kept = new SentSecure(destination, sender, data, keys, copy, Clock.GetTimestamp());
                 lock (_unacked)
                 {
                     for (int i = 0; i < keys.Length; i++)
                     {
                         _unacked[keys[i]] = kept;
                     }
+
+                    _kept.Add(kept);
                 }
             }
-
-            return XmsgStatus.Completed;
         }
 
         /// <summary>

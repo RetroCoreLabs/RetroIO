@@ -467,6 +467,180 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
             Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
         }
 
+        /// <summary>
+        /// A secure message nobody ACKs is sent again 3 times, 19.9 s apart, the same frame each
+        /// time, and at 79.7 s comes back to the sender as XMTRE with XERNA, with nothing more on
+        /// the wire. MEASURED on lane 2 (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md,
+        /// section 3).
+        /// </summary>
+        [Fact]
+        public void UnackedSecureMessage_IsSentAgainThreeTimesThenReturnedWithXerna()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+
+            XmsgFrame sent = SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.Secure);
+            byte[] firstBytes = sent.ToArray();
+
+            int[] resendAtMs = new int[] { 19900, 39800, 59700 };
+            for (int i = 0; i < resendAtMs.Length; i++)
+            {
+                clock.Set(TimeSpan.FromMilliseconds(resendAtMs[i] - 1));
+                Assert.Empty(bridge.DrainPending(transport));
+
+                clock.Set(TimeSpan.FromMilliseconds(resendAtMs[i]));
+                IReadOnlyList<XmsgFrame> resent = bridge.DrainPending(transport);
+                Assert.Single(resent);
+                Assert.Equal(firstBytes, resent[0].ToArray());
+                Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+            }
+
+            clock.Set(TimeSpan.FromMilliseconds(79699));
+            Assert.Empty(bridge.DrainPending(transport));
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+
+            clock.Set(TimeSpan.FromMilliseconds(79700));
+            Assert.Empty(bridge.DrainPending(transport));
+            XmsgReceiveResult back = kernel.Receive(port, XmsgWaitOptions.None);
+            Assert.Equal(XmsgMessageType.XMTRE, back.MessageType);
+            Assert.Equal(XmsgError.XERNA, back.ReturnReason);
+
+            // Given up once: nothing more, ever.
+            clock.Set(TimeSpan.FromSeconds(500));
+            Assert.Empty(bridge.DrainPending(transport));
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+        }
+
+        /// <summary>
+        /// An ACKed secure message is not sent again and not returned.
+        /// </summary>
+        [Fact]
+        public void AckedSecureMessage_IsNotSentAgain()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+
+            XmsgFrame sent = SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.Secure);
+            bridge.NotifyAck(sent.Header.DestinationNode, sent.Header.Flags1);
+
+            clock.Set(TimeSpan.FromSeconds(200));
+            Assert.Empty(bridge.DrainPending(transport));
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+        }
+
+        /// <summary>
+        /// After a give-up, the next message to that node is preceded by our reachability request
+        /// (19h, Flags 1 FFFF) and waits for the answer; once the exchange completes it goes out.
+        /// MEASURED on lane 2 (the same file, sections 3 and 4).
+        /// </summary>
+        [Fact]
+        public void AfterAGiveUp_TheNextMessageWaitsBehindAReachabilityRequest()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+
+            SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.Secure);
+            clock.Set(TimeSpan.FromMilliseconds(19900));
+            bridge.DrainPending(transport);
+            clock.Set(TimeSpan.FromMilliseconds(39800));
+            bridge.DrainPending(transport);
+            clock.Set(TimeSpan.FromMilliseconds(59700));
+            bridge.DrainPending(transport);
+            clock.Set(TimeSpan.FromMilliseconds(79700));
+            bridge.DrainPending(transport);
+            Assert.Equal(XmsgMessageType.XMTRE, kernel.Receive(port, XmsgWaitOptions.None).MessageType);
+
+            XmsgFrame request = SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.Secure);
+            Assert.Equal(SintranPacketSubtype.ReachabilityRequest, request.Header.Subtype);
+            Assert.Equal((ushort)0xFFFF, request.Header.Flags1);
+            Assert.Equal(remote.SystemNumber, request.Header.DestinationNode);
+
+            // A second message while the answer is out: held, and no second request.
+            XmsgMessageIdentifier message;
+            kernel.ReserveBuffer(4, XmsgBufferOptions.None, out message);
+            kernel.Write(message, Encoding.ASCII.GetBytes("PONG"), 0, false, out int written);
+            Assert.False(kernel.Send(remote, port, XmsgSendFlags.Secure).IsError);
+            Assert.Empty(bridge.DrainPending(transport));
+
+            bridge.NotifyExchangeEnded(remote.SystemNumber, true);
+            IReadOnlyList<XmsgFrame> released = bridge.DrainPending(transport);
+            Assert.Equal(2, released.Count);
+            Assert.Equal(SintranPacketSubtype.Data, released[0].Header.Subtype);
+            Assert.Equal(SintranPacketSubtype.Data, released[1].Header.Subtype);
+        }
+
+        /// <summary>
+        /// A completed reachability exchange while a secure message waits for its ACK gives it up at
+        /// once (XMTRE, XERNA); it is not sent again. MEASURED on lane 2 (the same file, section 4).
+        /// </summary>
+        [Fact]
+        public void CompletedExchangeDuringTheResends_ReturnsTheMessageAtOnce()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+
+            SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.Secure);
+            clock.Set(TimeSpan.FromMilliseconds(19900));
+            Assert.Single(bridge.DrainPending(transport));
+
+            clock.Set(TimeSpan.FromMilliseconds(28900));
+            bridge.NotifyExchangeEnded(remote.SystemNumber, true);
+            XmsgReceiveResult back = kernel.Receive(port, XmsgWaitOptions.None);
+            Assert.Equal(XmsgMessageType.XMTRE, back.MessageType);
+            Assert.Equal(XmsgError.XERNA, back.ReturnReason);
+
+            clock.Set(TimeSpan.FromSeconds(200));
+            Assert.Empty(bridge.DrainPending(transport));
+
+            // The exchange counted: the next message goes out with no request in front.
+            XmsgFrame next = SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.Secure);
+            Assert.Equal(SintranPacketSubtype.Data, next.Header.Subtype);
+        }
+
+        private static XmsgKernelServer NewBridgeWithPort(
+            ManualClock clock,
+            out XmsgKernel kernel,
+            out XmsgPortNumber port,
+            out XmsgMagicNumber remote,
+            out FakeTransport transport)
+        {
+            XmsgKernelServer bridge = XmsgKernelServer.Create(102, 0x1111, "*DEMO", 4);
+            bridge.Clock = clock;
+            kernel = bridge.Kernel;
+            kernel.OpenPort(out port);
+            XmsgMagicNumber mine;
+            kernel.ConvertPortToMagic(port, out mine);
+            transport = new FakeTransport();
+            remote = XmsgMagicNumber.Create(100, 5, 43);
+            bridge.RegisterPort(mine.PortWord);
+            bridge.Handle(BuildFrame(remote, mine, Array.Empty<byte>()), transport);
+            kernel.Receive(port, XmsgWaitOptions.None);
+            return bridge;
+        }
+
+        /// <summary>
+        /// A clock a test moves by hand; it starts at 0.
+        /// </summary>
+        private sealed class ManualClock : TimeProvider
+        {
+            private long _ticks;
+
+            public override long TimestampFrequency
+            {
+                get { return TimeSpan.TicksPerSecond; }
+            }
+
+            public override long GetTimestamp()
+            {
+                return _ticks;
+            }
+
+            internal void Set(TimeSpan since)
+            {
+                _ticks = since.Ticks;
+            }
+        }
+
         private static XmsgFrame SendOne(
             XmsgKernelServer bridge,
             XmsgKernel kernel,

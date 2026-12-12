@@ -41,6 +41,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         // recovered by rebuilding the accept one Flags 1 lower (ResyncAcceptDown). Cleared on the ACK.
         private readonly Dictionary<ushort, PendingAccept> _pendingAccepts = new Dictionary<ushort, PendingAccept>();
 
+        // The machines our reachability request (19h) went to and whose answer is not in yet. The
+        // answer sets our count: a 13h puts it to 0, an INNAK keeps it (ExpectReachabilityAnswer).
+        private readonly HashSet<ushort> _awaitingReachabilityAnswer = new HashSet<ushort>();
+
         /// <summary>
         /// Consecutive XENSE step-downs applied to ORIGINATED frames, per remote node. Cleared the
         /// moment the peer acknowledges anything, because an ACK proves the two sides are back in
@@ -309,6 +313,13 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
                 IReadOnlyList<XmsgFrame> part = _servers[i].DrainPending(this);
                 for (int j = 0; j < part.Count; j++)
                 {
+                    // A server's own reachability request: its answer sets our count, as for the
+                    // node's announcement (ExpectReachabilityAnswer).
+                    if (part[j].Header.Subtype == SintranPacketSubtype.ReachabilityRequest)
+                    {
+                        ExpectReachabilityAnswer(part[j].Header.DestinationNode);
+                    }
+
                     all.Add(part[j]);
                 }
             }
@@ -472,7 +483,114 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         /// <param name="remoteNode">
         /// The node that (re)started.
         /// </param>
+        /// <remarks>
+        /// Called when the peer's reachability request (19h) is answered, so the exchange is
+        /// complete: every server that wants it (<see cref="IXmsgExchangeAware"/>) is told after the
+        /// reset.
+        /// </remarks>
         public void ResetSequence(ushort remoteNode)
+        {
+            ResetSequenceOnly(remoteNode);
+            NotifyExchangeEnded(remoteNode, true);
+        }
+
+        /// <summary>
+        /// Marks that our reachability request (19h, Flags 1 <c>FFFF</c>) has gone to a machine, so
+        /// that its answer sets our count toward it.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The machine the request went to.
+        /// </param>
+        /// <remarks>
+        /// <para><b>The rule</b></para>
+        /// A 13h from that machine (<see cref="OnReachabilityReply"/>) completes the exchange: both
+        /// sides count from 0, so our count goes to 0 (the link is kept). An INNAK
+        /// (<see cref="OnInitializationNak"/>) is a refusal: the machine keeps the count it expects
+        /// from us, so ours stays as saved.
+        /// <para><b>Why</b></para>
+        /// MEASURED 2026-12-12 on a private D100 copy. Our count used to go to 0 the moment we SENT
+        /// the request. When D100 answered INNAK it kept its own count, so we were behind and it
+        /// dropped our frames in silence: a node started right after another got the INNAK and its
+        /// connect letters went unanswered. A request a server queues (<see cref="DrainPending"/>)
+        /// is marked the same way.
+        /// </remarks>
+        public void ExpectReachabilityAnswer(ushort remoteNode)
+        {
+            _awaitingReachabilityAnswer.Add(remoteNode);
+        }
+
+        /// <summary>
+        /// Takes a machine's reachability reply (13h). When it answers our request, the exchange is
+        /// complete: our count toward it goes to 0 and the servers are told.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The machine that answered.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the reply answered a request of ours; a 13h nobody waits for changes
+        /// nothing.
+        /// </returns>
+        public bool OnReachabilityReply(ushort remoteNode)
+        {
+            if (!_awaitingReachabilityAnswer.Remove(remoteNode))
+            {
+                return false;
+            }
+
+            ResetSequenceKeepingLink(remoteNode);
+            NotifyExchangeEnded(remoteNode, true);
+            return true;
+        }
+
+        /// <summary>
+        /// Takes a machine's refusal (INNAK, subtype 17h) of our reachability request: it keeps the
+        /// count it expects from us, so ours stays as saved, and the servers are told.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The machine that refused.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the refusal answered a request of ours.
+        /// </returns>
+        public bool OnInitializationNak(ushort remoteNode)
+        {
+            if (!_awaitingReachabilityAnswer.Remove(remoteNode))
+            {
+                return false;
+            }
+
+            Log?.Invoke($"[seq] node {remoteNode}: our reachability request REFUSED (INNAK); our count stays 0x{_store.LoadNextFlags1(remoteNode):X4}");
+            NotifyExchangeEnded(remoteNode, false);
+            return true;
+        }
+
+        /// <summary>
+        /// Tells every server that wants it that a reachability exchange with a node has ended.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The node the exchange was with.
+        /// </param>
+        /// <param name="completed">
+        /// <c>true</c> for a completed exchange, <c>false</c> for an INNAK.
+        /// </param>
+        private void NotifyExchangeEnded(ushort remoteNode, bool completed)
+        {
+            for (int i = 0; i < _servers.Count; i++)
+            {
+                if (_servers[i] is IXmsgExchangeAware aware)
+                {
+                    aware.NotifyExchangeEnded(remoteNode, completed);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Resets a link's outgoing sequence to 0x0000 and nothing more: no server is told.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The node that (re)started.
+        /// </param>
+        private void ResetSequenceOnly(ushort remoteNode)
         {
             // Logged with the value being discarded, because a reset is not always right: it is
             // correct when the PEER restarted (it announces, its expectation of us really is zero),

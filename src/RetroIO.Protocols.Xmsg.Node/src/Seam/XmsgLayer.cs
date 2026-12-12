@@ -268,18 +268,6 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         }
 
         /// <summary>
-        /// Marks that our restart announcement has just gone to a machine, so that its answer (13h
-        /// or INNAK) sets our count toward it. See <see cref="XmsgNode.ExpectRestartAnswer"/>.
-        /// </summary>
-        /// <param name="remoteNode">
-        /// The machine the announcement went to.
-        /// </param>
-        public void ExpectRestartAnswer(ushort remoteNode)
-        {
-            _node.ExpectRestartAnswer(remoteNode);
-        }
-
-        /// <summary>
         /// Handles one packet arriving up from the codec: dispatch it through the verified services,
         /// send every response back down through the codec, and raise the matching up-events.
         /// </summary>

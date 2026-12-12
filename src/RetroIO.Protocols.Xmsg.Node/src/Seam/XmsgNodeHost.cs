@@ -460,7 +460,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         /// </remarks>
         public void AnnounceRestartResetOnAnswer(ushort remoteNode)
         {
-            _layer.ExpectRestartAnswer(remoteNode);
+            _serverHost.ExpectReachabilityAnswer(remoteNode);
             AnnounceRestart(remoteNode);
         }
 
