@@ -30,6 +30,13 @@ namespace RetroIO.Protocols.Xmsg.ListNames
         /// make the walk go round forever); the list holds the rows received before that.
         /// </summary>
         BadReply = 2,
+
+        /// <summary>
+        /// The same request was handed back undelivered twice (see
+        /// <see cref="IListNamesExchange.LastRequestReturned"/>); the list holds the rows received
+        /// before that.
+        /// </summary>
+        Returned = 3,
     }
 
     /// <summary>

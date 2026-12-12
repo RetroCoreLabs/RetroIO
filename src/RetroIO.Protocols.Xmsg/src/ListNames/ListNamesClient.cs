@@ -204,7 +204,25 @@ namespace RetroIO.Protocols.Xmsg.ListNames
                     fromMagic, destinationNode, sourceNode, targetSystem, sourceSystem, sourcePort,
                     exchange.NextFlags1());
 
-                if (!exchange.TryExchange(request, timeout, out XmsgFrame? reply) || reply == null)
+                bool answered = exchange.TryExchange(request, timeout, out XmsgFrame? reply) && reply != null;
+                if (!answered && exchange.LastRequestReturned)
+                {
+                    // Handed back undelivered: the peer completed a reachability exchange while the
+                    // request waited, so both sides now count from 0 and the request is lost (see
+                    // IListNamesExchange.LastRequestReturned). It goes out once more, the same
+                    // request at our next Flags 1, which is what a program does with a returned
+                    // message. A second return ends the walk rather than going round again.
+                    request = BuildRequest(
+                        fromMagic, destinationNode, sourceNode, targetSystem, sourceSystem, sourcePort,
+                        exchange.NextFlags1());
+                    answered = exchange.TryExchange(request, timeout, out reply) && reply != null;
+                    if (!answered && exchange.LastRequestReturned)
+                    {
+                        return new ListNamesWalkResult(ListNamesWalkStatus.Returned, rows);
+                    }
+                }
+
+                if (!answered || reply == null)
                 {
                     return new ListNamesWalkResult(ListNamesWalkStatus.TimedOut, rows);
                 }

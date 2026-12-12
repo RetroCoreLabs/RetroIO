@@ -169,6 +169,51 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
         }
 
+        /// <summary>
+        /// A measurement, not a check: opens the link, asks for the machine list once, and then
+        /// keeps the link open for 150 seconds so every frame D100 sends after the start-up (its
+        /// answer to our restart announcement, its reachability requests, its resends) lands in
+        /// the frame log.
+        /// </summary>
+        /// <remarks>
+        /// Written 2026-12-12 for BUGS.md "the name-table walk at start times out": the walk gives
+        /// up after 10 s, and a real ND resends every 20 to 40 s, so the normal tests close the
+        /// line before D100 has finished answering. The only assertion is that the log was kept.
+        /// </remarks>
+        [LiveD100Fact]
+        public async Task StartUp_KeptOpenFor150Seconds_RecordsEveryFrame()
+        {
+            using TempFolder state = new TempFolder();
+            CosmosFileSourceKind kind = NewKind(state);
+            using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
+            DateTime until = DateTime.UtcNow.AddSeconds(150);
+            try
+            {
+                try
+                {
+                    IReadOnlyList<FileMetadata> machines = await source.ListAsync("/");
+                    Dump("/", machines);
+                }
+                catch (FileSourceException e)
+                {
+                    kind.Log?.Invoke("[test] machine list failed: " + e.Message);
+                }
+
+                TimeSpan left = until - DateTime.UtcNow;
+                if (left > TimeSpan.Zero)
+                {
+                    // Waiting on the machine, not on our own code: D100's resends are 20 to 40 s apart.
+                    await Task.Delay(left);
+                }
+
+                kind.Log?.Invoke("[test] 150 s over, closing the line");
+            }
+            finally
+            {
+                DumpLog(kind, nameof(StartUp_KeptOpenFor150Seconds_RecordsEveryFrame), source);
+            }
+        }
+
         [LiveD100Fact]
         public async Task ACancelledListing_SaysGoodbye_AndTheNextListingWorks()
         {

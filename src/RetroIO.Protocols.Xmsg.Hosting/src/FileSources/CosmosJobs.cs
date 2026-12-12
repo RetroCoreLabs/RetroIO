@@ -412,6 +412,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private bool _started;
         private volatile bool _finished;
         private Exception? _error;
+        private bool _awaiting;
+        private bool _returned;
 
         public ListNamesJob(CosmosLink link)
         {
@@ -426,6 +428,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// Gets our port for the walk, from the node.
         /// </summary>
         public ushort Port => _port;
+
+        /// <summary>
+        /// Gets whether the last request was handed back undelivered: the peer completed a
+        /// reachability exchange while it waited (see <see cref="IListNamesExchange.LastRequestReturned"/>).
+        /// </summary>
+        public bool LastRequestReturned => _returned;
 
         public async Task<ListNamesWalkResult> RunWalkAsync(CancellationToken cancellationToken)
         {
@@ -481,6 +489,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             lock (_gate)
             {
                 _reply = null;
+                _returned = false;
                 _request = request;
             }
 
@@ -490,6 +499,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 lock (_gate)
                 {
                     _request = null;
+                    _awaiting = false;
                 }
 
                 return false;
@@ -505,6 +515,28 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 
         public void OnFrame(XmsgFrame frame)
         {
+            // The peer's reachability request (19h) while our request waits for its answer: the node
+            // answers it with a 13h, which completes an exchange and makes both sides count from 0,
+            // so the waiting request is lost and is handed back to the walk undelivered. MEASURED
+            // 2026-12-12 on a fresh D100 copy, and what SINTRAN does to its own waiting datagram
+            // (IListNamesExchange.LastRequestReturned).
+            if (frame.Header.Subtype == SintranPacketSubtype.ReachabilityRequest && frame.Header.SourceNode == _link.PeerSystem)
+            {
+                lock (_gate)
+                {
+                    if (!_awaiting || _reply != null)
+                    {
+                        return;
+                    }
+
+                    _awaiting = false;
+                    _returned = true;
+                }
+
+                _replyReady.Release();
+                return;
+            }
+
             if (frame.SubHeader == null || frame.SubHeader.DestinationPort != _port || frame.SubHeader.Xmcsm != XsgniWire.Xmcsm)
             {
                 return;
@@ -517,6 +549,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                     return;
                 }
 
+                _awaiting = false;
                 _reply = frame;
             }
 
@@ -557,6 +590,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 
             if (send != null)
             {
+                lock (_gate)
+                {
+                    _awaiting = true;
+                }
+
                 link.Host.Transport.Send(new ReadOnlySpan<byte>(send));
             }
         }

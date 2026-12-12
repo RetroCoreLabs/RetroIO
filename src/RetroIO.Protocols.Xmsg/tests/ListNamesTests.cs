@@ -319,6 +319,61 @@ namespace RetroIO.Protocols.Xmsg.Tests
         }
 
         /// <summary>
+        /// A request handed back undelivered (the peer completed a reachability exchange while it
+        /// waited) is sent once more at the asker's next Flags 1, and the walk goes on to the end.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-12 on a freshly booted D100 copy: the first walk request was dropped and
+        /// answered with D100's 19h; after our 13h nothing more came, and the walk timed out after
+        /// 0 rows (BUGS.md, the name-table walk at start).
+        /// </remarks>
+        [Fact]
+        public void Client_sends_a_returned_request_again_at_the_next_flags1()
+        {
+            ScriptedExchange exchange = new ScriptedExchange(new InMemoryNameTable(D100Table()), 0x0000, 0x0000);
+            exchange.ReturnRequests.Add(0);
+            ListNamesClient client = new ListNamesClient();
+
+            ListNamesWalkResult result = client.Walk(
+                exchange, AnswerNode, AskerNode, targetSystem: 100, sourceSystem: 102,
+                sourcePort: AskerPort, timeout: TimeSpan.FromSeconds(1));
+
+            Assert.Equal(ListNamesWalkStatus.Complete, result.Status);
+            Assert.Equal(D100Table().Count, result.Entries.Count);
+
+            // The returned request and its second copy differ only in Flags 1 (and so the checksum).
+            XmsgFrame first = XmsgFrame.Parse(exchange.Wire[0]);
+            XmsgFrame again = XmsgFrame.Parse(exchange.Wire[1]);
+            Assert.Equal((ushort)0x0000, first.Header.Flags1);
+            Assert.Equal((ushort)0x0001, again.Header.Flags1);
+            Assert.Equal(
+                Convert.ToHexString(exchange.Wire[0], 14, exchange.Wire[0].Length - 14),
+                Convert.ToHexString(exchange.Wire[1], 14, exchange.Wire[1].Length - 14));
+        }
+
+        /// <summary>
+        /// A request handed back a second time ends the walk as returned: one more copy is all a
+        /// returned request gets, so a peer that keeps handing requests back cannot hold the walk
+        /// in a loop.
+        /// </summary>
+        [Fact]
+        public void Client_ends_the_walk_when_the_same_request_is_returned_twice()
+        {
+            ScriptedExchange exchange = new ScriptedExchange(new InMemoryNameTable(D100Table()), 0x0000, 0x0000);
+            exchange.ReturnRequests.Add(0);
+            exchange.ReturnRequests.Add(1);
+            ListNamesClient client = new ListNamesClient();
+
+            ListNamesWalkResult result = client.Walk(
+                exchange, AnswerNode, AskerNode, targetSystem: 100, sourceSystem: 102,
+                sourcePort: AskerPort, timeout: TimeSpan.FromSeconds(1));
+
+            Assert.Equal(ListNamesWalkStatus.Returned, result.Status);
+            Assert.Empty(result.Entries);
+            Assert.Equal(2, exchange.Wire.Count);
+        }
+
+        /// <summary>
         /// Answers requests with a <see cref="ListNamesServer"/>, as D100 did, and records the wire.
         /// </summary>
         private sealed class ScriptedExchange : IListNamesExchange
@@ -342,6 +397,16 @@ namespace RetroIO.Protocols.Xmsg.Tests
 
             internal TimeSpan LastTimeout { get; private set; }
 
+            /// <summary>
+            /// Gets or sets the zero-based requests that are handed back undelivered instead of
+            /// answered, as when the peer completes a reachability exchange while they wait.
+            /// </summary>
+            internal HashSet<int> ReturnRequests { get; } = new HashSet<int>();
+
+            public bool LastRequestReturned { get; private set; }
+
+            private int _requests;
+
             public ushort NextFlags1()
             {
                 ushort value = _askerFlags1;
@@ -353,6 +418,16 @@ namespace RetroIO.Protocols.Xmsg.Tests
             {
                 LastTimeout = timeout;
                 Wire.Add(request);
+                int index = _requests;
+                _requests++;
+                LastRequestReturned = false;
+                if (ReturnRequests.Contains(index))
+                {
+                    LastRequestReturned = true;
+                    reply = null;
+                    return false;
+                }
+
                 if (_answered >= AnswerOnly)
                 {
                     reply = null;
