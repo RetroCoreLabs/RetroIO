@@ -80,14 +80,11 @@ namespace RetroIO.Tools.XmsgSync
                     string.IsNullOrEmpty(settings.Password) ? null : settings.Password,
                     cancel);
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex) when (ex is InvalidOperationException || ex is Grpc.Core.RpcException || ex is TimeoutException)
             {
-                output.WriteLine("[xmsg-sync] the node refused us: " + ex.Message);
-                return 1;
-            }
-            catch (Grpc.Core.RpcException ex)
-            {
-                output.WriteLine("[xmsg-sync] could not reach the node at " + settings.Server + ": " + ex.Status.Detail);
+                // C7: refused, not reachable (with the operating system's reason, not only gRPC's "Error connecting to
+                // subchannel.") or no answer - each in its own words (PluginConnection.DescribeConnectFailure).
+                output.WriteLine("[xmsg-sync] " + PluginConnection.DescribeConnectFailure(ex, settings.Server));
                 return 1;
             }
 

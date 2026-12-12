@@ -180,9 +180,10 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 if (IsReturnedLetter(frame, out status))
                 {
                     _driver.Abandon(
-                        "the machine's XROUT returned our connect letter with status " + (int)status
-                        + " (" + status + ")"
-                        + (status == XroutError.XRUNN ? " - *FA-SERVER is not registered there; is COSMOS file access running?" : "."));
+                        "the machine's XROUT returned our connect letter with status " + XmsgCodeText.Explain(status)
+                        + (status == XroutError.XRUNN ? " - *FA-SERVER is not registered there; is COSMOS file access running?"
+                            : status == XroutError.XRBUS ? " - every seat of the file server is in use; try again when one is free."
+                            : "."));
                 }
             }
 
@@ -203,7 +204,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                     _driver.Abandon(
                         "the file server ended the conversation itself with message 0x"
                         + NdEndian.GetBe16(body, 0).ToString("X4") + ", last word 0x"
-                        + NdEndian.GetBe16(body, 8).ToString("X4") + " (meaning not known): "
+                        + NdEndian.GetBe16(body, 8).ToString("X4") + " (what this code means has not been found out yet): "
                         + Convert.ToHexString(body));
                 }
             }

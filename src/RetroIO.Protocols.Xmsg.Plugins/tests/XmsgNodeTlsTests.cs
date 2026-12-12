@@ -340,6 +340,51 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// C7 (Ronny, 2026-12-12): xmsg-echo can reach a node on another computer: the address, pin and user come from
+        /// its options, the password from the environment. A wrong password is told in words, with no stack trace.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task XmsgEcho_FromAnotherAddress_LogsInWithItsOptions_AndAWrongPasswordIsSaidPlainly()
+        {
+            IPAddress own = OwnNetworkAddress();
+            using TestFolder root = new TestFolder();
+            int programPort = FreePort();
+            XmsgNodeServiceOptions options = NewOptions(root, FreePort(), "in " + InMachine + " tls", "127.0.0.1");
+            options.PluginBindAddress = own.ToString();
+            options.PluginPort = programPort;
+            options.PluginTlsEnabled = true;
+            XmsgNodeService service = new XmsgNodeService(options, null, null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                await WaitForLogAsync(service, "Programs connect to https://");
+                string address = "https://" + own + ":" + programPort;
+                string noFile = Path.Combine(root.Path, "no-such-settings.json");
+                string[] args = new[] { "ping", "--count", "1", "--config", noFile, "--node", address, "--pin", root.NodePin, "--login", User };
+
+                StringWriter wrongOut = new StringWriter();
+                StringWriter wrongErr = new StringWriter();
+                int wrong = await RetroIO.Tools.XmsgEcho.Program.RunAsync(args, wrongOut, wrongErr, "wrong");
+                Assert.Equal(1, wrong);
+                Assert.Contains("Wrong user name or password", wrongErr.ToString());
+                Assert.DoesNotContain("   at ", wrongErr.ToString());
+
+                StringWriter rightOut = new StringWriter();
+                StringWriter rightErr = new StringWriter();
+                await RetroIO.Tools.XmsgEcho.Program.RunAsync(args, rightOut, rightErr, Password);
+                Assert.DoesNotContain("refused", rightErr.ToString());
+                Assert.Contains("XPING", rightOut.ToString());
+            }
+            finally
+            {
+                await StopAsync(service);
+            }
+        }
+
+        /// <summary>
         /// The TLS program port refuses a program that pins another certificate.
         /// </summary>
         /// <returns>

@@ -37,13 +37,21 @@ XECHO GOT PING 3                 XPING 2 GOT PONG 2
 | `--name NAME` | The server's name | `XECHO` |
 | `--count N` | How many pings (`ping` only) | 3 |
 | `--config FILE` | The settings file | `xmsg-echo.json` next to the program |
+| `--node ADDRESS` | The node's program port, `https://server:5011` from another computer | `http://127.0.0.1:5011` |
+| `--pin THUMBPRINT` | The SHA-256 thumbprint the node's certificate must have (a self-signed one works) | none |
+| `--login USER` | The RetroServer user; needed from another computer | none |
 
-The settings file holds where the node is and the token, never the command line (a token there shows in the
-process list):
+The settings file can hold the same values, and is the only place for the token and the password (a command line
+shows in the process list; `--password` and `--token` are refused). The password can also come from the
+environment variable `XMSG_ECHO_PASSWORD`:
 
 ```json
-{ "Node": "http://127.0.0.1:5011", "Token": "" }
+{ "Node": "https://server:5011", "Pin": "", "Token": "", "User": "RONNY", "Password": "" }
 ```
+
+A failed connect is told in words: the node refused the login (and why), the port could not be reached (with the
+operating system's reason, for example "actively refused it" when RetroServer is not running), or the port did not
+answer within 15 seconds.
 
 Exit code 0 when everything was answered, 1 on an XMSG error or a wrong or missing answer, 2 for a wrong command
 line. An error prints `XECHO ERROR function status` or `XPING ERROR ...`, the status in octal as SINTRAN writes it.

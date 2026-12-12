@@ -156,6 +156,63 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         }
 
         /// <summary>
+        /// Makes the one-line text a program prints when <see cref="ConnectAsync(ChannelBase, string, string, string?, string?, string?, TimeSpan, CancellationToken)"/>
+        /// fails: what went wrong and why, with no stack trace.
+        /// </summary>
+        /// <remarks>
+        /// C7 (Ronny, 2026-12-12). gRPC's own text for a port that cannot be reached is often only "Error connecting to
+        /// subchannel."; the operating system's reason (refused, no route, a certificate refused) is in the exception gRPC
+        /// keeps inside the status. That reason is added here, so a user can tell "RetroServer is not running" from "the
+        /// address is wrong" from "the certificate is not the pinned one".
+        /// </remarks>
+        /// <param name="ex">
+        /// The exception the connect ended with.
+        /// </param>
+        /// <param name="address">
+        /// The program port address that was tried.
+        /// </param>
+        /// <returns>
+        /// The text, for example "could not reach the node at http://127.0.0.1:5011: Error connecting to subchannel. No
+        /// connection could be made because the target machine actively refused it."
+        /// </returns>
+        public static string DescribeConnectFailure(Exception ex, string address)
+        {
+            if (ex == null)
+            {
+                throw new ArgumentNullException(nameof(ex));
+            }
+
+            if (ex is RpcException rpc)
+            {
+                string text = "could not reach the node at " + address + ": " + rpc.Status.StatusCode + ", " + rpc.Status.Detail;
+                Exception? inner = rpc.Status.DebugException;
+                while (inner != null)
+                {
+                    if (text.IndexOf(inner.Message, StringComparison.Ordinal) < 0)
+                    {
+                        text = text + " " + inner.Message;
+                    }
+
+                    inner = inner.InnerException;
+                }
+
+                return text;
+            }
+
+            if (ex is TimeoutException)
+            {
+                return "no answer from " + address + ": " + ex.Message;
+            }
+
+            if (ex is InvalidOperationException)
+            {
+                return "the node at " + address + " refused us: " + ex.Message;
+            }
+
+            return "could not connect to " + address + ": " + ex.Message;
+        }
+
+        /// <summary>
         /// Makes the channel to a node's program port, with TLS when the address starts with <c>https://</c>.
         /// </summary>
         /// <param name="address">
@@ -243,6 +300,71 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// Thrown when the stream to the node fails, for example because its port refuses the connection or its
         /// certificate is refused.
         /// </exception>
+        public static Task<PluginConnection> ConnectAsync(
+            ChannelBase channel,
+            string pluginName,
+            string version,
+            string? token,
+            string? user,
+            string? password,
+            CancellationToken cancellationToken = default)
+        {
+            return ConnectAsync(channel, pluginName, version, token, user, password, DefaultHelloTimeout, cancellationToken);
+        }
+
+        /// <summary>
+        /// Gets how long the Hello waits for the node's answer when no time limit is given: 15 seconds.
+        /// </summary>
+        /// <remarks>
+        /// C7 (Ronny, 2026-12-12): a port that takes the connection and then says nothing used to keep the Hello waiting
+        /// for ever. A node on the same computer answers in well under a second; 15 seconds leaves room for a slow link.
+        /// </remarks>
+        public static TimeSpan DefaultHelloTimeout => TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        /// Opens the stream on a channel, says Hello with a login, and waits for the node's answer, at most
+        /// <paramref name="helloTimeout"/>.
+        /// </summary>
+        /// <param name="channel">
+        /// The gRPC channel to the node.
+        /// </param>
+        /// <param name="pluginName">
+        /// What the plug-in calls itself, for the node's logs and admin page.
+        /// </param>
+        /// <param name="version">
+        /// The plug-in's version.
+        /// </param>
+        /// <param name="token">
+        /// The secret RetroServer is configured with, or null or empty when it runs without one.
+        /// </param>
+        /// <param name="user">
+        /// The RetroServer user to log in as, or null or empty for no login (only allowed from the node's own computer).
+        /// </param>
+        /// <param name="password">
+        /// The user's password.
+        /// </param>
+        /// <param name="helloTimeout">
+        /// How long to wait for the node's answer to the Hello.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Ends the wait for the Hello's answer.
+        /// </param>
+        /// <returns>
+        /// The open connection.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when the channel, the name or the version is null.
+        /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the node refuses the Hello (for example a missing or wrong login).
+        /// </exception>
+        /// <exception cref="TimeoutException">
+        /// Thrown when nothing answers the Hello within <paramref name="helloTimeout"/>.
+        /// </exception>
+        /// <exception cref="RpcException">
+        /// Thrown when the stream to the node fails, for example because its port refuses the connection or its
+        /// certificate is refused.
+        /// </exception>
         public static async Task<PluginConnection> ConnectAsync(
             ChannelBase channel,
             string pluginName,
@@ -250,6 +372,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
             string? token,
             string? user,
             string? password,
+            TimeSpan helloTimeout,
             CancellationToken cancellationToken = default)
         {
             if (channel == null)
@@ -271,22 +394,43 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
             PluginConnection connection = new PluginConnection(client.Connect(cancellationToken: CancellationToken.None));
             connection._reader = connection.ReadAsync();
 
-            Result hello = await connection.CallAsync(
-                new PluginRequest { Hello = new Hello
-                    {
-                        PluginName = pluginName,
-                        Version = version,
-                        Token = token ?? string.Empty,
-                        User = user ?? string.Empty,
-                        Password = password ?? string.Empty,
-                        ProtocolRevision = (uint)ProtocolRevision.Current,
-                    } },
-                cancellationToken).ConfigureAwait(false);
+            Result hello;
+            using (CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                limit.CancelAfter(helloTimeout);
+                try
+                {
+                    hello = await connection.CallAsync(
+                        new PluginRequest { Hello = new Hello
+                            {
+                                PluginName = pluginName,
+                                Version = version,
+                                Token = token ?? string.Empty,
+                                User = user ?? string.Empty,
+                                Password = password ?? string.Empty,
+                                ProtocolRevision = (uint)ProtocolRevision.Current,
+                            } },
+                        limit.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    await connection.DisposeAsync().ConfigureAwait(false);
+                    throw new TimeoutException(
+                        "The port took the connection but did not answer the Hello within "
+                        + helloTimeout.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        + " seconds. It may not be an XMSG node's program port, or the node is not responding.");
+                }
+            }
 
             if (hello.Status != XmsgStatus.Completed.Value)
             {
                 await connection.DisposeAsync().ConfigureAwait(false);
-                throw new InvalidOperationException("The node refused the Hello: " + hello.Status + " " + hello.Text);
+                // C7: the node's own words first, then the status as a name and ND's words for it, not a bare number.
+                XmsgStatus refusal = new XmsgStatus(hello.Status);
+                XmsgError? code = refusal.Error;
+                throw new InvalidOperationException(
+                    "The node refused the Hello: " + (hello.Text.Length > 0 ? hello.Text + " " : string.Empty)
+                    + "(status " + (code.HasValue ? XmsgCodeText.Explain(code.Value) : hello.Status.ToString(System.Globalization.CultureInfo.InvariantCulture)) + ")");
             }
 
             connection.SystemNumber = (ushort)hello.Value;

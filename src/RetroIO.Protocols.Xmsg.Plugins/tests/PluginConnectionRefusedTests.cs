@@ -51,5 +51,75 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     "try " + i + " threw " + (thrown == null ? "nothing" : thrown.GetType().Name + ": " + thrown.Message));
             }
         }
+
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): gRPC's own text for a closed port is only "Error connecting to subchannel.", which does
+        /// not say why. The description a program prints names the address and carries the operating system's reason,
+        /// the same words a plain socket connect to that port gets.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task AClosedPort_IsDescribedWithTheAddressAndTheOperatingSystemsReason()
+        {
+            TcpListener probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            int port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            string address = "http://127.0.0.1:" + port;
+
+            string socketSays;
+            using (Socket plain = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
+            {
+                SocketException refused = Assert.Throws<SocketException>(() => plain.Connect(IPAddress.Loopback, port));
+                // The plain error text, without the address a synchronous connect adds after it.
+                socketSays = new SocketException((int)refused.SocketErrorCode).Message;
+            }
+
+            using GrpcChannel channel = GrpcChannel.ForAddress(address);
+            Exception? thrown = await Record.ExceptionAsync(() => PluginConnection.ConnectAsync(channel, "probe", "1"));
+            Assert.NotNull(thrown);
+
+            string text = PluginConnection.DescribeConnectFailure(thrown!, address);
+            Assert.Contains(address, text, StringComparison.Ordinal);
+            Assert.Contains(socketSays, text, StringComparison.Ordinal);
+            Assert.DoesNotContain("   at ", text, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): a port that takes the connection and then says nothing (not a node's program port, or
+        /// a node that hangs) used to keep the Hello waiting for ever. Now the Hello gives up after its time limit with a
+        /// <see cref="TimeoutException"/> that says what happened.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task ConnectToAPortThatNeverAnswers_GivesUpAfterTheHelloTimeLimit_AndSaysSo()
+        {
+            TcpListener silent = new TcpListener(IPAddress.Loopback, 0);
+            silent.Start();
+            int port = ((IPEndPoint)silent.LocalEndpoint).Port;
+            try
+            {
+                using GrpcChannel channel = GrpcChannel.ForAddress("http://127.0.0.1:" + port);
+                Task<PluginConnection> connect = PluginConnection.ConnectAsync(
+                    channel, "probe", "1", null, null, null, TimeSpan.FromSeconds(1));
+
+                // The outer limit only stops the test hanging if the Hello's own limit does not work.
+                Task first = await Task.WhenAny(connect, Task.Delay(TimeSpan.FromSeconds(30)));
+                Assert.True(ReferenceEquals(first, connect), "the Hello must give up by itself");
+
+                Exception? thrown = await Record.ExceptionAsync(() => connect);
+                Assert.True(thrown is TimeoutException,
+                    "threw " + (thrown == null ? "nothing" : thrown.GetType().Name + ": " + thrown.Message));
+                Assert.Contains("did not answer", thrown!.Message, StringComparison.Ordinal);
+            }
+            finally
+            {
+                silent.Stop();
+            }
+        }
     }
 }

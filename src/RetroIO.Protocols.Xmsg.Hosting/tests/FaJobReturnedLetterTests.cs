@@ -68,6 +68,31 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 
             Assert.Single(abandoned);
             Assert.Contains("XRUNN", abandoned[0]);
+            Assert.Contains("Unknown name (of server or system)", abandoned[0]);
+        }
+
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): a letter returned with XRBUS (30) says in words that every seat is in use, not only the
+        /// code name. The same returned letter with the status byte set to 30, as XROUT writes it (A2, 2026-12-12: the 31st
+        /// letter came back XRBUS).
+        /// </summary>
+        [Fact]
+        public void ALetterReturnedBusy_SaysEverySeatIsInUse()
+        {
+            byte[] returned = Convert.FromHexString(ReturnedFromD100);
+            returned[ServiceByteOffset] = (byte)XroutError.XRBUS;
+            byte[] sent = Convert.FromHexString(ReturnedFromD100);
+            sent[ServiceByteOffset] = FaConnectLetter.XsletService;
+
+            List<string> abandoned = new List<string>();
+            FaJob job = new FaJob(Calls(abandoned), "write D100 \"RIOTEST:TXT\"");
+            job.NoteConnectLetterSent(new byte[][] { sent });
+
+            job.OnFrame(XmsgFrame.Parse(returned));
+
+            Assert.Single(abandoned);
+            Assert.Contains("XRBUS (30): Service points busy", abandoned[0]);
+            Assert.Contains("every seat of the file server is in use", abandoned[0]);
         }
 
         [Fact]
