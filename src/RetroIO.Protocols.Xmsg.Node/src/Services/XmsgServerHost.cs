@@ -189,12 +189,19 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
                     IXmsgServer? byName = FindByName(name);
                     if (byName != null)
                     {
+                        // Every seat taken: XROUT sends the letter back busy (IXmsgServicePoints).
+                        IXmsgServicePoints? points = byName as IXmsgServicePoints;
+                        if (points != null && !points.HasSeatFor(incoming) && incoming.SubHeader.SourcePort != 0)
+                        {
+                            return ReturnLetter(incoming, XroutError.XRBUS);
+                        }
+
                         return byName.Handle(incoming, this);
                     }
 
                     if (name.Length > 0 && incoming.SubHeader.SourcePort != 0)
                     {
-                        return ReturnLetter(incoming);
+                        return ReturnLetter(incoming, XroutError.XRUNN);
                     }
                 }
 
@@ -213,26 +220,31 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         }
 
         /// <summary>
-        /// Sends a letter to a name nobody has here back to its sender, as XROUT does.
+        /// Sends a letter back to its sender with an XROUT status, as XROUT does.
         /// </summary>
         /// <param name="incoming">
         /// The letter.
+        /// </param>
+        /// <param name="status">
+        /// The status written over the service byte: XRUNN for a name nobody has here, XRBUS when
+        /// every seat of the named server is taken.
         /// </param>
         /// <returns>
         /// The returned letter.
         /// </returns>
         /// <remarks>
-        /// The whole letter comes back with the status XRUNN (2) in place of the service byte, as a
+        /// The whole letter comes back with the status in place of the service byte, as a
         /// message of its own with a new Flags 1, frame flags 86 and role 60, and with the ASKER's
         /// system and port as source as well as destination. Measured on D100 2026-12-01, the frame
         /// is in <c>FaJobReturnedLetterTests</c>. One such frame has been captured, so the flags and
-        /// the role of other letters are not known to differ.
+        /// the role of other letters are not known to differ. The XRBUS form was measured on a D100
+        /// copy 2026-12-12 with the same flags and role (<c>FaServerFullTests</c>).
         /// </remarks>
-        private IReadOnlyList<XmsgFrame> ReturnLetter(XmsgFrame incoming)
+        private IReadOnlyList<XmsgFrame> ReturnLetter(XmsgFrame incoming, XroutError status)
         {
             XmsgSubHeader asker = incoming.SubHeader!;
             byte[] body = (byte[])incoming.GetBodyBytes().Clone();
-            body[1] = (byte)XroutError.XRUNN;
+            body[1] = (byte)status;
             IReadOnlyList<XmsgFrame> frames = BuildFragmentedBodyDatagram(
                 incoming.Header.SourceNode, asker.SourceSystem, asker.SourcePort, asker.SourcePort,
                 frameFlags: 0x86, role: 0x60, body, XmsgAnsweredFlags1.None);

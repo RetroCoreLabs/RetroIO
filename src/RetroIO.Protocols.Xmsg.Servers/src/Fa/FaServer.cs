@@ -61,7 +61,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
     ///    entry, used to be in this list; it is served since a captured change of user (see
     ///    <c>ChangeUser</c>).
     /// </remarks>
-    public sealed class FaServer : IXmsgServer
+    public sealed class FaServer : IXmsgServer, IXmsgServicePoints
     {
         /// <summary>
         /// The registered name a client addresses in its XSLET letter.
@@ -152,9 +152,14 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         public const ushort FaServerWirePort = (ServerLogicalPort << 7) | 0x57;
 
         /// <summary>
-        /// The most concurrent client conversations this server will hold.
+        /// The most concurrent client conversations this server will hold: its seats.
         /// </summary>
-        private const int MaxSessions = 10;
+        /// <remarks>
+        /// MEASURED 2026-12-12 on a private D100 copy: the real <c>*FA-SERVER</c> confirmed 30
+        /// connect letters kept open at once and refused the 31st with XRBUS
+        /// (<c>FaServerFullTests</c>). This used to be 10, a number of our own.
+        /// </remarks>
+        private const int MaxSessions = 30;
 
         /// <summary>
         /// The XROUT service byte that marks an XSLET letter (send a letter).
@@ -745,6 +750,19 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// </param>
         public void NotifyAck(ushort remoteNode, ushort ackedFlags1)
         {
+        }
+
+        /// <inheritdoc/>
+        public bool HasSeatFor(XmsgFrame letter)
+        {
+            ArgumentNullException.ThrowIfNull(letter);
+            if (letter.SubHeader == null)
+            {
+                return true;
+            }
+
+            return _sessions.Count < MaxSessions
+                || _sessions.ContainsKey(SessionKey(letter.SubHeader.SourceSystem, letter.SubHeader.SourcePort));
         }
 
         /// <summary>
