@@ -157,7 +157,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 if (finished != link._ready.Task)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    throw new TimeoutException("The COSMOS link did not come up within " + timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture) + " s.");
+                    throw new TimeoutException("The COSMOS link did not come up within " + timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)
+                        + " s: " + link.HowFarItGot());
                 }
 
                 await link._ready.Task.ConfigureAwait(false);
@@ -265,6 +266,45 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 (_line as IDisposable)?.Dispose();
                 _stop.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Says how far the link got, for the message when it does not come up in time.
+        /// </summary>
+        /// <remarks>
+        /// C7 (Ronny, 2026-12-12): a line that never opened, a line open to a machine that never answers, and a hub
+        /// that was reached but the machine never confirmed, each need a different fix.
+        /// </remarks>
+        /// <returns>
+        /// The words.
+        /// </returns>
+        private string HowFarItGot()
+        {
+            string where = _config.Host + ":" + _config.Port.ToString(CultureInfo.InvariantCulture);
+            if (_config.IsHdlc)
+            {
+                if (_lapb == null)
+                {
+                    return "the line to " + where + " was not opened.";
+                }
+
+                if (!_lapb.IsUp)
+                {
+                    return "the line to " + where + " is open, but LAPB never came up: the machine at the other end did not answer."
+                        + " Is it running, and is its HDLC line set to this port?";
+                }
+
+                return "LAPB is up, but the machine did not give its system number.";
+            }
+
+            EthernetLink? ethernet = _ethernet;
+            if (ethernet == null || !ethernet.IsBackendConnected)
+            {
+                return "the Ethernet hub at " + where + " was never reached. Is the hub (RetroServer's XMSG hub) running there?";
+            }
+
+            return "the hub was reached, but machine " + _config.PeerSystem.ToString(CultureInfo.InvariantCulture)
+                + " never answered on it. Is it joined to the hub, and is its XMSG running?";
         }
 
         internal XmsgNodeHost Host => _host ?? throw new InvalidOperationException("The link is not open.");
