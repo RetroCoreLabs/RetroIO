@@ -572,7 +572,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     {
                         Telemetry.Log(LogLevel.Information, $"XMSG node {self}: HDLC line to {lineUp} is up; sending the XMSG restart announcement (HdlcAnnounceRestart is on).",
                             new KeyValuePair<string, string>("peer", lineUp.ToString()));
-                        node.Host.AnnounceRestartAndResetOurs(lineUp);
+                        // Our count is set by D100's ANSWER, not by sending: a 13h puts it to 0, an
+                        // INNAK keeps it (measured 2026-12-12; zeroing on send put a second node
+                        // behind D100 and its connect letters went unanswered).
+                        node.Host.AnnounceRestartResetOnAnswer(lineUp);
                     }
 
                     AddNeighbours(node, self, neighbours, routes);

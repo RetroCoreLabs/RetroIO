@@ -138,11 +138,40 @@ namespace RetroIO.Protocols.Xmsg.Node
         private bool _linkSeedLearned;
         private byte _linkSeed;
 
+        // The machines we have sent our restart announcement (19h, Flags 1 FFFF) to and whose answer
+        // is not in yet. Their answer sets our count toward them: a 13h puts it to 0, an INNAK keeps
+        // it (measured 2026-12-12 on a private D100 copy; see ExpectRestartAnswer).
+        private readonly HashSet<ushort> _awaitingRestartAnswer = new HashSet<ushort>();
+
         /// <summary>
         /// Optional diagnostics sink for envelope anomalies (a received frame whose implied seed
         /// disagrees with the learned link seed - the out-of-model frame to hunt in a capture).
         /// </summary>
         public XmsgLogHandler? Log { get; set; }
+
+        /// <summary>
+        /// Marks that our restart announcement has just gone to a machine, so that its answer sets
+        /// our count toward it.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The machine the announcement went to.
+        /// </param>
+        /// <remarks>
+        /// <para><b>The rule</b></para>
+        /// A 13h (reachability reply) from that machine completes the exchange: both sides count
+        /// from 0, so our count toward it goes to 0 (the link is kept). An INNAK (subtype 17h) is a
+        /// refusal: the machine keeps the count it expects from us, so ours stays as saved.
+        /// <para><b>Why</b></para>
+        /// MEASURED 2026-12-12 on a private D100 copy. Our count used to go to 0 the moment we SENT
+        /// the announcement. When D100 answered INNAK it kept its own count, so we were behind and
+        /// it dropped our frames in silence: a node started right after another got the INNAK and
+        /// its connect letters went unanswered. The COSMOS link was fixed the same way in
+        /// <c>RestartAnnouncement</c> (Hosting).
+        /// </remarks>
+        public void ExpectRestartAnswer(ushort remoteNode)
+        {
+            _awaitingRestartAnswer.Add(remoteNode);
+        }
 
         /// <summary>
         /// Raised when a data frame is delivered to this node's application layer.
@@ -834,8 +863,31 @@ namespace RetroIO.Protocols.Xmsg.Node
                     // unrequested 0x03 ACK crashed XMSG (XXPER), so observe-only returns null.
                     return AcknowledgeData ? _receiver.ReceiveDataFrame(incoming) : null;
 
+                case SintranPacketSubtype.ReachabilityReply:
+                    // The answer to our restart announcement, if one is waiting: the exchange is
+                    // complete and both sides count from 0 (see ExpectRestartAnswer). A 13h nobody
+                    // waits for changes nothing. Terminal either way.
+                    if (_awaitingRestartAnswer.Remove(incoming.Header.SourceNode))
+                    {
+                        ServerHost?.ResetSequenceKeepingLink(incoming.Header.SourceNode);
+                    }
+
+                    return null;
+
+                case SintranPacketSubtype.InitializationNak:
+                    // The machine refused our restart announcement and keeps the count it expects
+                    // from us, so ours stays as saved (see ExpectRestartAnswer). Terminal.
+                    if (_awaitingRestartAnswer.Remove(incoming.Header.SourceNode))
+                    {
+                        Log?.Invoke(
+                            "[net] node " + incoming.Header.SourceNode.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + " refused our restart announcement (INNAK); our count toward it is kept");
+                    }
+
+                    return null;
+
                 default:
-                    // ACK (0x03) and reachability reply (0x13) are terminal here.
+                    // ACK (0x03) is terminal here.
                     return null;
             }
         }

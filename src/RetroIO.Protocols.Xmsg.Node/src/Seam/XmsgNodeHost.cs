@@ -439,6 +439,32 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         }
 
         /// <summary>
+        /// Announces our restart and lets the machine's ANSWER set our count toward it: a 13h puts
+        /// it to 0, an INNAK keeps it as saved.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The node to announce to.
+        /// </param>
+        /// <remarks>
+        /// <para><b>Why not <see cref="AnnounceRestartAndResetOurs"/></b></para>
+        /// That zeroes our count when it SENDS. MEASURED 2026-12-12 on a private D100 copy over
+        /// HDLC: D100 answers the announcement with a 13h (both sides count from 0) or with an
+        /// INNAK (a refusal: it keeps the count it expects from us). After an INNAK a zeroed count
+        /// is behind and D100 drops our frames in silence - a node started right after another got
+        /// the INNAK and its connect letters went unanswered. Used for HDLC lines; on Ethernet a
+        /// NEW connection was measured to count from 0 (2026-11-21), so that path is unchanged.
+        /// <para><b>Still open</b></para>
+        /// A datagram of ours sent between the announcement and the answer takes a count that a
+        /// 13h then moves back to 0. The COSMOS link holds its jobs until the answer is in; this
+        /// node does not hold its programs' sends (BUGS.md).
+        /// </remarks>
+        public void AnnounceRestartResetOnAnswer(ushort remoteNode)
+        {
+            _layer.ExpectRestartAnswer(remoteNode);
+            AnnounceRestart(remoteNode);
+        }
+
+        /// <summary>
         /// Formats the routing table for the TAD "list route" command: one line per system with its
         /// connection type and hop count.
         /// </summary>

@@ -95,13 +95,80 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 link.SentFrames[0]);
         }
 
+        /// <summary>
+        /// The node RetroServer runs announces its restart on every HDLC line that comes up. D100
+        /// refusing it (INNAK) keeps the count it expects from us, so ours must stay as saved.
+        /// MEASURED 2026-12-12: zeroing it on send put a second node behind D100, and its connect
+        /// letters went unanswered.
+        /// </summary>
+        [Fact]
+        public void Announcement_refused_with_INNAK_keeps_our_saved_count()
+        {
+            InMemoryResponderSequenceStore store = new InMemoryResponderSequenceStore();
+            store.SaveNextFlags1(100, 0x0216);
+            RecordingLink link = new RecordingLink("fake:innak");
+            XmsgNodeHost host = BuildHost(link, 19999, store);
+            host.ServerHost.OpenLink(100);
+            Assert.True(link.Start());
+
+            host.AnnounceRestartResetOnAnswer(100);
+            Assert.Equal("2113001900644E1FFFFF0001904F", Convert.ToHexString(link.SentFrames[0]));
+            link.DeliverUp(Convert.FromHexString("21FE00174E1F0064FFFFFFFD8F69"));
+
+            Assert.Equal((ushort)0x0216, host.ServerHost.AllocateOriginatedFlags1(100));
+        }
+
+        /// <summary>
+        /// D100 answering the announcement with a 13h completes the exchange: both sides count
+        /// from 0, so our next datagram toward it is 0x0000.
+        /// </summary>
+        [Fact]
+        public void Announcement_answered_with_13h_puts_our_count_to_zero()
+        {
+            InMemoryResponderSequenceStore store = new InMemoryResponderSequenceStore();
+            store.SaveNextFlags1(100, 0x0216);
+            RecordingLink link = new RecordingLink("fake:13h");
+            XmsgNodeHost host = BuildHost(link, 19999, store);
+            host.ServerHost.OpenLink(100);
+            Assert.True(link.Start());
+
+            host.AnnounceRestartResetOnAnswer(100);
+            link.DeliverUp(Convert.FromHexString("211300134E1F0064FFFF00019055"));
+
+            Assert.Equal((ushort)0x0000, host.ServerHost.AllocateOriginatedFlags1(100));
+        }
+
+        /// <summary>
+        /// Until the answer is in, our saved count is untouched: sending the announcement alone
+        /// moves nothing.
+        /// </summary>
+        [Fact]
+        public void Announcement_sent_with_no_answer_yet_keeps_our_saved_count()
+        {
+            InMemoryResponderSequenceStore store = new InMemoryResponderSequenceStore();
+            store.SaveNextFlags1(100, 0x0216);
+            RecordingLink link = new RecordingLink("fake:noanswer");
+            XmsgNodeHost host = BuildHost(link, 19999, store);
+            host.ServerHost.OpenLink(100);
+            Assert.True(link.Start());
+
+            host.AnnounceRestartResetOnAnswer(100);
+
+            Assert.Equal((ushort)0x0216, host.ServerHost.AllocateOriginatedFlags1(100));
+        }
+
         private static XmsgNodeHost BuildHost(ILink link, ushort nodeNumber)
+        {
+            return BuildHost(link, nodeNumber, new InMemoryResponderSequenceStore());
+        }
+
+        private static XmsgNodeHost BuildHost(ILink link, ushort nodeNumber, IResponderSequenceStore store)
         {
             return new XmsgNodeHost(
                 link,
                 nodeNumber,
                 RoutingEntries(),
-                new InMemoryResponderSequenceStore());
+                store);
         }
 
         private static RoutingTableEntry[] RoutingEntries()
