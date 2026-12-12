@@ -57,6 +57,11 @@ namespace RetroIO.Identity
         public bool GrantsX25Call { get; set; }
 
         /// <summary>
+        /// Gets or sets whether members may join the Ethernet hub.
+        /// </summary>
+        public bool GrantsEthernetHub { get; set; }
+
+        /// <summary>
         /// Created timestamp
         /// </summary>
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

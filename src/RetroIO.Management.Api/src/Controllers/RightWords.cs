@@ -85,17 +85,22 @@ internal static class RightWords
     /// <param name="x25">
     /// The X.25 call word.
     /// </param>
+    /// <param name="ethernetHub">
+    /// The Ethernet hub word, or null to keep the value.
+    /// </param>
     /// <returns>
     /// Null when applied; otherwise what was wrong, and nothing is changed.
     /// </returns>
-    public static string? Apply(RetroUser user, string? fileServer, string? console, string? sync, string? x25)
+    public static string? Apply(RetroUser user, string? fileServer, string? console, string? sync, string? x25, string? ethernetHub = null)
     {
         bool? a = user.AllowXmsgFileServer;
         bool? b = user.AllowXmsgConsole;
         bool? c = user.AllowXmsgSync;
         bool? d = user.AllowX25Call;
+        bool? e = user.AllowEthernetHub;
         if ((fileServer != null && !TryRead(fileServer, out a)) || (console != null && !TryRead(console, out b))
-            || (sync != null && !TryRead(sync, out c)) || (x25 != null && !TryRead(x25, out d)))
+            || (sync != null && !TryRead(sync, out c)) || (x25 != null && !TryRead(x25, out d))
+            || (ethernetHub != null && !TryRead(ethernetHub, out e)))
         {
             return "A right is allow, refuse or groups.";
         }
@@ -104,6 +109,7 @@ internal static class RightWords
         user.AllowXmsgConsole = b;
         user.AllowXmsgSync = c;
         user.AllowX25Call = d;
+        user.AllowEthernetHub = e;
         return null;
     }
 }

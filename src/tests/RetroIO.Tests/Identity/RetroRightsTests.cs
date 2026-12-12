@@ -85,6 +85,40 @@ public class RetroRightsTests
         }
     }
 
+    /// <summary>
+    /// C6 (Ronny, 2026-12-12): the Ethernet hub carries any Ethernet traffic (XMSG, and NDIX TCP/IP from nd500x), so
+    /// joining it is a right of its own, not the XMSG console right. The check also says WHY a login is refused, so the
+    /// hub can answer "not allowed" apart from "wrong password".
+    /// </summary>
+    [Test]
+    public async Task TheEthernetHubRight_IsItsOwn_AndARefusalSaysWhy()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "retroio-rights-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using JsonRetroIDP idp = new JsonRetroIDP(Path.Combine(dir, "users.json"), Path.Combine(dir, "groups.json"));
+            await idp.LoadAsync();
+            RetroUser alice = new RetroUser { UserId = Guid.NewGuid(), Username = "ALICE", AllowXmsgConsole = true };
+            await idp.CreateUserAsync(alice);
+            await idp.SetPasswordAsync(alice.UserId, "pw");
+
+            Assert.That(await RetroRights.CheckLoginAsync(idp, "ALICE", "pw", RetroRight.EthernetHub), Is.EqualTo(RetroLoginVerdict.NotAllowed),
+                "the console right does not let her join the hub");
+            Assert.That(await RetroRights.CheckLoginAsync(idp, "ALICE", "wrong", RetroRight.EthernetHub), Is.EqualTo(RetroLoginVerdict.WrongNameOrPassword));
+            Assert.That(await RetroRights.CheckLoginAsync(idp, "NOBODY", "pw", RetroRight.EthernetHub), Is.EqualTo(RetroLoginVerdict.WrongNameOrPassword));
+
+            RetroGroup hub = new RetroGroup { GroupId = Guid.NewGuid(), GroupName = "HUB", GrantsEthernetHub = true };
+            await idp.CreateGroupAsync(hub);
+            await idp.AddUserToGroupAsync(alice.UserId, hub.GroupId);
+            Assert.That(await RetroRights.CheckLoginAsync(idp, "ALICE", "pw", RetroRight.EthernetHub), Is.EqualTo(RetroLoginVerdict.Accepted));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     [Test]
     public void AnInactiveUser_HasNoRights()
     {

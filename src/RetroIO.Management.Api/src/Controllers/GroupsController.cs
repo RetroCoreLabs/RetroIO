@@ -70,6 +70,7 @@ public class GroupsController : ControllerBase
                     GrantsXmsgConsole = group.GrantsXmsgConsole,
                     GrantsXmsgSync = group.GrantsXmsgSync,
                     GrantsX25Call = group.GrantsX25Call,
+                    GrantsEthernetHub = group.GrantsEthernetHub,
                     CreatedAt = group.CreatedAt
                 });
             }
@@ -152,6 +153,7 @@ public class GroupsController : ControllerBase
         group.GrantsXmsgConsole = request.GrantsXmsgConsole;
         group.GrantsXmsgSync = request.GrantsXmsgSync;
         group.GrantsX25Call = request.GrantsX25Call;
+        group.GrantsEthernetHub = request.GrantsEthernetHub;
         await _idp.UpdateGroupAsync(group);
         await _idp.SaveAsync();
         return Ok(ApiResponse<GroupDto>.Ok(new GroupDto
@@ -163,6 +165,7 @@ public class GroupsController : ControllerBase
             GrantsXmsgConsole = group.GrantsXmsgConsole,
             GrantsXmsgSync = group.GrantsXmsgSync,
             GrantsX25Call = group.GrantsX25Call,
+            GrantsEthernetHub = group.GrantsEthernetHub,
             CreatedAt = group.CreatedAt,
         }));
     }

@@ -49,7 +49,7 @@ name, the password's length and the password, all UTF-8. The hub answers `00` (a
 refusal code with its words (`01` wrong name or password, `02` no login set up, `03` full, `04` not allowed, `05` login
 version not known; then a length byte and the words in UTF-8), and closes. See the protocol reference. These are the same bytes the XMSG node takes on a TLS HDLC line. A member from 127.0.0.1 may join
 without a login; one from any other address must log in, and a login that is sent is always checked. RetroServer checks
-it against its own users (the XMSG console right). A TLS port on an address other than loopback is refused at start
+it against its own users (the right "may join the Ethernet hub"; a good password without it is answered 04, not allowed). A TLS port on an address other than loopback is refused at start
 when there are no users to check against.
 
 A hub's uplink can run TLS too: `far.example:5012 tls` (the far certificate checked by the operating system) or

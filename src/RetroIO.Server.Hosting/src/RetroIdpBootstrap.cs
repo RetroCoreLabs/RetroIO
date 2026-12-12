@@ -160,12 +160,14 @@ public static class RetroIdpBootstrap
         // start, the same as TNFS and Econet above, so a fresh install has someone who can use the console
         // and the file server.
         if (admin.AllowXmsgFileServer != true || admin.AllowXmsgConsole != true
-            || admin.AllowXmsgSync != true || admin.AllowX25Call != true)
+            || admin.AllowXmsgSync != true || admin.AllowX25Call != true
+            || admin.AllowEthernetHub != true)
         {
             admin.AllowXmsgFileServer = true;
             admin.AllowXmsgConsole = true;
             admin.AllowXmsgSync = true;
             admin.AllowX25Call = true;
+            admin.AllowEthernetHub = true;
             changed = true;
         }
 

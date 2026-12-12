@@ -353,7 +353,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
 
                 // The same rules as the XMSG node's TLS lines (RetroIO 92a62ce2): a port other computers reach takes a
                 // member from another computer only after a login, so there must be users to check it against.
-                if (!HubTls.IsLoopback(tlsAddress) && _options.LoginCheck == null)
+                if (!HubTls.IsLoopback(tlsAddress) && _options.LoginCheck == null && _options.LoginAnswerCheck == null)
                 {
                     throw new ArgumentException(
                         $"the TLS port on {_options.TlsBindAddress} needs RetroServer's users to check the login of a member "
@@ -381,6 +381,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
                     throw new ArgumentException($"the certificate '{_options.TlsCertificatePath}' has no private key; a .pfx file with the key is needed.");
                 }
 
+                hub.LoginAnswerCheck = _options.LoginAnswerCheck;
                 hub.EnableTls(tlsAddress, _options.TlsPort, certificate, _options.LoginCheck);
             }
 

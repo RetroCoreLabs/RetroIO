@@ -129,6 +129,11 @@ namespace RetroIO.Identity
         public bool? AllowX25Call { get; set; }
 
         /// <summary>
+        /// The user's own setting for joining the Ethernet hub; null lets the groups decide (RetroRights.Has).
+        /// </summary>
+        public bool? AllowEthernetHub { get; set; }
+
+        /// <summary>
         /// The fixed IPv4 address a dial-up call by this user gets, in dotted form (for example
         /// <c>10.42.0.20</c>); null for a free address from the pool. A call whose fixed address is
         /// already in use is refused.

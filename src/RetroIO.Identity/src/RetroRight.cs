@@ -36,4 +36,10 @@ public enum RetroRight : byte
     /// Make X.25 calls.
     /// </summary>
     X25Call = 3,
+
+    /// <summary>
+    /// Join the Ethernet hub. The hub carries any Ethernet traffic (XMSG, and NDIX TCP/IP from nd500x in the same RETH
+    /// format), so this is its own right, not the XMSG console right (Ronny, 2026-12-12).
+    /// </summary>
+    EthernetHub = 4,
 }

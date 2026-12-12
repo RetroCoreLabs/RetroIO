@@ -95,6 +95,11 @@ public class UserDto
     public string X25Call { get; set; } = "groups";
 
     /// <summary>
+    /// Gets or sets the user's own setting for whether they may join the Ethernet hub: allow, refuse, or groups (the user's groups decide; with none granting it, no).
+    /// </summary>
+    public string EthernetHub { get; set; } = "groups";
+
+    /// <summary>
     /// Gets or sets the fixed address a dial-up call gets, or null for one from the pool.
     /// </summary>
     public string? DialUpAddress { get; set; }
@@ -268,6 +273,11 @@ public class CreateUserRequest
     public string? X25Call { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the user may join the Ethernet hub: allow, refuse, or groups. Null means groups (off until a group grants it).
+    /// </summary>
+    public string? EthernetHub { get; set; }
+
+    /// <summary>
     /// Gets or sets the fixed dial-up address in dotted form, or null for one from the pool.
     /// </summary>
     public string? DialUpAddress { get; set; }
@@ -385,6 +395,11 @@ public class UpdateUserRequest
     /// Gets or sets whether the user may make X.25 calls: allow, refuse, or groups; null keeps the current value.
     /// </summary>
     public string? X25Call { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the user may join the Ethernet hub: allow, refuse, or groups; null keeps the current value.
+    /// </summary>
+    public string? EthernetHub { get; set; }
 
     /// <summary>
     /// Gets or sets the fixed dial-up address in dotted form; null keeps the current value, an
@@ -509,6 +524,11 @@ public class GroupDto
     public bool GrantsX25Call { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the group lets its members join the Ethernet hub. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsEthernetHub { get; set; }
+
+    /// <summary>
     /// Gets or sets when the group was created.
     /// </summary>
     public DateTime CreatedAt { get; set; }
@@ -614,4 +634,9 @@ public class GroupRightsRequest
     /// Gets or sets whether the group lets its members make X.25 calls. A group only grants, never refuses.
     /// </summary>
     public bool GrantsX25Call { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the group lets its members join the Ethernet hub. A group only grants, never refuses.
+    /// </summary>
+    public bool GrantsEthernetHub { get; set; }
 }

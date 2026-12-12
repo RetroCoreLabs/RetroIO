@@ -99,6 +99,12 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
         public HubLoginCheck? LoginCheck { get; set; }
 
         /// <summary>
+        /// Gets or sets a login check that gives the answer code itself (for example "not allowed" for a user without
+        /// the Ethernet hub right), or null. When set it is used instead of <see cref="LoginCheck"/>.
+        /// </summary>
+        public HubLoginAnswerCheck? LoginAnswerCheck { get; set; }
+
+        /// <summary>
         /// Gets or sets a pcap file that receives every frame, or null for no capture file.
         /// </summary>
         /// <remarks>

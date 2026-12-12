@@ -116,7 +116,7 @@ public class UsersController : ControllerBase
                 CreatedAt = DateTime.UtcNow
             };
             // The new rights are off until granted (Ronny, 2026-12-08): a word left out means groups.
-            string? rightProblem = RightWords.Apply(newUser, request.XmsgFileServer, request.XmsgConsole, request.XmsgSync, request.X25Call);
+            string? rightProblem = RightWords.Apply(newUser, request.XmsgFileServer, request.XmsgConsole, request.XmsgSync, request.X25Call, request.EthernetHub);
             if (rightProblem != null)
                 return BadRequest(ApiResponse<UserDto>.Fail(rightProblem, "INVALID_FORMAT"));
             SetEconetFields(newUser, request.EconetFreeSpace ?? EconetUserDirectory.DefaultFreeSpace, request.EconetLowPrivilege ?? false);
@@ -208,7 +208,7 @@ public class UsersController : ControllerBase
                 user.AllowEconet = request.AllowEconet.Value;
             if (request.AllowDialUp.HasValue)
                 user.AllowDialUp = request.AllowDialUp.Value;
-            string? rightProblem = RightWords.Apply(user, request.XmsgFileServer, request.XmsgConsole, request.XmsgSync, request.X25Call);
+            string? rightProblem = RightWords.Apply(user, request.XmsgFileServer, request.XmsgConsole, request.XmsgSync, request.X25Call, request.EthernetHub);
             if (rightProblem != null)
                 return BadRequest(ApiResponse<UserDto>.Fail(rightProblem, "INVALID_FORMAT"));
             if (request.EconetFreeSpace.HasValue || request.EconetLowPrivilege.HasValue)
@@ -600,6 +600,7 @@ public class UsersController : ControllerBase
             XmsgConsole = RightWords.Word(user.AllowXmsgConsole),
             XmsgSync = RightWords.Word(user.AllowXmsgSync),
             X25Call = RightWords.Word(user.AllowX25Call),
+            EthernetHub = RightWords.Word(user.AllowEthernetHub),
             DialUpAddress = user.DialUpAddress,
             Groups = names,
             GroupIds = ids,

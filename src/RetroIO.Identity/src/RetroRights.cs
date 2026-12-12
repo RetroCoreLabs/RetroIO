@@ -67,6 +67,50 @@ public static class RetroRights
     }
 
     /// <summary>
+    /// Checks a login and says why it is refused: a wrong name or password, or a good login without the right.
+    /// </summary>
+    /// <remarks>
+    /// C7 and C6 (Ronny, 2026-12-12): the Ethernet hub answers each reason with its own code, so a user can tell a
+    /// wrong password from a missing right.
+    /// </remarks>
+    /// <param name="idp">
+    /// The identity provider, already loaded.
+    /// </param>
+    /// <param name="username">
+    /// The user name typed.
+    /// </param>
+    /// <param name="password">
+    /// The password typed.
+    /// </param>
+    /// <param name="right">
+    /// The right the service needs.
+    /// </param>
+    /// <param name="ct">
+    /// Cancels the look-ups.
+    /// </param>
+    /// <returns>
+    /// The verdict.
+    /// </returns>
+    public static async ValueTask<RetroLoginVerdict> CheckLoginAsync(
+        IRetroIDP idp, string username, string password, RetroRight right, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(idp);
+        if (!await idp.VerifyPasswordAsync(username, password, ct))
+        {
+            return RetroLoginVerdict.WrongNameOrPassword;
+        }
+
+        RetroUser? user = await idp.GetUserByUsernameAsync(username, ct);
+        if (user == null)
+        {
+            return RetroLoginVerdict.WrongNameOrPassword;
+        }
+
+        RetroGroup[] groups = await idp.GetUserGroupsAsync(user.UserId, ct);
+        return Has(user, groups, right) ? RetroLoginVerdict.Accepted : RetroLoginVerdict.NotAllowed;
+    }
+
+    /// <summary>
     /// Decides whether a user has a right.
     /// </summary>
     /// <param name="user">
@@ -128,6 +172,7 @@ public static class RetroRights
             RetroRight.XmsgConsole => user.AllowXmsgConsole,
             RetroRight.XmsgSync => user.AllowXmsgSync,
             RetroRight.X25Call => user.AllowX25Call,
+            RetroRight.EthernetHub => user.AllowEthernetHub,
             _ => throw new ArgumentOutOfRangeException(nameof(right), right, "Not a right."),
         };
     }
@@ -153,6 +198,7 @@ public static class RetroRights
             RetroRight.XmsgConsole => group.GrantsXmsgConsole,
             RetroRight.XmsgSync => group.GrantsXmsgSync,
             RetroRight.X25Call => group.GrantsX25Call,
+            RetroRight.EthernetHub => group.GrantsEthernetHub,
             _ => throw new ArgumentOutOfRangeException(nameof(right), right, "Not a right."),
         };
     }

@@ -214,6 +214,39 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         }
 
         /// <summary>
+        /// C6: with a check that gives the answer code itself, a good password without the Ethernet hub right is
+        /// answered 04, "not allowed", not "wrong password".
+        /// </summary>
+        [Fact]
+        public void AnAnswerCheck_CanSayNotAllowed()
+        {
+            using X509Certificate2 certificate = MakeCertificate("hub");
+            HubServer hub = new HubServer(IPAddress.Loopback, 0);
+            hub.LoginAnswerCheck = (string u, string p) => HubLogin.NotAllowed;
+            hub.EnableTls(IPAddress.Loopback, 0, certificate, null);
+            hub.Start();
+            try
+            {
+                using TcpClient client = new TcpClient();
+                client.Connect(IPAddress.Loopback, hub.TlsPort);
+                using SslStream tls = new SslStream(client.GetStream(), false, (object sender, X509Certificate? c, X509Chain? chain, SslPolicyErrors errors) => true);
+                tls.AuthenticateAsClient("hub");
+                client.ReceiveTimeout = 10000;
+                byte[] login = HubLogin.Encode(User, Password);
+                tls.Write(login, 0, login.Length);
+                tls.Flush();
+
+                string reason;
+                Assert.Equal(HubLogin.NotAllowed, HubLogin.ReadAnswer(tls, out reason));
+                Assert.Contains("not allowed", reason, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                hub.Stop();
+            }
+        }
+
+        /// <summary>
         /// On a TLS port that other computers reach, a member from another address (this computer's own network address,
         /// which is not loopback) with no login is closed before its hello; one that logs in joins.
         /// </summary>

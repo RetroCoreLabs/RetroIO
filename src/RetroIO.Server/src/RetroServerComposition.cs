@@ -252,15 +252,17 @@ public static class RetroServerComposition
                     o.TlsCertificatePassword = hubConfig.TlsCertificatePassword;
 
                     // A member on the TLS port from another computer logs in with RetroServer's own users: password AND
-                    // the XMSG console right, the same check as a login on the XMSG node's TLS HDLC lines. With no user
-                    // store the TLS port may only listen on loopback (the hub says so at start).
+                    // the right "may join the Ethernet hub" (C6, Ronny 2026-12-12: the hub carries any Ethernet
+                    // traffic, XMSG and NDIX TCP/IP, so it is not the XMSG console right). A good password without the
+                    // right is answered "not allowed". With no user store the TLS port may only listen on loopback (the
+                    // hub says so at start).
                     RetroIO.Identity.IRetroIDP? hubUsers = FindInstance<RetroIO.Identity.IRetroIDP>(services);
                     if (hubUsers != null)
                     {
-                        o.LoginCheck = (string user, string password) =>
-                            RetroIO.Identity.RetroRights.CanLogInAsync(
-                                hubUsers, user, password, RetroIO.Identity.RetroRight.XmsgConsole)
-                                .AsTask().GetAwaiter().GetResult();
+                        o.LoginAnswerCheck = (string user, string password) =>
+                            HubAnswerFor(RetroIO.Identity.RetroRights.CheckLoginAsync(
+                                hubUsers, user, password, RetroIO.Identity.RetroRight.EthernetHub)
+                                .AsTask().GetAwaiter().GetResult());
                     }
 
                     o.CaptureFile = hubConfig.CaptureFile;
@@ -567,6 +569,25 @@ public static class RetroServerComposition
         }
 
         return endpoints;
+    }
+
+    /// <summary>
+    /// Turns a login verdict into the hub's answer code.
+    /// </summary>
+    /// <param name="verdict">
+    /// What the user check found.
+    /// </param>
+    /// <returns>
+    /// The answer code (HubLogin.Accepted, WrongNameOrPassword or NotAllowed).
+    /// </returns>
+    internal static byte HubAnswerFor(RetroIO.Identity.RetroLoginVerdict verdict)
+    {
+        return verdict switch
+        {
+            RetroIO.Identity.RetroLoginVerdict.Accepted => RetroIO.Protocols.Xmsg.Hub.HubLogin.Accepted,
+            RetroIO.Identity.RetroLoginVerdict.NotAllowed => RetroIO.Protocols.Xmsg.Hub.HubLogin.NotAllowed,
+            _ => RetroIO.Protocols.Xmsg.Hub.HubLogin.WrongNameOrPassword,
+        };
     }
 
     /// <summary>

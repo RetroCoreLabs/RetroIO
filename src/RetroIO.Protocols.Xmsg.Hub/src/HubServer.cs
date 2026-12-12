@@ -129,6 +129,12 @@ namespace RetroIO.Protocols.Xmsg.Hub
         private int _tlsListenPort = -1;
         private HubLoginCheck? _loginCheck;
 
+        /// <summary>
+        /// Gets or sets a login check that gives the answer code itself; when set it is used instead of the yes-or-no
+        /// check given to <see cref="EnableTls"/>.
+        /// </summary>
+        public HubLoginAnswerCheck? LoginAnswerCheck { get; set; }
+
         // TLS and login on the uplink, when the far hub takes members only on its TLS port.
         private bool _uplinkTls;
         private string? _uplinkPin;
@@ -682,6 +688,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
                     bool versionKnown;
                     bool isLogin = HubLogin.ReadAfterMark(tls, out user, out password, out versionKnown);
                     HubLoginCheck? check = _loginCheck;
+                    HubLoginAnswerCheck? answerCheck = LoginAnswerCheck;
 
                     // C7 (Ronny, 2026-12-12): the answer says which reason it is. Sent only here, after the caller sent
                     // the login mark: a caller on this computer may send the hub hello instead, and gets no answer byte.
@@ -693,6 +700,10 @@ namespace RetroIO.Protocols.Xmsg.Hub
                     else if (!isLogin)
                     {
                         answer = HubLogin.Refused;
+                    }
+                    else if (answerCheck != null)
+                    {
+                        answer = answerCheck(user, password);
                     }
                     else if (check == null)
                     {

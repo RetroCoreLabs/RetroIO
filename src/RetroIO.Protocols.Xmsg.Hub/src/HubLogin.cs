@@ -28,10 +28,28 @@ namespace RetroIO.Protocols.Xmsg.Hub
     /// True when the member may join.
     /// </returns>
     /// <remarks>
-    /// RetroServer passes its own user check here (a RetroServer user with the XMSG console right), the same check the
-    /// XMSG node uses for a login on an HDLC line.
+    /// A plain yes or no: a no is answered "wrong user name or password". RetroServer passes
+    /// <see cref="HubLoginAnswerCheck"/> instead, so a login without the right is answered "not allowed".
     /// </remarks>
     public delegate bool HubLoginCheck(string user, string password);
+
+    /// <summary>
+    /// Checks a member's login on the hub's TLS port and gives the answer code to send back.
+    /// </summary>
+    /// <param name="user">
+    /// The user name the member sent.
+    /// </param>
+    /// <param name="password">
+    /// The password the member sent.
+    /// </param>
+    /// <returns>
+    /// <see cref="HubLogin.Accepted"/>, <see cref="HubLogin.WrongNameOrPassword"/> or <see cref="HubLogin.NotAllowed"/>.
+    /// </returns>
+    /// <remarks>
+    /// C6 (Ronny, 2026-12-12): RetroServer checks its own users for the right "may join the Ethernet hub", so a good
+    /// password without that right is told apart from a wrong password.
+    /// </remarks>
+    public delegate byte HubLoginAnswerCheck(string user, string password);
 
     /// <summary>
     /// The login a member sends on the hub's TLS port before its hello, and the reading of it on the hub.
