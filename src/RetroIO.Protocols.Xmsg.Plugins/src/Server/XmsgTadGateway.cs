@@ -160,6 +160,22 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return Array.Empty<XmsgFrame>();
             }
 
+            // C7 (Ronny, 2026-12-12): XROUT hands a letter it cannot deliver back to its sender, the same bytes with its
+            // status written over the service byte (measured on D100 2026-12-01 for the file server's letter, and
+            // 2026-12-12 with XRBUS for the 31st seat). The asker does not know that shape and ignored it, so the user
+            // waited for ever. Now the user is told the status in ND's words and the session ends.
+            XroutError returned;
+            if (session.ConnectLetter != null
+                && RetroIO.Protocols.Xmsg.Fa.FaConnectLetter.TryReadReturnedStatus(session.ConnectLetter, incoming.GetBodyBytes(), out returned))
+            {
+                session.Output.Writer.TryWrite("Machine " + session.Machine.ToString(CultureInfo.InvariantCulture)
+                    + " handed the connect back: " + XmsgCodeText.Explain(returned) + ".\n");
+                _byPort.Remove(session.Port);
+                Volatile.Write(ref _count, _byPort.Count);
+                session.Output.Writer.TryComplete();
+                return Array.Empty<XmsgFrame>();
+            }
+
             IReadOnlyList<XmsgFrame> answer = session.Asker.OnReceive(incoming);
             if (!session.Asker.SessionOver)
             {
@@ -250,7 +266,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             asker.RunInsideNode((uint service, byte flags, byte role, ushort from, ushort to, byte[] payload) =>
                 transport.BuildDatagram(machine, machine, to, from, service, flags, role, payload, XmsgAnsweredFlags1.None));
             asker.UserName = session.UserName;
-            asker.TerminalText += (string text) => session.Output.Writer.TryWrite(text);
+            asker.TerminalText += (string text) =>
+            {
+                session.AnyOutput = true;
+                session.Output.Writer.TryWrite(text);
+            };
 
             IReadOnlyList<XmsgFrame> connect;
             try
@@ -268,6 +288,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             session.Asker = asker;
             session.Port = port;
+            session.ConnectLetter = connect.Count > 0 ? connect[0].GetBodyBytes() : null;
             _byPort[port] = session;
             Volatile.Write(ref _count, _byPort.Count);
             return connect;
@@ -342,6 +363,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         internal TadAskerSession? Asker { get; set; }
 
         internal ushort Port { get; set; }
+
+        // True once the machine has sent any terminal text; read from the console's thread.
+        private volatile bool _anyOutput;
+
+        internal bool AnyOutput
+        {
+            get { return _anyOutput; }
+            set { _anyOutput = value; }
+        }
+
+        // The connect letter's body as it went out, so a copy handed back by XROUT is recognised.
+        internal byte[]? ConnectLetter { get; set; }
 
         /// <summary>
         /// Sends a typed line to the machine. Safe from any thread.

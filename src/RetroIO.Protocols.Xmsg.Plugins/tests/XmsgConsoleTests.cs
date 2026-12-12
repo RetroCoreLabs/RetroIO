@@ -14,6 +14,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using RetroIO.Protocols.Telnet;
+using RetroIO.Protocols.Xmsg.Fa;
 using RetroIO.Protocols.Xmsg.Hub;
 using RetroIO.Protocols.Xmsg.Plugins.Server;
 
@@ -181,6 +182,54 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             });
         }
 
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): a machine that never answers the connect letter (link down, its XMSG not running, or
+        /// whatever else keeps it quiet) used to leave the user waiting for ever. Now the console says so after its time
+        /// limit and returns to the menu.
+        /// </summary>
+        [Fact]
+        public async Task Connect_ToASilentMachine_SaysSoAfterTheTimeLimit_AndReturnsToTheMenu()
+        {
+            await WithGatewayAsync(linkTo100: true, async (Client c) =>
+            {
+                await c.SendAsync("connect 100");
+                string text = await c.ExpectAsync("> ");
+                Assert.Contains("did not answer within 1 s", text);
+            }, answerTimeout: TimeSpan.FromSeconds(1));
+        }
+
+        /// <summary>
+        /// C7 (Ronny, 2026-12-12): the machine's XROUT hands the connect letter back with a status over the service byte
+        /// (for example XRBUS when no terminal is free). The user gets the status in ND's words at once, not a hang.
+        /// </summary>
+        [Fact]
+        public async Task Connect_TheLetterComesBack_TheUserIsToldWhy()
+        {
+            await WithGatewayAsync(linkTo100: true, async (Client c) =>
+            {
+                await c.SendAsync("connect 100");
+                string text = await c.ExpectAsync("> ");
+                Assert.Contains("XRBUS (30): Service points busy", text);
+            }, sent: (XmsgFrame frame, XmsgTadGateway gateway, RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost node) =>
+            {
+                // The connect letter, returned as XROUT returns it: the same bytes with the status in the service byte,
+                // to the port that sent it.
+                byte[] whole = frame.ToArray();
+                byte[] body = frame.GetBodyBytes();
+                if (body.Length < 2 || body[1] != FaConnectLetter.XsletService)
+                {
+                    return;
+                }
+
+                whole[whole.Length - body.Length + 1] = (byte)XroutError.XRBUS;
+                XmsgFrame back = XmsgFrame.Parse(whole);
+                ushort ours = back.SubHeader!.SourcePort;
+                back.SubHeader.SourcePort = back.SubHeader.DestinationPort;
+                back.SubHeader.DestinationPort = ours;
+                gateway.Handle(back, node);
+            });
+        }
+
         [Fact]
         public async Task Connect_CtrlRightBracket_ClosesTheSession_AndReturnsToTheMenu()
         {
@@ -275,7 +324,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
 
         // A console whose connect goes through a gateway on a stand-in node; a loop plays the node's
         // thread and drains the gateway.
-        private static async Task WithGatewayAsync(bool linkTo100, ClientScript script, GatewaySeen? seen = null)
+        private delegate void FrameSent(XmsgFrame frame, XmsgTadGateway gateway, RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost node);
+
+        private static async Task WithGatewayAsync(bool linkTo100, ClientScript script, GatewaySeen? seen = null, FrameSent? sent = null, TimeSpan? answerTimeout = null)
         {
             RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost node = new RetroIO.Protocols.Xmsg.Node.Services.XmsgServerHost(19999);
             if (linkTo100)
@@ -287,13 +338,22 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             seen?.Invoke(gateway);
             XmsgConsole console = NewConsole();
             console.Opener = (ushort machine, string name, string user) => gateway.Open(machine, name, user);
+            if (answerTimeout.HasValue)
+            {
+                console.ConnectAnswerTimeout = answerTimeout.Value;
+            }
 
             using CancellationTokenSource stop = new CancellationTokenSource();
             Task pump = Task.Run(async () =>
             {
                 while (!stop.IsCancellationRequested)
                 {
-                    gateway.DrainPending(node);
+                    System.Collections.Generic.IReadOnlyList<XmsgFrame> frames = gateway.DrainPending(node);
+                    for (int i = 0; sent != null && i < frames.Count; i++)
+                    {
+                        sent(frames[i], gateway, node);
+                    }
+
                     await Task.Delay(10);
                 }
             });

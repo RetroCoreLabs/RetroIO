@@ -128,6 +128,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public SessionOpener? Opener { get; set; }
 
         /// <summary>
+        /// Gets or sets how long <c>connect</c> waits for the first word from the machine before it tells the user and
+        /// gives up. 30 seconds by default.
+        /// </summary>
+        /// <remarks>
+        /// C7 (Ronny, 2026-12-12). A SINTRAN machine on a working link answers a connect letter within a second or two
+        /// (the console tests on the D100 copy); 30 seconds leaves room for a slow line.
+        /// </remarks>
+        public TimeSpan ConnectAnswerTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+        /// <summary>
         /// Gets how many users are logged in on the console now.
         /// </summary>
         public int UserCount
@@ -328,6 +338,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // on its own, the waiting read is stopped; a half-typed line stays in the connection.
             using CancellationTokenSource ended = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             Task copy = CopyOutputAsync(connection, session, ended, cancellationToken);
+            Task watch = WatchForAnswerAsync(connection, session, argument, ConnectAnswerTimeout, ended.Token, cancellationToken);
             try
             {
                 while (true)
@@ -362,8 +373,45 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
             finally
             {
+                ended.Cancel();
+                await watch.ConfigureAwait(false);
                 await copy.ConfigureAwait(false);
             }
+        }
+
+        // C7 (Ronny, 2026-12-12): a machine that never answers the connect letter left the user waiting for ever. When
+        // nothing at all has come from the machine within the time limit, the user is told and the session is closed;
+        // the waiting read then ends through the session's end. What SINTRAN sends when it has no free terminal is not
+        // measured; if it sends nothing, this is what the user sees, and if it hands the letter back, the gateway says
+        // so with XROUT's status.
+        private static async Task WatchForAnswerAsync(
+            TelnetServerConnection connection,
+            GatewaySession session,
+            string machine,
+            TimeSpan limit,
+            CancellationToken ended,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                await Task.Delay(limit, ended).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (session.AnyOutput || session.Completion.IsCompleted)
+            {
+                return;
+            }
+
+            await connection.WriteAsync(
+                "Machine " + machine + " did not answer within "
+                + limit.TotalSeconds.ToString(CultureInfo.InvariantCulture)
+                + " s. Its link may be down, its XMSG may not be running, or it has no free terminal.\n",
+                cancellationToken).ConfigureAwait(false);
+            session.Close();
         }
 
         // Copies the machine's text to the user until the session's channel closes, then stops the
