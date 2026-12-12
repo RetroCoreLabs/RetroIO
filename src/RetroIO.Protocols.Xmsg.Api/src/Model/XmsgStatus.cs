@@ -203,6 +203,18 @@ namespace RetroIO.Protocols.Xmsg.Api
         }
 
         /// <summary>
+        /// Gives the status in words for a person: for an error its code name, number and ND's words (for example
+        /// "XERNA (-25): Remote system not available"), otherwise the same as <see cref="ToString"/>.
+        /// </summary>
+        /// <returns>
+        /// The text.
+        /// </returns>
+        public string Explain()
+        {
+            return _value < 0 ? XmsgCodeText.Explain((XmsgError)_value) : ToString();
+        }
+
+        /// <summary>
         /// Formats the status for diagnostics.
         /// </summary>
         /// <returns>

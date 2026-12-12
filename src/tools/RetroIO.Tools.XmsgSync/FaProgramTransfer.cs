@@ -563,7 +563,7 @@ namespace RetroIO.Tools.XmsgSync
             XmsgStatus opened = _kernel.OpenPort(out _port);
             if (opened.IsError)
             {
-                _ownFailure = "the node would not open a port: XMSG status " + opened.Value;
+                _ownFailure = "the node would not open a port: XMSG status " + opened.Explain();
                 return false;
             }
 
@@ -609,7 +609,8 @@ namespace RetroIO.Tools.XmsgSync
             // more can be said to it, so no goodbye is owed.
             if (arrived.MessageType == XmsgMessageType.XMTRE)
             {
-                Fail("a message to the file server came back undelivered (" + arrived.ReturnReason + ")");
+                Fail("a message to the file server came back undelivered: "
+                    + (arrived.ReturnReason.HasValue ? XmsgCodeText.Explain(arrived.ReturnReason.Value) : "no reason given"));
                 return;
             }
 
@@ -619,8 +620,7 @@ namespace RetroIO.Tools.XmsgSync
             XroutError refused;
             if (!SessionIsConnected && FaConnectLetter.TryReadReturnedStatus(_letter, body, out refused))
             {
-                Fail(_target.Machine + "'s XROUT refused the connect letter to " + FileServerName + ": " + refused
-                    + " (" + (int)refused + ")");
+                Fail(_target.Machine + "'s XROUT refused the connect letter to " + FileServerName + ": " + XmsgCodeText.Explain(refused));
                 return;
             }
 
@@ -863,7 +863,7 @@ namespace RetroIO.Tools.XmsgSync
             XmsgStatus reserved = _kernel.ReserveBuffer(body.Length, XmsgBufferOptions.None, out buffer);
             if (reserved.IsError)
             {
-                Fail("the node would not give a buffer for " + what + ": XMSG status " + reserved.Value);
+                Fail("the node would not give a buffer for " + what + ": XMSG status " + reserved.Explain());
                 return false;
             }
 
@@ -872,14 +872,14 @@ namespace RetroIO.Tools.XmsgSync
             if (wrote.IsError)
             {
                 _kernel.ReleaseBuffer(buffer);
-                Fail("writing " + what + " into the buffer failed: XMSG status " + wrote.Value);
+                Fail("writing " + what + " into the buffer failed: XMSG status " + wrote.Explain());
                 return false;
             }
 
             XmsgStatus sent = _kernel.Send(_serverSession, _port, XmsgSendFlags.Secure);
             if (sent.IsError)
             {
-                Fail("the node refused to send " + what + ": XMSG status " + sent.Value);
+                Fail("the node refused to send " + what + ": XMSG status " + sent.Explain());
                 return false;
             }
 

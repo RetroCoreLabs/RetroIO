@@ -214,7 +214,7 @@ namespace RetroIO.Tools.XmsgSync
             XmsgStatus opened = _kernel.OpenPort(out port);
             if (opened.IsError)
             {
-                Say("the node would not open a port: XMSG status " + opened.Value);
+                Say("the node would not open a port: XMSG status " + opened.Explain());
                 return false;
             }
 
