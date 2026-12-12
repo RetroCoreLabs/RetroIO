@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
+using RetroIO.Protocols.Xmsg.Sync;
 using RetroIO.Protocols.Xmsg.Plugins.Server;
 
 using Xunit;
@@ -110,6 +111,122 @@ namespace RetroIO.Tools.XmsgSync.Tests
                 service.Dispose();
                 _output.WriteLine("frame log and node state kept in " + root);
             }
+        }
+
+        /// <summary>
+        /// A sync of a folder holding two new files carries both to D100, one after the other, and a pull brings each
+        /// back unchanged.
+        /// </summary>
+        /// <remarks>
+        /// The SINTRAN user is <c>RETROIO_D100_SYNC_USER</c>, or SYSTEM when it is not set. It must have room for two
+        /// more files: on 2026-12-12 the D100 copy's SYSTEM held its 256 and the second create was refused with
+        /// SINTRAN error 63 (Attempt to create too many files), so the run was made with a user made for it.
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task SyncOfTwoFiles_OnD100()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(root, "out");
+            string state = Path.Combine(root, "state");
+            Directory.CreateDirectory(folder);
+            int programPort = FreePort();
+            XmsgNodeService service = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19999,
+                    PeerSystemNumber = 100,
+                    EthernetEnabled = false,
+                    HdlcTcpEnabled = true,
+                    HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
+                    HdlcHost = "127.0.0.1",
+                    HdlcPort = D100Port,
+                    PluginPort = programPort,
+                    FrameLogEnabled = true,
+                    FrameLogPath = Path.Combine(root, "frames.log"),
+                    StateDirectory = Path.Combine(root, "node"),
+                },
+                null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+
+                // Names D100 surely does not have yet, so each quoted create is accepted.
+                string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                string[] names = new string[] { "SA" + stamp, "SB" + stamp };
+                byte[][] contents = new byte[2][];
+                for (int f = 0; f < 2; f++)
+                {
+                    contents[f] = new byte[1500 + (f * 1700)];
+                    for (int i = 0; i < contents[f].Length; i++)
+                    {
+                        contents[f][i] = (byte)('A' + ((i + f) % 26));
+                    }
+
+                    File.WriteAllBytes(Path.Combine(folder, names[f] + ".TXT"), contents[f]);
+                }
+
+                SyncSettings settings = new SyncSettings
+                {
+                    Server = "http://127.0.0.1:" + programPort,
+                    Machine = "D100",
+                    SintranUser = SyncUser(),
+                    TimeoutSeconds = 120,
+                };
+
+                // The sync runs until it is stopped; it is stopped once the ledger holds both files, or after
+                // ten minutes.
+                string ledger = Path.Combine(state, FolderSync.LedgerFileName);
+                using CancellationTokenSource stop = new CancellationTokenSource();
+                StringWriter output = new StringWriter();
+                TextWriter safe = TextWriter.Synchronized(output);
+                CommandLine command;
+                string error;
+                Assert.True(CommandLine.TryParse(new string[] { "sync", "--folder", folder, "--state", state }, out command, out error), error);
+                SyncSettings syncSettings = new SyncSettings
+                {
+                    Server = settings.Server,
+                    Machine = settings.Machine,
+                    SintranUser = settings.SintranUser,
+                    TimeoutSeconds = settings.TimeoutSeconds,
+                };
+                command.ApplyTo(syncSettings);
+                Task<int> sync = Task.Run(() => Commands.RunAsync(command, syncSettings, safe, stop.Token));
+                System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+                while (!(File.Exists(ledger) && SyncLedgerFile.Load(ledger).Count == 2)
+                    && waited.Elapsed < TimeSpan.FromMinutes(10) && !sync.IsCompleted)
+                {
+                    await Task.Delay(200);
+                }
+
+                stop.Cancel();
+                int exit = await sync;
+                _output.WriteLine(output.ToString());
+                Assert.True(File.Exists(ledger), output.ToString());
+                Assert.Equal(2, SyncLedgerFile.Load(ledger).Count);
+                Assert.Equal(0, exit);
+
+                for (int f = 0; f < 2; f++)
+                {
+                    string back = Path.Combine(root, "pulled-" + f + ".txt");
+                    Assert.Equal(0, await RunAsync(settings, "pull", names[f] + ":TXT", "--to", back));
+                    Assert.Equal(contents[f], File.ReadAllBytes(back));
+                }
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+                service.Dispose();
+                _output.WriteLine("frame log and node state kept in " + root);
+            }
+        }
+
+        private static string SyncUser()
+        {
+            string? user = Environment.GetEnvironmentVariable("RETROIO_D100_SYNC_USER");
+            return string.IsNullOrEmpty(user) ? "SYSTEM" : user;
         }
 
         private static int FreePort()

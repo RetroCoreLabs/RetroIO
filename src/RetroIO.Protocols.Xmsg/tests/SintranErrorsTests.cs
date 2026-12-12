@@ -155,5 +155,20 @@ namespace RetroIO.Protocols.Xmsg.Tests
             Assert.Equal("NO SUCH PAGE", SintranErrors.Describe(18));
             Assert.Equal(" (No such page)", Fa.FaSintranError.Describe(18));
         }
+
+        /// <summary>
+        /// Error 63, measured on a D100 copy as the refusal of a create for a user whose directory held its 256 files,
+        /// is ND's "ATTEMPT TO CREATE TOO MANY FILES", and the file server's own short list names it the same way.
+        /// </summary>
+        /// <remarks>
+        /// Measured 2026-12-12: xmsg-sync's create of a second new file for SYSTEM on the copy (MAXIMUM NUMBER OF FILES
+        /// 256) came back with 63 every time, after the first new file had been made.
+        /// </remarks>
+        [Fact]
+        public void Error63_IsTooManyFiles_InBothLists()
+        {
+            Assert.Equal("ATTEMPT TO CREATE TOO MANY FILES", SintranErrors.Describe(63));
+            Assert.Equal(" (Attempt to create too many files)", Fa.FaSintranError.Describe(63));
+        }
     }
 }

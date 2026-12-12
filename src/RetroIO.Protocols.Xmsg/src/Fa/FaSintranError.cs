@@ -72,6 +72,13 @@ namespace RetroIO.Protocols.Xmsg.Fa
                 case 62:
                     return " (File already exists)";
 
+                // 077 octal. MEASURED 2026-12-12 on a private D100 copy: xmsg-sync's create of a
+                // second new file for user SYSTEM was refused with it, every time, after the first
+                // had been created. The name is the SINTRAN III Monitor Calls table of file system
+                // errors (ND-860228-2, 077 = 063).
+                case 63:
+                    return " (Attempt to create too many files)";
+
                 // Ends a directory walk rather than reporting a fault.
                 case 197:
                     return " (End of directory)";
