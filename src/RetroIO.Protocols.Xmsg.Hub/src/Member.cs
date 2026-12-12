@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Net.Sockets;
 using System.Threading;
 
@@ -33,7 +34,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
     {
         private readonly HubServer _hub;
         private readonly TcpClient _client;
-        private readonly NetworkStream _stream;
+        private readonly Stream _stream;
         private readonly bool _isUplink;
 
         private readonly BlockingCollection<Outgoing> _queue =
@@ -70,7 +71,8 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// The connected socket.
         /// </param>
         /// <param name="stream">
-        /// Its stream.
+        /// Its stream: the socket's own, or TLS on top of it (the hub's TLS port, or a TLS uplink). TLS takes one read
+        /// and one write at a time, which is what the reading thread and the sending thread do.
         /// </param>
         /// <param name="role">
         /// What the peer announced itself as.
@@ -78,7 +80,10 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// <param name="isUplink">
         /// True when this is our outgoing connection to another hub.
         /// </param>
-        public Member(HubServer hub, TcpClient client, NetworkStream stream, byte role, bool isUplink)
+        /// <param name="tls">
+        /// True when the member speaks TLS; its name then ends with " tls".
+        /// </param>
+        public Member(HubServer hub, TcpClient client, Stream stream, byte role, bool isUplink, bool tls)
         {
             _hub = hub;
             _client = client;
@@ -99,6 +104,11 @@ namespace RetroIO.Protocols.Xmsg.Hub
             if (isUplink)
             {
                 Name = "uplink " + Name;
+            }
+
+            if (tls)
+            {
+                Name = Name + " tls";
             }
         }
 

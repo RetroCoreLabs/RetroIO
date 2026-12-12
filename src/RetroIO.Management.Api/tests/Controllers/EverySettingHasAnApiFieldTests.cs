@@ -36,7 +36,9 @@ public class EverySettingHasAnApiFieldTests
         yield return Case(typeof(DriveWireServerConfiguration), typeof(DriveWireSettingsDto));
         yield return Case(typeof(DriveWireDriveConfiguration), typeof(DriveWireDriveSettingDto));
         yield return Case(typeof(DialUpServerConfiguration), typeof(DialUpSettingsDto));
-        yield return Case(typeof(XmsgHubServerConfiguration), typeof(XmsgHubSettingsDto));
+        yield return Case(typeof(XmsgHubServerConfiguration), typeof(XmsgHubSettingsDto),
+            "UplinkLoginPassword=UplinkLoginPasswordSet+NewUplinkLoginPassword",
+            "TlsCertificatePassword=TlsCertificatePasswordSet+NewTlsCertificatePassword");
         yield return Case(typeof(XmsgNodeServerConfiguration), typeof(XmsgNodeSettingsDto),
             "ProgramToken=ProgramTokenSet+NewProgramToken", "Packs=@CosmosPackDto",
             "HdlcLoginPassword=HdlcLoginPasswordSet+NewHdlcLoginPassword",

@@ -9,7 +9,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 
 namespace RetroIO.Protocols.Xmsg.Hub
@@ -97,6 +100,11 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// </summary>
         public const byte InitialTtl = 8;
 
+        /// <summary>
+        /// Seconds a caller on the TLS port (and our own TLS uplink) has for TLS and the login before it is closed.
+        /// </summary>
+        public const int TlsSetupSeconds = 10;
+
         private readonly int _listenPort;
         private readonly IPAddress _bindAddress;
         private readonly string? _uplinkHost;
@@ -112,6 +120,27 @@ namespace RetroIO.Protocols.Xmsg.Hub
         // other (seen in CI, 2026-11-30: HubFrameLogTests found records 100 and 102 swapped).
         // Queueing never waits (Member.Enqueue uses TryAdd), so the lock is held only briefly.
         private readonly object _passageLock = new object();
+
+        // The TLS port (2026-12-12, RetroServer plan Phase F: "TLS on the Ethernet hub (own port and switch, off by
+        // default), and a login before joining it"). A port of its own beside the plain one, so the plain port and every
+        // machine that uses it are not changed at all. Null certificate means the TLS port is off.
+        private X509Certificate2? _tlsCertificate;
+        private IPAddress _tlsBindAddress = IPAddress.Loopback;
+        private int _tlsListenPort = -1;
+        private HubLoginCheck? _loginCheck;
+
+        // TLS and login on the uplink, when the far hub takes members only on its TLS port.
+        private bool _uplinkTls;
+        private string? _uplinkPin;
+        private string? _uplinkUser;
+        private string _uplinkPassword = string.Empty;
+
+        // Connections on the TLS port that are still in TLS or the login, closed by Stop.
+        private readonly List<TcpClient> _settingUp = new List<TcpClient>();
+        private readonly object _settingUpLock = new object();
+
+        private TcpListener? _tlsListener;
+        private Thread? _tlsAcceptThread;
 
         private TcpListener? _listener;
         private Thread? _acceptThread;
@@ -241,6 +270,58 @@ namespace RetroIO.Protocols.Xmsg.Hub
         }
 
         /// <summary>
+        /// Switches the TLS port on. Call before <see cref="Start"/>.
+        /// </summary>
+        /// <param name="bindAddress">
+        /// The local address the TLS port listens on.
+        /// </param>
+        /// <param name="port">
+        /// The TLS port; zero picks a free port.
+        /// </param>
+        /// <param name="certificate">
+        /// The hub's certificate, with its private key.
+        /// </param>
+        /// <param name="loginCheck">
+        /// Checks a member's login, or null when there are no users (then only members from loopback can join, and a
+        /// member that sends a login is refused).
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="bindAddress"/> or <paramref name="certificate"/> is null.
+        /// </exception>
+        public void EnableTls(IPAddress bindAddress, int port, X509Certificate2 certificate, HubLoginCheck? loginCheck)
+        {
+            _tlsBindAddress = bindAddress ?? throw new ArgumentNullException(nameof(bindAddress));
+            _tlsCertificate = certificate ?? throw new ArgumentNullException(nameof(certificate));
+            _tlsListenPort = port;
+            _loginCheck = loginCheck;
+        }
+
+        /// <summary>
+        /// Makes the uplink run TLS, and log in when a user is given. Call before <see cref="Start"/>.
+        /// </summary>
+        /// <param name="pin">
+        /// The SHA-256 thumbprint the far hub's certificate must have, or null to trust the operating system's check.
+        /// </param>
+        /// <param name="user">
+        /// The user to log in as on the far hub, or null for no login.
+        /// </param>
+        /// <param name="password">
+        /// The password of <paramref name="user"/>.
+        /// </param>
+        public void UseTlsOnUplink(string? pin, string? user, string? password)
+        {
+            _uplinkTls = true;
+            _uplinkPin = string.IsNullOrEmpty(pin) ? null : pin;
+            _uplinkUser = string.IsNullOrEmpty(user) ? null : user;
+            _uplinkPassword = password ?? string.Empty;
+        }
+
+        /// <summary>
+        /// Gets the TLS port actually bound, once started, or zero when the TLS port is off.
+        /// </summary>
+        public int TlsPort { get; private set; }
+
+        /// <summary>
         /// Gets the port actually bound, once started.
         /// </summary>
         public int Port { get; private set; }
@@ -260,9 +341,10 @@ namespace RetroIO.Protocols.Xmsg.Hub
         {
             get
             {
+                string tlsPort = _tlsCertificate == null ? string.Empty : $" tls:{TlsPort}";
                 return _uplinkHost == null
-                    ? $"hub:{Port}"
-                    : $"hub:{Port} uplink {_uplinkHost}:{_uplinkPort}";
+                    ? $"hub:{Port}{tlsPort}"
+                    : $"hub:{Port}{tlsPort} uplink {_uplinkHost}:{_uplinkPort}{(_uplinkTls ? " tls" : string.Empty)}";
             }
         }
 
@@ -357,6 +439,27 @@ namespace RetroIO.Protocols.Xmsg.Hub
                 _acceptThread.Start();
             }
 
+            if (_tlsCertificate != null && _tlsListenPort >= 0)
+            {
+                try
+                {
+                    _tlsListener = new TcpListener(_tlsBindAddress, _tlsListenPort);
+                    _tlsListener.Start();
+                }
+                catch (SocketException)
+                {
+                    // The plain port is already open; close it again so a failed start leaves nothing listening.
+                    try { _listener?.Stop(); } catch (Exception) { }
+                    _listener = null;
+                    _tlsListener = null;
+                    throw;
+                }
+
+                TlsPort = ((IPEndPoint)_tlsListener.LocalEndpoint).Port;
+                _tlsAcceptThread = new Thread(TlsAcceptLoop) { Name = "XmsgHubAcceptTls", IsBackground = true };
+                _tlsAcceptThread.Start();
+            }
+
             if (_uplinkHost != null)
             {
                 _uplinkThread = new Thread(UplinkLoop) { Name = "XmsgHubUplink", IsBackground = true };
@@ -373,6 +476,21 @@ namespace RetroIO.Protocols.Xmsg.Hub
 
             try { _listener?.Stop(); } catch (Exception) { }
             _listener = null;
+            try { _tlsListener?.Stop(); } catch (Exception) { }
+            _tlsListener = null;
+
+            // Connections still in TLS or the login are not members yet; close them so their threads end.
+            TcpClient[] settingUp;
+            lock (_settingUpLock)
+            {
+                settingUp = _settingUp.ToArray();
+                _settingUp.Clear();
+            }
+
+            for (int i = 0; i < settingUp.Length; i++)
+            {
+                try { settingUp[i].Close(); } catch (Exception) { }
+            }
 
             Member[] members;
             lock (_membersLock)
@@ -387,9 +505,12 @@ namespace RetroIO.Protocols.Xmsg.Hub
             }
 
             _acceptThread?.Join(2000);
+            _tlsAcceptThread?.Join(2000);
             _uplinkThread?.Join(2000);
             _acceptThread = null;
+            _tlsAcceptThread = null;
             _uplinkThread = null;
+            TlsPort = 0;
 
             // Close the capture LAST, once no member thread can still be writing into it.
             PcapWriter? capture = _capture;
@@ -448,8 +569,211 @@ namespace RetroIO.Protocols.Xmsg.Hub
                     continue;
                 }
 
-                AddMember(client, isUplink: false);
+                NetworkStream stream;
+                try
+                {
+                    stream = client.GetStream();
+                }
+                catch (Exception)
+                {
+                    try { client.Close(); } catch (Exception) { }
+                    continue;
+                }
+
+                AddMember(client, stream, isUplink: false, firstByte: -1, tls: false);
             }
+        }
+
+        /// <summary>
+        /// Accepts members on the TLS port until stopped. Each connection is set up (TLS, then the login) on a thread of
+        /// its own, so one slow or silent caller cannot hold up the next.
+        /// </summary>
+        private void TlsAcceptLoop()
+        {
+            Raise($"listening for TLS on {_tlsBindAddress}:{TlsPort}, certificate {_tlsCertificate!.Subject}, "
+                + $"SHA-256 {HubTls.Sha256Thumbprint(_tlsCertificate)} (the pin for 'host:port tls:PIN')");
+
+            while (!_stopRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = _tlsListener!.AcceptTcpClient();
+                }
+                catch (Exception)
+                {
+                    if (_stopRequested)
+                    {
+                        break;
+                    }
+
+                    Thread.Sleep(50);
+                    continue;
+                }
+
+                lock (_settingUpLock)
+                {
+                    _settingUp.Add(client);
+                }
+
+                Thread setup = new Thread(() => SetUpTlsMember(client)) { Name = "XmsgHubTlsSetup", IsBackground = true };
+                setup.Start();
+            }
+        }
+
+        /// <summary>
+        /// Takes one call to the TLS port: brings TLS up, reads the login when one is sent or needed, and then joins the
+        /// caller as a member.
+        /// </summary>
+        /// <param name="client">
+        /// The call.
+        /// </param>
+        /// <remarks>
+        /// <para>
+        /// The hub reads the caller's first byte (see <see cref="HubLogin"/>): a login is checked and answered; any other
+        /// byte is kept as the first byte of the hello, which only a caller from 127.0.0.1 may do. A caller from any other
+        /// address must log in, and is closed without one.
+        /// </para>
+        /// <para>
+        /// TLS and the login must be done within <see cref="TlsSetupSeconds"/> seconds, so a caller that connects and says
+        /// nothing does not keep a thread for ever.
+        /// </para>
+        /// </remarks>
+        private void SetUpTlsMember(TcpClient client)
+        {
+            string where = "unknown";
+            IPAddress? from = null;
+            try
+            {
+                IPEndPoint? remote = client.Client.RemoteEndPoint as IPEndPoint;
+                if (remote != null)
+                {
+                    where = remote.ToString();
+                    from = remote.Address;
+                }
+            }
+            catch (Exception)
+            {
+                // The caller has gone already; the TLS step below fails and says so.
+            }
+
+            bool fromOtherComputer = !HubTls.IsLoopback(from);
+            SslStream? tls = null;
+            string? refused = null;
+            int firstByte = -1;
+            try
+            {
+                client.NoDelay = true;
+                client.ReceiveTimeout = TlsSetupSeconds * 1000;
+                client.SendTimeout = TlsSetupSeconds * 1000;
+                tls = new SslStream(client.GetStream(), false);
+                tls.AuthenticateAsServer(_tlsCertificate!, false, SslProtocols.None, false);
+
+                byte[] first = new byte[1];
+                int got = tls.Read(first, 0, 1);
+                if (got == 0)
+                {
+                    refused = "closed before its first byte";
+                }
+                else if (first[0] == HubLogin.Mark)
+                {
+                    string user;
+                    string password;
+                    bool isLogin = HubLogin.ReadAfterMark(tls, out user, out password);
+                    HubLoginCheck? check = _loginCheck;
+                    bool accepted = isLogin && check != null && check(user, password);
+                    tls.Write(new byte[] { accepted ? HubLogin.Accepted : HubLogin.Refused }, 0, 1);
+                    tls.Flush();
+                    if (accepted)
+                    {
+                        Raise($"TLS member {where} logged in as '{user}'");
+                    }
+                    else
+                    {
+                        refused = !isLogin ? "sent bytes that are not a login" : $"login as '{user}' refused";
+                    }
+                }
+                else if (fromOtherComputer)
+                {
+                    refused = "is from another computer and did not log in before its hello";
+                }
+                else
+                {
+                    firstByte = first[0];
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is AuthenticationException || ex is SocketException || ex is ObjectDisposedException || ex is InvalidOperationException)
+            {
+                refused = _stopRequested ? string.Empty : "failed in TLS or the login: " + ex.Message;
+            }
+
+            lock (_settingUpLock)
+            {
+                _settingUp.Remove(client);
+            }
+
+            if (refused != null || _stopRequested)
+            {
+                if (!string.IsNullOrEmpty(refused))
+                {
+                    Raise($"TLS member {where} {refused}; the connection is closed");
+                }
+
+                try { tls?.Dispose(); } catch (Exception) { }
+                try { client.Close(); } catch (Exception) { }
+                return;
+            }
+
+            // Set up: from here the member waits on its frames for as long as it likes, as on the plain port.
+            client.ReceiveTimeout = 0;
+            client.SendTimeout = 0;
+            AddMember(client, tls!, isUplink: false, firstByte: firstByte, tls: true);
+        }
+
+        /// <summary>
+        /// Brings TLS up on the uplink, checking the far hub's certificate, and logs in when a user is set.
+        /// </summary>
+        /// <param name="client">
+        /// The connected uplink.
+        /// </param>
+        /// <returns>
+        /// The stream, TLS up and logged in.
+        /// </returns>
+        /// <exception cref="AuthenticationException">
+        /// Thrown when the far certificate is refused.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when the far hub refuses the login or the connection fails.
+        /// </exception>
+        private Stream OpenTlsUplink(TcpClient client)
+        {
+            string? pin = _uplinkPin;
+            client.ReceiveTimeout = TlsSetupSeconds * 1000;
+            client.SendTimeout = TlsSetupSeconds * 1000;
+            SslStream tls = new SslStream(
+                client.GetStream(),
+                false,
+                delegate (object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
+                {
+                    return HubTls.CheckServer(certificate, errors, pin);
+                });
+            try
+            {
+                tls.AuthenticateAsClient(_uplinkHost!);
+                if (_uplinkUser != null && !HubLogin.Send(tls, _uplinkUser, _uplinkPassword))
+                {
+                    throw new IOException($"the far hub refused the login as '{_uplinkUser}'");
+                }
+            }
+            catch
+            {
+                tls.Dispose();
+                throw;
+            }
+
+            client.ReceiveTimeout = 0;
+            client.SendTimeout = 0;
+            return tls;
         }
 
         /// <summary>
@@ -476,7 +800,26 @@ namespace RetroIO.Protocols.Xmsg.Hub
                     continue;
                 }
 
-                Member? member = AddMember(client, isUplink: true);
+                Stream stream;
+                try
+                {
+                    stream = _uplinkTls ? OpenTlsUplink(client) : client.GetStream();
+                }
+                catch (Exception ex) when (ex is IOException || ex is AuthenticationException || ex is SocketException || ex is ArgumentException)
+                {
+                    // A refused certificate or login is told every time: it does not mend itself by redialling.
+                    Raise($"uplink failed in TLS or the login: {ex.Message}; redialling in 2 s");
+                    try { client.Close(); } catch (Exception) { }
+                    if (_stopRequested)
+                    {
+                        break;
+                    }
+
+                    Thread.Sleep(2000);
+                    continue;
+                }
+
+                Member? member = AddMember(client, stream, isUplink: true, firstByte: -1, tls: _uplinkTls);
                 if (member == null)
                 {
                     Thread.Sleep(2000);
@@ -499,24 +842,31 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// <param name="client">
         /// The connected socket.
         /// </param>
+        /// <param name="stream">
+        /// The stream the member speaks on: the socket's own stream, or TLS on top of it.
+        /// </param>
         /// <param name="isUplink">
         /// True when this is our outgoing connection to another hub.
+        /// </param>
+        /// <param name="firstByte">
+        /// The first byte of the peer's hello when the TLS setup already read it, or -1.
+        /// </param>
+        /// <param name="tls">
+        /// True when the member speaks TLS, for its name in the log and the member list.
         /// </param>
         /// <returns>
         /// The member, or null when the handshake failed.
         /// </returns>
-        private Member? AddMember(TcpClient client, bool isUplink)
+        private Member? AddMember(TcpClient client, Stream stream, bool isUplink, int firstByte, bool tls)
         {
-            NetworkStream stream;
             byte peerRole;
 
             try
             {
                 client.NoDelay = true;
-                stream = client.GetStream();
 
                 // We always announce ourselves as a hub. The peer's byte tells us what it is.
-                if (!Handshake(stream, RoleHub, out peerRole))
+                if (!Handshake(stream, RoleHub, firstByte, out peerRole))
                 {
                     try { client.Close(); } catch (Exception) { }
                     Raise("a connection failed the handshake and was dropped");
@@ -529,7 +879,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
                 return null;
             }
 
-            Member member = new Member(this, client, stream, peerRole, isUplink);
+            Member member = new Member(this, client, stream, peerRole, isUplink, tls);
 
             lock (_membersLock)
             {
@@ -674,13 +1024,17 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// <param name="ourRole">
         /// The role byte we announce.
         /// </param>
+        /// <param name="firstByte">
+        /// The first byte of the peer's hello when it was already read (on the TLS port, to see whether a login came
+        /// first), or -1.
+        /// </param>
         /// <param name="peerRole">
         /// Receives the peer's role byte.
         /// </param>
         /// <returns>
         /// True when the peer sent the expected magic.
         /// </returns>
-        private static bool Handshake(NetworkStream stream, byte ourRole, out byte peerRole)
+        private static bool Handshake(Stream stream, byte ourRole, int firstByte, out byte peerRole)
         {
             peerRole = RoleMachine;
 
@@ -695,7 +1049,18 @@ namespace RetroIO.Protocols.Xmsg.Hub
             stream.Flush();
 
             byte[] peer = new byte[5];
-            if (!ReadExactly(stream, peer, 5))
+            if (firstByte >= 0)
+            {
+                peer[0] = (byte)firstByte;
+                byte[] rest = new byte[4];
+                if (!ReadExactly(stream, rest, 4))
+                {
+                    return false;
+                }
+
+                Buffer.BlockCopy(rest, 0, peer, 1, 4);
+            }
+            else if (!ReadExactly(stream, peer, 5))
             {
                 return false;
             }
@@ -727,7 +1092,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// <returns>
         /// True when all of them arrived.
         /// </returns>
-        internal static bool ReadExactly(NetworkStream stream, byte[] buffer, int count)
+        internal static bool ReadExactly(Stream stream, byte[] buffer, int count)
         {
             int got = 0;
             while (got < count)

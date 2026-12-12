@@ -55,6 +55,17 @@ from `127.0.0.1` or `::1` may do that, a line from another address is closed. TL
 `HdlcIdleSeconds`. Example, user `relay`, password `pw`:
 `58 4C 47 31 05 72 65 6C 61 79 02 70 77`, answered `00`.
 
+### The same login on the Ethernet hub's TLS port
+
+The COSMOS Ethernet hub (`RetroIO.Protocols.Xmsg.Hub`) takes the same bytes on its TLS port (`TlsEnabled`, port
+`TlsPort`, 5012 by default), sent right after TLS is up and before the hub's 5-byte hello (`52 45 54 48` and a role
+byte). `00` means the hello follows in both directions; `01` means the hub closes the connection. The hub reads the
+first byte: `58` starts a login, checked with RetroServer's users (the XMSG console right); any other byte - a hello
+always starts with `52` - means no login and is kept as the first byte of the hello. Only a member from `127.0.0.1` or
+`::1` may join without a login. TLS and the login must be done within 10 seconds. The plain port (`Port`, 5010) takes
+no login and is unchanged. A hub's own uplink to another hub's TLS port is written `host:port tls` or
+`host:port tls:PIN` and logs in with `UplinkLoginUser` and `UplinkLoginPassword`.
+
 ## Requests (program to RetroServer)
 
 `PluginRequest { uint32 id = 1; oneof body { ... } }`

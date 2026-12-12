@@ -5,6 +5,16 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- The COSMOS Ethernet hub (`RetroIO.Protocols.Xmsg.Hub`) has **a TLS port with a login before
+  joining it**, off by default (`TlsEnabled`, `TlsPort` 5012, `TlsBindAddress` 127.0.0.1,
+  `TlsCertificatePath` and `TlsCertificatePassword`, a .pfx file). The plain port (5010) is not
+  changed. On the TLS port a member may send the same `XLG1` login the XMSG node takes on a TLS
+  HDLC line (`HubLogin`), checked with RetroServer's users (the XMSG console right); a member from
+  another computer must, one from 127.0.0.1 need not. A TLS port on another address with no users
+  stops the hub at start with the reason. The uplink to another hub can run TLS too:
+  `host:port tls` or `host:port tls:PIN`, with `UplinkLoginUser` and `UplinkLoginPassword`
+  (`HubUplink`). In `xmsghub-config.json`, `--XmsgHub:*` and the management API (the two
+  passwords only as "is set" flags and new values). Tests: `HubTlsTests`.
 - RetroServer's XMSG node takes **a list of HDLC lines over TCP, machines that dial in and machines
   it dials out to, any number of both at once** (setting `HdlcLinks`, such as
   `in 100, in 101, out 103 10.0.0.5:10362`; `XmsgHdlcLinks`). Before, the one HDLC line over TCP

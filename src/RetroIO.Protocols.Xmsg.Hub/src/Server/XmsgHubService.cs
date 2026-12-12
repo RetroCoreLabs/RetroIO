@@ -10,6 +10,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -149,6 +151,11 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
         public IPEndPoint? LocalEndPoint { get; private set; }
 
         /// <summary>
+        /// Gets the address and port the TLS port listens on, or null when the TLS port is off or the hub is not running.
+        /// </summary>
+        public IPEndPoint? TlsEndPoint { get; private set; }
+
+        /// <summary>
         /// Gets when the current run started, or null when not running.
         /// </summary>
         public DateTime? StartedUtc { get; private set; }
@@ -244,8 +251,11 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
             catch (SocketException ex)
             {
                 hub.Stop();
+                string ports = _options.TlsEnabled
+                    ? $"{_options.BindAddress}:{_options.Port} or the TLS port {_options.TlsBindAddress}:{_options.TlsPort}"
+                    : $"{_options.BindAddress}:{_options.Port}";
                 Fail(
-                    $"cannot listen on {_options.BindAddress}:{_options.Port}: {ex.Message}. "
+                    $"cannot listen on {ports}: {ex.Message}. "
                     + "Another program may hold the port (after a Windows reboot ASUS Armoury Crate is known to take 5010), "
                     + "or a standalone xmsghub is still running.",
                     ex);
@@ -254,6 +264,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
 
             _hub = hub;
             LocalEndPoint = new IPEndPoint(ParseBindAddress(_options.BindAddress), hub.Port);
+            TlsEndPoint = _options.TlsEnabled ? new IPEndPoint(ParseBindAddress(_options.TlsBindAddress), hub.TlsPort) : null;
             StartedUtc = DateTime.UtcNow;
             State = XmsgHubState.Running;
             FailureReason = string.Empty;
@@ -273,6 +284,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
                     + $"dropped slow {hub.FramesDroppedSlow} / loop {hub.FramesDroppedLoop} / ttl {hub.FramesDroppedTtl}");
                 hub.Log -= Record;
                 LocalEndPoint = null;
+                TlsEndPoint = null;
                 StartedUtc = null;
                 State = XmsgHubState.Stopped;
             }
@@ -310,21 +322,69 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
         {
             IPAddress address = ParseBindAddress(_options.BindAddress);
 
-            string? uplinkHost = null;
-            int uplinkPort = 0;
+            HubUplink? uplink = null;
             if (!string.IsNullOrWhiteSpace(_options.Uplink))
             {
-                string up = _options.Uplink.Trim();
-                int colon = up.LastIndexOf(':');
-                if (colon <= 0 || !int.TryParse(up.Substring(colon + 1), out uplinkPort) || uplinkPort <= 0 || uplinkPort > 65535)
+                string error;
+                if (!HubUplink.TryParse(_options.Uplink, out uplink, out error))
                 {
-                    throw new FormatException($"Uplink must be host:port, not '{_options.Uplink}'.");
+                    throw new FormatException(error);
                 }
-
-                uplinkHost = up.Substring(0, colon);
             }
 
-            return new HubServer(address, _options.Port, uplinkHost, uplinkPort);
+            if (!string.IsNullOrEmpty(_options.UplinkLoginUser))
+            {
+                // Checked here, so a name or password that does not fit stops the start with a reason instead of
+                // failing on every redial.
+                HubLogin.Encode(_options.UplinkLoginUser, _options.UplinkLoginPassword ?? string.Empty);
+            }
+
+            HubServer hub = uplink == null
+                ? new HubServer(address, _options.Port)
+                : new HubServer(address, _options.Port, uplink.Host, uplink.Port);
+            if (uplink != null && uplink.Tls)
+            {
+                hub.UseTlsOnUplink(uplink.Pin, _options.UplinkLoginUser, _options.UplinkLoginPassword);
+            }
+
+            if (_options.TlsEnabled)
+            {
+                IPAddress tlsAddress = ParseBindAddress(_options.TlsBindAddress);
+
+                // The same rules as the XMSG node's TLS lines (RetroIO 92a62ce2): a port other computers reach takes a
+                // member from another computer only after a login, so there must be users to check it against.
+                if (!HubTls.IsLoopback(tlsAddress) && _options.LoginCheck == null)
+                {
+                    throw new ArgumentException(
+                        $"the TLS port on {_options.TlsBindAddress} needs RetroServer's users to check the login of a member "
+                        + "from another computer, and there are none.");
+                }
+
+                if (string.IsNullOrWhiteSpace(_options.TlsCertificatePath))
+                {
+                    throw new ArgumentException("the TLS port is switched on (TlsEnabled) but no certificate is set (TlsCertificatePath).");
+                }
+
+                X509Certificate2 certificate;
+                try
+                {
+                    certificate = HubTls.LoadCertificate(_options.TlsCertificatePath, _options.TlsCertificatePassword);
+                }
+                catch (Exception ex) when (ex is CryptographicException || ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    throw new ArgumentException($"the certificate '{_options.TlsCertificatePath}' could not be opened: {ex.Message}", ex);
+                }
+
+                if (!certificate.HasPrivateKey)
+                {
+                    certificate.Dispose();
+                    throw new ArgumentException($"the certificate '{_options.TlsCertificatePath}' has no private key; a .pfx file with the key is needed.");
+                }
+
+                hub.EnableTls(tlsAddress, _options.TlsPort, certificate, _options.LoginCheck);
+            }
+
+            return hub;
         }
 
         /// <summary>

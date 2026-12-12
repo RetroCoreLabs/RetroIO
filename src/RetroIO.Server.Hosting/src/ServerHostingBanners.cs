@@ -133,6 +133,7 @@ public static class ServerHostingBanners
         ConsoleBox.Title("XMSG ETHERNET HUB CONFIGURATION");
         ConsoleBox.Divider();
         ConsoleBox.LabelValue("  Listen:          ", $"{config.BindAddress}:{config.Port}");
+        ConsoleBox.LabelValue("  TLS port:        ", config.TlsEnabled ? $"{config.TlsBindAddress}:{config.TlsPort}" : "off");
         ConsoleBox.LabelValue("  Uplink:          ", string.IsNullOrWhiteSpace(config.Uplink) ? "none" : config.Uplink);
         ConsoleBox.LabelValue("  Capture file:    ", string.IsNullOrWhiteSpace(config.CaptureFile) ? "none" : config.CaptureFile);
         ConsoleBox.LabelValue("  Frames kept:     ", config.FrameBufferSize.ToString(System.Globalization.CultureInfo.InvariantCulture));

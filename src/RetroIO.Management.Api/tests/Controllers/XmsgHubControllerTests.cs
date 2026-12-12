@@ -112,15 +112,95 @@ public class XmsgHubControllerTests
         Assert.That(read.StatusIntervalSeconds, Is.EqualTo(30));
     }
 
+    /// <summary>
+    /// The TLS port and the uplink login are saved and read back; the two passwords are never sent back, only whether one
+    /// is set. A field left out (null) keeps the stored value; an empty password removes it.
+    /// </summary>
+    [Test]
+    public void TlsSettings_AreSaved_AndThePasswordsAreNeverSentBack()
+    {
+        XmsgHubController controller = new XmsgHubController(null, _folder);
+        XmsgHubSettingsDto saved = Data(controller.PutSettings(new XmsgHubSettingsDto
+        {
+            Uplink = "hub.example:5012 tls",
+            UplinkLoginUser = "near",
+            NewUplinkLoginPassword = "test-only-uplink",
+            TlsEnabled = true,
+            TlsPort = 5112,
+            TlsBindAddress = "0.0.0.0",
+            TlsCertificatePath = "hub.pfx",
+            NewTlsCertificatePassword = "test-only-pfx",
+        })).Data!;
+
+        Assert.That(saved.NewUplinkLoginPassword, Is.Null);
+        Assert.That(saved.NewTlsCertificatePassword, Is.Null);
+        Assert.That(saved.UplinkLoginPasswordSet, Is.True);
+        Assert.That(saved.TlsCertificatePasswordSet, Is.True);
+
+        XmsgHubSettingsDto read = Data(new XmsgHubController(null, _folder).GetSettings()).Data!;
+        Assert.That(read.Uplink, Is.EqualTo("hub.example:5012 tls"));
+        Assert.That(read.UplinkLoginUser, Is.EqualTo("near"));
+        Assert.That(read.TlsEnabled, Is.True);
+        Assert.That(read.TlsPort, Is.EqualTo(5112));
+        Assert.That(read.TlsBindAddress, Is.EqualTo("0.0.0.0"));
+        Assert.That(read.TlsCertificatePath, Is.EqualTo("hub.pfx"));
+        Assert.That(read.UplinkLoginPasswordSet, Is.True);
+        Assert.That(read.TlsCertificatePasswordSet, Is.True);
+        Assert.That(read.NewUplinkLoginPassword, Is.Null);
+        Assert.That(read.NewTlsCertificatePassword, Is.Null);
+
+        // Left out: everything new is kept. An empty new password removes it.
+        XmsgHubSettingsDto again = Data(controller.PutSettings(new XmsgHubSettingsDto
+        {
+            Uplink = "hub.example:5012 tls",
+            NewTlsCertificatePassword = string.Empty,
+        })).Data!;
+        Assert.That(again.TlsEnabled, Is.True);
+        Assert.That(again.TlsPort, Is.EqualTo(5112));
+        Assert.That(again.UplinkLoginUser, Is.EqualTo("near"));
+        Assert.That(again.UplinkLoginPasswordSet, Is.True);
+        Assert.That(again.TlsCertificatePasswordSet, Is.False);
+    }
+
+    /// <summary>
+    /// The TLS settings start with the TLS port off, on 5012, this computer only.
+    /// </summary>
+    [Test]
+    public void TlsSettings_WithNoFile_AreOff()
+    {
+        XmsgHubSettingsDto settings = Data(new XmsgHubController(null, _folder).GetSettings()).Data!;
+
+        Assert.That(settings.TlsEnabled, Is.False);
+        Assert.That(settings.TlsPort, Is.EqualTo(5012));
+        Assert.That(settings.TlsBindAddress, Is.EqualTo("127.0.0.1"));
+        Assert.That(settings.UplinkLoginPasswordSet, Is.False);
+        Assert.That(settings.TlsCertificatePasswordSet, Is.False);
+    }
+
     [TestCase(70000, "127.0.0.1", "")]
     [TestCase(5010, "not-an-address", "")]
     [TestCase(5010, "127.0.0.1", "no-port")]
+    [TestCase(5010, "127.0.0.1", "hub.example:5012 ssh")]
+    [TestCase(5010, "127.0.0.1", "hub.example:5012 tls:1234")]
     public void Settings_ThatCannotWork_AreRefused_AndNothingIsWritten(int port, string bind, string uplink)
     {
         XmsgHubController controller = new XmsgHubController(null, _folder);
 
         ActionResult<ApiResponse<XmsgHubSettingsDto>> result = controller.PutSettings(
             new XmsgHubSettingsDto { Port = port, BindAddress = bind, Uplink = uplink });
+
+        Assert.That(result.Result, Is.InstanceOf<BadRequestObjectResult>());
+        Assert.That(File.Exists(Path.Combine(_folder, "xmsghub-config.json")), Is.False);
+    }
+
+    [TestCase(70000, "127.0.0.1")]
+    [TestCase(5012, "not-an-address")]
+    public void TlsSettings_ThatCannotWork_AreRefused_AndNothingIsWritten(int tlsPort, string tlsBind)
+    {
+        XmsgHubController controller = new XmsgHubController(null, _folder);
+
+        ActionResult<ApiResponse<XmsgHubSettingsDto>> result = controller.PutSettings(
+            new XmsgHubSettingsDto { TlsPort = tlsPort, TlsBindAddress = tlsBind });
 
         Assert.That(result.Result, Is.InstanceOf<BadRequestObjectResult>());
         Assert.That(File.Exists(Path.Combine(_folder, "xmsghub-config.json")), Is.False);

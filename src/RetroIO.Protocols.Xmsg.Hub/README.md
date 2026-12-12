@@ -37,12 +37,31 @@ This is what every member speaks, and what `TcpEthernetBackend` already sends:
 - On hub-to-hub links only, each frame is preceded by a hop count and a 4-byte origin id. These stop a frame that has
   gone round a loop of hubs.
 
+## The TLS port and the login
+
+Off by default. When switched on (`XmsgHubOptions.TlsEnabled`, or `HubServer.EnableTls`), the hub also listens on a
+port of its own (`TlsPort`, 5012 by default, on `TlsBindAddress`, 127.0.0.1 by default). The plain port does not
+change. A member on the TLS port speaks the same hello and frames inside TLS, with the hub's certificate from a .pfx
+file (`TlsCertificatePath`); the hub logs the certificate's SHA-256 thumbprint at start.
+
+Right after TLS is up a member may send a login (`HubLogin`): `58 4C 47 31` ("XLG1"), the user name's length and the
+name, the password's length and the password, all UTF-8. The hub answers `00` (accepted, the hello follows) or `01`
+(refused, closed). These are the same bytes the XMSG node takes on a TLS HDLC line. A member from 127.0.0.1 may join
+without a login; one from any other address must log in, and a login that is sent is always checked. RetroServer checks
+it against its own users (the XMSG console right). A TLS port on an address other than loopback is refused at start
+when there are no users to check against.
+
+A hub's uplink can run TLS too: `far.example:5012 tls` (the far certificate checked by the operating system) or
+`far.example:5012 tls:PIN` (exactly the certificate with that SHA-256 thumbprint, for a self-signed one), with
+`UplinkLoginUser` and `UplinkLoginPassword` for the login.
+
 ## Prerequisites
 
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET SDK as pinned in `global.json` | Everything | |
 | A free TCP port | Running | 5010 by default. On some Windows machines ASUS Armoury Crate takes 5010 after a reboot |
+| A .pfx certificate with its key | The TLS port only | 5012 by default |
 
 ## Behaviour worth knowing
 

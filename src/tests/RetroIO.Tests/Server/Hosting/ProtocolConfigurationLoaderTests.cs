@@ -506,6 +506,54 @@ public sealed class ProtocolConfigurationLoaderTests
         }
     }
 
+    /// <summary>
+    /// The hub's TLS port and uplink login are read from the file and can be overridden on the command line, like the
+    /// other hub keys; with neither, the TLS port is off on 5012, this computer only.
+    /// </summary>
+    [Test]
+    public void LoadXmsgHubConfiguration_TlsKeys_FileThenOverrides()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+
+        try
+        {
+            XmsgHubServerConfiguration defaults =
+                ProtocolConfigurationLoader.LoadXmsgHubConfiguration(tempPath, new ConfigurationBuilder().Build());
+            Assert.That(defaults.TlsEnabled, Is.False);
+            Assert.That(defaults.TlsPort, Is.EqualTo(5012));
+            Assert.That(defaults.TlsBindAddress, Is.EqualTo("127.0.0.1"));
+
+            string file = Path.Combine(tempPath, "xmsghub-config.json");
+            File.WriteAllText(file, "{ \"TlsEnabled\": true, \"TlsCertificatePath\": \"hub.pfx\" }");
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["XmsgHub:TlsPort"] = "5112",
+                    ["XmsgHub:TlsBindAddress"] = "0.0.0.0",
+                    ["XmsgHub:TlsCertificatePassword"] = "test-only-pfx",
+                    ["XmsgHub:UplinkLoginUser"] = "near",
+                    ["XmsgHub:UplinkLoginPassword"] = "test-only-uplink",
+                })
+                .Build();
+
+            XmsgHubServerConfiguration result = ProtocolConfigurationLoader.LoadXmsgHubConfiguration(tempPath, config);
+
+            Assert.That(result.TlsEnabled, Is.True);
+            Assert.That(result.TlsCertificatePath, Is.EqualTo("hub.pfx"));
+            Assert.That(result.TlsPort, Is.EqualTo(5112));
+            Assert.That(result.TlsBindAddress, Is.EqualTo("0.0.0.0"));
+            Assert.That(result.TlsCertificatePassword, Is.EqualTo("test-only-pfx"));
+            Assert.That(result.UplinkLoginUser, Is.EqualTo("near"));
+            Assert.That(result.UplinkLoginPassword, Is.EqualTo("test-only-uplink"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempPath))
+                Directory.Delete(tempPath, true);
+        }
+    }
+
     [Test]
     public void LoadEconetConfiguration_ParsesDiscsAndWireProfileFromJson()
     {

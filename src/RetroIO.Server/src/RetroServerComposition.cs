@@ -243,6 +243,26 @@ public static class RetroServerComposition
                     o.Port = hubConfig.Port;
                     o.BindAddress = hubConfig.BindAddress;
                     o.Uplink = hubConfig.Uplink;
+                    o.UplinkLoginUser = hubConfig.UplinkLoginUser;
+                    o.UplinkLoginPassword = hubConfig.UplinkLoginPassword;
+                    o.TlsEnabled = hubConfig.TlsEnabled;
+                    o.TlsPort = hubConfig.TlsPort;
+                    o.TlsBindAddress = hubConfig.TlsBindAddress;
+                    o.TlsCertificatePath = hubConfig.TlsCertificatePath;
+                    o.TlsCertificatePassword = hubConfig.TlsCertificatePassword;
+
+                    // A member on the TLS port from another computer logs in with RetroServer's own users: password AND
+                    // the XMSG console right, the same check as a login on the XMSG node's TLS HDLC lines. With no user
+                    // store the TLS port may only listen on loopback (the hub says so at start).
+                    RetroIO.Identity.IRetroIDP? hubUsers = FindInstance<RetroIO.Identity.IRetroIDP>(services);
+                    if (hubUsers != null)
+                    {
+                        o.LoginCheck = (string user, string password) =>
+                            RetroIO.Identity.RetroRights.CanLogInAsync(
+                                hubUsers, user, password, RetroIO.Identity.RetroRight.XmsgConsole)
+                                .AsTask().GetAwaiter().GetResult();
+                    }
+
                     o.CaptureFile = hubConfig.CaptureFile;
                     o.FrameBufferSize = hubConfig.FrameBufferSize;
                     o.LogBufferSize = hubConfig.LogBufferSize;

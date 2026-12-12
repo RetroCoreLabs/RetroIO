@@ -301,7 +301,60 @@ public class XmsgHubSettingsDto
     /// <summary>
     /// Gets or sets another hub to join, as host:port, or empty.
     /// </summary>
+    [System.ComponentModel.Description("Another hub to join, as host:port, so two segments become one. It may end with tls (TLS to the far hub's TLS port, its certificate checked by the operating system) or tls:PIN (accept exactly the certificate whose SHA-256 thumbprint is PIN, 64 hex digits, for a self-signed one), such as hub.example:5012 tls. Empty for none. Applies at the next start.")]
     public string Uplink { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the user this hub logs in as on a TLS uplink. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("The user this hub logs in as on a TLS uplink: a user on the FAR server, with the XMSG console right there. Empty for no login (the far hub then takes the uplink only if it comes from its own 127.0.0.1). Applies at the next start. Left out (null) when saving keeps the stored value; empty removes it.")]
+    public string? UplinkLoginUser { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a password for <see cref="UplinkLoginUser"/> is set. The password itself is never sent back.
+    /// </summary>
+    public bool UplinkLoginPasswordSet { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when SAVING only, a new password for <see cref="UplinkLoginUser"/>: null keeps the one stored, empty
+    /// removes it. Never filled when reading.
+    /// </summary>
+    public string? NewUplinkLoginPassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the hub also listens on its TLS port. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("When on, the hub also listens on its TLS port (TlsPort on TlsBindAddress), beside the plain port, which does not change. A machine or hub on the TLS port speaks the same hello and frames inside TLS; one from another computer must log in first with a RetroServer user that has the XMSG console right. Needs a certificate (TlsCertificatePath). Off by default. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public bool? TlsEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the TLS port. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("The TCP port of the hub's TLS port. Default 5012. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public int? TlsPort { get; set; }
+
+    /// <summary>
+    /// Gets or sets the address the TLS port listens on. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("The address the TLS port listens on. Default 127.0.0.1, this computer only. Another address, such as 0.0.0.0, is taken only when RetroServer has users to check the login of a member from another computer. Applies at the next start. Left out (null) when saving keeps the stored value.")]
+    public string? TlsBindAddress { get; set; }
+
+    /// <summary>
+    /// Gets or sets the hub's TLS certificate file. Left out (null) when saving keeps the stored value.
+    /// </summary>
+    [System.ComponentModel.Description("The hub's TLS certificate with its private key, a .pfx file. The hub logs its SHA-256 thumbprint at start: that is the PIN a far hub gives in its uplink (host:port tls:PIN) to accept a self-signed one. Applies at the next start. Left out (null) when saving keeps the stored value; empty removes it.")]
+    public string? TlsCertificatePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether a password for the certificate file is set. The password itself is never sent back.
+    /// </summary>
+    public bool TlsCertificatePasswordSet { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when SAVING only, a new password for the certificate file: null keeps the one stored, empty removes
+    /// it. Never filled when reading.
+    /// </summary>
+    public string? NewTlsCertificatePassword { get; set; }
 
     /// <summary>
     /// Gets or sets the capture file, or empty.

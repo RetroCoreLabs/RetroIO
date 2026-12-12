@@ -264,7 +264,7 @@ public static class ProtocolConfigurationLoader
     /// Works like <see cref="LoadDriveWireConfiguration"/>: missing or unreadable file means the defaults (hub off), and an existing file is never overwritten here.
     /// </para>
     /// <para>
-    /// The keys XmsgHub:Enabled, XmsgHub:Port, XmsgHub:BindAddress, XmsgHub:Uplink, XmsgHub:CaptureFile, XmsgHub:FrameBufferSize, XmsgHub:LogBufferSize and XmsgHub:StatusIntervalSeconds override the loaded values.
+    /// The keys XmsgHub:Enabled, XmsgHub:Port, XmsgHub:BindAddress, XmsgHub:Uplink, XmsgHub:CaptureFile, XmsgHub:FrameBufferSize, XmsgHub:LogBufferSize, XmsgHub:StatusIntervalSeconds, XmsgHub:UplinkLoginUser, XmsgHub:UplinkLoginPassword, XmsgHub:TlsEnabled, XmsgHub:TlsPort, XmsgHub:TlsBindAddress, XmsgHub:TlsCertificatePath and XmsgHub:TlsCertificatePassword override the loaded values.
     /// </para>
     /// </remarks>
     /// <param name="retroFsPath">
@@ -700,6 +700,35 @@ public static class ProtocolConfigurationLoader
         string? interval = configuration["XmsgHub:StatusIntervalSeconds"];
         if (!string.IsNullOrEmpty(interval) && int.TryParse(interval, out int seconds))
             config.StatusIntervalSeconds = seconds;
+
+        // The TLS port and the uplink login (2026-12-12), the same shape as the XMSG node's TLS keys.
+        string? uplinkUser = configuration["XmsgHub:UplinkLoginUser"];
+        if (!string.IsNullOrEmpty(uplinkUser))
+            config.UplinkLoginUser = uplinkUser;
+
+        string? uplinkPassword = configuration["XmsgHub:UplinkLoginPassword"];
+        if (!string.IsNullOrEmpty(uplinkPassword))
+            config.UplinkLoginPassword = uplinkPassword;
+
+        string? tlsEnabled = configuration["XmsgHub:TlsEnabled"];
+        if (!string.IsNullOrEmpty(tlsEnabled) && bool.TryParse(tlsEnabled, out bool tlsOn))
+            config.TlsEnabled = tlsOn;
+
+        string? tlsPort = configuration["XmsgHub:TlsPort"];
+        if (!string.IsNullOrEmpty(tlsPort) && int.TryParse(tlsPort, out int tlsPortNumber))
+            config.TlsPort = tlsPortNumber;
+
+        string? tlsBind = configuration["XmsgHub:TlsBindAddress"];
+        if (!string.IsNullOrEmpty(tlsBind))
+            config.TlsBindAddress = tlsBind;
+
+        string? tlsCertificate = configuration["XmsgHub:TlsCertificatePath"];
+        if (!string.IsNullOrEmpty(tlsCertificate))
+            config.TlsCertificatePath = tlsCertificate;
+
+        string? tlsPassword = configuration["XmsgHub:TlsCertificatePassword"];
+        if (!string.IsNullOrEmpty(tlsPassword))
+            config.TlsCertificatePassword = tlsPassword;
     }
 
     private static void ApplyDriveWireOverrides(IConfiguration configuration, DriveWireServerConfiguration config)

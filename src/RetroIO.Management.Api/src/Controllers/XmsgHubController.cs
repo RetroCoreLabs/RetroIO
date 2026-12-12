@@ -285,10 +285,25 @@ public class XmsgHubController : ControllerBase
             return BadRequest(ApiResponse<XmsgHubSettingsDto>.Fail($"'{request.BindAddress}' is not an IP address."));
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Uplink) && !IsHostAndPort(request.Uplink))
+        if (!string.IsNullOrWhiteSpace(request.Uplink) && !HubUplink.TryParse(request.Uplink, out _, out string uplinkError))
         {
-            return BadRequest(ApiResponse<XmsgHubSettingsDto>.Fail("Uplink must be host:port."));
+            return BadRequest(ApiResponse<XmsgHubSettingsDto>.Fail(uplinkError));
         }
+
+        if (request.TlsPort.HasValue && (request.TlsPort.Value < 0 || request.TlsPort.Value > 65535))
+        {
+            return BadRequest(ApiResponse<XmsgHubSettingsDto>.Fail("TlsPort must be 0 to 65535."));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.TlsBindAddress) && !IPAddress.TryParse(request.TlsBindAddress.Trim(), out _))
+        {
+            return BadRequest(ApiResponse<XmsgHubSettingsDto>.Fail($"'{request.TlsBindAddress}' is not an IP address."));
+        }
+
+        // The TLS settings and the uplink login were added after the rest (2026-12-12). A field left out (null) keeps the
+        // stored value, so a RetroAdmin that does not know them yet cannot wipe them; the hub checks the whole set at
+        // start.
+        XmsgHubServerConfiguration stored = ReadSettingsFile();
 
         if (request.FrameBufferSize < 1 || request.LogBufferSize < 1 || request.StatusIntervalSeconds < 1)
         {
@@ -301,6 +316,21 @@ public class XmsgHubController : ControllerBase
             Port = request.Port,
             BindAddress = string.IsNullOrWhiteSpace(request.BindAddress) ? "127.0.0.1" : request.BindAddress.Trim(),
             Uplink = string.IsNullOrWhiteSpace(request.Uplink) ? null : request.Uplink.Trim(),
+            UplinkLoginUser = request.UplinkLoginUser == null
+                ? stored.UplinkLoginUser
+                : (request.UplinkLoginUser.Trim().Length == 0 ? null : request.UplinkLoginUser.Trim()),
+            UplinkLoginPassword = request.NewUplinkLoginPassword == null
+                ? stored.UplinkLoginPassword
+                : (request.NewUplinkLoginPassword.Length == 0 ? null : request.NewUplinkLoginPassword),
+            TlsEnabled = request.TlsEnabled ?? stored.TlsEnabled,
+            TlsPort = request.TlsPort ?? stored.TlsPort,
+            TlsBindAddress = string.IsNullOrWhiteSpace(request.TlsBindAddress) ? stored.TlsBindAddress : request.TlsBindAddress.Trim(),
+            TlsCertificatePath = request.TlsCertificatePath == null
+                ? stored.TlsCertificatePath
+                : (request.TlsCertificatePath.Trim().Length == 0 ? null : request.TlsCertificatePath.Trim()),
+            TlsCertificatePassword = request.NewTlsCertificatePassword == null
+                ? stored.TlsCertificatePassword
+                : (request.NewTlsCertificatePassword.Length == 0 ? null : request.NewTlsCertificatePassword),
             CaptureFile = string.IsNullOrWhiteSpace(request.CaptureFile) ? null : request.CaptureFile.Trim(),
             FrameBufferSize = request.FrameBufferSize,
             LogBufferSize = request.LogBufferSize,
@@ -349,6 +379,13 @@ public class XmsgHubController : ControllerBase
             Port = config.Port,
             BindAddress = config.BindAddress,
             Uplink = config.Uplink ?? string.Empty,
+            UplinkLoginUser = config.UplinkLoginUser,
+            UplinkLoginPasswordSet = !string.IsNullOrEmpty(config.UplinkLoginPassword),
+            TlsEnabled = config.TlsEnabled,
+            TlsPort = config.TlsPort,
+            TlsBindAddress = config.TlsBindAddress,
+            TlsCertificatePath = config.TlsCertificatePath,
+            TlsCertificatePasswordSet = !string.IsNullOrEmpty(config.TlsCertificatePassword),
             CaptureFile = config.CaptureFile ?? string.Empty,
             FrameBufferSize = config.FrameBufferSize,
             LogBufferSize = config.LogBufferSize,
@@ -367,6 +404,13 @@ public class XmsgHubController : ControllerBase
             dto.RestartRequired = config.Port != running.Port
                 || !string.Equals(config.BindAddress, running.BindAddress, StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(config.Uplink ?? string.Empty, running.Uplink ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(config.UplinkLoginUser ?? string.Empty, running.UplinkLoginUser ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(config.UplinkLoginPassword ?? string.Empty, running.UplinkLoginPassword ?? string.Empty, StringComparison.Ordinal)
+                || config.TlsEnabled != running.TlsEnabled
+                || config.TlsPort != running.TlsPort
+                || !string.Equals(config.TlsBindAddress, running.TlsBindAddress, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(config.TlsCertificatePath ?? string.Empty, running.TlsCertificatePath ?? string.Empty, StringComparison.Ordinal)
+                || !string.Equals(config.TlsCertificatePassword ?? string.Empty, running.TlsCertificatePassword ?? string.Empty, StringComparison.Ordinal)
                 || !string.Equals(config.CaptureFile ?? string.Empty, running.CaptureFile ?? string.Empty, StringComparison.Ordinal)
                 || config.FrameBufferSize != running.FrameBufferSize
                 || config.LogBufferSize != running.LogBufferSize
@@ -432,13 +476,6 @@ public class XmsgHubController : ControllerBase
         }
 
         return limit > MaxPage ? MaxPage : limit;
-    }
-
-    private static bool IsHostAndPort(string text)
-    {
-        string t = text.Trim();
-        int colon = t.LastIndexOf(':');
-        return colon > 0 && int.TryParse(t.AsSpan(colon + 1), out int port) && port > 0 && port <= 65535;
     }
 
     private static string FormatUptime(TimeSpan uptime)

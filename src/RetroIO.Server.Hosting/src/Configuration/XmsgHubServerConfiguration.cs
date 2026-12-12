@@ -40,9 +40,50 @@ public sealed class XmsgHubServerConfiguration
     public string BindAddress { get; set; } = "127.0.0.1";
 
     /// <summary>
-    /// Gets or sets another hub to join, as host:port, or null for none.
+    /// Gets or sets another hub to join, as <c>host:port</c>, or null for none. It may end with <c>tls</c> (TLS, the far
+    /// hub's certificate checked by the operating system) or <c>tls:PIN</c> (accept exactly the certificate whose SHA-256
+    /// thumbprint is PIN, 64 hex digits, for a self-signed one).
     /// </summary>
     public string? Uplink { get; set; }
+
+    /// <summary>
+    /// Gets or sets the user this hub logs in as on a TLS uplink (a user on the FAR server), or null for no login.
+    /// </summary>
+    public string? UplinkLoginUser { get; set; }
+
+    /// <summary>
+    /// Gets or sets the password of <see cref="UplinkLoginUser"/>, or null for none.
+    /// </summary>
+    public string? UplinkLoginPassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the hub also listens on its TLS port. The default is false. The plain port is not changed by
+    /// it.
+    /// </summary>
+    public bool TlsEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the TLS port. The default is 5012.
+    /// </summary>
+    public int TlsPort { get; set; } = 5012;
+
+    /// <summary>
+    /// Gets or sets the address the TLS port listens on. The default is 127.0.0.1, this computer only. Another address,
+    /// such as 0.0.0.0, is taken only when RetroServer has users: a member from another computer must then log in with a
+    /// RetroServer user that has the XMSG console right before its hello.
+    /// </summary>
+    public string TlsBindAddress { get; set; } = "127.0.0.1";
+
+    /// <summary>
+    /// Gets or sets the hub's TLS certificate with its private key, a .pfx file, or null for none. Needed when
+    /// <see cref="TlsEnabled"/> is on.
+    /// </summary>
+    public string? TlsCertificatePath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the password of <see cref="TlsCertificatePath"/>, or null for none.
+    /// </summary>
+    public string? TlsCertificatePassword { get; set; }
 
     /// <summary>
     /// Gets or sets a pcap file that receives every frame, or null for none. Replaced each time the hub starts.
