@@ -119,7 +119,13 @@ public sealed class ManagementApiClient : IDisposable
         /// <summary>
         /// Answered, but the TLS certificate was refused.
         /// </summary>
-        CertificateRejected = 4
+        CertificateRejected = 4,
+
+        /// <summary>
+        /// A RetroFS server answered and the current token is a valid login, but that user has no right to manage the
+        /// server (403). Signing in again as the same user does not help; an administrator must sign in.
+        /// </summary>
+        NoRight = 5
     }
 
     /// <summary>
@@ -152,8 +158,9 @@ public sealed class ManagementApiClient : IDisposable
             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                 return ProbeResult.NeedsCredentials;
 
+            // C7 (Ronny, 2026-12-12): 403 is not "sign in": the token is a valid login whose user has no right here.
             if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                return ProbeResult.NeedsCredentials;
+                return ProbeResult.NoRight;
 
             if (response.IsSuccessStatusCode)
             {
@@ -281,7 +288,7 @@ public sealed class ManagementApiClient : IDisposable
         }
         catch (HttpRequestException ex)
         {
-            RequestFailed?.Invoke(operation, ex);
+            RequestFailed?.Invoke(operation, Explain(ex));
             return null;
         }
         catch (TaskCanceledException ex)
@@ -294,6 +301,58 @@ public sealed class ManagementApiClient : IDisposable
         {
             RequestFailed?.Invoke(operation, ex);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Gives a refused request its reason in words: 401 is no login, 403 is a login with no right.
+    /// </summary>
+    /// <remarks>
+    /// C7 (Ronny, 2026-12-12). HttpClient's own text is "Response status code does not indicate success: 403
+    /// (Forbidden).", which does not say what to do.
+    /// </remarks>
+    /// <param name="ex">
+    /// The failure.
+    /// </param>
+    /// <returns>
+    /// The same exception, or one with a plain message that keeps it as the inner exception.
+    /// </returns>
+    private static Exception Explain(HttpRequestException ex)
+    {
+        if (ex.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            return new HttpRequestException(
+                "not logged in, or the login has run out (401): sign in again.", ex, ex.StatusCode);
+        }
+
+        if (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            return new HttpRequestException(
+                "the user is logged in but has no right to do this (403): an administrator must do it.", ex, ex.StatusCode);
+        }
+
+        return ex;
+    }
+
+    /// <summary>
+    /// Throws for a refused answer (401 or 403) with no envelope, so it is reported in words and not as an empty body
+    /// that is not JSON.
+    /// </summary>
+    /// <param name="response">
+    /// The answer.
+    /// </param>
+    /// <exception cref="HttpRequestException">
+    /// Thrown for 401 and 403.
+    /// </exception>
+    private static void ThrowIfRefused(HttpResponseMessage response)
+    {
+        // A refusal that carries the server's own envelope (RightsController: "Only an administrator may change
+        // rights.") is read as an envelope; its message says more than the status does.
+        string? media = response.Content.Headers.ContentType?.MediaType;
+        bool envelope = media != null && media.IndexOf("json", StringComparison.OrdinalIgnoreCase) >= 0;
+        if (!envelope && (response.StatusCode == System.Net.HttpStatusCode.Unauthorized || response.StatusCode == System.Net.HttpStatusCode.Forbidden))
+        {
+            throw new HttpRequestException(response.ReasonPhrase, null, response.StatusCode);
         }
     }
 
@@ -340,6 +399,7 @@ public sealed class ManagementApiClient : IDisposable
         SendAsync(operation, async () =>
         {
             HttpResponseMessage response = await _httpClient.PostAsJsonAsync(url, body).ConfigureAwait(false);
+            ThrowIfRefused(response);
             return await response.Content.ReadFromJsonAsync<ApiResponse<T>>().ConfigureAwait(false);
         });
 
@@ -362,6 +422,7 @@ public sealed class ManagementApiClient : IDisposable
         SendAsync(operation, async () =>
         {
             HttpResponseMessage response = await _httpClient.PostAsync(url, null).ConfigureAwait(false);
+            ThrowIfRefused(response);
             return await response.Content.ReadFromJsonAsync<ApiResponse<T>>().ConfigureAwait(false);
         });
 
@@ -390,6 +451,7 @@ public sealed class ManagementApiClient : IDisposable
         SendAsync(operation, async () =>
         {
             HttpResponseMessage response = await _httpClient.PutAsJsonAsync(url, body).ConfigureAwait(false);
+            ThrowIfRefused(response);
             return await response.Content.ReadFromJsonAsync<ApiResponse<T>>().ConfigureAwait(false);
         });
 
@@ -412,6 +474,7 @@ public sealed class ManagementApiClient : IDisposable
         SendAsync(operation, async () =>
         {
             HttpResponseMessage response = await _httpClient.DeleteAsync(url).ConfigureAwait(false);
+            ThrowIfRefused(response);
             return await response.Content.ReadFromJsonAsync<ApiResponse<T>>().ConfigureAwait(false);
         });
 
