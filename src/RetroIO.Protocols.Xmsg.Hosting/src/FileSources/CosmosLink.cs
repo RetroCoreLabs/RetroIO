@@ -78,6 +78,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private EthernetLink? _ethernet;
         private Task? _loop;
         private ICosmosJob? _current;
+        private RestartAnnouncement? _announcement;
         private ushort _peer;
         private bool _announced;
         private int _ethernetOpened;
@@ -358,6 +359,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 // Every received datagram on the record, so a conversation that stops can be read
                 // back frame by frame instead of guessed at.
                 Write("[rx] " + Convert.ToHexString(packet.RawBytes));
+                _announcement?.OnFrame(packet.Frame);
                 _current?.OnFrame(packet.Frame);
             };
         }
@@ -412,14 +414,19 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                     _announced = true;
                     _peer = (ushort)_lapb.PeerNode;
                     Write("[cosmos] LAPB up to node " + _peer + "; sending the XMSG restart announcement.");
-                    host.AnnounceRestartAndResetOurs(_peer);
+
+                    // Our count is set by the ANSWER, not by sending: a 13h puts it to 0, an INNAK
+                    // keeps it (measured 2026-12-12, see RestartAnnouncement). Until the answer is
+                    // in, no job runs, so no datagram takes a count the answer then changes.
+                    host.AnnounceRestart(_peer);
                     host.ServerHost.OpenLink(_peer);
+                    _announcement = new RestartAnnouncement(host.ServerHost, _peer);
                     _ready.TrySetResult(true);
                 }
 
                 host.Pump();
 
-                if (_current == null || _current.IsFinished)
+                if ((_current == null || _current.IsFinished) && (_announcement == null || _announcement.IsAnswered))
                 {
                     if (_current != null)
                     {

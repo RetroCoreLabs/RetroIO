@@ -399,9 +399,14 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 
         private CosmosFileSourceKind NewKind(TempFolder state)
         {
+            // RETROIO_D100_STATE_FOLDER keeps one state folder across runs, as node 19999 really
+            // has: D100 remembers what it expects from us, and after it refuses our restart
+            // announcement (INNAK, BUGS.md) only the saved count is right. Unset: a new empty
+            // folder per test, which is the empty-state case.
+            string? kept = Environment.GetEnvironmentVariable("RETROIO_D100_STATE_FOLDER");
             CosmosFileSourceKind kind = new CosmosFileSourceKind
             {
-                StateFolder = state.Path,
+                StateFolder = string.IsNullOrWhiteSpace(kept) ? state.Path : kept,
                 LogLapbFrames = true,
                 LinkSettings = new Dictionary<string, string>
                 {
