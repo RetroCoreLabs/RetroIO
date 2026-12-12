@@ -94,7 +94,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      in front of the storage, Econet (access byte is the rights; owner through the home folder,
      public from `$`) and the SINTRAN access word read from a pack are built (`RightsCheckingFileSystemBackend`,
      on with `FileSystem:Folders:CheckRights`), also in front of the XMSG file server's single store from a mounts.json
-     volume. Not confirmed: what a system user may override, on either machine.
+     volume. Not confirmed: what a system user may override, on either machine. MEASURED 2026-12-12 on a D100 copy, terminal only: logged in as SYSTEM, `COPY-FILE "RIOTMP:TXT",(RIOSYNC)SA131331:TXT` on a file of a user whose default public access is NONE answered `NOT READ ACCESS`, so SINTRAN's SYSTEM does NOT override a read right at the terminal, whereas RetroIO's rights check lets an administrator pass every check. Not measured: the same through `*FA-SERVER`, and writes.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide.
    - COSMOS packs (step 4), what is left. Built: `(PACK:USER)` parsing, the pack list
