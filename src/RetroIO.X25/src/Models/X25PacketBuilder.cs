@@ -244,6 +244,12 @@ namespace RetroIO.Protocols.X25.Models
             // PTI
             ms.WriteByte(PTI.CALL_REQUEST);
 
+            // X.25 (10/96) 5.2.1.1.1 and 5.2.1.1.2: each length is a 4-bit binary count of semi-octets, so at most
+            // 15 digits, and each digit is binary coded decimal. Anything else cannot be encoded; refuse it rather
+            // than mask the length or write a non-digit as a nibble.
+            CheckAddressDigits(calledAddress, nameof(calledAddress));
+            CheckAddressDigits(callingAddress, nameof(callingAddress));
+
             // Address length byte: calling in high nibble, called in low nibble (X.25 spec)
             byte addressLengths = (byte)(((callingAddress.Length & 0x0F) << 4) | (calledAddress.Length & 0x0F));
             ms.WriteByte(addressLengths);
@@ -813,6 +819,34 @@ namespace RetroIO.Protocols.X25.Models
 
             ms.WriteByte((byte)networkUtilities.Length);
             ms.Write(networkUtilities);
+        }
+
+        /// <summary>
+        /// Refuses an address that a Call Request address block cannot carry: more than 15 digits (the length is
+        /// four bits) or any character that is not a decimal digit (each digit is one BCD semi-octet).
+        /// </summary>
+        /// <param name="address">The address digits; null counts as empty.</param>
+        /// <param name="parameterName">The parameter name for the exception.</param>
+        /// <exception cref="ArgumentException">The address is too long or holds a non-digit.</exception>
+        private static void CheckAddressDigits(string? address, string parameterName)
+        {
+            if (address == null)
+            {
+                return;
+            }
+
+            if (address.Length > 15)
+            {
+                throw new ArgumentException("X.25 5.2.1.1.1: an address length is four bits, at most 15 digits; got " + address.Length + ".", parameterName);
+            }
+
+            for (int i = 0; i < address.Length; i++)
+            {
+                if (address[i] < '0' || address[i] > '9')
+                {
+                    throw new ArgumentException("X.25 5.2.1.1.2: address digits are binary coded decimal; '" + address[i] + "' at " + i + " is not a digit.", parameterName);
+                }
+            }
         }
 
         /// <summary>

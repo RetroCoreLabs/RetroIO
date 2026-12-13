@@ -29,11 +29,11 @@ namespace RetroIO.Protocols.X25.Tests
     /// </para>
     /// <para>
     /// How status works. A vector marked <c>pass</c> must pass. A vector marked
-    /// <c>knownFail:rule</c> documents a defect the code has TODAY; this class asserts that
-    /// it still fails, so the moment a fix lands the test goes red and somebody has to open the
-    /// vector, read the rule, and flip the status to <c>pass</c> on purpose. That is the same fence
-    /// the HDLC merge used (<c>_WHICH_IS_WRONG</c> tests), and it exists so that a behaviour change
-    /// can never slip through as a silent improvement.
+    /// <c>knownFail:rule</c> documents a defect the code has TODAY. Such a vector is a FAILING test:
+    /// its message names the rule and the defect, and the vector must have a row in BUGS.md. A known
+    /// failure is never turned into a pass (house rule: a known defect stays red). If the code is
+    /// fixed and the vector passes, the test fails too, so the status is flipped to <c>pass</c> on
+    /// purpose after the fix is checked against the clause.
     /// </para>
     /// <para>
     /// No LINQ and no <c>foreach</c>, per the repository rules; <see cref="JsonElement"/> arrays are
@@ -176,13 +176,14 @@ namespace RetroIO.Protocols.X25.Tests
 
             if (status.StartsWith("knownFail:", StringComparison.Ordinal))
             {
-                // The code is WRONG today and the vector says so. If it now passes, the defect has
-                // been fixed - and that must be recorded by flipping the status to "pass", not by
-                // letting a green test go unnoticed.
+                // The code is WRONG today and the vector says so: the test fails, naming the
+                // defect, and stays red until the code is fixed. If it now passes, the defect has
+                // been fixed - and that must be recorded by flipping the status to "pass".
                 Assert.That(outcome.Passed, Is.False,
                     "FIXED: this vector was marked " + status + " and now passes. Open the vector, "
                     + "check the fix against the clause (" + spec + ") and set its status to \"pass\".");
-                Assert.Pass("known failure (" + status.Substring(10) + "): " + outcome.Detail);
+                Assert.Fail("known failure, rule " + status.Substring(10) + " (see BUGS.md): spec: " + spec
+                    + Environment.NewLine + outcome.Detail);
                 return;
             }
 

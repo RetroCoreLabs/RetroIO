@@ -7,8 +7,9 @@
     "pdftotext rendering of Table 5-2 is unreadable; both agree and both have been seen on the wire.",
     "",
     "status: 'pass' = must pass today and always. 'knownFail:<rule>' = documents a defect the code",
-    "has TODAY (rule numbers are from Migration/X25 one-stack plan.md section 3); the reader asserts",
-    "that the vector still FAILS, so a fix shows up as a red test that somebody must read and flip.",
+    "has TODAY (rule numbers are from Migration/X25 one-stack plan.md section 3); the C# reader runs",
+    "such a vector as a FAILING test whose message names the rule and the defect, and the vector must",
+    "have a row in RetroIO's BUGS.md. A known failure is never counted as a pass.",
     "Never change a vector's expectation to make a test green - change the code or the status."
   ],
 
@@ -213,16 +214,16 @@
       "spec": "X.25 5.2.2.2: 16 semi-octets cannot be expressed in a four-bit length field",
       "called": "1234567890123456", "calling": "",
       "expect": { "invalid": true },
-      "status": "knownFail:R10",
-      "note": "today the length is masked with 0x0F and becomes 0 while all 16 digits are still written (audit F-01-07 twin, bounded)"
+      "status": "pass",
+      "note": "fixed 2026-12-13: X25PacketBuilder.CreateCallRequest refuses more than 15 digits (it used to mask the length with 0x0F and write all 16 digits)"
     },
     {
       "id": "addr-non-digit-rejected",
       "spec": "X.25 5.2.2.2: addresses are decimal digits coded in BCD",
       "called": "12A4", "calling": "",
       "expect": { "invalid": true },
-      "status": "knownFail:R10",
-      "note": "today 'A' - '0' = 17 is written as a nibble"
+      "status": "pass",
+      "note": "fixed 2026-12-13: X25PacketBuilder.CreateCallRequest refuses a non-digit (it used to write 'A' - '0' = 17 as a nibble)"
     }
   ],
 

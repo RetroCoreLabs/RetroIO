@@ -158,8 +158,8 @@ ISO 13239). Read the clause; do not cite it from memory - the skill `x25-stack` 
 traps in the extracted text.
 
 Tests, in `src/tests/RetroIO.Protocols.X25.Tests`: `X25VectorTests` runs the conformance vectors
-in `src/tests/x25-vectors/x25-vectors.json` (shared with the C emulator; a `knownFail` vector must
-keep failing until someone flips it on purpose); `X25PacketLayerRuleTests` has one group per
+in `src/tests/x25-vectors/x25-vectors.json` (shared with the C emulator; a `knownFail` vector is a
+red test naming its defect, with a row in BUGS.md, until the code is fixed); `X25PacketLayerRuleTests` has one group per
 rule of the plan (R1-R21); `X25LayerTests` and `X25ClientInteropTests` run two engines back
 to back and over XOT.
 
