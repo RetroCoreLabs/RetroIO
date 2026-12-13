@@ -154,6 +154,75 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
+        /// When the node stops, the LAPB DISC on a line waits until the machine on it has acknowledged every I frame
+        /// the node sent, the same orderly close as the COSMOS file source (RetroIO e9d02ba7).
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        /// <remarks>
+        /// Measured 2026-12-13 on a D100 copy (RetroIO BUGS, XMSG error 27): a DISC sent before D100 had acknowledged
+        /// our last I frames was followed by D100's XMSG dying at the next link kill. The node's own close sent its
+        /// DISC at once. Here the dialled machine's answers are held back by a line in the middle, so its
+        /// acknowledgement of the relayed datagram cannot reach the node until the test lets it go.
+        /// </remarks>
+        [Fact]
+        public async Task OnStop_TheDiscWaitsUntilTheMachineHasAcknowledgedOurIFrames()
+        {
+            string root = NewRoot();
+            int listenPort = FreePort();
+            int outPort = FreePort();
+            int stationPort = FreePort();
+            using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+            // The dialled machine listens on stationPort; the node dials the held line on outPort, which passes
+            // everything on, but keeps back what the machine sends while it is told to.
+            TaskCompletionSource<byte[]> arrived = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            List<string> frames = new List<string>();
+            Task<TcpBridgeTransport> stationLine = TcpBridgeTransport.ListenAsync(stationPort, stop.Token);
+            using HeldLine held = new HeldLine(outPort, stationPort);
+            XmsgNodeService service = NewService(root, listenPort, "in " + InFirst + ", out " + OutMachine + " 127.0.0.1:" + outPort);
+            Task farStation = Task.CompletedTask;
+            Task nearStation = Task.CompletedTask;
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                farStation = RunStationAsync(await stationLine, OutMachine, null, arrived, stop.Token, frames);
+                await WaitForLogAsync(service, "LAPB is up to " + OutMachine);
+
+                // From here the dialled machine's acknowledgements do not reach the node.
+                held.Hold = true;
+                nearStation = RunStationAsync(await ConnectWithRetryAsync(listenPort, stop.Token), InFirst, Datagram(OutMachine, InFirst), null, stop.Token);
+                await arrived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+                Task stopping = service.StopAsync(CancellationToken.None);
+                await Task.Delay(1500);
+                Assert.False(Has(frames, " rx 01 DISC"), "the node sent its DISC while its I frame was not acknowledged");
+
+                held.Hold = false;
+                await stopping.WaitAsync(TimeSpan.FromSeconds(20));
+                Assert.True(Has(frames, " rx 01 DISC"), "the node sent its DISC once the machine had acknowledged");
+                Assert.True(HasLog(service, "every I frame acknowledged; DISC sent"), "the node's log says the close went in order");
+
+                stop.Cancel();
+                await Task.WhenAll(farStation, nearStation);
+            }
+            finally
+            {
+                stop.Cancel();
+                lock (frames)
+                {
+                    for (int i = 0; i < frames.Count; i++)
+                    {
+                        Add("[station " + OutMachine + "] " + frames[i]);
+                    }
+                }
+
+                await StopAsync(service, root);
+            }
+        }
+
+        /// <summary>
         /// With dial-in machines listed, a caller whose LAPB names another machine is closed and the log says so.
         /// </summary>
         /// <returns>
@@ -290,12 +359,25 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         /// A bare LAPB station of a machine on a line: brings LAPB up, sends one datagram once up when given one, and
         /// hands the first datagram whose source is not itself to <paramref name="arrived"/>.
         /// </summary>
-        private static async Task RunStationAsync(IByteDuplex line, ushort system, byte[]? send, TaskCompletionSource<byte[]>? arrived, CancellationToken token)
+        private static async Task RunStationAsync(IByteDuplex line, ushort system, byte[]? send, TaskCompletionSource<byte[]>? arrived, CancellationToken token, List<string>? frames = null)
         {
             try
             {
                 LapbLayer lapb = new LapbLayer(system);
                 using LapbLayerAdapter adapter = new LapbLayerAdapter("station " + system, line, lapb);
+                if (frames != null)
+                {
+                    // Every LAPB frame both ways, so a test can see when the node's DISC arrived.
+                    adapter.LogLapbFrames = true;
+                    adapter.Log = text =>
+                    {
+                        lock (frames)
+                        {
+                            frames.Add(text);
+                        }
+                    };
+                }
+
                 bool sent = send == null;
                 adapter.LoopTick += delegate
                 {
@@ -435,6 +517,119 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             int port = ((IPEndPoint)probe.LocalEndpoint).Port;
             probe.Stop();
             return port;
+        }
+
+        private static bool Has(List<string> lines, string text)
+        {
+            lock (lines)
+            {
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    if (lines[i].Contains(text, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// A TCP line in the middle: the node dials it, it dials the machine, and it passes the bytes on both ways.
+        /// While <see cref="Hold"/> is set, what the machine sends is kept back; clearing it sends what was kept.
+        /// </summary>
+        private sealed class HeldLine : IDisposable
+        {
+            private readonly TcpListener _listener;
+            private readonly int _machinePort;
+            private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+            private readonly Task _run;
+            private volatile bool _hold;
+
+            public HeldLine(int port, int machinePort)
+            {
+                _machinePort = machinePort;
+                _listener = new TcpListener(IPAddress.Loopback, port);
+                _listener.Start();
+                _run = RunAsync();
+            }
+
+            public bool Hold
+            {
+                get { return _hold; }
+                set { _hold = value; }
+            }
+
+            public void Dispose()
+            {
+                _stop.Cancel();
+                _listener.Stop();
+                try
+                {
+                    _run.Wait(TimeSpan.FromSeconds(5));
+                }
+                catch (AggregateException)
+                {
+                    // The copies end when the sockets close.
+                }
+
+                _stop.Dispose();
+            }
+
+            private async Task RunAsync()
+            {
+                try
+                {
+                    using TcpClient node = await _listener.AcceptTcpClientAsync(_stop.Token);
+                    using TcpClient machine = new TcpClient();
+                    await machine.ConnectAsync(IPAddress.Loopback, _machinePort, _stop.Token);
+                    NetworkStream toNode = node.GetStream();
+                    NetworkStream toMachine = machine.GetStream();
+                    Task down = CopyAsync(toNode, toMachine, false);
+                    Task up = CopyAsync(toMachine, toNode, true);
+                    await Task.WhenAny(down, up);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException || ex is SocketException || ex is IOException || ex is ObjectDisposedException)
+                {
+                    // The test is over.
+                }
+            }
+
+            private async Task CopyAsync(NetworkStream from, NetworkStream to, bool held)
+            {
+                byte[] buffer = new byte[4096];
+                MemoryStream kept = new MemoryStream();
+                try
+                {
+                    Task<int> read = from.ReadAsync(buffer, 0, buffer.Length, _stop.Token);
+                    while (true)
+                    {
+                        Task done = await Task.WhenAny(read, Task.Delay(10, _stop.Token));
+                        if (done == read)
+                        {
+                            int n = await read;
+                            if (n <= 0)
+                            {
+                                return;
+                            }
+
+                            kept.Write(buffer, 0, n);
+                            read = from.ReadAsync(buffer, 0, buffer.Length, _stop.Token);
+                        }
+
+                        if (kept.Length > 0 && !(held && _hold))
+                        {
+                            await to.WriteAsync(kept.GetBuffer(), 0, (int)kept.Length, _stop.Token);
+                            kept.SetLength(0);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is OperationCanceledException || ex is IOException || ex is ObjectDisposedException)
+                {
+                    // The line closed.
+                }
+            }
         }
     }
 }

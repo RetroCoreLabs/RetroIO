@@ -67,8 +67,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         // The orderly close (CloseHdlcInOrder). D100 acknowledges an I frame within about 0.1 s on
         // a healthy link (frame logs of 2026-12-13: our ns=2 at 6345, its RR nr=3 at 6422), so 5 s
         // means it is not going to; the UA wait is short because an ND is not expected to answer.
-        private static readonly TimeSpan CloseAcknowledgementLimit = TimeSpan.FromSeconds(5);
-        private static readonly TimeSpan CloseUaLimit = TimeSpan.FromSeconds(2);
+        // Shared with the XMSG node's lines.
+        private static readonly TimeSpan CloseAcknowledgementLimit = XmsgNodeShutdown.CloseAcknowledgementLimit;
+        private static readonly TimeSpan CloseUaLimit = XmsgNodeShutdown.CloseUaLimit;
 
         private readonly CosmosLinkConfig _config;
         private readonly ConcurrentQueue<ICosmosJob> _queue = new ConcurrentQueue<ICosmosJob>();
@@ -301,33 +302,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 return;
             }
 
-            int owed = _lapb.Outstanding;
-            Write("[link] stopping: waiting up to " + CloseAcknowledgementLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
-                + " s for the peer to acknowledge our I frames (" + owed.ToString(CultureInfo.InvariantCulture)
-                + " outstanding now), then sending DISC.");
-            Task<bool> closed = _adapter.CloseInOrderAsync(CloseAcknowledgementLimit);
-            bool answered = closed.Wait(CloseAcknowledgementLimit + CloseUaLimit) && closed.Result;
-            if (_lapb.DisconnectPending)
-            {
-                Write("[link] stopping: the pump did not send the DISC within the wait; it is sent now without waiting.");
-                return;
-            }
-
-            if (_lapb.DisconnectWaitRanOut)
-            {
-                Write("[link] stopping: " + _lapb.OutstandingAtDisconnect.ToString(CultureInfo.InvariantCulture)
-                    + " I frame(s) still NOT acknowledged after " + CloseAcknowledgementLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
-                    + " s; DISC sent anyway.");
-            }
-            else
-            {
-                Write("[link] stopping: every I frame acknowledged; DISC sent.");
-            }
-
-            Write(answered
-                ? "[link] stopping: the peer answered the DISC with UA."
-                : "[link] stopping: no UA to our DISC within " + CloseUaLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
-                    + " s; closing the line anyway.");
+            // The same close, and the same log lines, as the XMSG node's lines (XmsgNodeShutdown).
+            XmsgNodeShutdown.CloseLapbInOrderAsync(_adapter, _lapb, CloseAcknowledgementLimit, CloseUaLimit, Write).GetAwaiter().GetResult();
         }
 
         /// <summary>

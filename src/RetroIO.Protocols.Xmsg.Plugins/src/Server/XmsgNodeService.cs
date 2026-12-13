@@ -847,7 +847,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             adapter.Initiate();
             try
             {
-                await adapter.RunAsync(stoppingToken, TimeSpan.FromMilliseconds(TickMs));
+                // On a stop the link is closed in order first: the DISC waits for the peer's
+                // acknowledgements, as CosmosLink's does (XmsgNodeShutdown.RunHdlcLineAsync).
+                await XmsgNodeShutdown.RunHdlcLineAsync(adapter, lapb, stoppingToken, TimeSpan.FromMilliseconds(TickMs), Log);
             }
             catch (OperationCanceledException)
             {
@@ -1312,7 +1314,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
                 try
                 {
-                    await adapter.RunAsync(lineStop.Token, TimeSpan.FromMilliseconds(TickMs));
+                    // On a stop the link is closed in order first: the DISC waits for the peer's
+                    // acknowledgements, as CosmosLink's does (XmsgNodeShutdown.RunHdlcLineAsync).
+                    await XmsgNodeShutdown.RunHdlcLineAsync(adapter, lapb, lineStop.Token, TimeSpan.FromMilliseconds(TickMs), Log);
                 }
                 catch (OperationCanceledException)
                 {

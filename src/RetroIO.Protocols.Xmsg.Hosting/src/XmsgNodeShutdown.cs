@@ -8,6 +8,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 
 using RetroIO.Protocols.Xmsg.Live;
@@ -109,6 +111,183 @@ namespace RetroIO.Protocols.Xmsg.Hosting
             log?.Invoke("[link] stopping: sending DISC so the peer does not hold the link.");
             link.Disconnect(Environment.TickCount64);
             return true;
+        }
+
+        /// <summary>
+        /// The longest wait at a close for the peer to acknowledge our I frames before the DISC goes anyway.
+        /// </summary>
+        public static readonly TimeSpan CloseAcknowledgementLimit = TimeSpan.FromSeconds(5);
+
+        /// <summary>
+        /// The wait after the DISC for the peer's UA.
+        /// </summary>
+        /// <remarks>
+        /// A SINTRAN XMSG link drops a DISC in RUN and never answers it (NDInsight
+        /// SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md, read from the code), so against an
+        /// ND this wait is expected to run out; the log says so.
+        /// </remarks>
+        public static readonly TimeSpan CloseUaLimit = TimeSpan.FromSeconds(2);
+
+        /// <summary>
+        /// On an HDLC link that is up and whose pump still runs: waits until the peer has
+        /// acknowledged every I frame we sent (at most <paramref name="acknowledgementLimit"/>),
+        /// then has the DISC sent and waits <paramref name="uaLimit"/> for its UA, saying in the log
+        /// how each wait ended.
+        /// </summary>
+        /// <param name="adapter">
+        /// The adapter whose pump is still running; it alone touches the LAPB layer.
+        /// </param>
+        /// <param name="link">
+        /// The LAPB layer under the adapter, read for the log lines.
+        /// </param>
+        /// <param name="acknowledgementLimit">
+        /// The longest wait for the acknowledgements.
+        /// </param>
+        /// <param name="uaLimit">
+        /// The wait for the UA after the DISC.
+        /// </param>
+        /// <param name="log">
+        /// Where the plain log lines go. Null discards them.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when the peer answered the DISC with UA.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="adapter"/> or <paramref name="link"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// <para>
+        /// Measured 2026-12-13 on a D100 copy (RetroIO BUGS, XMSG error 27): the close sent the DISC
+        /// 2 ms after our last two I frames, before D100 had acknowledged them, and D100's XMSG died
+        /// at the next link kill with one receive buffer still counted. Whether that early DISC is
+        /// the cause is not proven; a close that leaves no frame half way is right either way.
+        /// </para>
+        /// <para>
+        /// Moved here from CosmosLink (2026-12-13) so the XMSG node's lines close the same way.
+        /// When the pump has not sent the DISC by the end of both waits, nothing is sent here: the
+        /// caller's <see cref="DisconnectLapb"/> on the way out sends it then.
+        /// </para>
+        /// </remarks>
+        public static async Task<bool> CloseLapbInOrderAsync(LapbLayerAdapter adapter, LapbLayer link, TimeSpan acknowledgementLimit, TimeSpan uaLimit, XmsgLogHandler? log)
+        {
+            if (adapter == null)
+            {
+                throw new ArgumentNullException(nameof(adapter));
+            }
+
+            if (link == null)
+            {
+                throw new ArgumentNullException(nameof(link));
+            }
+
+            if (link.State != LapbLayerState.Connected)
+            {
+                return false;
+            }
+
+            string ackSeconds = acknowledgementLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture);
+            log?.Invoke("[link] stopping: waiting up to " + ackSeconds + " s for the peer to acknowledge our I frames ("
+                + link.Outstanding.ToString(CultureInfo.InvariantCulture) + " outstanding now), then sending DISC.");
+            Task<bool> closed = adapter.CloseInOrderAsync(acknowledgementLimit);
+            bool answered;
+            try
+            {
+                answered = await closed.WaitAsync(acknowledgementLimit + uaLimit).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                answered = false;
+            }
+
+            if (link.DisconnectPending)
+            {
+                log?.Invoke("[link] stopping: the pump did not send the DISC within the wait; it is sent now without waiting.");
+                return false;
+            }
+
+            if (link.DisconnectWaitRanOut)
+            {
+                log?.Invoke("[link] stopping: " + link.OutstandingAtDisconnect.ToString(CultureInfo.InvariantCulture)
+                    + " I frame(s) still NOT acknowledged after " + ackSeconds + " s; DISC sent anyway.");
+            }
+            else
+            {
+                log?.Invoke("[link] stopping: every I frame acknowledged; DISC sent.");
+            }
+
+            log?.Invoke(answered
+                ? "[link] stopping: the peer answered the DISC with UA."
+                : "[link] stopping: no UA to our DISC within " + uaLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
+                    + " s; closing the line anyway.");
+            return answered;
+        }
+
+        /// <summary>
+        /// Runs an HDLC line's adapter until <paramref name="stoppingToken"/> is cancelled or the
+        /// line ends; on a stop, a link that is up is first closed in order
+        /// (<see cref="CloseLapbInOrderAsync"/>), and only then is the pump stopped.
+        /// </summary>
+        /// <param name="adapter">
+        /// The line's adapter, not yet running.
+        /// </param>
+        /// <param name="link">
+        /// The LAPB layer under it.
+        /// </param>
+        /// <param name="stoppingToken">
+        /// Cancelled when the line must stop.
+        /// </param>
+        /// <param name="tick">
+        /// The pump's timer resolution, passed to <see cref="LapbLayerAdapter.RunAsync"/>.
+        /// </param>
+        /// <param name="log">
+        /// Where the close's log lines go. Null discards them.
+        /// </param>
+        /// <returns>
+        /// A task that ends as the pump ends: an <see cref="OperationCanceledException"/> or an
+        /// <see cref="System.IO.IOException"/> from it is passed on unchanged.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="adapter"/> or <paramref name="link"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// The XMSG node's lines stopped their pump straight from the node's token, so the DISC
+        /// went out at once with our last I frames not yet acknowledged - the close CosmosLink
+        /// stopped doing on 2026-12-13 (RetroIO e9d02ba7). The adapter's <c>Stopping</c> handler
+        /// still runs after this; its <see cref="DisconnectLapb"/> sends nothing when the DISC has
+        /// gone already.
+        /// </remarks>
+        public static async Task RunHdlcLineAsync(LapbLayerAdapter adapter, LapbLayer link, CancellationToken stoppingToken, TimeSpan tick, XmsgLogHandler? log)
+        {
+            if (adapter == null)
+            {
+                throw new ArgumentNullException(nameof(adapter));
+            }
+
+            if (link == null)
+            {
+                throw new ArgumentNullException(nameof(link));
+            }
+
+            using CancellationTokenSource pump = new CancellationTokenSource();
+            using CancellationTokenSource waitForStop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            Task run = adapter.RunAsync(pump.Token, tick);
+            Task stopped = Task.Delay(Timeout.Infinite, waitForStop.Token);
+            try
+            {
+                Task first = await Task.WhenAny(run, stopped).ConfigureAwait(false);
+                if (first != run)
+                {
+                    await CloseLapbInOrderAsync(adapter, link, CloseAcknowledgementLimit, CloseUaLimit, log).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                // Ends the wait for a stop when the line ended first, and the pump in every case.
+                waitForStop.Cancel();
+                pump.Cancel();
+            }
+
+            await run.ConfigureAwait(false);
         }
 
         /// <summary>
