@@ -137,6 +137,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting
             host.ServerHost.SeedStore = new FileLinkSeedStore(seedPath);
             log?.Invoke($"[node] link-seed state file: {seedPath}");
 
+            // A block of session port words of its own, so a new process does not use again the port
+            // words of the one before (SessionPortNumbers).
+            host.ServerHost.StartSessionPortsAt(SessionPortNumbers.Reserve(
+                XmsgStateFiles.PathOf(options.StateDirectory, XmsgStateFiles.SessionPort), log));
+
             return new XmsgHostedNode(host, tadServer, options.FileServer, sequenceStore);
         }
 

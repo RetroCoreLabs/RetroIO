@@ -387,6 +387,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             host.ServerHost.Log = Write;
             host.Layer.Log = Write;
             host.ServerHost.SeedStore = new FileLinkSeedStore(XmsgStateFiles.PathOf(stateFolder, XmsgStateFiles.LinkSeed));
+            // A block of session port words of its own, so this link does not use again the port
+            // words of the link before it (SessionPortNumbers).
+            host.ServerHost.StartSessionPortsAt(SessionPortNumbers.Reserve(XmsgStateFiles.PathOf(stateFolder, XmsgStateFiles.SessionPort), Write));
             // Every frame we put on the line, acknowledgements included, so the log shows both
             // directions in order. "[wire-tx]" is the transport's own record; the "[tx]" lines a
             // file-access job writes are the same frames seen from the job.

@@ -43,6 +43,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         public const string FaConnection = "fa-connection.state";
 
         /// <summary>
+        /// Where the next link's block of session port words starts.
+        /// </summary>
+        public const string SessionPort = "xmsg-session-port.state";
+
+        /// <summary>
         /// What the folder sync has already carried to the machine.
         /// </summary>
         public const string SyncLedger = "xmsg-sync-ledger.state";

@@ -1028,6 +1028,35 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         }
 
         /// <summary>
+        /// Sets the session port word the next <see cref="AllocateSessionPort"/> starts from.
+        /// </summary>
+        /// <remarks>
+        /// Without it every host starts at <c>0x0211</c>, so each new link, and each new process, uses
+        /// the same port words again. Measured 2026-12-13 on a private D100 copy: the listing D100's
+        /// file server ended early (0788 ... 002C) ran on 0x0212, the port word the conversation just
+        /// before it had used too. A caller with a state folder takes a block of its own instead
+        /// (<c>SessionPortNumbers</c> in RetroIO.Protocols.Xmsg.Hosting). The kernel's own way to keep
+        /// a reopened port from repeating its old identifier is the low seven bits
+        /// (<see cref="RetroIO.Protocols.Xmsg.XmsgPortWordAllocator"/>); the block moves
+        /// through those same bits.
+        /// </remarks>
+        /// <param name="first">
+        /// The first port word to hand out; not 0.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="first"/> is 0, XROUT's port.
+        /// </exception>
+        public void StartSessionPortsAt(ushort first)
+        {
+            if (first == XroutRequestPort)
+            {
+                throw new ArgumentOutOfRangeException(nameof(first), "Port word 0 is XROUT's port.");
+            }
+
+            _nextSessionPort = first;
+        }
+
+        /// <summary>
         /// Allocates a globally-unique session port.
         /// </summary>
         /// <returns>
