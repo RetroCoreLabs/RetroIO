@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: nothing can move without a machine, a source or another session's commit; Phase 1 waits for a flaky test to fail again.
+Next: on a private D100 copy, catch XMSG error 27 at 141203 again and read the HDLC card's receive list (Phase 3); Phase 1 waits for the layout move or NAT resend test to fail again.
 
 The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
 
@@ -19,17 +19,15 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
 ## Order of work
 
 1. **Phase 1: keep main green.** The tests that fail now and then, fixed at the cause (rows in
-   BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder`, the
-   blank image "file still open" test, the two-adapter Ethernet
-   broadcast test, the NAT resend test.
+   BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder` and
+   the NAT resend test.
 2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the write-protect
    refusal code, what a system user may override; the answer a real file server sends when all its
    conversation slots are in use (BUGS.md).
-3. **Phase 3: D100 measurements.** Why D100 ends a COSMOS listing early (status 002C): the
-   reserved state is cleared by a release (store 4433) that no client asked for, caught once
-   (BUGS.md row). Still to catch under the debugger: which of the routines 4741, 5744, 21352 calls
-   it, and what the clean-up's second key word is; then fix on our side if it is ours. Also the
-   cause of the XMSG crash of 2026-12-01.
+3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
+   the HDLC card's receive list and the last ZLKIL entry in the CPU trace ring. The early end of a
+   COSMOS listing (status 002C) is on watch: not seen in 56 rounds since the port-block fix; if it
+   comes back, find which of the routines 4741, 5744, 21352 made the stray release (BUGS.md row).
    A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
    Runs go on a PRIVATE copy of D100, never the real one: how to make a copy and the port block
    are in `D100-QUEUE.md` beside the repositories; point the tests at it with
