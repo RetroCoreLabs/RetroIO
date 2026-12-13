@@ -361,6 +361,48 @@ namespace RetroIO.Tools.XmsgSync.Tests
         }
 
         /// <summary>
+        /// A user who is not SYSTEM writing over, through D100's <c>*FA-SERVER</c>, a file of another user whose
+        /// public access is NONE.
+        /// </summary>
+        /// <remarks>
+        /// The caller is <c>RETROIO_D100_NORMAL_USER</c> (RONNY when not set, no password on the copy), not a friend
+        /// of the owner; the file is <c>RETROIO_D100_CLOSED_FILE</c>, made by its owner with SET-FILE-ACCESS
+        /// name,N,N,RWACD. At the terminal the same user's OPEN-FILE name,W answers NOT WRITE ACCESS (2026-12-13).
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task NormalUserWritesOtherUsersClosedFile_OnD100()
+        {
+            string user = Environment.GetEnvironmentVariable("RETROIO_D100_NORMAL_USER") ?? "RONNY";
+            string file = Environment.GetEnvironmentVariable("RETROIO_D100_CLOSED_FILE") ?? "(FAOWN)FN:SYMB";
+            string output = await RunAgainstNodeAsync(user, "push", null, "--as", file, "--replace");
+            Assert.Contains("SINTRAN error " + NotWriteAccessRefusal + " ", output);
+        }
+
+        /// <summary>
+        /// A user who is not SYSTEM writing over, through D100's <c>*FA-SERVER</c>, a file of another user whose
+        /// public access is WRITE only.
+        /// </summary>
+        /// <remarks>
+        /// The file is <c>RETROIO_D100_WRITE_ONLY_FILE</c>, made by its owner with SET-FILE-ACCESS name,W,N,RWACD. At
+        /// the terminal the same user's OPEN-FILE name,W is accepted and OPEN-FILE name,WX answers NOT READ AND WRITE
+        /// ACCESS (2026-12-13).
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task NormalUserWritesWriteOnlyFile_OnD100()
+        {
+            string user = Environment.GetEnvironmentVariable("RETROIO_D100_NORMAL_USER") ?? "RONNY";
+            string file = Environment.GetEnvironmentVariable("RETROIO_D100_WRITE_ONLY_FILE") ?? "(FAOWN)FW:SYMB";
+            string output = await RunAgainstNodeAsync(user, "push", null, "--as", file, "--replace");
+            Assert.Contains("SINTRAN error " + NotWriteAccessRefusal + " ", output);
+        }
+
+        /// <summary>
         /// A batch job pushed to D100 and handed to its batch queue with one <c>batch</c> run (APPEND-REMOTE-BATCH to
         /// <c>*XFTRA</c>) gets an answer.
         /// </summary>

@@ -152,7 +152,8 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// <remarks>
         /// MEASURED 2026-12-12 on a private D100 copy (RetroIO 543dab0d): SYSTEM replacing, through
         /// <c>*FA-SERVER</c>, another user's file whose public access is NONE was refused with it on the
-        /// open.
+        /// open. MEASURED 2026-12-13 on a private D100 copy: a user who is not SYSTEM (RONNY) gets 75 the
+        /// same way, both for a file with public access NONE and for one with public access WRITE only.
         /// </remarks>
         NoReadAndWriteAccess = 75,
 

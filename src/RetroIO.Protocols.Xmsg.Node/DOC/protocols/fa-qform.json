@@ -422,7 +422,7 @@
         "value": 75,
         "meaning": "an open for writing refused because the caller may not read the file (NOT READ AND WRITE ACCESS)",
         "status": "MEASURED",
-        "evidence": "2026-12-12, private D100 copy (RetroIO 543dab0d): SYSTEM replacing another user's file with public access NONE through *FA-SERVER was refused with 75 on the open"
+        "evidence": "2026-12-12, private D100 copy (RetroIO 543dab0d): SYSTEM replacing another user's file with public access NONE through *FA-SERVER was refused with 75 on the open; 2026-12-13, private D100 copy: a user who is not SYSTEM (RONNY) replacing another user's file through *FA-SERVER was refused with 75 both when the file's public access is NONE and when it is WRITE only"
       },
       {
         "name": "StoreError",

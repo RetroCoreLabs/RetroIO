@@ -578,8 +578,12 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                     // An open for writing asks for read and write (OpenHostFile), and the rights check
                     // asks for read first. Refused there, SINTRAN's answer is 75, NOT READ AND WRITE
                     // ACCESS: MEASURED 2026-12-12 on a private D100 copy (RetroIO 543dab0d), SYSTEM
-                    // replacing another user's file with public access NONE. NOT MEASURED: a file that
-                    // gives write but not read; it gets 75 here too.
+                    // replacing another user's file with public access NONE. MEASURED 2026-12-13 on a
+                    // private D100 copy for a user who is not SYSTEM (RONNY, not a friend of the owner):
+                    // 75 for a file with public access NONE and 75 for a file with public access WRITE
+                    // only, so *FA-SERVER opens for read and write. (At the terminal the same user's
+                    // OPEN-FILE name,W on the WRITE-only file is accepted; OPEN-FILE name,WX answers NOT
+                    // READ AND WRITE ACCESS.)
                     if (forWrite && operation == FileOperation.Read)
                     {
                         return FaStoreStatus.NoReadAndWriteAccess;
