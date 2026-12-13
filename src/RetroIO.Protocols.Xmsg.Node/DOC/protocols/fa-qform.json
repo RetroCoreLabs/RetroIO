@@ -418,6 +418,13 @@
         "evidence": "SINTRAN's own number and text: SintranErrors, from NDIX release 3 systemerrors.h"
       },
       {
+        "name": "NoReadAndWriteAccess",
+        "value": 75,
+        "meaning": "an open for writing refused because the caller may not read the file (NOT READ AND WRITE ACCESS)",
+        "status": "MEASURED",
+        "evidence": "2026-12-12, private D100 copy (RetroIO 543dab0d): SYSTEM replacing another user's file with public access NONE through *FA-SERVER was refused with 75 on the open"
+      },
+      {
         "name": "StoreError",
         "value": 97,
         "meaning": "the machine could not write it - out of room, or the disc complained",

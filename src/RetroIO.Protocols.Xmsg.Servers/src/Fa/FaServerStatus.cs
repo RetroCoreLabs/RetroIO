@@ -146,6 +146,17 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         NoReadAccess = 73,
 
         /// <summary>
+        /// An open for writing refused because the caller may not read the file - SINTRAN error 75,
+        /// <c>0x004B</c>, NOT READ AND WRITE ACCESS.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-12 on a private D100 copy (RetroIO 543dab0d): SYSTEM replacing, through
+        /// <c>*FA-SERVER</c>, another user's file whose public access is NONE was refused with it on the
+        /// open.
+        /// </remarks>
+        NoReadAndWriteAccess = 75,
+
+        /// <summary>
         /// The operation is one this server does not implement - SINTRAN error 129,
         /// <c>0x0081</c>, "ILLEGAL FUNCTION CODE".
         /// </summary>

@@ -22,7 +22,7 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder` and
    the NAT resend test.
 2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the write-protect
-   refusal code, what a system user may override; the answer a real file server sends when all its
+   refusal code; the answer a real file server sends when all its
    conversation slots are in use (BUGS.md).
 3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
    the HDLC card's receive list and the last ZLKIL entry in the CPU trace ring. The early end of a
@@ -92,7 +92,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      in front of the storage, Econet (access byte is the rights; owner through the home folder,
      public from `$`) and the SINTRAN access word read from a pack are built (`RightsCheckingFileSystemBackend`,
      on with `FileSystem:Folders:CheckRights`), also in front of the XMSG file server's single store from a mounts.json
-     volume. Not confirmed: what a system user may override, on either machine. MEASURED 2026-12-12 on a D100 copy, terminal only: logged in as SYSTEM, `COPY-FILE "RIOTMP:TXT",(RIOSYNC)SA131331:TXT` on a file of a user whose default public access is NONE answered `NOT READ ACCESS`, so SINTRAN's SYSTEM does NOT override a read right at the terminal, whereas RetroIO's rights check lets an administrator pass every check. MEASURED the same day through `*FA-SERVER` (xmsg-sync's live tests, logged in as SYSTEM, file `(A4USR)F1:SYMB` with access N,N,RWACD): a read is refused on the open with 73 (NOT READ ACCESS), a replace with 75 (NOT READ AND WRITE ACCESS); and at the terminal SYSTEM's `CREATE-FILE (A4USR)F1:SYMB,0` answered NOT DIRECTORY ACCESS. So SINTRAN's SYSTEM overrides none of these. How RetroIO's administrator should map to that is Ronny's decision (Migration finish plan, For Ronny); behaviour unchanged until then.
+     volume. Not confirmed: what a system user may override, on either machine. MEASURED 2026-12-12 on a D100 copy, terminal only: logged in as SYSTEM, `COPY-FILE "RIOTMP:TXT",(RIOSYNC)SA131331:TXT` on a file of a user whose default public access is NONE answered `NOT READ ACCESS`, so SINTRAN's SYSTEM does NOT override a read right at the terminal, whereas RetroIO's rights check lets an administrator pass every check. MEASURED the same day through `*FA-SERVER` (xmsg-sync's live tests, logged in as SYSTEM, file `(A4USR)F1:SYMB` with access N,N,RWACD): a read is refused on the open with 73 (NOT READ ACCESS), a replace with 75 (NOT READ AND WRITE ACCESS); and at the terminal SYSTEM's `CREATE-FILE (A4USR)F1:SYMB,0` answered NOT DIRECTORY ACCESS. So SINTRAN's SYSTEM overrides none of these. Decided by Ronny 2026-12-13 and built: through the COSMOS file server only, the administrator gets only the rights the file gives, with 73 on a read and 75 on a replace (`FaPackSet.CallerFor`, `FaRightsTests`); TNFS, FTP, Econet and the management API keep the administrator's full rights.
    - Users come from the shared user list for every server; COSMOS checks passwords from now on.
    - Econet: like a real Acorn, `$` and other discs reachable, rights decide.
    - COSMOS packs (step 4), what is left. Built: `(PACK:USER)` parsing, the pack list

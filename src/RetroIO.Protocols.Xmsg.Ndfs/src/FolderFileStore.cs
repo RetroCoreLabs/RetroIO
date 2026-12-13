@@ -68,6 +68,13 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         NoWriteAccess,
 
         /// <summary>
+        /// An open for writing is refused because the caller's rights do not allow reading the file. The
+        /// file server answers SINTRAN error 75, NOT READ AND WRITE ACCESS (measured 2026-12-12 on a D100
+        /// copy).
+        /// </summary>
+        NoReadAndWriteAccess,
+
+        /// <summary>
         /// The caller's rights do not allow creating, deleting or renaming in the user's folder. The file
         /// server answers SINTRAN error 56, NOT DIRECTORY ACCESS.
         /// </summary>
@@ -568,6 +575,16 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 }
                 catch (UnauthorizedAccessException refused) when (RightsCheckingFileSystemBackend.TryGetRefusedOperation(refused, out FileOperation operation))
                 {
+                    // An open for writing asks for read and write (OpenHostFile), and the rights check
+                    // asks for read first. Refused there, SINTRAN's answer is 75, NOT READ AND WRITE
+                    // ACCESS: MEASURED 2026-12-12 on a private D100 copy (RetroIO 543dab0d), SYSTEM
+                    // replacing another user's file with public access NONE. NOT MEASURED: a file that
+                    // gives write but not read; it gets 75 here too.
+                    if (forWrite && operation == FileOperation.Read)
+                    {
+                        return FaStoreStatus.NoReadAndWriteAccess;
+                    }
+
                     return StatusFor(operation);
                 }
                 catch (StorageNameRuleException)

@@ -187,7 +187,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// The logged-in user's name; null or empty when the conversation has none.
         /// </param>
         /// <returns>
-        /// The user's context from the shared user store; when the store does not know the user, a
+        /// The user's context from the shared user store, with the administrator flag taken off (an
+        /// administrator gets only the file's own rights here, as SYSTEM on SINTRAN); when the store does not know the user, a
         /// context with the name only (no groups, not an administrator); the anonymous context when
         /// there is no user.
         /// </returns>
@@ -201,6 +202,24 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             string name = user.Trim();
             Func<string, ISecurityContext?>? lookup = CallerOf;
             ISecurityContext? known = lookup == null ? null : lookup(name);
+            if (known != null && known.IsAdministrator)
+            {
+                // SINTRAN's rules on COSMOS (Ronny, 2026-12-13, plan item A4): over this file server an
+                // administrator gets only the rights the file itself gives, as SYSTEM does on SINTRAN.
+                // MEASURED 2026-12-12 on a private D100 copy (RetroIO 543dab0d): SYSTEM over *FA-SERVER
+                // reading another user's file with public access NONE is refused with 73, replacing it
+                // with 75. So the caller is the same user, groups and properties, without the
+                // administrator flag. Only this server does this: TNFS, FTP, Econet and the management
+                // API hand the shared rights check the user's own context, and the administrator keeps
+                // full rights there. The rights check and the storage interface are not changed.
+                return new UserSecurityContext(
+                    known.UserId ?? name.ToUpperInvariant(),
+                    known.UserDisplayName,
+                    known.Groups,
+                    false,
+                    new Dictionary<string, object>(known.Properties));
+            }
+
             if (known != null)
             {
                 return known;

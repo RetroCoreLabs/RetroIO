@@ -2475,6 +2475,11 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
                 return FaServerStatus.NoReadAccess;
             }
 
+            if (status == FaStoreStatus.NoReadAndWriteAccess)
+            {
+                return FaServerStatus.NoReadAndWriteAccess;
+            }
+
             if (status == FaStoreStatus.NoWriteAccess)
             {
                 return FaServerStatus.NoWriteAccess;

@@ -35,6 +35,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         private const string Refused = "F20001A2";
         private const string NotReadAccess = "F20001A20049";
         private const string NotWriteAccess = "F20001A20046";
+        private const string NotReadAndWriteAccess = "F20001A2004B";
         private const string NotDirectoryAccess = "F20001A20038";
         private const string FileAlreadyExists = "F20001A2003E";
 
@@ -128,12 +129,64 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.DoesNotContain(Refused, Open(host, "ALICE", "(BOB)S:SYMB", true));
         }
 
+        /// <summary>
+        /// Over the COSMOS file server an administrator gets only the rights the file itself gives, as
+        /// SYSTEM does on SINTRAN (Ronny, 2026-12-13, plan item A4): BOB's S.SYMB gives the public no
+        /// rights, so the read is refused with 73 and the replace with 75.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-12 on a private D100 copy (RetroIO 543dab0d, the live tests
+        /// <c>SystemReadsOtherUsersClosedFile_OnD100</c> and <c>SystemWritesOtherUsersClosedFile_OnD100</c>):
+        /// SYSTEM over <c>*FA-SERVER</c>, another user's file with public access NONE, read refused with
+        /// 73 NOT READ ACCESS, replace refused with 75 NOT READ AND WRITE ACCESS.
+        /// </remarks>
         [Fact]
-        public void AnAdministrator_PassesEveryCheck()
+        public void AnAdministrator_GetsOnlyTheFilesOwnRights_73OnARead_75OnAReplace()
         {
             XmsgServerHost host = Host(true);
-            Assert.DoesNotContain(Refused, Open(host, "ADMIN", "(BOB)S:SYMB", false));
-            Assert.DoesNotContain(Refused, Open(host, "ADMIN", "(BOB)S:SYMB", true));
+            Assert.Contains(NotReadAccess, Open(host, "ADMIN", "(BOB)S:SYMB", false));
+            Assert.Contains(NotReadAndWriteAccess, Open(host, "ADMIN", "(BOB)S:SYMB", true));
+            Assert.Equal("secret", File.ReadAllText(Path.Combine(_root, "BOB", "S.SYMB")));
+        }
+
+        /// <summary>
+        /// An administrator still gets what the file gives everybody: P.SYMB has the SINTRAN defaults,
+        /// public R, so the read passes.
+        /// </summary>
+        [Fact]
+        public void AnAdministrator_ReadsAFileThePublicMayRead()
+        {
+            Assert.DoesNotContain(Refused, Open(Host(true), "ADMIN", "(BOB)P:SYMB", false));
+        }
+
+        /// <summary>
+        /// Every other front end (TNFS, FTP, management, Econet) calls the shared rights check with the
+        /// user's own context, and there the administrator keeps full rights (Ronny, 2026-12-13): the same
+        /// ADMIN context reads and writes BOB's S.SYMB straight through the check the COSMOS server sits on.
+        /// </summary>
+        [Fact]
+        public void AnAdministrator_KeepsFullRights_ThroughTheSharedRightsCheck()
+        {
+            StorageFolderSettings rights = new StorageFolderSettings
+            {
+                HomeFolderPattern = Path.GetFullPath(_root).Replace('\\', '/').Trim('/') + "/" + StorageFolderSettings.UserToken,
+            };
+            RightsCheckingFileSystemBackend backend = new RightsCheckingFileSystemBackend(new LocalFileSystemBackend(true), rights, new Friends());
+            ISecurityContext admin = new UserSecurityContext("ADMIN", "ADMIN", null, true);
+            string path = Path.Combine(_root, "BOB", "S.SYMB");
+
+            using (FileStream read = backend.OpenFile(admin, path, FileMode.Open, FileAccess.Read))
+            {
+                Assert.True(read.CanRead);
+            }
+
+            using (FileStream write = backend.OpenFile(admin, path, FileMode.Open, FileAccess.ReadWrite))
+            {
+                Assert.True(write.CanWrite);
+            }
+
+            // ALICE, no administrator, is refused the same read there: the check is on.
+            Assert.Throws<UnauthorizedAccessException>(() => backend.OpenFile(new UserSecurityContext("ALICE", "ALICE"), path, FileMode.Open, FileAccess.Read));
         }
 
         [Fact]
