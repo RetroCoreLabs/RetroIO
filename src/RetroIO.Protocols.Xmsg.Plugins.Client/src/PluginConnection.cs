@@ -412,8 +412,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
                             } },
                         limit.Token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested
+                    && (ex is OperationCanceledException
+                        || (ex is RpcException rpc && rpc.StatusCode == StatusCode.Cancelled && limit.IsCancellationRequested)))
                 {
+                    // The Hello's own limit ran out. gRPC reports that as OperationCanceledException
+                    // while waiting for the answer, but as RpcException (Cancelled, "Call canceled by
+                    // the client") when the limit fires while the Hello is still being written:
+                    // seen in CI 2026-12-13 (ConnectToAPortThatNeverAnswers test, RetroIO 3595c1be).
+                    // Both are the same time-out.
                     await connection.DisposeAsync().ConfigureAwait(false);
                     throw new TimeoutException(
                         "The port took the connection but did not answer the Hello within "
