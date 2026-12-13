@@ -2296,7 +2296,13 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
             //
             // A silent one-byte truncation on every file written to us, which no test could catch
             // because both sides of our own code would have agreed on the wrong number.
-            long trueLength = (long)byteLength + 1;
+            //
+            // An EMPTY file has no last byte: its index is minus one, FFFFFFFF on the wire. D100
+            // takes that as length 0 - measured on a copy 2026-12-13, a file that held 3000 bytes
+            // read back empty after a write with no blocks and SetEndOfFile FFFFFFFF
+            // (XmsgSyncLiveD100Tests.PushOfAnEmptyFile_OnD100). Adding one to it here would make
+            // a 4 GB file.
+            long trueLength = byteLength == uint.MaxValue ? 0 : (long)byteLength + 1;
 
             FaStoreStatus status = session.OpenStore.SetLength(session.OpenHandle, trueLength);
             if (status != FaStoreStatus.Ok)

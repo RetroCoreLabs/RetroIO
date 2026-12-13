@@ -484,13 +484,15 @@ namespace RetroIO.Protocols.Xmsg.Fa
         /// follows the last block.
         /// </summary>
         /// <param name="fileLength">
-        /// How many bytes the file really holds. Must be at least one.
+        /// How many bytes the file really holds. Zero sends last byte index minus one,
+        /// <c>FFFFFFFF</c>, which D100 takes as an empty file (measured on a copy, 2026-12-13: a
+        /// file that held 3000 bytes read back empty).
         /// </param>
         /// <returns>
         /// The fields, ending with the end-of-list selector.
         /// </returns>
         /// <exception cref="ArgumentOutOfRangeException">
-        /// Thrown when <paramref name="fileLength"/> is less than one or will not fit 32 bits.
+        /// Thrown when <paramref name="fileLength"/> is negative or will not fit 32 bits.
         /// </exception>
         /// <remarks>
         /// <para><b>The wire carries the LAST BYTE'S INDEX, not the length</b></para>
@@ -518,10 +520,10 @@ namespace RetroIO.Protocols.Xmsg.Fa
         /// </remarks>
         public static byte[] SetEndOfFile(long fileLength)
         {
-            if (fileLength < 1)
+            if (fileLength < 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(fileLength), "A file being closed holds at least one byte.");
+                    nameof(fileLength), "A file cannot hold a negative number of bytes.");
             }
 
             long lastByteIndex = fileLength - 1;
@@ -538,7 +540,7 @@ namespace RetroIO.Protocols.Xmsg.Fa
             writer.WriteInteger((ushort)FaSpecialFunction.SetEndOfFile);
             writer.WriteSelector(2);
             writer.WriteConstructedEscaped(5);
-            writer.WriteTypedInteger32((uint)lastByteIndex);
+            writer.WriteTypedInteger32(unchecked((uint)lastByteIndex));
             writer.WriteEndOfList();
             writer.EnsureComplete("SetEndOfFile fields");
             return buffer;

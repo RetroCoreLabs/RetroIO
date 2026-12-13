@@ -264,12 +264,19 @@ namespace RetroIO.Protocols.Xmsg.Tests
         }
 
         /// <summary>
-        /// A length below one is refused.
+        /// An empty file's last byte index is minus one, sent as <c>FFFFFFFF</c>; a negative length is refused.
         /// </summary>
+        /// <remarks>
+        /// Measured on a D100 copy on 2026-12-13 (<c>XmsgSyncLiveD100Tests.PushOfAnEmptyFile_OnD100</c>): with this
+        /// request a file holding 3000 bytes, opened for write and closed with no block written, read back empty.
+        /// Without any end-of-file request it kept its 3000 bytes. It used to throw here, and the push threw before
+        /// its close and left the file open on the machine.
+        /// </remarks>
         [Fact]
-        public void AZeroLengthIsRefused()
+        public void AZeroLengthSendsMinusOne_ANegativeLengthIsRefused()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => FaWriteRequests.SetEndOfFile(0));
+            Check("SetEndOfFile(0)", "F2000192003BF200028C8005A4FFFFFFFFF200FF",
+                FaWriteRequests.SetEndOfFile(0));
             Assert.Throws<ArgumentOutOfRangeException>(() => FaWriteRequests.SetEndOfFile(-1));
         }
 

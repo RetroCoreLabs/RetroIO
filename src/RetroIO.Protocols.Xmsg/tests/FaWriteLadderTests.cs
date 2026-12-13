@@ -150,8 +150,14 @@ namespace RetroIO.Protocols.Xmsg.Tests
         {
             FaOperation[] none = FaWriteLadder.ForBlockCount(0);
 
+            // No block, but still the end-of-file request: without it a replaced file keeps its old
+            // bytes (measured on a D100 copy, 2026-12-13).
             Assert.Equal(6, none.Length);
             Assert.Equal(FaOperation.ReserveFileEntry, none[0]);
+            Assert.Equal(FaOperation.OpenFile, none[1]);
+            Assert.Equal(FaOperation.SetBlockSize, none[2]);
+            Assert.Equal(FaOperation.SiiiSpecial, none[3]);
+            Assert.Equal(FaOperation.CloseFile, none[4]);
             Assert.Equal(FaOperation.ReleaseFileEntry, none[5]);
         }
 

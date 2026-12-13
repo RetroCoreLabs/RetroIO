@@ -63,6 +63,37 @@ namespace RetroIO.Tools.XmsgSync.Tests
         }
 
         /// <summary>
+        /// A push of a 0-byte file makes an empty file on the machine and closes it, so a pull of it works straight
+        /// after.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        /// <remarks>
+        /// BUGS.md, "xmsg-sync push of an empty file leaves the file open" (2026-12-13): the push made the file, then
+        /// threw while building the end-of-file request (there is no last byte to name), before any close was sent.
+        /// On D100 the file then stayed open: a later pull was refused with SINTRAN error 78.
+        /// </remarks>
+        [Fact]
+        public async Task PushOfAnEmptyFile_MakesAnEmptyFileAndClosesIt()
+        {
+            await using TwoNodes nodes = await TwoNodes.StartAsync(false);
+            string local = Path.Combine(nodes.Root, "EMPTY1.TXT");
+            File.WriteAllBytes(local, Array.Empty<byte>());
+
+            Run pushed = await nodes.RunAsync("push", local);
+            Assert.True(pushed.Exit == 0, pushed.Output);
+            string onMachine = Path.Combine(nodes.Served, "SYSTEM", "EMPTY1.TXT");
+            Assert.True(File.Exists(onMachine), pushed.Output);
+            Assert.Equal(0L, new FileInfo(onMachine).Length);
+
+            string back = Path.Combine(nodes.Root, "pulled-empty.txt");
+            Run pulled = await nodes.RunAsync("pull", "EMPTY1:TXT", "--to", back);
+            Assert.True(pulled.Exit == 0, pulled.Output);
+            Assert.Equal(0L, new FileInfo(back).Length);
+        }
+
+        /// <summary>
         /// A push without <c>--replace</c> sends the name quoted, which asks SINTRAN to CREATE the file; on an existing
         /// file SINTRAN refuses that with error 62 and changes nothing.
         /// </summary>

@@ -627,8 +627,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             // The captured session: 17905 bytes in nine blocks.
             Assert.Equal(9, BuildDriver(new byte[17905]).BlockCount);
 
-            // An empty file still needs one block - the ladder cannot say "no content".
-            Assert.Equal(1, BuildDriver(Array.Empty<byte>()).BlockCount);
+            // An empty file has no blocks; its end-of-file request carries index FFFFFFFF.
+            Assert.Equal(0, BuildDriver(Array.Empty<byte>()).BlockCount);
         }
 
         /// <summary>

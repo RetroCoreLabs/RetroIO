@@ -61,12 +61,9 @@ namespace RetroIO.Tools.XmsgSync
             _content = content ?? throw new ArgumentNullException(nameof(content));
             _create = create;
 
-            // A zero-length file still needs one block: the ladder has no way to say "no content" (FaWriteDriver).
+            // A zero-length file has no blocks: reserve, open, block size, end of file (index FFFFFFFF), close, release
+            // (FaWriteLadder.ForBlockCount).
             _blockCount = (content.Length + FaWriteLadder.ContentBytesPerBlock - 1) / FaWriteLadder.ContentBytesPerBlock;
-            if (_blockCount == 0)
-            {
-                _blockCount = 1;
-            }
 
             _session = new FaClientWriteSession(_blockCount);
         }

@@ -117,6 +117,86 @@ namespace RetroIO.Tools.XmsgSync.Tests
         }
 
         /// <summary>
+        /// A push of a 0-byte file makes an empty file on D100 and closes it, and a push with <c>--replace</c> of a
+        /// 0-byte file over a file holding 3000 bytes leaves it empty; a pull of each brings back nothing and is not
+        /// refused.
+        /// </summary>
+        /// <remarks>
+        /// BUGS.md, "xmsg-sync push of an empty file leaves the file open" (2026-12-13): before the fix the push threw
+        /// before its close and D100 kept the file open, so the pull was refused with SINTRAN error 78.
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task PushOfAnEmptyFile_OnD100()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            int programPort = FreePort();
+            XmsgNodeService service = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19999,
+                    PeerSystemNumber = 100,
+                    EthernetEnabled = false,
+                    HdlcTcpEnabled = true,
+                    HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
+                    HdlcHost = "127.0.0.1",
+                    HdlcPort = D100Port,
+                    PluginPort = programPort,
+                    FrameLogEnabled = true,
+                    FrameLogPath = Path.Combine(root, "frames.log"),
+                    StateDirectory = Path.Combine(root, "node"),
+                },
+                null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                SyncSettings settings = new SyncSettings
+                {
+                    Server = "http://127.0.0.1:" + programPort,
+                    Machine = "D100",
+                    SintranUser = SyncUser(),
+                    TimeoutSeconds = 120,
+                };
+
+                string empty = Path.Combine(root, "empty.txt");
+                File.WriteAllBytes(empty, Array.Empty<byte>());
+
+                // A new empty file.
+                string created = "RE" + stamp + ":TXT";
+                Assert.Equal(0, await RunAsync(settings, "push", empty, "--as", created));
+                string back = Path.Combine(root, "pulled-created.txt");
+                Assert.Equal(0, await RunAsync(settings, "pull", created, "--to", back));
+                Assert.Equal(0L, new FileInfo(back).Length);
+
+                // A file holding 3000 bytes, replaced by an empty one.
+                string replaced = "RF" + stamp + ":TXT";
+                string full = Path.Combine(root, "full.txt");
+                byte[] content = new byte[3000];
+                for (int i = 0; i < content.Length; i++)
+                {
+                    content[i] = (byte)('A' + (i % 26));
+                }
+
+                File.WriteAllBytes(full, content);
+                Assert.Equal(0, await RunAsync(settings, "push", full, "--as", replaced));
+                Assert.Equal(0, await RunAsync(settings, "push", empty, "--as", replaced, "--replace"));
+                string backReplaced = Path.Combine(root, "pulled-replaced.txt");
+                Assert.Equal(0, await RunAsync(settings, "pull", replaced, "--to", backReplaced));
+                Assert.Equal(0L, new FileInfo(backReplaced).Length);
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+                service.Dispose();
+                _output.WriteLine("frame log and node state kept in " + root);
+            }
+        }
+
+        /// <summary>
         /// A sync of a folder holding two new files carries both to D100, one after the other, and a pull brings each
         /// back unchanged.
         /// </summary>
@@ -340,25 +420,32 @@ namespace RetroIO.Tools.XmsgSync.Tests
 
                 // The output file must already exist: MEASURED 2026-12-13, without it D100's console printed
                 // "ERROR 07 IN BCH02; BATCH OUTPUT ERROR", file error 56 NO SUCH FILE NAME, and the job wrote nothing.
-                // A push cannot make an empty file, so it is made holding one CR.
+                // Made by a push of an empty file.
                 string output = "BO" + stamp + ":SYMB";
                 string seed = Path.Combine(root, "output-seed.symb");
-                File.WriteAllBytes(seed, new byte[] { 0x0D });
+                File.WriteAllBytes(seed, Array.Empty<byte>());
                 Assert.Equal(0, await RunAsync(settings, "push", seed, "--as", output));
                 _output.WriteLine("job " + job + ", output " + output);
                 Assert.Equal(0, await RunAsync(settings, "batch", job, "--out", output));
 
                 // The job ran when its output file is there: @TIME writes a line into it. Asked again until it
-                // reads, at most ten times (a local APPEND-BATCH of the same job wrote 403 bytes at once).
+                // reads and holds something, at most ten times, a second apart (a local APPEND-BATCH of the same job
+                // wrote 403 bytes at once).
                 string back = Path.Combine(root, "batch-output.txt");
                 int pulled = 1;
-                for (int attempt = 0; attempt < 10 && pulled != 0; attempt++)
+                for (int attempt = 0; attempt < 10; attempt++)
                 {
                     pulled = await RunAsync(settings, "pull", output, "--to", back);
+                    if (pulled == 0 && new FileInfo(back).Length > 0)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(1000);
                 }
 
                 Assert.Equal(0, pulled);
-                Assert.True(new FileInfo(back).Length > 1, "the batch output file holds nothing but its seed");
+                Assert.True(new FileInfo(back).Length > 0, "the batch output file is still empty");
             }
             finally
             {
