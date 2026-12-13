@@ -2,7 +2,8 @@
 
 `xmsg-sync` (source in `src/tools/RetroIO.Tools.XmsgSync`) is a program on the node's program port. It talks to
 the machine's own file server, `*FA-SERVER`, with letters and messages sent through the node, and never owns a
-link. It replaces xmsgrunner's sync, push, pull and append-batch.
+link. It does the work of xmsgrunner's sync, push, pull and append-batch; xmsgrunner was part of the RetroXmsg
+repository, archived on 2026-12-11.
 
 | Command | What it does |
 |---|---|

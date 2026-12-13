@@ -27,7 +27,7 @@ is **off** until you switch it on.
 | Key | What it does | Default |
 |---|---|---|
 | `Enabled` | Runs the node | `false` |
-| `SystemNumber` | RetroServer's own XMSG system number. Must be unique on the network, and not the number an `xmsgrunner` on the same computer uses | none: required |
+| `SystemNumber` | RetroServer's own XMSG system number. Must be unique on the network: no other XMSG node on it may use it (that includes an old `xmsgrunner` from the archived RetroXmsg repository, if one still runs) | none: required |
 | `PeerSystemNumber` | The one machine the node talks to (one only, for now) | none: required |
 | `EthernetEnabled` | Joins the Ethernet segment in `Ethernet`. The three link switches are independent: any number may be on at once, and all reach the same `PeerSystemNumber` as several paths to it. With none on, the node does not start. A file from before the switches (with `Link` and `HdlcMode`) keeps its one link | `true` |
 | `Ethernet` | The segment to join when `EthernetEnabled` is on; normally RetroServer's own hub, which must be on as well (`xmsghub-config.json`) | `tcp:127.0.0.1:5010` |

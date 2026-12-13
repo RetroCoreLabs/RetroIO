@@ -17,6 +17,7 @@ adapter is installed. The hub sees every frame exactly once, so it can keep them
 
 The hub was a console program only (`xmsghub`, in the RetroXmsg repository) until 2026-11-10. It moved here so
 RetroServer can host it, switch it on and off from its settings, and show its log and frames in the admin UI.
+RetroXmsg was archived on 2026-12-11; RetroServer's hub is the one to run now.
 
 ## What you can use it for
 

@@ -28,7 +28,9 @@ work against a real ND machine takes more than that, and every piece of it was l
   one path. `XmsgNodeBuilder` is the single copy.
 
 All of this lived as internal code inside `xmsgrunner` in the RetroXmsg repository until 2026-11-09. It moved
-here so the runner and RetroServer share one implementation.
+here so the runner and RetroServer share one implementation. RetroXmsg, and xmsgrunner with it, was archived
+on 2026-12-11; the node that uses this code now is `XmsgNodeService` (in `RetroIO.Protocols.Xmsg.Plugins`),
+which RetroServer runs.
 
 ## What you can use it for
 

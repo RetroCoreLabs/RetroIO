@@ -4,7 +4,7 @@
 
 **XMSG** — the Norsk Data inter-process and inter-machine messaging system that SINTRAN III and COSMOS are
 built on. This package is the wire layer: the frame format, the codec, and the decoded vocabulary of every
-service, function, error and status code. It is also the index for the eighteen-package XMSG family.
+service, function, error and status code. It is also the index for the seventeen-package XMSG family.
 
 ## Why you need it
 
