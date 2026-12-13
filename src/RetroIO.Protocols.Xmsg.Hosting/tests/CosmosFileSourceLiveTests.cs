@@ -256,7 +256,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(ACancelledWrite_ClosesItsFile_SoItCanBeDeleted));
+                DumpLog(kind, nameof(ACancelledWrite_ClosesItsFile_SoItCanBeDeleted), source);
             }
         }
 
@@ -289,7 +289,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(Write_Read_Delete_RoundTrip));
+                DumpLog(kind, nameof(Write_Read_Delete_RoundTrip), source);
             }
         }
 
@@ -316,7 +316,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(AnEmptyFile_ReadsAsNoBytes));
+                DumpLog(kind, nameof(AnEmptyFile_ReadsAsNoBytes), source);
             }
         }
 
@@ -343,7 +343,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(AShortFile_ReadsAsItsBytes));
+                DumpLog(kind, nameof(AShortFile_ReadsAsItsBytes), source);
             }
         }
 
@@ -370,7 +370,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(AFileWithNoPages_ReadsAsNoBytes));
+                DumpLog(kind, nameof(AFileWithNoPages_ReadsAsNoBytes), source);
             }
         }
 
@@ -393,7 +393,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
             finally
             {
-                DumpLog(kind, nameof(WrongPassword_IsLoginRefused));
+                DumpLog(kind, nameof(WrongPassword_IsLoginRefused), source);
             }
         }
 
@@ -431,6 +431,11 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// run, named by test and local time. It is kept so that a failure, or a crash on D100,
         /// can be decoded frame by frame afterwards: every [tx] and [rx] line is the full
         /// SINTRAN header and body in hex.
+        /// The source is closed here, after a held line stall is let go and before the file is
+        /// written, so the log ends with our own close: the file server goodbye, the XMSG release
+        /// and the LAPB disconnect. Without it the last frames before an XMSG error 27 on D100
+        /// (BUGS.md) were not known, because the close ran after the log was written. The test's
+        /// own using then finds the source closed already, which does nothing.
         /// </remarks>
         /// <param name="kind">
         /// The source kind whose log is written (kept for the call shape; the lines are collected here).
@@ -438,24 +443,50 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// <param name="testName">
         /// The test's name, used in the file name.
         /// </param>
+        /// <param name="source">
+        /// The open file source, closed here so its close is in the log; or null.
+        /// </param>
         private void DumpLog(CosmosFileSourceKind kind, string testName, object? source = null)
+        {
+            string folder = Path.Combine(AppContext.BaseDirectory, "live-logs");
+            Directory.CreateDirectory(folder);
+            HoldOnStall(Snapshot(), folder, source);
+            if (source is IDisposable open)
+            {
+                lock (_lines)
+                {
+                    _lines.Add(DateTime.Now.ToString("HH:mm:ss.fff") + " [test] closing the file source; the lines below are our close");
+                }
+
+                open.Dispose();
+            }
+
+            string all = Snapshot();
+            lock (_lines)
+            {
+                for (int i = 0; i < _lines.Count; i++)
+                {
+                    _output.WriteLine(_lines[i]);
+                }
+            }
+
+            string file = Path.Combine(folder, testName + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
+            File.WriteAllText(file, all);
+            _output.WriteLine("frame log kept in " + file);
+        }
+
+        private string Snapshot()
         {
             StringBuilder all = new StringBuilder();
             lock (_lines)
             {
                 for (int i = 0; i < _lines.Count; i++)
                 {
-                    _output.WriteLine(_lines[i]);
                     all.Append(_lines[i]).Append('\n');
                 }
             }
 
-            string folder = Path.Combine(AppContext.BaseDirectory, "live-logs");
-            Directory.CreateDirectory(folder);
-            string file = Path.Combine(folder, testName + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".log");
-            File.WriteAllText(file, all.ToString());
-            _output.WriteLine("frame log kept in " + file);
-            HoldOnStall(all.ToString(), folder, source);
+            return all.ToString();
         }
 
         /// <summary>
