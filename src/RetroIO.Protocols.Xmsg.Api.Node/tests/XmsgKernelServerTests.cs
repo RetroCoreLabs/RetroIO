@@ -597,6 +597,85 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
             Assert.Equal(SintranPacketSubtype.Data, next.Header.Subtype);
         }
 
+        /// <summary>
+        /// A NON-secure message nobody ACKs is sent again 3 times, 19.9 s apart, the same frame, as a
+        /// secure one is, and is then dropped in silence: nothing comes back to the port. MEASURED on
+        /// lane 2 (nd-lang docs/measurements/xmsg-resend-lane2-2026-12-13.md, section 3, run B).
+        /// </summary>
+        [Fact]
+        public void UnackedNonSecureMessage_IsSentAgainThreeTimesThenDroppedInSilence()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+
+            XmsgFrame sent = SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.None);
+            byte[] firstBytes = sent.ToArray();
+
+            int[] resendAtMs = new int[] { 19900, 39800, 59700 };
+            for (int i = 0; i < resendAtMs.Length; i++)
+            {
+                clock.Set(TimeSpan.FromMilliseconds(resendAtMs[i] - 1));
+                Assert.Empty(bridge.DrainPending(transport));
+
+                clock.Set(TimeSpan.FromMilliseconds(resendAtMs[i]));
+                IReadOnlyList<XmsgFrame> resent = bridge.DrainPending(transport);
+                Assert.Single(resent);
+                Assert.Equal(firstBytes, resent[0].ToArray());
+            }
+
+            clock.Set(TimeSpan.FromMilliseconds(79700));
+            Assert.Empty(bridge.DrainPending(transport));
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+
+            clock.Set(TimeSpan.FromSeconds(500));
+            Assert.Empty(bridge.DrainPending(transport));
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+        }
+
+        /// <summary>
+        /// A connect letter to another system's XROUT that nobody ACKs is sent again 3 times, 19.9 s
+        /// apart, the same frame, and at 79.7 s comes back to the sending port unchanged as XMTRE with
+        /// XERNA, its sender the address it was sent to: that system's XROUT, port word 0, so the
+        /// receive's A is (system shifted left 11) XOR 0. MEASURED on lane 2
+        /// (nd-lang docs/measurements/xmsg-resend-lane2-2026-12-13.md, sections 3 run C and 5:
+        /// 901:0 gave A 024000B).
+        /// </summary>
+        [Fact]
+        public void UnackedLetterToAnotherSystem_IsResentThenReturnedFromThatSystemsXrout()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+            kernel.ConvertPortToMagic(port, out XmsgMagicNumber mine);
+
+            Assert.False(bridge.SendLetterToSystem(901, "D901", "*FA-SERVER", 0x1B, mine, Encoding.ASCII.GetBytes("HELLO")).IsError);
+            IReadOnlyList<XmsgFrame> first = bridge.DrainPending(transport);
+            Assert.Single(first);
+            byte[] firstBytes = first[0].ToArray();
+            byte[] letter = (byte[])first[0].TrailingBytes.Clone();
+
+            int[] resendAtMs = new int[] { 19900, 39800, 59700 };
+            for (int i = 0; i < resendAtMs.Length; i++)
+            {
+                clock.Set(TimeSpan.FromMilliseconds(resendAtMs[i]));
+                IReadOnlyList<XmsgFrame> resent = bridge.DrainPending(transport);
+                Assert.Single(resent);
+                Assert.Equal(firstBytes, resent[0].ToArray());
+            }
+
+            clock.Set(TimeSpan.FromMilliseconds(79700));
+            Assert.Empty(bridge.DrainPending(transport));
+            XmsgReceiveResult back = kernel.Receive(port, XmsgWaitOptions.None);
+            Assert.Equal(XmsgMessageType.XMTRE, back.MessageType);
+            Assert.Equal(XmsgError.XERNA, back.ReturnReason);
+            Assert.Equal((ushort)Convert.ToInt32("024000", 8), back.RemotePort.Value);
+
+            // XMTRE carries the reason in X, not a length; read the letter's own length back.
+            byte[] returned = new byte[letter.Length];
+            Assert.False(kernel.Read(back.Message, returned, 0, out int read).IsError);
+            Assert.Equal(letter.Length, read);
+            Assert.Equal(letter, returned);
+        }
+
         private static XmsgKernelServer NewBridgeWithPort(
             ManualClock clock,
             out XmsgKernel kernel,
