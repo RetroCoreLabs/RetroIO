@@ -959,7 +959,11 @@ namespace RetroIO.Protocols.Xmsg.Live
                     // received mid-session is a legitimate reset, NOT an error (the highest-risk ND
                     // deviation): stay connected.
                     CaptureNode(frame.Info);
-                    bool resetWhileUp = _state == LapbLayerState.Connected;
+                    // FRMR_SENT counts too: the link was set up, and the SABM that ends it throws away
+                    // every frame in flight the same way (X.25 2.4.7.3). Not counting it left an X.25
+                    // packet layer unaware that its Restart Indication was lost (2026-12-13, trunk test
+                    // AOneSidedReset; LapbItuLinkSetupTests.SabmInFrmrSent_IsCountedAndReportedAsALinkReset).
+                    bool resetWhileUp = _state == LapbLayerState.Connected || _state == LapbLayerState.FrmrSent;
 
                     // "notify up" PER THE STATE TABLE, which differs by the state we came FROM:
                     //

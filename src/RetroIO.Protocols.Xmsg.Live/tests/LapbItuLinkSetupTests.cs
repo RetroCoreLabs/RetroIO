@@ -254,5 +254,41 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
             Assert.True(link.IsUp);
             Assert.Equal(1L, link.LinkResets);
         }
+
+        /// <summary>
+        /// A SABM that ends FRMR_SENT resets the sequence numbers of a link that was set up, so it is
+        /// a link reset: counted and reported, the same as a SABM in the information transfer phase.
+        /// </summary>
+        /// <remarks>
+        /// Caught 2026-12-13 in the X.25 trunk test AOneSidedReset (frames read from the fault proxy):
+        /// the DCE was reset by a SABM, sent its Restart Indication at N(S)=0, then met the DTE's late
+        /// RR N(R)=2 and went to FRMR_SENT; the DTE's SABM then reset the DCE's link and the Restart
+        /// Indication with it, but the DCE's packet layer was never told, took the DTE's Restart
+        /// Request as a restart collision, sent no confirmation, and the DTE waited for ever. X.25
+        /// 4.6.2 names a reset of the data link layer as a reason to restart the packet layer.
+        /// </remarks>
+        [Fact]
+        public void SabmInFrmrSent_IsCountedAndReportedAsALinkReset()
+        {
+            List<byte[]> sent = new List<byte[]>();
+            LapbLayer link = LapbTestKit.NewLink(0x0066, sent, ItuDte());
+            int reported = 0;
+            link.OnLinkReset += () => reported++;
+
+            link.Connect(0);
+            LapbTestKit.DeliverAt(link, 100, FromDceResponse, 0x73);   // the UA to our SABM: link up
+            Assert.True(link.IsUp);
+
+            // RR N(R)=2 with nothing outstanding: invalid N(R), FRMR (2.4.7.3, reason Z).
+            LapbTestKit.DeliverAt(link, 200, FromDceResponse, 0x41);
+            Assert.Equal(LapbLayerState.FrmrSent, link.State);
+
+            // The peer answers the FRMR with a SABM (2.4.7.3): the link is reset.
+            LapbTestKit.DeliverAt(link, 300, FromDceCommand, 0x3F);
+
+            Assert.Equal(LapbLayerState.Connected, link.State);
+            Assert.Equal(1L, link.LinkResets);
+            Assert.Equal(1, reported);
+        }
     }
 }

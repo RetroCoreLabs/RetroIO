@@ -75,6 +75,20 @@ namespace RetroIO.Protocols.X25.Tests
             }
         }
 
+        // How many times a piece of text appears in a log.
+        private static int Occurrences(string text, string fragment)
+        {
+            int n = 0;
+            int at = text.IndexOf(fragment, StringComparison.Ordinal);
+            while (at >= 0)
+            {
+                n++;
+                at = text.IndexOf(fragment, at + fragment.Length, StringComparison.Ordinal);
+            }
+
+            return n;
+        }
+
         // ------------------------------------------------------------------ link up and the restart
 
         /// <summary>
@@ -501,7 +515,15 @@ namespace RetroIO.Protocols.X25.Tests
                 "a reset throws away what was in flight, so each packet layer restarts");
             Assert.That(SpinWait.SpinUntil(() => pair.ClearedAtDce.Count == 1 && pair.ClearedAtDte.Count == 1, 5000), Is.True, "the call is cleared by the restart");
             Assert.That(SpinWait.SpinUntil(() => pair.Dce.PeerConnected && pair.Dte.PeerConnected, 5000), Is.True, "the link is up after the reset");
-            Assert.That(pair.DceLog.Contains("LAPB link reset"), Is.True);
+            // The port says WHY it restarts X.25 the second time, and that depends on the race above. Read from the
+            // log and frames of a failing run (2026-12-13): the DCE counted two resets, the injected SABM and then its
+            // own SABM (033F) answering the DTE's unsolicited UA (2.4.7.3); its own SABM took the link out of data
+            // transfer, so the port logged "LAPB link down (state Connecting)" and then "LAPB link up; restarting
+            // X.25", not "LAPB link reset; restarting X.25". Either is the restart the reset needs; this used to ask
+            // for the second wording only, and failed about 1 run in 200 (2 in about 450 local runs of the fixture).
+            Assert.That(Occurrences(pair.DceLog.All(), "restarting X.25"), Is.GreaterThanOrEqualTo(2),
+                "the DCE restarts X.25 once at link up and once more after the reset\nDCE log:\n" + pair.DceLog.All()
+                + "\nDTE log:\n" + pair.DteLog.All() + "\nframes through the proxy:\n" + pair.FramesSeen());
 
             // And the link is good for a new call.
             ushort again = pair.Call(pair.Dte);

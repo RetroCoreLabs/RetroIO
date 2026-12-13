@@ -199,6 +199,87 @@ namespace RetroIO.Protocols.X25.Tests
             dte.Dispose();
         }
 
+        /// <summary>
+        /// A link that goes through FRMR_SENT and is reset by the peer's SABM tells its owner exactly once that the
+        /// packet layer must start again: as a link down and up when the owner saw the link leave data transfer
+        /// (the FRMR and the SABM came in two reads), as a link reset when it did not (both in one read).
+        /// </summary>
+        /// <remarks>
+        /// Found 2026-12-13 in the X.25 trunk test AOneSidedReset, frames read from its fault proxy: with nothing
+        /// raised in the one-read case the DCE's packet layer never learnt that its Restart Indication was lost, and
+        /// with both raised in the two-read case it restarted twice and ended in a restart with cause 01, diagnostic
+        /// 17.
+        /// </remarks>
+        /// <param name="oneRead">
+        /// True to give the line the bad RR and the SABM in one read.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AResetFromFrmrSent_IsReportedOnce(bool oneRead)
+        {
+            HdlcLapbLine line = new HdlcLapbLine(NullLogger.Instance, "dte",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, false) { EscapeControlOctets = false }, bytes => true);
+            List<bool> states = new List<bool>();
+            int resets = 0;
+            line.LinkStateChanged += (s, up) => states.Add(up);
+            line.LinkReset += (s, e) => resets++;
+            line.Start();
+
+            // The DCE's SABM (command address A, 0x03): the line answers UA and the link is up.
+            byte[] sabm = Wire(new byte[] { 0x03, 0x3F });
+            line.Feed(sabm, sabm.Length);
+            Assert.That(line.IsUp, Is.True);
+            states.Clear();
+
+            // RR N(R)=2 as a response (address B, 0x01) with nothing outstanding: FRMR, reason Z (2.4.7.3).
+            byte[] badRr = Wire(new byte[] { 0x01, 0x41 });
+            if (oneRead)
+            {
+                byte[] both = new byte[badRr.Length + sabm.Length];
+                Array.Copy(badRr, both, badRr.Length);
+                Array.Copy(sabm, 0, both, badRr.Length, sabm.Length);
+                line.Feed(both, both.Length);
+                Assert.That(states, Is.Empty, "the owner never saw the link leave data transfer");
+                Assert.That(resets, Is.EqualTo(1), "so the reset is what tells it");
+            }
+            else
+            {
+                line.Feed(badRr, badRr.Length);
+                line.Feed(sabm, sabm.Length);
+                Assert.That(states, Is.EqualTo(new List<bool> { false, true }));
+                Assert.That(resets, Is.EqualTo(0), "the link down and up already said it; a reset as well restarts X.25 twice");
+            }
+
+            Assert.That(line.IsUp, Is.True);
+            line.Dispose();
+        }
+
+        // One frame between flags, its FCS added, 0x7E and 0x7D escaped.
+        private static byte[] Wire(byte[] body)
+        {
+            ushort fcs = Fcs(body);
+            byte[] all = new byte[body.Length + 2];
+            Array.Copy(body, all, body.Length);
+            all[body.Length] = (byte)(fcs & 0xFF);
+            all[body.Length + 1] = (byte)(fcs >> 8);
+            List<byte> wire = new List<byte> { 0x7E };
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i] == 0x7E || all[i] == 0x7D)
+                {
+                    wire.Add(0x7D);
+                    wire.Add((byte)(all[i] ^ 0x20));
+                }
+                else
+                {
+                    wire.Add(all[i]);
+                }
+            }
+
+            wire.Add(0x7E);
+            return wire.ToArray();
+        }
+
         private static bool Contains(byte[] haystack, byte[] needle)
         {
             for (int i = 0; i + needle.Length <= haystack.Length; i++)

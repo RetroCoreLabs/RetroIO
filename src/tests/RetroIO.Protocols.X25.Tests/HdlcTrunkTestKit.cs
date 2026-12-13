@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using RetroIO.Link.Hdlc;
@@ -573,6 +574,27 @@ namespace RetroIO.Protocols.X25.Tests
 
         public bool BothUp => Dce.PeerConnected && Dte.PeerConnected;
 
+        /// <summary>
+        /// Every frame the proxy passed, in order, one line each (direction, index, whole frame in hex); empty with
+        /// no proxy. For failure messages, so a lost exchange can be read frame by frame.
+        /// </summary>
+        public string FramesSeen()
+        {
+            if (Proxy == null)
+            {
+                return string.Empty;
+            }
+
+            List<ProxiedFrame> seen = Proxy.Seen();
+            StringBuilder all = new StringBuilder();
+            for (int i = 0; i < seen.Count; i++)
+            {
+                all.Append(seen[i].Direction).Append(' ').Append(seen[i].Index).Append(' ').Append(Convert.ToHexString(seen[i].Body)).Append('\n');
+            }
+
+            return all.ToString();
+        }
+
         public void WaitBothUp(int timeoutMs = 10000)
         {
             if (!SpinWait.SpinUntil(() => BothUp, timeoutMs))
@@ -602,7 +624,11 @@ namespace RetroIO.Protocols.X25.Tests
 
                 if (!connected.Wait(10000))
                 {
-                    throw new TimeoutException("the call was not accepted");
+                    // Both logs go with the failure: seen once in CI (2026-12-13, run 49120505338) with no
+                    // way to tell a lost Call Request from a call cleared by a late reset.
+                    throw new TimeoutException("the call was not accepted (lci " + lci + ", cleared at DCE " + ClearedAtDce.Count
+                        + ", at DTE " + ClearedAtDte.Count + ")\nDCE log:\n" + DceLog.All() + "\nDTE log:\n" + DteLog.All()
+                        + "\nframes through the proxy:\n" + FramesSeen());
                 }
 
                 return lci;

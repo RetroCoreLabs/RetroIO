@@ -744,6 +744,12 @@ namespace RetroIO.Link.Lines
             {
                 _lastUp = up;
                 _stateEvents.Enqueue(up);
+
+                // A reset counted in this same step is already said by the link going down or up: the
+                // owner starts its packet layer again on that, and raising the reset as well made it
+                // restart twice (2026-12-13, trunk test AOneSidedReset: FRMR_SENT seen as down, the
+                // peer's SABM as up, then the reset; the DCE ended in a restart with cause 01).
+                _linkResetsToRaise = 0;
             }
         }
 
