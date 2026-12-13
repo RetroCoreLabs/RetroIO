@@ -142,8 +142,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task Root_ListsD100_AndD100ListsSystemFiles()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             try
             {
@@ -183,8 +182,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task StartUp_KeptOpenFor150Seconds_RecordsEveryFrame()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             DateTime until = DateTime.UtcNow.AddSeconds(150);
             try
@@ -217,8 +215,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task ACancelledListing_SaysGoodbye_AndTheNextListingWorks()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             try
             {
@@ -238,8 +235,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task ACancelledWrite_ClosesItsFile_SoItCanBeDeleted()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             string path = "/D100/RIOCUT:TXT";
             try
@@ -263,8 +259,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task Write_Read_Delete_RoundTrip()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             byte[] content = new byte[1500];
             for (int i = 0; i < content.Length; i++)
@@ -304,8 +299,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task AnEmptyFile_ReadsAsNoBytes()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             try
             {
@@ -330,8 +324,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task AShortFile_ReadsAsItsBytes()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             try
             {
@@ -358,8 +351,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task AFileWithNoPages_ReadsAsNoBytes()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             try
             {
@@ -377,8 +369,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task WrongPassword_IsLoginRefused()
         {
-            using TempFolder state = new TempFolder();
-            CosmosFileSourceKind kind = NewKind(state);
+            CosmosFileSourceKind kind = NewKind();
             using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
             try
             {
@@ -397,16 +388,16 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             }
         }
 
-        private CosmosFileSourceKind NewKind(TempFolder state)
+        private CosmosFileSourceKind NewKind()
         {
-            // RETROIO_D100_STATE_FOLDER keeps one state folder across runs, as node 19999 really
-            // has: D100 remembers what it expects from us, and after it refuses our restart
-            // announcement (INNAK, BUGS.md) only the saved count is right. Unset: a new empty
-            // folder per test, which is the empty-state case.
-            string? kept = Environment.GetEnvironmentVariable("RETROIO_D100_STATE_FOLDER");
+            // One state folder for the whole test run, as a real node keeps one: D100 remembers
+            // what it expects from us (after it refuses our restart announcement, INNAK, BUGS.md,
+            // only the saved count is right), and the session port words go on from one test to
+            // the next instead of starting at 0x0211 again. RETROIO_D100_STATE_FOLDER names a
+            // folder kept across runs instead (LiveD100StateFolder).
             CosmosFileSourceKind kind = new CosmosFileSourceKind
             {
-                StateFolder = string.IsNullOrWhiteSpace(kept) ? state.Path : kept,
+                StateFolder = LiveD100StateFolder.ForThisRun,
                 LogLapbFrames = true,
                 LinkSettings = new Dictionary<string, string>
                 {

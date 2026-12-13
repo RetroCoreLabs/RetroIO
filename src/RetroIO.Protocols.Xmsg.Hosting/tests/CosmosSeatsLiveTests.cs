@@ -49,8 +49,6 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         [LiveD100Fact]
         public async Task Seats_FilledWithConnectLetters_RecordsTheAnswerToTheFirstThatFindsNone()
         {
-            using TempFolder state = new TempFolder();
-            string? kept = Environment.GetEnvironmentVariable("RETROIO_D100_STATE_FOLDER");
             CosmosLinkConfig config = CosmosLinkSettings.Resolve(new Dictionary<string, string>
             {
                 [CosmosLinkSettings.SystemId] = "19999",
@@ -61,7 +59,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             });
             XmsgLogHandler log = line => { lock (_lines) { _lines.Add(DateTime.Now.ToString("HH:mm:ss.fff") + " " + line); } };
             using CosmosLink link = await CosmosLink.OpenAsync(
-                config, string.IsNullOrWhiteSpace(kept) ? state.Path : kept, log, TimeSpan.FromSeconds(30), CancellationToken.None, null, true);
+                config, LiveD100StateFolder.ForThisRun, log, TimeSpan.FromSeconds(30), CancellationToken.None, null, true);
             try
             {
                 ConnectLettersJob job = new ConnectLettersJob(MostLetters);
