@@ -93,6 +93,13 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
         private CancellationTokenSource? _cts;
         private Task? _pump;
 
+        // The orderly close (CloseInOrderAsync): the request is left here by any thread and taken up
+        // by the pump, which alone touches the LAPB layer.
+        private readonly TaskCompletionSource<bool> _closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _closeRequested;
+        private long _closeLimitMs;
+        private bool _closeStarted;
+
         /// <summary>
         /// Gets the current monotonic clock value in milliseconds, injected into the LAPB timers.
         /// </summary>
@@ -504,6 +511,10 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
                 // thread, so a handler may send down the codec without locking. See 22.16.
                 LoopTick?.Invoke();
 
+                // After LoopTick, so a goodbye a job queues on its last tick is sent and counted
+                // before the orderly close starts waiting for the acknowledgements.
+                ServiceOrderlyClose();
+
                 await FlushPendingAsync(cancellationToken);
                 RaiseStatusIfChanged();
             }
@@ -511,6 +522,49 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
             RaiseStopping();
             await FlushFinalAsync();
             RaiseStatusIfChanged();
+            _closed.TrySetResult(_link.State == LapbLayerState.Disconnected);
+        }
+
+        /// <summary>
+        /// Asks the pump to close the link in order: the DISC goes once the peer has acknowledged
+        /// every I frame we sent, or when <paramref name="acknowledgementLimit"/> has passed.
+        /// </summary>
+        /// <param name="acknowledgementLimit">
+        /// The longest wait for the acknowledgements before the DISC is sent anyway.
+        /// </param>
+        /// <returns>
+        /// A task that ends <see langword="true"/> when the peer answered the DISC (the link is
+        /// disconnected), or <see langword="false"/> when the pump stopped first. It does not end by
+        /// itself if the peer never answers: the caller waits on it with its own limit.
+        /// </returns>
+        /// <remarks>
+        /// The LAPB layer is only touched on the pump thread; this only leaves the request there.
+        /// Only the timed pump (<see cref="RunAsync"/>) carries it out. How it ended is read from
+        /// <see cref="LapbLayer.DisconnectWaitRanOut"/> and <see cref="LapbLayer.OutstandingAtDisconnect"/>.
+        /// </remarks>
+        public Task<bool> CloseInOrderAsync(TimeSpan acknowledgementLimit)
+        {
+            Interlocked.Exchange(ref _closeLimitMs, (long)acknowledgementLimit.TotalMilliseconds);
+            Interlocked.Exchange(ref _closeRequested, 1);
+            return _closed.Task;
+        }
+
+        /// <summary>
+        /// On the pump thread: starts a requested orderly close, and ends its task once the link is
+        /// disconnected.
+        /// </summary>
+        private void ServiceOrderlyClose()
+        {
+            if (Interlocked.Exchange(ref _closeRequested, 0) == 1)
+            {
+                _closeStarted = true;
+                _link.DisconnectWhenAcknowledged(CurrentMillis, Interlocked.Read(ref _closeLimitMs));
+            }
+
+            if (_closeStarted && _link.State == LapbLayerState.Disconnected)
+            {
+                _closed.TrySetResult(true);
+            }
         }
 
         /// <summary>

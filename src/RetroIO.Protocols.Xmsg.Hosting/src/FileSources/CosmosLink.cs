@@ -64,6 +64,12 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     {
         private const int TickMs = 20;
 
+        // The orderly close (CloseHdlcInOrder). D100 acknowledges an I frame within about 0.1 s on
+        // a healthy link (frame logs of 2026-12-13: our ns=2 at 6345, its RR nr=3 at 6422), so 5 s
+        // means it is not going to; the UA wait is short because an ND is not expected to answer.
+        private static readonly TimeSpan CloseAcknowledgementLimit = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan CloseUaLimit = TimeSpan.FromSeconds(2);
+
         private readonly CosmosLinkConfig _config;
         private readonly ConcurrentQueue<ICosmosJob> _queue = new ConcurrentQueue<ICosmosJob>();
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
@@ -236,7 +242,6 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             }
 
             _disposed = true;
-            _stop.Cancel();
             ICosmosJob? job;
             while (_queue.TryDequeue(out job))
             {
@@ -244,6 +249,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             }
 
             _current?.Cancel();
+            CloseHdlcInOrder();
+            _stop.Cancel();
             try
             {
                 if (_lapb != null)
@@ -266,6 +273,61 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                 (_line as IDisposable)?.Dispose();
                 _stop.Dispose();
             }
+        }
+
+        /// <summary>
+        /// On an HDLC link that is up: waits until the nearest machine has acknowledged every I frame
+        /// we sent, then sends the DISC and waits a short while for its UA, saying in the log how
+        /// each wait ended.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Measured 2026-12-13 on a D100 copy (RetroIO BUGS, XMSG error 27): the close sent the DISC
+        /// 2 ms after our last two I frames, before D100 had acknowledged them, and D100's XMSG died
+        /// at the next link kill with one receive buffer still counted. Whether that early DISC is
+        /// the cause is not proven; a close that leaves no frame half way is right either way.
+        /// </para>
+        /// <para>
+        /// A SINTRAN XMSG link drops a DISC in RUN and never answers it (NDInsight
+        /// SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md, read from the code), so the UA
+        /// wait is expected to run out against an ND; the log says so rather than hiding it.
+        /// </para>
+        /// </remarks>
+        private void CloseHdlcInOrder()
+        {
+            if (_lapb == null || _adapter == null || _loop == null || _loop.IsCompleted
+                || _lapb.State != LapbLayerState.Connected)
+            {
+                return;
+            }
+
+            int owed = _lapb.Outstanding;
+            Write("[link] stopping: waiting up to " + CloseAcknowledgementLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
+                + " s for the peer to acknowledge our I frames (" + owed.ToString(CultureInfo.InvariantCulture)
+                + " outstanding now), then sending DISC.");
+            Task<bool> closed = _adapter.CloseInOrderAsync(CloseAcknowledgementLimit);
+            bool answered = closed.Wait(CloseAcknowledgementLimit + CloseUaLimit) && closed.Result;
+            if (_lapb.DisconnectPending)
+            {
+                Write("[link] stopping: the pump did not send the DISC within the wait; it is sent now without waiting.");
+                return;
+            }
+
+            if (_lapb.DisconnectWaitRanOut)
+            {
+                Write("[link] stopping: " + _lapb.OutstandingAtDisconnect.ToString(CultureInfo.InvariantCulture)
+                    + " I frame(s) still NOT acknowledged after " + CloseAcknowledgementLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
+                    + " s; DISC sent anyway.");
+            }
+            else
+            {
+                Write("[link] stopping: every I frame acknowledged; DISC sent.");
+            }
+
+            Write(answered
+                ? "[link] stopping: the peer answered the DISC with UA."
+                : "[link] stopping: no UA to our DISC within " + CloseUaLimit.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)
+                    + " s; closing the line anyway.");
         }
 
         /// <summary>

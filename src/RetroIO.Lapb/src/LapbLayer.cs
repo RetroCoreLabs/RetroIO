@@ -223,6 +223,14 @@ namespace RetroIO.Protocols.Xmsg.Live
         // Payloads accepted from the upper layer that do not yet fit the window (spec 4.2).
         private readonly Queue<byte[]> _pending = new Queue<byte[]>();
 
+        // The orderly close (DisconnectWhenAcknowledged): the DISC waits until the peer has
+        // acknowledged every I frame we sent, or until _discDeadline. What was left, and whether
+        // the wait ran out, are kept so the caller can say so in its log.
+        private bool _discWhenAcknowledged;
+        private long _discDeadline;
+        private bool _discWaitRanOut;
+        private int _outstandingAtDisconnect;
+
         // Flow-control / reject flags within CONNECTED (spec 6.1).
         private bool _peerBusy;         // set by RNR, cleared by RR/REJ
         private bool _rejectCondition;  // one REJ per detected gap (spec 4.5)
@@ -637,10 +645,116 @@ namespace RetroIO.Protocols.Xmsg.Live
                 return;
             }
 
+            _discWhenAcknowledged = false;
+            _outstandingAtDisconnect = Outstanding + _pending.Count;
             _retry = 0;
             _state = LapbLayerState.DiscSent;
             SendUnnumbered(DiscBase, includeNode: true, pollFinal: true);
             StartT1(currentTicks);
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the last <see cref="DisconnectWhenAcknowledged"/> sent its
+        /// DISC because the time limit ran out, with I frames still not acknowledged.
+        /// </summary>
+        public bool DisconnectWaitRanOut
+        {
+            get { return _discWaitRanOut; }
+        }
+
+        /// <summary>
+        /// Gets the number of I frames (sent and not acknowledged, plus waiting for the window) at the
+        /// moment the DISC was sent; while an orderly close still waits, the number now.
+        /// </summary>
+        public int OutstandingAtDisconnect
+        {
+            get { return _discWhenAcknowledged ? Outstanding + _pending.Count : _outstandingAtDisconnect; }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether an orderly close is waiting for the peer's acknowledgements.
+        /// </summary>
+        public bool DisconnectPending
+        {
+            get { return _discWhenAcknowledged; }
+        }
+
+        /// <summary>
+        /// Closes the link in order: the DISC is sent once the peer has acknowledged every I frame we
+        /// sent (and every one waiting for the window has gone and been acknowledged), or when
+        /// <paramref name="limit"/> has passed, whichever comes first.
+        /// </summary>
+        /// <param name="currentTicks">
+        /// The current injected clock value.
+        /// </param>
+        /// <param name="limit">
+        /// The longest wait for the acknowledgements, in the injected-clock unit.
+        /// </param>
+        /// <remarks>
+        /// <para>
+        /// The check runs here and on every <see cref="Tick"/>, so the caller must keep ticking (the
+        /// adapter does so right after every frame it feeds in). <see cref="DisconnectWaitRanOut"/>
+        /// and <see cref="OutstandingAtDisconnect"/> say afterwards how it ended.
+        /// </para>
+        /// <para>
+        /// Why: measured 2026-12-13 on a D100 copy, our close sent the DISC 2 ms after our last two I
+        /// frames and before D100 had acknowledged them; D100's XMSG then died with error 27 at the
+        /// next link kill, one receive buffer still counted (RetroIO BUGS). A SINTRAN XMSG link drops
+        /// a DISC it receives in RUN and never answers it (NDInsight
+        /// SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md, read from the 076-S3XMK code), so
+        /// the DISC does not end anything there; leaving no I frame half way is what we can do.
+        /// </para>
+        /// </remarks>
+        public void DisconnectWhenAcknowledged(long currentTicks, long limit)
+        {
+            if (_state != LapbLayerState.Connected)
+            {
+                Disconnect(currentTicks);
+                return;
+            }
+
+            _discWaitRanOut = false;
+            _discWhenAcknowledged = true;
+            _discDeadline = currentTicks + limit;
+            CheckOrderlyDisconnect(currentTicks);
+        }
+
+        /// <summary>
+        /// Sends the DISC of an orderly close once nothing is left unacknowledged, or at its limit.
+        /// </summary>
+        /// <param name="currentTicks">
+        /// The current injected clock value.
+        /// </param>
+        private void CheckOrderlyDisconnect(long currentTicks)
+        {
+            if (!_discWhenAcknowledged)
+            {
+                return;
+            }
+
+            if (_state != LapbLayerState.Connected)
+            {
+                // The link went down another way (the peer's DISC or DM, a reset): nothing to wait for.
+                _discWhenAcknowledged = false;
+                if (_state != LapbLayerState.Disconnected && _state != LapbLayerState.DiscSent)
+                {
+                    Disconnect(currentTicks);
+                }
+
+                return;
+            }
+
+            if (Outstanding == 0 && _pending.Count == 0)
+            {
+                Disconnect(currentTicks);
+                return;
+            }
+
+            if (currentTicks >= _discDeadline)
+            {
+                _discWaitRanOut = true;
+                Disconnect(currentTicks);
+            }
         }
 
         /// <summary>
@@ -758,6 +872,11 @@ namespace RetroIO.Protocols.Xmsg.Live
         public bool Tick(long currentTicks)
         {
             bool acted = false;
+            if (_discWhenAcknowledged)
+            {
+                CheckOrderlyDisconnect(currentTicks);
+                acted = !_discWhenAcknowledged;
+            }
 
             // T2 (X.25 2.4.9.2): the acknowledgement has been held for the whole of T2 and no I frame
             // went out to carry it, so send the RR now. EmitSupervisory clears the pending flag.
