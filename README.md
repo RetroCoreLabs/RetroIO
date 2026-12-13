@@ -1,14 +1,14 @@
 # RetroIO
 
 **Storage, filesystems and communications for retro computing** — the library half of
-[RetroCore Labs](https://github.com/RetroCoreLabs). Fifty-one NuGet packages that read and write
+[RetroCore Labs](https://github.com/RetroCoreLabs). Sixty-four NuGet packages that read and write
 the disk formats, and speak the network protocols, of machines built between roughly 1975 and 1995.
 
 [![build](https://github.com/RetroCoreLabs/RetroIO/actions/workflows/build.yml/badge.svg)](https://github.com/RetroCoreLabs/RetroIO/actions/workflows/build.yml)
 [![packages](https://github.com/RetroCoreLabs/RetroIO/actions/workflows/publish.yml/badge.svg)](https://github.com/RetroCoreLabs/RetroIO/actions/workflows/publish.yml)
 [![licence](https://img.shields.io/github/license/RetroCoreLabs/RetroIO)](LICENSE)
 
-[Packages](#the-package-families) · [Prerequisites](#prerequisites) · [Tools](#the-four-tools) · [Building](#prerequisites) · [About the formats and protocols](#about-the-formats-and-protocols) · [API reference](https://retrocorelabs.github.io/RetroIO/)
+[Packages](#the-package-families) · [Prerequisites](#prerequisites) · [Tools](#the-tools) · [Building](#building) · [About the formats and protocols](#about-the-formats-and-protocols) · [API reference](https://retrocorelabs.github.io/RetroIO/)
 
 ```powershell
 dotnet add package RetroIO.Storage.Ndfs
@@ -23,77 +23,73 @@ what is in the repository. We say so plainly so you know what you are using.
 
 Retro hardware is reachable in two ways: through its **storage** and through its **wire**. A
 Norsk Data ND-100 keeps its files in NDFS; a Commodore 64 in D64; a BBC Micro talks Econet; an
-ND machine talks X.25 and XMSG. Every one of those formats and protocols is documented somewhere,
-implemented nowhere you can install, and subtly different from what the documentation says.
+ND machine talks X.25 and XMSG. Each of those formats and protocols is described somewhere, but
+there was nothing you could install that implements them, and the real machines differ from
+their manuals in the details.
 
-RetroIO exists so that work is done **once**. Before it, the same NDFS reader existed three times
+RetroIO is where that work is done once. Before it, the same NDFS reader existed three times
 in three projects, each with different bugs, and the X.25 stack could not be used by anything but
-the program it was written inside. Now a file manager, a server daemon, a switch and a diagnostic
-tool all use the same packages — so a fix to the XMSG codec reaches all of them, and a disagreement
-between two of them is a test failure rather than a mystery.
+the program it was written inside. Now a file manager, a server, a switch and a diagnostic
+tool all use the same packages, so a fix to the XMSG code reaches all of them.
 
-It is also the deliberate split between **library and application**. Nothing in `src/` has a
-`Main`. That is what lets an X.25 conformance test drive the packet layer with no sockets, and what
-lets the same code run in a desktop app, a Windows service and a console tool.
+It is also the split between **library and application**. No package has a `Main`; the programs
+are in `src/tools/` and in the app repositories. That is what lets an X.25 conformance test drive
+the packet layer with no sockets, and lets the same code run in a desktop app, a Windows service
+and a console tool.
 
 ## What you can use it for
 
-- **Read and write vintage disk images** — NDFS, D64/T64/TAP/CRT/PRG/P00, DragonDOS, FAT12/16/32,
-  V7, FFS, DECB, OS-9 RBF, CP/M and more — without knowing their on-disk layouts. Create blank disks
-  of every format that writes, and copy text in and out with the machine's own rules (CP/M Ctrl-Z,
-  ND parity, PETSCII).
-- **Serve files to a real 8-bit machine** over **TNFS**, or to a BBC Micro over **Econet/AUN**.
-- **Build an X.25 network**: packet layer, LAPB, a switching engine, routing, monitoring, and XOT
-  (X.25 over TCP, RFC 1613). XOT carries real traffic through `XotSwitchPort`, `XotPeerTransport`
-  and the `X25Client` framing, and is tested against a Cisco router. One part is missing: the
-  incoming-call answer in `XotServerTransport` (see [Known problems](#known-problems)).
-- **Talk to a SINTRAN machine** with **XMSG** — file access, chat, the XROUT name service, the
-  request/response library, and the kernel API a SINTRAN task would have called.
+- **Read and write old disk images**: NDFS, D64/T64/TAP/CRT/PRG/P00, DragonDOS, FAT12/16/32,
+  V7, FFS, DECB, OS-9 RBF, CP/M, IBM CKD disk images (2311 to 3390) and more, without knowing
+  their on-disk layouts. Make blank disks of every format that writes, and copy text in and out
+  with the machine's own rules (CP/M Ctrl-Z, ND parity, PETSCII).
+- **Serve files to a real 8-bit machine** over **TNFS**, to a BBC Micro over **Econet/AUN**, or
+  to a Dragon or CoCo emulator over **DriveWire**.
+- **Build an X.25 network**: packet layer, LAPB, a switch, routing, monitoring, and XOT
+  (X.25 over TCP, RFC 1613). Faults found by running it against a Cisco router are kept as tests
+  (`SwitchOverXotTests`, `TadOverXotQBitTests`).
+- **Talk to a SINTRAN machine** with **XMSG**: file access, chat, the XROUT name service, the
+  request/response library, the kernel API a SINTRAN program would have called, and a node with
+  HDLC lines and an Ethernet hub.
+- **Talk to IBM systems**: SNA and SDLC decoding, the 3270 display station (TN3270), and a
+  z/OSMF client for data sets and jobs.
 - **Network an emulated machine**: put its network card on a built-in NAT, a real host adapter, a
   TCP link or a hub, and answer dial-up calls with a login and SLIP.
-- **Put a management API on any of it** — REST plus SignalR push, with users, groups and a firewall.
-- **Write a tool in an afternoon**: the four in `src/tools/` are each a few hundred lines on top of
-  these packages.
+- **Put a management API on any of it**: REST plus SignalR push, with users, groups and a firewall.
 
 ---
 
 ## Status
 
-Version `0.1.0`. A `v*` tag publishes the packages to GitHub Packages (the latest is
-`v0.1.0-alpha.2`); for local work they go to the local folder feed as `0.1.0-local.<timestamp>`.
+Version `0.1.0`. A `v*` tag publishes the packages to GitHub Packages (the latest tag is
+`v0.1.0-alpha.7`); for local work they go to the local folder feed as `0.1.0-local.<timestamp>`.
 Nothing is on nuget.org yet, and `src/CHANGELOG.md` has only an `[Unreleased]` section so far.
 
-- **Fifty-nine packages.** Nothing in `src/` has a `Main` - the library and application split is
-  enforced by the layout, not by convention. A clean restore and build give no warnings. The
-  GitHub test run is not green: see Known problems.
-- **Twenty-seven test projects.** The X.25 packet layer and the C emulator `x25emu` read the
-  **same** conformance vectors, so a disagreement between the two implementations is a
-  failing test rather than an argument.
-- **Not yet measured:** throughput of any driver or protocol. No performance number is
-  claimed here because none has been taken.
+- **Sixty-four packages and six programs.** The build treats every warning as an error
+  (`TreatWarningsAsErrors` in `src/eng/build/Directory.Build.props`), so a build that passes has
+  no warnings.
+- **8,458 tests in 30 test projects**, run on 13 December 2026 with `dotnet test RetroIO.slnx -c Release`
+  on Windows: 8,112 passed, 0 failed, 346 skipped.
+- **Not measured:** the speed of any driver or protocol. No speed is claimed here because none
+  has been measured.
 
 ### Known problems
 
-Found by a read-only review on 2026-10-15. Each one is a real defect, not a plan.
+The full list, with what is known about each, is `src/BUGS.md`. The ones a user meets first:
 
-- **`XotServerTransport` cannot answer a call.** `AcceptCall` and `RejectCall` throw
-  `NotSupportedException`, because the class does not remember which TCP connection a call came in
-  on. The rest of XOT works: use `XotSwitchPort`, `XotPeerTransport` or `X25Client` for XOT traffic.
-  Listed in `src/BUGS.md`.
-- **Part of the SINTRAN PVC server guesses.** `SintranPvcServer` chooses a route from the first byte
-  of the call user data (`0x01`, `0x02`, `0x03`, `0xDD`). That rule was not taken from a capture, and
-  the source comment says so.
-- **Some tests assert nothing.** A handful call `Assert.Pass` or `Assert.True(true)`. They count in the
-  test total and prove nothing.
+- **Some tests assert nothing.** Nine places in the tests call `Assert.Pass`; several only pass
+  a message such as "Concept documented" (`NdfsSparseFileTests`) or "Iterator architecture
+  successfully implemented" (`PacketDisplayIteratorTests`). Those count in the test total and
+  prove nothing. `X25VectorTests` also passes a shared X.25 vector that is marked as a known
+  failure.
 - **Many real-image tests need images that are not in git.** Apart from the downloaded test set, they
   find their images through environment variables (see `src/eng/test-env.example.bat`) and skip when
   those are not set, so FFS and V7 have no active real-image test on GitHub.
-- **The GitHub test run is red.** `GeneratedDocsAreCurrentTests` reports that `tad-wire.md` is out of
-  date. Two tests also fail now and then in a full run; both are listed in `src/BUGS.md`.
+- **Some tests fail now and then** in a full run; each is a row in the Tests part of `src/BUGS.md`.
 - **DragonDOS is unchecked.** Its free-block count and extent handling were not compared with a real
   disk.
-
-The fix list is kept in the maintainer's notes and will be worked through after the first release.
+- **The Azure blob storage cannot delete folders or move anything.** Those calls throw
+  `NotImplementedException` on purpose.
 
 ---
 ## Prerequisites
@@ -103,14 +99,14 @@ The fix list is kept in the maintainer's notes and will be worked through after 
 | P1 | .NET SDK as pinned in `src/global.json` | Everything | `dotnet --info` |
 | P2 | PowerShell 7+ | `build.ps1` and the `eng\` scripts | `$PSVersionTable.PSVersion` |
 | P3 | Nothing else | Building the libraries | There are no native dependencies |
-| P4 | `src\eng\setup-test-data.ps1` run once | The tests that open real disk images | `dir src\tests\demo\test-images` |
-| P4a | `src\eng\fetch-test-images.ps1` (or `src/eng/fetch-test-images.sh`) run once after cloning | The tests that need the real NDFS packs and the C64 corpus. The images are not in git; this downloads them and checks the SHA-256 in `src/eng/test-images.sha256`. Without them those tests are skipped | `dir tests\demo\test-images` |
-| P5 | The image corpus at `Documents\RetroFS\test-images` (under your user profile) | The Dragon and PC image tests | `dir` it — those images exist only there |
-| P6 | Python 3 | `src\eng\gen-*.py` (the code generators in this repository), and `src\eng\check-docs.py` (the documentation checker) | `python --version` - on Windows here the command is `python`; `python3` does not exist |
-| P7 | A real machine or emulator | Only the lab tests | See the app repos' manual test documents |
+| P4 | `src\eng\setup-test-data.ps1` run once | The tests that read the NDInsight XMSG notes, X.25 captures and the older image folder. It makes directory junctions one level above this repository, never inside it | `dir ..\demo\test-images` from the repository root |
+| P4a | `src\eng\fetch-test-images.ps1` (or `src/eng/fetch-test-images.sh`) run once after cloning | The tests that need the real NDFS packs and the C64 images. The images are not in git; this downloads them and checks the SHA-256 in `src/eng/test-images.sha256`. Without them those tests are skipped | `dir src\tests\demo\test-images` |
+| P5 | The image folder at `Documents\RetroFS\test-images` (under your user profile), or `RETROIO_DRAGON_TEST_IMAGES` | The Dragon and PC image tests | `dir` it — those images exist only there |
+| P6 | Python 3 | `src\eng\gen-*.py` (the code generators in this repository), and `src\eng\check-docs.py` (the documentation checker) | `python --version` - on Windows the command is `python`; `python3` may not exist |
+| P7 | A real machine or emulator | Only the live tests | See the app repos' manual test documents |
 
-**CP/M test images** (for the CP/M driver, `src/PLAN.md` item 2) go in a `cpm` folder of the image
-corpus, one folder per machine (`c128`, `kaypro`, `amstrad`, `pcw`, `cpm86`, `osborne`, `tiki100`, `ibm3740`, `cpm3stamps`, `qx10`, `passwords`). Where
+**CP/M test images** (for the CP/M driver, `src/PLAN.md` item 1) go in a `cpm` folder of the image
+folder, one folder per machine (`c128`, `kaypro`, `amstrad`, `pcw`, `cpm86`, `osborne`, `tiki100`, `ibm3740`, `cpm3stamps`, `qx10`, `passwords`). Where
 they come from:
 
 | Machine | Source | What is there |
@@ -128,19 +124,21 @@ they come from:
 | Epson QX-10 | [electrickery.nl QX-10 disk library](https://electrickery.nl/comp/qx10/diskimages/) (`dunfield_qx10cpm.zip`) | Dave Dunfield's ImageDisk copies: `CPM2.IMD`, `CPMWS.IMD`, `C80BASIC.IMD`, `UNIFORM.IMD` (CP/M) and `TPM.IMD` (TPM-III, not CP/M) |
 | TIKI-100 | [Tiki-100-emulator on GitHub](https://github.com/ovesennet/Tiki-100-emulator) (`src/plater`) | TIKO 4.01 boot disk, games disks, empty 90/200/400/800 KB disks and two 8 MB hard disks; an 800 KB disk with files (FD0054) comes from a private TIKI-100 disk library |
 
+## Building
+
 ```powershell
 # from the repository root
-.\src\build.ps1                                # build, test, publish the four tools
+.\src\build.ps1                                # build, test, publish the programs in src/tools
 powershell -File src\eng\publish-local.ps1     # pack to ../localfeed as 0.1.0-local.<stamp>
 ```
 
 `build.ps1` runs the tests and **stops before publishing if any fail**. Useful switches:
 `-SkipTests` when you know why, `-Clean`, `-FrameworkDependent` for small exes that need .NET
-installed, `-Runtime linux-x64`.
+installed, `-Runtime linux-x64`. By default each program is published as one self-contained exe.
 
 Every `dotnet` call it makes passes `-nodeReuse:false`. Do the same by hand: node reuse leaves
-MSBuild workers behind that lock DLLs, and the next build then quietly keeps the old binary while
-the tests report green against stale code.
+MSBuild workers behind that lock DLLs, and the next build then keeps the old binary without a
+word while the tests report green against old code.
 
 ---
 
@@ -150,17 +148,15 @@ the tests report green against stale code.
 |---|---|
 | `src/RetroIO.*/` | One folder per published package; inside each, `src/` is the code and `tests/` its own tests |
 | `src/tests/` | Test projects that span several packages and so belong to none of them |
-| `src/tools/` | Dev-only applications, never shipped as packages |
+| `src/tools/` | The programs, never shipped as packages |
 | `src/eng/` | Shared MSBuild files (`src/eng/build/`), the package icon, and the dev scripts |
 | `src/DOC` | A tracked folder of **copies** of the public part of the NDInsight XMSG research notes (protocol registry, captured file-server traffic) that the XMSG tests read. The source of truth is NDInsight; see `src/DOC/README.md` |
-| `src/tests/demo/test-images` | The disk-image test corpus. Not in git (listed in `.gitignore`); `src/eng/fetch-test-images.ps1` downloads it |
+| `src/tests/demo/test-images` | The disk-image test set. Not in git (listed in `.gitignore`); `src/eng/fetch-test-images.ps1` downloads it |
+| `src/PLAN.md`, `src/BUGS.md` | The work still to do, and the known faults |
 
-`src/eng/setup-test-data.ps1` makes directory junctions too, but it puts them **beside** the
-repositories, one level above this one, never inside it.
-
-The repository root holds only `README.md`, `LICENSE` and the GitHub files. The solution, the shared
-build settings (`Directory.*.props`), `global.json`, `nuget.config` and `build.ps1` live in `src/`,
-so run `dotnet` from `src/`.
+The repository root holds only `README.md`, `LICENSE` and the GitHub files. The solution
+(`src/RetroIO.slnx`), the shared build settings (`Directory.*.props`), `global.json`,
+`nuget.config` and `build.ps1` live in `src/`, so run `dotnet` from `src/`.
 
 ---
 
@@ -185,7 +181,7 @@ flowchart TB
         DriveWire["Protocols.DriveWire"]
         Econet["Protocols.Econet"]
         X25["Protocols.X25.*<br/>ten packages"]
-        Xmsg["Protocols.Xmsg.*<br/>eighteen packages"]
+        Xmsg["Protocols.Xmsg.*<br/>seventeen packages"]
         Slip["Protocols.Slip"]
     end
 
@@ -242,6 +238,9 @@ flowchart TB
     class Ident,Sec,Mgmt,Server cross
 ```
 
+The diagram shows the main families; the IBM packages, `Storage.Ckd`, `Storage.Compression`
+and `Telemetry` are in the tables below.
+
 ### Storage — the disk side
 
 | Package | What it is | README |
@@ -250,6 +249,7 @@ flowchart TB
 | `RetroIO.Storage.Compression` | Our own decoders for the compression old disk and tape image files use (bzip2), written from the published format | [README](src/RetroIO.Storage.Compression/README.md) |
 | `RetroIO.Storage.Local` | The format drivers — the largest package here, and the one that knows D64 from DragonDOS | [README](src/RetroIO.Storage.Local/README.md) |
 | `RetroIO.Storage.Ndfs` | Norsk Data NDFS: the filesystem an ND-100 boots from | [README](src/RetroIO.Storage.Ndfs/README.md) |
+| `RetroIO.Storage.Ckd` | IBM count-key-data disk images, plain and compressed (CCKD), for 2311, 2314, 3330, 3340, 3350, 3375, 3380 and 3390 disks | [README](src/RetroIO.Storage.Ckd/README.md) |
 | `RetroIO.Storage.Providers` | Mounting and provider resolution | [README](src/RetroIO.Storage.Providers/README.md) |
 | `RetroIO.Storage.Azure` | Blob-backed storage, for serving images that are not on this machine | [README](src/RetroIO.Storage.Azure/README.md) |
 | `RetroIO.Storage.Utilities` | Shared helpers the storage packages need | [README](src/RetroIO.Storage.Utilities/README.md) |
@@ -264,8 +264,10 @@ flowchart TB
 | `RetroIO.Protocols.Slip` | SLIP (RFC 1055): line bytes to whole IP packets and back, for dial-up lines | [README](src/RetroIO.Protocols.Slip/README.md) |
 | `RetroIO.Protocols.Telnet` | The telnet byte layer: commands, option negotiation (RFC 1143), subnegotiation; no socket of its own | [README](src/RetroIO.Protocols.Telnet/README.md) |
 | `RetroIO.Protocols.Tn3270` | The IBM 3270 display station as a library, with no window and no network of its own | [README](src/RetroIO.Protocols.Tn3270/README.md) |
-| **X.25 — ten packages** | Packet layer, client, switch, routing, monitor, NMC, SINTRAN, runtime | [family index](src/RetroIO.Protocols.X25/README.md) |
-| **XMSG — eighteen packages** | The ND messaging system: codec, kernel API, file access, chat, sync, Ethernet, node | [family index](src/RetroIO.Protocols.Xmsg/README.md) |
+| `RetroIO.Protocols.Sna` | IBM SNA decoding: transmission and request/response headers, sense codes, XID and BIND, with a plain-words text form | [README](src/RetroIO.Protocols.Sna/README.md) |
+| `RetroIO.Protocols.Zosmf` | A client for the z/OSMF REST data set and job routes, as served by mvsMF on MVS 3.8J | [README](src/RetroIO.Protocols.Zosmf/README.md) |
+| **X.25 — ten packages** | Packet layer, client, common, host, switch, switch management, routing, monitor, NMC, runtime | [family index](src/RetroIO.Protocols.X25/README.md) |
+| **XMSG — seventeen packages** | The ND messaging system: codec, kernel API, file access, chat, sync, Ethernet, HDLC, hub, node | [family index](src/RetroIO.Protocols.Xmsg/README.md) |
 
 ### Network — emulated network cards and dial-up
 
@@ -283,6 +285,7 @@ flowchart TB
 |---|---|---|
 | `RetroIO.Hdlc` | HDLC framing: flags, transparency, frame check sequence | [README](src/RetroIO.Hdlc/README.md) |
 | `RetroIO.Lapb` | LAPB, the X.25 data link layer, with both dialects | [README](src/RetroIO.Lapb/README.md) |
+| `RetroIO.Sdlc` | IBM SDLC on top of `RetroIO.Hdlc`: a decoder that names every command and response, and primary and secondary station logic | [README](src/RetroIO.Sdlc/README.md) |
 | `RetroIO.Link` | Links as a concept: serial and TCP-LAPB behind one interface (`XotLink` carries XOT) | [README](src/RetroIO.Link/README.md) |
 
 ### Cross-cutting
@@ -297,13 +300,14 @@ flowchart TB
 | `RetroIO.Management.Api` | The REST API and the SignalR hub | [README](src/RetroIO.Management.Api/README.md) |
 | `RetroIO.Management.Client` | A typed client for both of those | [README](src/RetroIO.Management.Client/README.md) |
 | `RetroIO.Server`, `.Server.Core`, `.Server.Hosting` | Hosting a protocol server as a service | [Core](src/RetroIO.Server.Core/README.md) |
+| `RetroIO.Telemetry` | One shape for the counters and the log of every RetroServer part, on a .NET Meter, ready for OpenTelemetry | [README](src/RetroIO.Telemetry/README.md) |
 | `RetroIO.X25` | The clean X.25 codec: parse and build packets, no transport | [README](src/RetroIO.X25/README.md) |
 
 ---
 
-## The four tools
+## The tools
 
-Dev-only applications in `src/tools/`, published by `build.ps1` to `src\publish\win-x64\`. Each has its own
+The programs in `src/tools/`, published by `build.ps1` to `src\publish\win-x64\`. Each has its own
 README.
 
 | Tool | What it is for |
@@ -311,31 +315,31 @@ README.
 | [ndfs-analyzer](src/tools/RetroIO.Tools.NdfsAnalyzer/README.md) | Inspect, verify and repair a Norsk Data NDFS image |
 | [ndfs-password](src/tools/RetroIO.Tools.NdfsPassword/README.md) | Read, set and clear the passwords inside an NDFS image |
 | [tnfs-stress](src/tools/RetroIO.Tools.TnfsStress/README.md) | Load and soak a TNFS server |
+| [xmsg-echo](src/tools/RetroIO.Tools.XmsgEcho/README.md) | The smallest XMSG server and client, plugged into RetroServer's XMSG node over its program port: checks that a node is up and that programs can reach it |
+| [xmsg-sync](src/tools/RetroIO.Tools.XmsgSync/README.md) | Copies files to and from a SINTRAN machine through RetroServer's XMSG node, and sends batch jobs |
 | [retroio-demo](src/tools/RetroIO.Demo/README.md) | A worked example of the library surface |
 
 ---
 
-## How the apps consume it
+## How the apps use it
 
-Nothing references RetroIO by project. The app repos take it as **packages**, which is what keeps
-the library honest: if an app needs a type that is not public, the package is wrong, not the app.
+Nothing references RetroIO by project. The app repos take it as **packages**, which keeps the
+library honest: if an app needs a type that is not public, the package is wrong, not the app.
 
 ```mermaid
 flowchart LR
-    RIO["RetroIO<br/>51 packages"]
+    RIO["RetroIO<br/>64 packages"]
     PACK["src\eng\publish-local.ps1"]
     FEED["../localfeed<br/>0.1.0-local.&lt;stamp&gt;"]
 
-    SRV["RetroServer<br/>daemon + RetroAdmin"]
+    SRV["RetroServer<br/>server + RetroAdmin"]
     CMD["RetroCommander<br/>file manager"]
-    X25["RetroX25<br/>nine X.25 apps"]
-    XMSG["RetroXmsg<br/>hub + runner"]
+    X25["RetroX25<br/>X.25 apps"]
 
     RIO --> PACK --> FEED
     FEED --> SRV
     FEED --> CMD
     FEED --> X25
-    FEED --> XMSG
 
     classDef core fill:#009688,stroke:#00695C,stroke-width:2px,color:#fff
     classDef feed fill:#FFA726,stroke:#F57C00,stroke-width:2px,color:#000
@@ -343,37 +347,32 @@ flowchart LR
 
     class RIO core
     class PACK,FEED feed
-    class SRV,CMD,X25,XMSG app
+    class SRV,CMD,X25 app
 ```
-
-Until the packages are on nuget.org they come from the local feed, so a fresh CI run is red until
-the first publish. That is expected and is not a broken build.
 
 ---
 
 ## How it is tested
 
-Eighteen test projects and one shared-fixture project. Sixteen live beside the package they test, in `src/<Package>/tests/`; the two
-that span packages live in `src/tests/`.
+Thirty test projects and one shared-fixture project. Twenty-seven live beside the package they
+test, in `src/<Package>/tests/`; the two that span packages live in `src/tests/`, and xmsg-sync's
+tests in `src/tools/RetroIO.Tools.XmsgSync.Tests`.
 
 | Project | Covers |
 |---|---|
 | `src/RetroIO.Storage.Local/tests` | The format drivers, against real disk images |
-| `src/RetroIO.Management.Api/tests` and `src/RetroIO.Protocols.DriveWire/tests` | The REST API and the hub; the DriveWire server |
-| `src/RetroIO.Protocols.Xmsg/tests` and twelve more `Xmsg.*` (Api, Api.Node, Chat, Ethernet, Hosting, Hub, Live, Ndfs, Node, Plugins, Programs, Sync) | The XMSG codec, kernel API, chat, Ethernet, hosting, hub, live, NDFS, node, plug-ins, programs, sync |
+| `src/<Package>/tests` for the other packages | That package (Management.Api, DriveWire, Network.*, Sna, Sdlc, Tn3270, Telnet, Storage.Ckd, Zosmf and more) |
+| `src/RetroIO.Protocols.Xmsg*/tests` | The XMSG codec, kernel API, Ethernet, hosting, hub, live, NDFS, node, plug-ins, programs, sync |
 | `src/tests/RetroIO.Protocols.X25.Tests` | The X.25 stack across packages |
 | `src/tests/RetroIO.Tests` | Everything that belongs to no single package |
 | `src/tests/RetroIO.Protocols.Xmsg.TestSupport` | Shared fixtures, not a test project itself |
 
 ### One file, two implementations
 
-`src/tests/x25-vectors/x25-vectors.json` holds the **shared X.25 conformance vectors**. The same file
-is read by this stack *and* by the C emulator in `x25emu` (`tests/unit/test_vectors.c`). A
-disagreement between the two therefore shows up as a failing test on both sides, rather than as a
-mystery on a trunk between them.
-
-That is the most useful thing in the test tree, and the reason to add a vector rather than a
-one-sided unit test whenever the two stacks have to agree about bytes on a wire.
+`src/tests/x25-vectors/x25-vectors.json` holds X.25 conformance vectors shared by this stack and
+the C emulator `x25emu`. When the two have to agree about bytes on a wire, add a vector there
+rather than a test on one side only: a disagreement then fails a test instead of showing up on
+a trunk between them.
 
 ---
 
@@ -389,11 +388,11 @@ system, and **X.25** to reach other sites. A **Commodore 64** used **D64** flopp
 **BBC Micro** used **ADFS** and talked **Econet** on a school network. **TNFS** is the
 modern protocol a retro machine with a network adapter uses to reach files over IP.
 
-All of that hardware still exists and a good deal of it still runs. The formats are
-documented in manuals that are often wrong in detail, and implemented in tools that are
-either lost, platform-specific or wrong in different ways. RetroIO is one implementation of
-each, with the disagreements between the documentation and the real media written down in the
-code as comments, so the next person does not have to rediscover them.
+Much of that hardware still exists and some of it still runs. The formats are described in
+manuals that are often wrong in detail, and handled by tools that are lost, tied to one
+platform, or wrong in other ways. RetroIO has one implementation of each, and where the manual
+and the real media disagree, the code comments say so, so the next person does not have to find
+it out again.
 
 ---
 ## Conventions
