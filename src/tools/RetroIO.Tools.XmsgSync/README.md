@@ -32,7 +32,11 @@ Exit code 0 worked, 1 failed, 2 bad command line or settings file.
 - **sync** watches a folder and copies each new or changed file to the SINTRAN user's directory, one transfer
   at a time. A file must stop changing for 3 s first. What was carried is kept in `xmsg-sync-ledger.state` in
   the state folder, so a restart does not send everything again. A file carried before is REPLACED, anything
-  else is CREATED (the machine's directory is not listed). With `--root` every subfolder is a user name.
+  else is CREATED (the machine's directory is not listed). A failed transfer is tried again on the next pass,
+  except a create refused with SINTRAN error 63 (too many files): that file is not sent again until it
+  changes on this side or the sync restarts, and a line starting `[sync] WARNING:` names the file, the error
+  number and its name, and says it waits for a change. A create refused with 62 (the file is already there)
+  is noted and the file is replaced on the next pass. With `--root` every subfolder is a user name.
   With `--pull-folder`, a file `NAME.req` holding one SINTRAN file name fetches that file as `NAME`; the
   `.req` becomes `.taken`, or `.failed` with the reason in it. Ctrl-C ends it. It also ends, with exit code 1,
   when the connection to the node ends.

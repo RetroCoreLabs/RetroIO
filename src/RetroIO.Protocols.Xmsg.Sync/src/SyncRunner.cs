@@ -60,6 +60,15 @@ namespace RetroIO.Protocols.Xmsg.Sync
         // only the queue knows what is in the queue.
         private readonly HashSet<string> _inFlight;
 
+        // The content each queued push had when the pass queued it, by path, so a refusal can be
+        // tied to the content that was refused. Filled only by the Enqueue that is given hashes.
+        private readonly Dictionary<string, byte[]> _queuedContent;
+
+        // Creates the machine refused for good, by path, with the content that was refused and the
+        // error. Such a file is not offered again until its content changes or the sync restarts
+        // (this table lives only as long as the runner). Ronny, 2026-12-13.
+        private readonly Dictionary<string, WaitingCreate> _waitingForChange;
+
         /// <summary>
         /// Creates a runner.
         /// </summary>
@@ -80,6 +89,8 @@ namespace RetroIO.Protocols.Xmsg.Sync
 
             // Paths are compared the way the file system compares them.
             _inFlight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _queuedContent = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            _waitingForChange = new Dictionary<string, WaitingCreate>(StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -122,6 +133,129 @@ namespace RetroIO.Protocols.Xmsg.Sync
         /// D100: a create of a file that was already there came back with it.
         /// </remarks>
         private const int SintranFileAlreadyExists = 62;
+
+        /// <summary>
+        /// SINTRAN's "Attempt to create too many files" - 63 decimal, 077 octal.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-12 on a private D100 copy: user SYSTEM held its 256 files (USER-STATISTICS:
+        /// MAXIMUM NUMBER OF FILES 256), and every create of a new file was refused with it, about every
+        /// 5 s for 10 minutes. The name is from the SINTRAN III Monitor Calls table of file system errors
+        /// (ND-860228-2).
+        /// </remarks>
+        private const int SintranTooManyFiles = 63;
+
+        /// <summary>
+        /// Gets how many files wait for a change after a create the machine refused for good.
+        /// </summary>
+        public int WaitingForChange
+        {
+            get { return _waitingForChange.Count; }
+        }
+
+        /// <summary>
+        /// Says whether a file waits for a change after a create the machine refused for good, and
+        /// lets it go again when its content is no longer the content that was refused.
+        /// </summary>
+        /// <param name="path">
+        /// The file on this side.
+        /// </param>
+        /// <param name="hash">
+        /// The file's content hash now.
+        /// </param>
+        /// <returns>
+        /// True when the file must not be offered: its content is the one refused.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="path"/> or <paramref name="hash"/> is null.
+        /// </exception>
+        public bool IsWaitingForChange(string path, byte[] hash)
+        {
+            if (path == null) { throw new ArgumentNullException(nameof(path)); }
+            if (hash == null) { throw new ArgumentNullException(nameof(hash)); }
+
+            if (!_waitingForChange.TryGetValue(path, out WaitingCreate? waiting))
+            {
+                return false;
+            }
+
+            if (waiting.Content.AsSpan().SequenceEqual(hash))
+            {
+                return true;
+            }
+
+            _waitingForChange.Remove(path);
+            Log?.Invoke($"[sync] {path} has changed since the machine refused it with SINTRAN error {waiting.Error}; sending it again.");
+            return false;
+        }
+
+        /// <summary>
+        /// Says whether a refused create is refused for good: sending the same file again cannot
+        /// change the answer until something changes.
+        /// </summary>
+        /// <param name="sintranError">
+        /// The SINTRAN error number the machine sent.
+        /// </param>
+        /// <param name="name">
+        /// Receives the error's name for the warning, or an empty string.
+        /// </param>
+        /// <returns>
+        /// True when the refusal is for good.
+        /// </returns>
+        /// <remarks>
+        /// Only 63 is in the set: it is the one refusal measured to repeat on every try (2026-12-12).
+        /// GUESS, NOT VALIDATED, and so NOT in the set: 56 (not directory access), 73 and 75 (rights)
+        /// and 97 (write-protected pack) might repeat the same way, but none has been seen repeating.
+        /// </remarks>
+        private static bool IsRefusedForGood(int sintranError, out string name)
+        {
+            if (sintranError == SintranTooManyFiles)
+            {
+                name = "Attempt to create too many files";
+                return true;
+            }
+
+            name = string.Empty;
+            return false;
+        }
+
+        /// <summary>
+        /// Adds the transferable parts of a plan to the queue, with the content each file has now, so a
+        /// create the machine refuses for good can wait for that content to change.
+        /// </summary>
+        /// <param name="actions">
+        /// The planner's output for one mapping.
+        /// </param>
+        /// <param name="machine">
+        /// The machine the mapping addresses.
+        /// </param>
+        /// <param name="contentByPath">
+        /// The content hash of each local file, by path.
+        /// </param>
+        /// <returns>
+        /// How many actions were queued.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when any argument is null.
+        /// </exception>
+        public int Enqueue(IReadOnlyList<SyncAction> actions, string machine, IReadOnlyDictionary<string, byte[]> contentByPath)
+        {
+            if (contentByPath == null) { throw new ArgumentNullException(nameof(contentByPath)); }
+
+            int added = Enqueue(actions, machine);
+            for (int i = 0; i < actions.Count; i++)
+            {
+                SyncAction action = actions[i];
+                if ((action.Kind == SyncActionKind.Create || action.Kind == SyncActionKind.Overwrite)
+                    && _inFlight.Contains(action.LocalPath)
+                    && contentByPath.TryGetValue(action.LocalPath, out byte[]? hash))
+                {
+                    _queuedContent[action.LocalPath] = hash;
+                }
+            }
+
+            return added;
+        }
 
         /// <summary>
         /// Adds the transferable parts of a plan to the queue.
@@ -258,6 +392,11 @@ namespace RetroIO.Protocols.Xmsg.Sync
         private void Finish(SyncTransferRequest request, SyncTransferResult result)
         {
             _inFlight.Remove(request.LocalPath);
+            byte[]? content;
+            if (_queuedContent.TryGetValue(request.LocalPath, out content))
+            {
+                _queuedContent.Remove(request.LocalPath);
+            }
 
             if (!result.Succeeded)
             {
@@ -286,6 +425,21 @@ namespace RetroIO.Protocols.Xmsg.Sync
 
                 Failed++;
                 Log?.Invoke($"[sync] FAILED {Describe(request)}: {result.Reason}");
+
+                // A create refused for good is not sent again until the file changes on this side or
+                // the sync restarts (Ronny, 2026-12-13). Before, it was sent again every pass for ever:
+                // MEASURED 2026-12-12, 88 tries in 7 minutes. Only when the content that was refused is
+                // known; without it the file is tried again as before.
+                if (request.Kind == SyncActionKind.Create && content != null
+                    && IsRefusedForGood(result.SintranError, out string errorName))
+                {
+                    _waitingForChange[request.LocalPath] = new WaitingCreate(content, result.SintranError);
+                    Log?.Invoke(
+                        $"[sync] WARNING: {request.LocalPath} ({request.FileSpec} on {request.Machine}) was refused"
+                        + $" with SINTRAN error {result.SintranError} ({errorName}); it is not sent again"
+                        + " until the file changes on this side or the sync restarts.");
+                }
+
                 return;
             }
 
@@ -317,6 +471,22 @@ namespace RetroIO.Protocols.Xmsg.Sync
 
             string verb = request.Kind == SyncActionKind.Create ? "create" : "overwrite";
             return $"{verb} {request.FileSpec} on {request.Machine} <- {request.LocalPath}";
+        }
+
+        /// <summary>
+        /// A create the machine refused for good: the content refused and the error.
+        /// </summary>
+        private sealed class WaitingCreate
+        {
+            public WaitingCreate(byte[] content, int error)
+            {
+                Content = content;
+                Error = error;
+            }
+
+            public byte[] Content { get; }
+
+            public int Error { get; }
         }
     }
 }

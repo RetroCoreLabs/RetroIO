@@ -126,16 +126,35 @@ namespace RetroIO.Protocols.Xmsg.Sync
             // folder, so the daemon reported "1 file(s) still being written" for ever about a file
             // it had already carried. MEASURED 2026-08-11.
             List<LocalFileState> ready = new List<LocalFileState>(observed.Count);
+            Dictionary<string, byte[]> contentByPath = new Dictionary<string, byte[]>(observed.Count, StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < observed.Count; i++)
             {
                 LocalFileState state = observed[i];
-                if (!_settle.IsStillBeingWritten(state.Path))
+                if (_settle.IsStillBeingWritten(state.Path))
                 {
-                    ready.Add(state);
+                    continue;
+                }
+
+                // A create the machine refused for good waits until the file changes here or the
+                // sync restarts (Ronny, 2026-12-13); the runner said so in a warning when it happened.
+                if (runner.IsWaitingForChange(state.Path, state.Hash))
+                {
+                    continue;
+                }
+
+                ready.Add(state);
+                contentByPath[state.Path] = state.Hash;
+            }
+
+            int held = 0;
+            for (int i = 0; i < observed.Count; i++)
+            {
+                if (_settle.IsStillBeingWritten(observed[i].Path))
+                {
+                    held++;
                 }
             }
 
-            int held = observed.Count - ready.Count;
             if (held > 0)
             {
                 Log?.Invoke($"[sync] {held} file(s) still being written; they wait for the next pass");
@@ -150,7 +169,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
             }
 
             IReadOnlyList<SyncAction> actions = _planner.Plan(mapping, ready.ToArray(), remoteArray);
-            return runner.Enqueue(actions, mapping.Machine);
+            return runner.Enqueue(actions, mapping.Machine, contentByPath);
         }
 
     }
