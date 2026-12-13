@@ -116,5 +116,46 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
             Assert.Equal((ushort)(firstReply + 1), b[1].Header!.Flags1);
             Assert.Equal((ushort)0x012C, b[0].Header!.Flags1);
         }
+
+        /// <summary>
+        /// After an answered reachability request (19h then our 13h) the count is zeroed both ways, so
+        /// the peer's next request at 0000 is a NEW request, answered at the new count 0000 - not a
+        /// repeat of an earlier request that also had 0000.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED on lane 2 (SINTRAN III VSX/500 L), nd-lang
+        /// docs/measurements/xmsg-innak-lane2-2026-12-12.md section 2: after every answered 19h lane 2
+        /// took the peer's next letter at 0000 and sent its own answer at 0000.
+        /// </remarks>
+        [Fact]
+        public void After_an_answered_19h_a_request_at_0000_is_new_and_answered_at_0000()
+        {
+            XmsgNode node = new XmsgNode(nodeNumber: 100, ackCounter: 0x00);
+            node.RoutingTable = D100Routes();
+            node.ServerHost = new XmsgServerHost(100);
+
+            byte[] request = Convert.FromHexString(CapturedRequest);
+            XmsgFrame atFive = XmsgFrame.Parse(request);
+            atFive.Header!.Flags1 = 0x0005;
+            XmsgFrame atZero = XmsgFrame.Parse(request);
+            atZero.Header!.Flags1 = 0x0000;
+
+            IReadOnlyList<XmsgFrame> a = node.HandleFrames(atFive);
+            IReadOnlyList<XmsgFrame> b = node.HandleFrames(atZero);
+            Assert.Equal((ushort)0x0000, a[1].Header!.Flags1);
+            Assert.Equal((ushort)0x0001, b[1].Header!.Flags1);
+
+            // The peer's 19h FFFF, answered by our 13h: the exchange is complete.
+            XmsgFrame reach = XmsgFrame.Parse(Convert.FromHexString("2113001900640066FFFF0001DE08"));
+            XmsgFrame? answer = node.HandleFrame(reach);
+            Assert.Equal(SintranPacketSubtype.ReachabilityReply, answer!.Header.Subtype);
+
+            XmsgFrame again = XmsgFrame.Parse(request);
+            again.Header!.Flags1 = 0x0000;
+            IReadOnlyList<XmsgFrame> c = node.HandleFrames(again);
+
+            Assert.Equal(SintranPacketSubtype.Ack, c[0].Header!.Subtype);
+            Assert.Equal((ushort)0x0000, c[1].Header!.Flags1);
+        }
     }
 }

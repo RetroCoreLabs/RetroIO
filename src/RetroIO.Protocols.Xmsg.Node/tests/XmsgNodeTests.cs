@@ -42,6 +42,26 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
+        /// The 13h carries the Flags 1 of the 19h it answers. MEASURED on lane 2, nd-lang
+        /// docs/measurements/xmsg-innak-lane2-2026-12-12.md section 1, boot E: a 19h with Flags 1
+        /// 0003 from system 901 got a 13h with Flags 1 0003; both frames below are the bytes of that
+        /// run without the LAPB address and control bytes.
+        /// </summary>
+        [Fact]
+        public void ReachabilityReply_CarriesTheRequestsFlags1()
+        {
+            byte[] requestBytes = LiveTestHex.Parse("21 13 00 19 00 64 03 85 00 03 00 01 DA E6");
+            byte[] expectedReply = LiveTestHex.Parse("21 13 00 13 03 85 00 64 00 03 00 01 DA EC");
+
+            XmsgNode node = new XmsgNode(nodeNumber: 100, ackCounter: 0x00);
+
+            XmsgFrame? reply = node.HandleFrame(XmsgFrame.Parse(requestBytes));
+
+            Assert.NotNull(reply);
+            Assert.Equal(expectedReply, reply!.ToArray());
+        }
+
+        /// <summary>
         /// A data frame in the 102 -> 103 direction must yield the exact captured secure
         /// ACK (103 -> 102) echoing Flags 1 and carrying the receiver's counter byte.
         /// </summary>

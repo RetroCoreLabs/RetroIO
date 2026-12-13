@@ -24,7 +24,7 @@ namespace RetroIO.Protocols.Xmsg.Node
     /// <remarks>
     /// <para><b>Provenance</b></para>
     /// The reachability handshake (request subtype <c>0x19</c> answered by reply subtype
-    /// <c>0x13</c> with swapped Dest/Src, <c>Flags1 = 0xFFFF</c>, <c>Flags2 = 0x0001</c>)
+    /// <c>0x13</c> with swapped Dest/Src, <c>Flags1</c> copied from the request (0xFFFF in the captures), <c>Flags2 = 0x0001</c>)
     /// and the ACK mechanics (subtype <c>0x03</c>, <c>Flags1</c> echoes the data frame's
     /// datagram sequence, <c>Flags2 = 0x0001</c>) are VERIFIED against captures
     /// (XMSG-PROTOCOL.md sections 5.1 and 6). The reachability-reply command byte
@@ -648,6 +648,25 @@ namespace RetroIO.Protocols.Xmsg.Node
         }
 
         /// <summary>
+        /// Forgets the remembered XROUT answers to one peer, after a completed reachability exchange
+        /// with it zeroed the count both ways: a request it sends after that is a new request even
+        /// when its Flags 1 matches one remembered from before.
+        /// </summary>
+        /// <param name="peer">
+        /// The peer whose remembered answers are dropped.
+        /// </param>
+        private void ForgetXroutAnswers(ushort peer)
+        {
+            for (int i = 0; i < _xroutAnswers.Length; i++)
+            {
+                if (_xroutAnswers[i].InUse && _xroutAnswers[i].Peer == peer)
+                {
+                    _xroutAnswers[i].InUse = false;
+                }
+            }
+        }
+
+        /// <summary>
         /// Picks the Flags 1 for an XROUT answer this node builds itself: the number the first answer
         /// went out on when the request is a repeat, otherwise this node's own next number.
         /// </summary>
@@ -822,6 +841,10 @@ namespace RetroIO.Protocols.Xmsg.Node
                     // link restart, where 100 continues its sequence and sends no reachability.
                     TadResponder?.ResetSequence(incoming.Header.SourceNode);
                     ServerHost?.ResetSequence(incoming.Header.SourceNode);
+
+                    // The count is zeroed BOTH ways: the peer's next request at 0000 is new, not a
+                    // repeat of an older one at 0000 (lane 2, xmsg-innak-lane2-2026-12-12 section 2).
+                    ForgetXroutAnswers(incoming.Header.SourceNode);
                     return BuildReachabilityReply(incoming);
 
                 case SintranPacketSubtype.Data:
@@ -838,7 +861,12 @@ namespace RetroIO.Protocols.Xmsg.Node
                     // The answer to our restart announcement, if one is waiting: the exchange is
                     // complete and both sides count from 0 (XmsgServerHost.ExpectReachabilityAnswer).
                     // A 13h nobody waits for changes nothing. Terminal either way.
-                    ServerHost?.OnReachabilityReply(incoming.Header.SourceNode);
+                    if (ServerHost != null && ServerHost.OnReachabilityReply(incoming.Header.SourceNode))
+                    {
+                        // Completed exchange: zeroed both ways, as for the peer's own 19h above.
+                        ForgetXroutAnswers(incoming.Header.SourceNode);
+                    }
+
                     return null;
 
                 case SintranPacketSubtype.InitializationNak:
@@ -861,7 +889,7 @@ namespace RetroIO.Protocols.Xmsg.Node
         /// routing-counter byte drives the reply counter.
         /// </param>
         /// <returns>
-        /// The reply frame with Dest/Src swapped, <c>Flags1 = 0xFFFF</c>,
+        /// The reply frame with Dest/Src swapped, <c>Flags1</c> copied from the request,
         /// <c>Flags2 = 0x0001</c> and the reachability-reply command trailing byte.
         /// </returns>
         private XmsgFrame BuildReachabilityReply(XmsgFrame requestFrame)
@@ -876,7 +904,10 @@ namespace RetroIO.Protocols.Xmsg.Node
             reply.Header.Subtype = SintranPacketSubtype.ReachabilityReply;   // 0x13
             reply.Header.DestinationNode = request.SourceNode;               // swap direction
             reply.Header.SourceNode = request.DestinationNode;
-            reply.Header.Flags1 = 0xFFFF;                                    // broadcast marker
+            // The 13h carries the Flags 1 of the 19h it answers. MEASURED on lane 2 (nd-lang
+            // xmsg-innak-lane2-2026-12-12 section 1): a 19h at 0003 got a 13h at 0003. This used
+            // to be a fixed 0xFFFF, which only matched because every 19h seen before was FFFF.
+            reply.Header.Flags1 = request.Flags1;
             reply.Header.Flags2 = 0x0001;
             // DERIVED 2026-08-04, and it explains the old rule. Offsets 12-13 are header word 6,
             // the ones-complement checksum over words 0-5, so the reply carries no trailing byte at
