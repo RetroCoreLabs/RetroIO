@@ -449,7 +449,19 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
                     _lines.Add(DateTime.Now.ToString("HH:mm:ss.fff") + " [test] closing the file source; the lines below are our close");
                 }
 
+                // RETROIO_D100_CLOSE_VARIANT changes what reaches D100 at this close, for the
+                // error 27 measurement (BUGS.md): the DISC held back, or the TCP line kept open.
+                LiveD100CloseVariant variant = LiveD100Close.FromEnvironment();
+                Action<string> note = line => { lock (_lines) { _lines.Add(DateTime.Now.ToString("HH:mm:ss.fff") + " " + line); } };
+                IDisposable? keptLine = LiveD100Close.Prepare(variant, source, note);
                 open.Dispose();
+                if (keptLine != null)
+                {
+                    note("[test] close variant " + variant + ": TCP line kept open " + LiveD100Close.KeepLineFor.TotalSeconds + " s after the close");
+                    System.Threading.Thread.Sleep(LiveD100Close.KeepLineFor);
+                    keptLine.Dispose();
+                    note("[test] close variant " + variant + ": TCP line closed now");
+                }
             }
 
             string all = Snapshot();
@@ -577,6 +589,24 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// </returns>
         private static RetroIO.Protocols.Xmsg.Live.LapbLayer? FindLapbLayer(object? root)
         {
+            return FindObject(root, o => o is RetroIO.Protocols.Xmsg.Live.LapbLayer) as RetroIO.Protocols.Xmsg.Live.LapbLayer;
+        }
+
+        /// <summary>
+        /// Finds the first object under a file source that <paramref name="match"/> accepts, by
+        /// walking its fields breadth first.
+        /// </summary>
+        /// <param name="root">
+        /// The file source, or null.
+        /// </param>
+        /// <param name="match">
+        /// Says whether an object is the one wanted.
+        /// </param>
+        /// <returns>
+        /// The first object found, or null.
+        /// </returns>
+        internal static object? FindObject(object? root, Func<object, bool> match)
+        {
             if (root == null)
             {
                 return null;
@@ -589,9 +619,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             while (todo.Count > 0 && seen.Count < 20000)
             {
                 object current = todo.Dequeue();
-                if (current is RetroIO.Protocols.Xmsg.Live.LapbLayer found)
+                if (match(current))
                 {
-                    return found;
+                    return current;
                 }
 
                 if (current is System.Collections.IEnumerable items && current is not string)
