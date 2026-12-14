@@ -2,6 +2,13 @@
 
 Next: on a private D100 copy, catch XMSG error 27 at 141203 again and read the HDLC card's receive list (Phase 3); Phase 1 waits for the layout move or NAT resend test to fail again.
 
+## Done since the last update (2026-12-12 to 2026-12-14)
+
+- [x] Write-protected pack: a create through D100's `*FA-SERVER` is refused with 97, measured on a D100 copy (543dab0d).
+- [x] SYSTEM's rights on SINTRAN measured (73 on a read, 75 on a replace) and built for the COSMOS file server only (2bcddf5b, 76c547d9).
+- [x] Remote batch through xmsg-sync passes on a D100 copy (79b688de).
+- [x] Sync: a create refused with 63 (too many files) is retried 3 times at 5, 10 and 20 s, then a `[sync] WARNING:` line on xmsg-sync's console, then it waits for the file to change (e210ae4d, 09541c8a). Run on a D100 copy 2026-12-14 with a user holding its 256 files: 4 tries refused with 63, the warning after 45.9 s (`SyncToAFullUser_RetriesThenWarns_OnD100`, 19b1af68).
+
 The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
@@ -21,14 +28,21 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
 1. **Phase 1: keep main green.** The tests that fail now and then, fixed at the cause (rows in
    BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder` and
    the NAT resend test.
-2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the write-protect
-   refusal code; the answer a real file server sends when all its
-   conversation slots are in use (BUGS.md).
+2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the answer a real
+   file server sends when all its conversation slots are in use (BUGS.md).
 3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
    the HDLC card's receive list and the last ZLKIL entry in the CPU trace ring. The early end of a
    COSMOS listing (status 002C) is on watch: not seen in 56 rounds since the port-block fix; if it
    comes back, find which of the routines 4741, 5744, 21352 made the stray release (BUGS.md row).
    A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
+   New, 2026-12-14:
+   - [ ] Sync: only 63 counts as refused for good. 73, 75 and 97 are measured as refusals but not
+     whether they repeat on every try; measure each on a copy with a sync left running, then decide
+     whether they join 63 (BUGS.md sync row).
+   - [ ] Error 27: what starts the link kill is still not known. A background search of the code
+     on 2026-12-14 came back with no report; it needs doing again, from the BUGS.md row.
+   - Note for live runs: SYSTEM on a fresh copy is NOT full (the 2026-12-14 copy took the create),
+     so the too-many-files test needs a user filled to 256 files; the steps are in the test's comment.
    Runs go on a PRIVATE copy of D100, never the real one: how to make a copy and the port block
    are in `D100-QUEUE.md` beside the repositories; point the tests at it with
    `RETROIO_D100_HDLC_PORT`.
@@ -99,7 +113,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      (`FaPackSet`), `Packs[]` settings (folder, image, archive MD5, read-only, name override,
      security), the NDFS driver in the servers, `.img.gz` cache, the archive client, passwords on a
      secure pack.
-     Waiting on a machine: the write-protect refusal code (BUGS.md, general refusal until measured).
    - Management endpoints for all of it live in RetroIO (Management.Api controllers,
      Management.Contracts, Management.Client), never in RetroServer, which builds the admin UI and
      docs on top: packs (list, add, remove, rename, read-only or
