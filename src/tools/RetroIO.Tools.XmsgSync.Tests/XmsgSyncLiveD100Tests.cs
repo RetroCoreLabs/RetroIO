@@ -307,6 +307,113 @@ namespace RetroIO.Tools.XmsgSync.Tests
         }
 
         /// <summary>
+        /// A sync of a new file to a SINTRAN user who already holds as many files as allowed is refused with SINTRAN
+        /// error 63, tried 3 more times after 5, 10 and 20 s, and then the "[sync] WARNING:" line comes out on the
+        /// program's console.
+        /// </summary>
+        /// <remarks>
+        /// The user is <c>RETROIO_D100_FULL_USER</c>, or SYSTEM when it is not set. It must already hold its 256
+        /// files. SYSTEM did on the copy of 2026-12-12 but NOT on the copy of 2026-12-14, which accepted the create.
+        /// The run of 2026-12-14 that passed used a user made on the copy for it, logged in as that user (SYSTEM is
+        /// refused with NOT DIRECTORY ACCESS when it creates in another user's directory): CREATE-USER FULLU, 40 pages
+        /// moved from SYSTEM with TAKE-USER-SPACE and GIVE-USER-SPACE, then CREATE-FILE F0:DATA,0 up to F255; the
+        /// 257th create at the terminal answered ATTEMPT TO CREATE TOO MANY FILES. Measured result: each of the 4
+        /// tries refused with 63, the retry lines at 5, 10 and 20 s, the warning after 45.9 s. The test stops the
+        /// sync as soon as the warning is out, or after five minutes, and checks at least 35 s passed (5 + 10 + 20).
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [LiveD100Fact]
+        public async Task SyncToAFullUser_RetriesThenWarns_OnD100()
+        {
+            string? fullUser = Environment.GetEnvironmentVariable("RETROIO_D100_FULL_USER");
+            string user = string.IsNullOrEmpty(fullUser) ? "SYSTEM" : fullUser;
+            string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(root, "out");
+            string state = Path.Combine(root, "state");
+            Directory.CreateDirectory(folder);
+            int programPort = FreePort();
+            XmsgNodeService service = new XmsgNodeService(
+                new XmsgNodeServiceOptions
+                {
+                    SystemNumber = 19999,
+                    PeerSystemNumber = 100,
+                    EthernetEnabled = false,
+                    HdlcTcpEnabled = true,
+                    HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
+                    HdlcHost = "127.0.0.1",
+                    HdlcPort = D100Port,
+                    PluginPort = programPort,
+                    FrameLogEnabled = true,
+                    FrameLogPath = Path.Combine(root, "frames.log"),
+                    StateDirectory = Path.Combine(root, "node"),
+                },
+                null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+
+                // A name the user surely does not have yet, so the only reason to refuse it is the file count.
+                string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                File.WriteAllText(Path.Combine(folder, "SF" + stamp + ".TXT"), "NO ROOM FOR ME\r");
+
+                CommandLine command;
+                string error;
+                Assert.True(CommandLine.TryParse(new string[] { "sync", "--folder", folder, "--state", state }, out command, out error), error);
+                SyncSettings settings = new SyncSettings
+                {
+                    Server = "http://127.0.0.1:" + programPort,
+                    Machine = "D100",
+                    SintranUser = user,
+                    TimeoutSeconds = 120,
+                };
+                command.ApplyTo(settings);
+
+                using CancellationTokenSource stop = new CancellationTokenSource();
+                StringWriter output = new StringWriter();
+                TextWriter safe = TextWriter.Synchronized(output);
+                System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+                Task<int> sync = Task.Run(() => Commands.RunAsync(command, settings, safe, stop.Token));
+                while (waited.Elapsed < TimeSpan.FromMinutes(5) && !sync.IsCompleted)
+                {
+                    // The synchronized writer locks on itself for every write, so the text is read under that lock.
+                    string soFar;
+                    lock (safe)
+                    {
+                        soFar = output.ToString();
+                    }
+
+                    if (soFar.IndexOf("[sync] WARNING:", StringComparison.Ordinal) >= 0)
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(200);
+                }
+
+                TimeSpan took = waited.Elapsed;
+                stop.Cancel();
+                await sync;
+                string said = output.ToString();
+                _output.WriteLine(said);
+                _output.WriteLine("warning after " + took.TotalSeconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                Assert.Contains("SINTRAN error 63", said, StringComparison.Ordinal);
+                Assert.Contains("retry 1 of 3 in 5 s", said, StringComparison.Ordinal);
+                Assert.Contains("retry 2 of 3 in 10 s", said, StringComparison.Ordinal);
+                Assert.Contains("retry 3 of 3 in 20 s", said, StringComparison.Ordinal);
+                Assert.Contains("[sync] WARNING: ", said, StringComparison.Ordinal);
+                Assert.True(took >= TimeSpan.FromSeconds(35), "the warning came after " + took + ", before the 5 + 10 + 20 s of waiting");
+            }
+            finally
+            {
+                await service.StopAsync(CancellationToken.None);
+                service.Dispose();
+                _output.WriteLine("frame log and node state kept in " + root);
+            }
+        }
+
+        /// <summary>
         /// A create on a write-protected pack, through D100's <c>*FA-SERVER</c>, is refused with SINTRAN error
         /// <see cref="WriteProtectedRefusal"/>.
         /// </summary>
