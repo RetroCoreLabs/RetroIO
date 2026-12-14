@@ -33,9 +33,13 @@ Exit code 0 worked, 1 failed, 2 bad command line or settings file.
   at a time. A file must stop changing for 3 s first. What was carried is kept in `xmsg-sync-ledger.state` in
   the state folder, so a restart does not send everything again. A file carried before is REPLACED, anything
   else is CREATED (the machine's directory is not listed). A failed transfer is tried again on the next pass,
-  except a create refused with SINTRAN error 63 (too many files): that file is not sent again until it
-  changes on this side or the sync restarts, and a line starting `[sync] WARNING:` names the file, the error
-  number and its name, and says it waits for a change. A create refused with 62 (the file is already there)
+  except a create refused with SINTRAN error 63 (too many files): that create is tried 3 more times, 5 s,
+  then 10 s, then 20 s after each refusal, and each retry writes a line such as `[sync] ... refused with
+  SINTRAN error 63 (...); retry 1 of 3 in 5 s.` When the third retry is refused too, a line starting
+  `[sync] WARNING:` names the file, the error number and its name, and says it waits for a change; the file
+  is then not sent again until it changes on this side or the sync restarts. These lines go to the
+  program's console with all its other lines (there are no log levels; the warning is marked by the word
+  WARNING). A create refused with 62 (the file is already there)
   is noted and the file is replaced on the next pass. With `--root` every subfolder is a user name.
   With `--pull-folder`, a file `NAME.req` holding one SINTRAN file name fetches that file as `NAME`; the
   `.req` becomes `.taken`, or `.failed` with the reason in it. Ctrl-C ends it. It also ends, with exit code 1,

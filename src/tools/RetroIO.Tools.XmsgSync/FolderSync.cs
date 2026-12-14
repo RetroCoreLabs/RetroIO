@@ -45,7 +45,7 @@ namespace RetroIO.Tools.XmsgSync
         private readonly List<SyncFolderMapping> _mappings;
         private readonly SyncPass _pass;
         private readonly SyncRunner _runner;
-        private readonly ProgramSyncAgent _agent;
+        private readonly ISyncTransferAgent _agent;
         private readonly SyncLedger _ledger;
         private readonly string _ledgerPath;
         private readonly string _machine;
@@ -91,7 +91,7 @@ namespace RetroIO.Tools.XmsgSync
             string folder,
             string machine,
             string user,
-            ProgramSyncAgent agent,
+            ISyncTransferAgent agent,
             TimeSpan quietPeriod,
             TimeSpan scanEvery,
             string? pullFolder,
@@ -233,7 +233,7 @@ namespace RetroIO.Tools.XmsgSync
             int ledgerBefore = _ledger.Revision;
             try
             {
-                _runner.Pump();
+                _runner.Pump(nowUtc);
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {

@@ -230,17 +230,20 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         }
 
         /// <summary>
-        /// A create the machine refuses with 63, too many files, is not sent again until the file
-        /// changes on the PC side; a warning says which file, which error, and that it waits for a
-        /// change. Once the file changes it is sent again.
+        /// A create the machine refuses with 63, too many files, is tried 3 more times, 5 s, 10 s and
+        /// 20 s apart, each retry saying which try it is and the wait; only after the third retry is
+        /// refused does a warning say which file, which error, and that it waits for a change. It is
+        /// then not sent again until the file changes on the PC side, and once it changes it is sent.
         /// </summary>
         /// <remarks>
         /// MEASURED 2026-12-12 on a D100 copy (BUGS row "a create the machine refuses for good"): user
         /// SYSTEM held its 256 files, the create was refused with 63, and the sync sent it again about
-        /// every 5 s for ever. Ronny decided 2026-12-13: wait for a change, and write a warning.
+        /// every 5 s for ever. Ronny decided 2026-12-13: wait for a change, and write a warning; and
+        /// 2026-12-14: three retries with a growing wait first. The time is the one passed to Pump, so
+        /// the test moves the clock and never sleeps.
         /// </remarks>
         [Fact]
-        public void ACreateRefusedWithTooManyFiles_WaitsForTheFileToChange_AndSaysSo()
+        public void ACreateRefusedWithTooManyFiles_IsRetriedThreeTimes_ThenWaitsForTheFileToChange_AndSaysSo()
         {
             SyncLedger ledger = new SyncLedger();
             RefusingAgent agent = new RefusingAgent(63);
@@ -258,41 +261,70 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
             files.Add(new LocalFileState(path, new byte[] { 6 }));
             Dictionary<string, FileSizeAndTime> none = new Dictionary<string, FileSizeAndTime>();
 
-            Assert.Equal(1, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, 0));
-            runner.Pump();
-            runner.Pump();
+            DateTime t = new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(1, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
+            runner.Pump(t);
+            runner.Pump(t);
             Assert.Equal(1, agent.Begun);
+            Assert.Equal(-1, IndexOf(lines, "WARNING"));
 
-            string? warning = null;
-            for (int i = 0; i < lines.Count; i++)
+            int[] waits = new int[] { 5, 10, 20 };
+            for (int retry = 0; retry < waits.Length; retry++)
             {
-                if (lines[i].Contains("WARNING", StringComparison.Ordinal))
-                {
-                    warning = lines[i];
-                }
+                Assert.True(IndexOf(lines, $"retry {retry + 1} of 3 in {waits[retry]} s") >= 0, string.Join("\n", lines));
+
+                // A pass during the wait does not queue it a second time.
+                Assert.Equal(0, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
+
+                // One second short of the wait: not sent.
+                runner.Pump(t.AddSeconds(waits[retry] - 1));
+                Assert.Equal(retry + 1, agent.Begun);
+
+                // The wait is over: sent, and refused again.
+                t = t.AddSeconds(waits[retry]);
+                runner.Pump(t);
+                runner.Pump(t);
+                runner.Pump(t);
+                Assert.Equal(retry + 2, agent.Begun);
             }
 
-            Assert.NotNull(warning);
+            int warningAt = IndexOf(lines, "WARNING");
+            Assert.True(warningAt >= 0, string.Join("\n", lines));
+            string warning = lines[warningAt];
             Assert.Contains(path, warning, StringComparison.Ordinal);
             Assert.Contains("63", warning, StringComparison.Ordinal);
             Assert.Contains("Attempt to create too many files", warning, StringComparison.Ordinal);
             Assert.Contains("until the file changes", warning, StringComparison.Ordinal);
 
-            // The same content, pass after pass: not sent again.
+            // The same content, pass after pass and long after: not sent again.
             for (int pass2 = 0; pass2 < 3; pass2++)
             {
-                Assert.Equal(0, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, 0));
-                runner.Pump();
-                runner.Pump();
+                t = t.AddMinutes(10);
+                Assert.Equal(0, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
+                runner.Pump(t);
+                runner.Pump(t);
             }
 
-            Assert.Equal(1, agent.Begun);
+            Assert.Equal(4, agent.Begun);
 
             // The file changes on the PC side: it is sent again.
             files[0] = new LocalFileState(path, new byte[] { 7 });
-            Assert.Equal(1, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, 0));
-            runner.Pump();
-            Assert.Equal(2, agent.Begun);
+            Assert.Equal(1, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
+            runner.Pump(t);
+            Assert.Equal(5, agent.Begun);
+        }
+
+        private static int IndexOf(List<string> lines, string text)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].Contains(text, StringComparison.Ordinal))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>

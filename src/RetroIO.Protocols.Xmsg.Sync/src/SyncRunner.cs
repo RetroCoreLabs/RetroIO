@@ -39,7 +39,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
     /// </para>
     /// <para><b>Nothing here blocks</b></para>
     /// <para>
-    /// <see cref="Pump"/> is called from the node's loop tick, which also serves the file server
+    /// <see cref="Pump(DateTime)"/> is called from the node's loop tick, which also serves the file server
     /// answering the machine at the other end. Waiting here would stop answering it, and a peer
     /// that is not answered times out the conversation.
     /// </para>
@@ -69,6 +69,27 @@ namespace RetroIO.Protocols.Xmsg.Sync
         // (this table lives only as long as the runner). Ronny, 2026-12-13.
         private readonly Dictionary<string, WaitingCreate> _waitingForChange;
 
+        // Creates the machine refused for good that are waiting out a back-off before the next try.
+        // Ronny, 2026-12-14: three more tries, 5 s, 10 s and 20 s apart, before the file waits for a
+        // change. The path stays in _inFlight meanwhile, so a pass does not queue it a second time.
+        private readonly List<RetryWait> _retryWaits;
+
+        // How many of the three retries each refused path has used so far.
+        private readonly Dictionary<string, int> _retriesUsed;
+
+        /// <summary>
+        /// The waits before the first, second and third retry of a create the machine refused for good.
+        /// </summary>
+        /// <remarks>
+        /// Chosen 2026-12-14 on Ronny's decision (three retries, a simple growing wait): 5 s, 10 s, 20 s.
+        /// </remarks>
+        private static readonly TimeSpan[] RetryBackOff = new TimeSpan[]
+        {
+            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromSeconds(20),
+        };
+
         /// <summary>
         /// Creates a runner.
         /// </summary>
@@ -91,6 +112,16 @@ namespace RetroIO.Protocols.Xmsg.Sync
             _inFlight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _queuedContent = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             _waitingForChange = new Dictionary<string, WaitingCreate>(StringComparer.OrdinalIgnoreCase);
+            _retryWaits = new List<RetryWait>();
+            _retriesUsed = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Gets how many refused creates wait out a back-off before their next try.
+        /// </summary>
+        public int WaitingToRetry
+        {
+            get { return _retryWaits.Count; }
         }
 
         /// <summary>
@@ -346,6 +377,30 @@ namespace RetroIO.Protocols.Xmsg.Sync
         /// </remarks>
         public void Pump()
         {
+            Pump(DateTime.UtcNow);
+        }
+
+        /// <summary>
+        /// Moves the queue along by one step at the given time. Call once per loop tick.
+        /// </summary>
+        /// <param name="nowUtc">
+        /// The time now. A refused create waiting out its back-off goes back in the queue once this
+        /// reaches its retry time.
+        /// </param>
+        public void Pump(DateTime nowUtc)
+        {
+            // Retries whose back-off is over go back in the queue. Backwards, so removing is safe.
+            for (int i = _retryWaits.Count - 1; i >= 0; i--)
+            {
+                RetryWait wait = _retryWaits[i];
+                if (nowUtc >= wait.DueUtc)
+                {
+                    _retryWaits.RemoveAt(i);
+                    _queuedContent[wait.Request.LocalPath] = wait.Content;
+                    _queue.Enqueue(wait.Request);
+                }
+            }
+
             // Something running: the only question is whether it is over.
             if (_running != null)
             {
@@ -355,7 +410,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
                     return;
                 }
 
-                Finish(_running, result);
+                Finish(_running, result, nowUtc);
                 _running = null;
                 return;
             }
@@ -389,7 +444,10 @@ namespace RetroIO.Protocols.Xmsg.Sync
         /// <param name="result">
         /// How it ended.
         /// </param>
-        private void Finish(SyncTransferRequest request, SyncTransferResult result)
+        /// <param name="nowUtc">
+        /// The time now, from which a retry's back-off is counted.
+        /// </param>
+        private void Finish(SyncTransferRequest request, SyncTransferResult result, DateTime nowUtc)
         {
             _inFlight.Remove(request.LocalPath);
             byte[]? content;
@@ -397,6 +455,15 @@ namespace RetroIO.Protocols.Xmsg.Sync
             {
                 _queuedContent.Remove(request.LocalPath);
             }
+
+            // The retry count belongs to one run of refusals; any other outcome ends that run.
+            int retriesUsed;
+            if (!_retriesUsed.TryGetValue(request.LocalPath, out retriesUsed))
+            {
+                retriesUsed = 0;
+            }
+
+            _retriesUsed.Remove(request.LocalPath);
 
             if (!result.Succeeded)
             {
@@ -433,10 +500,27 @@ namespace RetroIO.Protocols.Xmsg.Sync
                 if (request.Kind == SyncActionKind.Create && content != null
                     && IsRefusedForGood(result.SintranError, out string errorName))
                 {
+                    // First three more tries, 5 s, 10 s and 20 s apart (Ronny, 2026-12-14): the machine
+                    // may have made room meanwhile. The path stays in flight so no pass queues it too.
+                    if (retriesUsed < RetryBackOff.Length)
+                    {
+                        TimeSpan wait = RetryBackOff[retriesUsed];
+                        retriesUsed++;
+                        _retriesUsed[request.LocalPath] = retriesUsed;
+                        _inFlight.Add(request.LocalPath);
+                        _retryWaits.Add(new RetryWait(request, content, nowUtc + wait));
+                        Log?.Invoke(
+                            $"[sync] {request.LocalPath} was refused with SINTRAN error {result.SintranError}"
+                            + $" ({errorName}); retry {retriesUsed} of {RetryBackOff.Length} in"
+                            + $" {wait.TotalSeconds:F0} s.");
+                        return;
+                    }
+
                     _waitingForChange[request.LocalPath] = new WaitingCreate(content, result.SintranError);
                     Log?.Invoke(
                         $"[sync] WARNING: {request.LocalPath} ({request.FileSpec} on {request.Machine}) was refused"
-                        + $" with SINTRAN error {result.SintranError} ({errorName}); it is not sent again"
+                        + $" with SINTRAN error {result.SintranError} ({errorName}) on the first try and on"
+                        + $" {RetryBackOff.Length} retries; it is not sent again"
                         + " until the file changes on this side or the sync restarts.");
                 }
 
@@ -487,6 +571,25 @@ namespace RetroIO.Protocols.Xmsg.Sync
             public byte[] Content { get; }
 
             public int Error { get; }
+        }
+
+        /// <summary>
+        /// A refused create waiting out its back-off: the request, its content and when to try again.
+        /// </summary>
+        private sealed class RetryWait
+        {
+            public RetryWait(SyncTransferRequest request, byte[] content, DateTime dueUtc)
+            {
+                Request = request;
+                Content = content;
+                DueUtc = dueUtc;
+            }
+
+            public SyncTransferRequest Request { get; }
+
+            public byte[] Content { get; }
+
+            public DateTime DueUtc { get; }
         }
     }
 }

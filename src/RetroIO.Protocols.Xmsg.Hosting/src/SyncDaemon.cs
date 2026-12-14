@@ -298,7 +298,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
 
             try
             {
-                _runner.Pump();
+                _runner.Pump(now);
                 _agent.Pump();
             }
             catch (Exception ex)
