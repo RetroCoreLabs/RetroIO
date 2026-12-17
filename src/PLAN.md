@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: on a private D100 copy, catch XMSG error 27 at 141203 again and read the HDLC card's receive list (Phase 3); Phase 1 waits for the layout move or NAT resend test to fail again.
+Next: on a private D100 copy, catch XMSG error 27 at 141203 again and read the HDLC card's receive list (Phase 3); Phase 1 waits for the NAT resend test to fail again.
 
 ## Done since the last update (2026-12-12 to 2026-12-14)
 
@@ -25,9 +25,8 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
 
 ## Order of work
 
-1. **Phase 1: keep main green.** The tests that fail now and then, fixed at the cause (rows in
-   BUGS.md): the storage layout move test `Apply_MakesTheMoves_AndLeavesTheSharedUserFolder` and
-   the NAT resend test.
+1. **Phase 1: keep main green.** The NAT resend test fails now and then (BUGS.md row): 40 runs
+   here on 2026-12-18 all passed; it waits for its next failure on GitHub, then read the poll count first.
 2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the answer a real
    file server sends when all its conversation slots are in use (BUGS.md).
 3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
@@ -130,13 +129,18 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      `RetroIO.Security.Implementation` says nothing about what it holds.
    - `ManagementHost` and `MonitorHost` live in the `RetroX25.Switch` app (RetroX25 repository), not
      in a RetroIO package. The migration plan wanted them in a hosting package so RetroServer could
-     use them; whether RetroServer still needs them is not checked.
+     use them. Checked 2026-12-18: no project or source file in RetroServer names either; only RetroX25.Switch
+     and its tests do. Whether RetroServer should get them is Ronny's call.
    - RetroX25: one themed X.25 desktop app in place of `RetroX25.Desktop`, `RetroX25.Monitor.Desktop`
      and `RetroX25.Xot`, with RetroTerm's themes (decided 2026-09-02, D10 of the migration plan). Not
      started; it belongs in RetroX25's own plan.
    - The old source repositories RetroFS and X25Emulator (Azure DevOps): a banner saying where the
-     code went, then made read-only. Not checked whether this was done.
+     code went, then made read-only. Checked 2026-12-18: RetroFS's README on its Azure remote has no such
+     banner (last commit 2026-08-29); there is no X25Emulator checkout on this PC to look at. Changing
+     those repositories is Ronny's call.
    - `tests/RetroIO.Protocols.X25.Tests/PacketAnalysis100to102.txt` is read by no test, and its frame
      labels are guesses ("FRMR or similar"). Keep or remove is Ronny's call.
-   - From the X.25 demo-network work (September 2026), not checked since: a failed call through the
-     C# runtime was never cleared, so one failure made the later calls in a run fail too.
+   - A failed X.25 call: checked 2026-12-18. After a call whose far line could not be dialled, the
+     next call from the same caller is placed and connects (`X25CallJoinTests.AfterACallThatCouldNotBeDialled_TheNextCallIsPlacedAndConnects`).
+     Not shown: that the failed call gives its channel back; with `EndJoin` taken out the test still
+     passed, so a channel leak would only show once all channels are used.

@@ -152,7 +152,43 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// Who is asking: the user of the session the call is made for. It is passed on to every storage
     /// behind this one; no rights are checked with it yet.
     /// </param>
-    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath) => Directory.Move(sourcePath, destinationPath);
+    /// <remarks>
+    /// On Windows the virus scanner or the search indexer opens a newly written file for a moment. While it is
+    /// open, a move of its folder is refused with IOException "Access to the path ... is denied" (error 5),
+    /// measured 2026-12-18 (<c>LocalMoveWhileHeldTests</c>, and run 6 of 40 of
+    /// <c>StorageLayoutMoveTests.Apply_MakesTheMoves_AndLeavesTheSharedUserFolder</c>). The move is tried again every
+    /// 20 ms for up to 2 s on errors 5, 32 (sharing) and 33 (lock); after that the original error is thrown unchanged.
+    /// </remarks>
+    public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath)
+    {
+        long giveUpAt = Environment.TickCount64 + MoveRetryMilliseconds;
+        while (true)
+        {
+            try
+            {
+                Directory.Move(sourcePath, destinationPath);
+                return;
+            }
+            catch (IOException ex) when (IsHeldForAMoment(ex) && Environment.TickCount64 < giveUpAt)
+            {
+                Thread.Sleep(MoveRetryStepMilliseconds);
+            }
+        }
+    }
+
+    // How long a folder move waits for a file another program holds for a moment, and how often it tries.
+    private const int MoveRetryMilliseconds = 2000;
+    private const int MoveRetryStepMilliseconds = 20;
+
+    /// <summary>
+    /// Tells whether an error is one a scanner or indexer holding a file for a moment gives: access denied (5),
+    /// sharing violation (32) or lock violation (33), from the low 16 bits of the HResult.
+    /// </summary>
+    private static bool IsHeldForAMoment(IOException ex)
+    {
+        int code = ex.HResult & 0xFFFF;
+        return code == 5 || code == 32 || code == 33;
+    }
 
     /// <summary>
     /// Checks whether a file exists, using <see cref="File.Exists"/>.

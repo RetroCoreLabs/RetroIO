@@ -464,6 +464,36 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         /// <summary>
+        /// A call that failed leaves nothing behind: once the far line can be dialled again, the next call from the
+        /// same caller is placed and connects.
+        /// </summary>
+        /// <remarks>
+        /// Written 2026-12-18 for the item left from the X.25 demo-network work of September 2026 (PLAN.md item 4): a
+        /// failed call through the C# runtime was never cleared, so one failure made the later calls in a run fail.
+        /// </remarks>
+        [Test]
+        public void AfterACallThatCouldNotBeDialled_TheNextCallIsPlacedAndConnects()
+        {
+            Start();
+            int farPort = ((IPEndPoint)_farListener!.LocalEndpoint).Port;
+            _farListener.Stop();
+            ManualResetEventSlim cleared = new ManualResetEventSlim(false);
+            ManualResetEventSlim connected = new ManualResetEventSlim(false);
+            _client!.SetOnClear((c, vc, cause, diag) => cleared.Set());
+            _client.SetOnConnected((c, vc) => connected.Set());
+
+            Assert.That(_client.Call(FarAddress), Is.Not.Null);
+            Assert.That(cleared.Wait(15000), Is.True, "the first call fails: the far line cannot be dialled");
+
+            _farListener = new TcpListener(IPAddress.Loopback, farPort);
+            _farListener.Start();
+            Assert.That(_client.Call(FarAddress), Is.Not.Null, "the caller can place a second call");
+            byte[] call = AcceptFarCall();
+            WriteXot(_far!.GetStream(), new byte[] { call[0], call[1], 0x0F });
+            Assert.That(connected.Wait(5000), Is.True, "the second call connects once the far end answers");
+        }
+
+        /// <summary>
         /// Starts the runtime with line A only, and a route that sends calls to 555 on a NEW XOT connection to the far
         /// listener for each call (an XOT_Client route, RFC 1613 section 5).
         /// </summary>
