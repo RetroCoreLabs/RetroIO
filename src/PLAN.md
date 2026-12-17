@@ -36,9 +36,9 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    comes back, find which of the routines 4741, 5744, 21352 made the stray release (BUGS.md row).
    A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
    New, 2026-12-14:
-   - [ ] Sync: only 63 counts as refused for good. 73, 75 and 97 are measured as refusals but not
-     whether they repeat on every try; measure each on a copy with a sync left running, then decide
-     whether they join 63 (BUGS.md sync row).
+   - [ ] Sync: 97 repeating is not measured (needs the write-protected second disc on a copy);
+     73 and 75 repeat on every try (measured 2026-12-18, BUGS.md sync row) but come on a read or a
+     replace, not a create. For Ronny: should a refused pull or replace also wait for a change?
    - [ ] Error 27: what starts the link kill is still not known. A background search of the code
      on 2026-12-14 came back with no report; it needs doing again, from the BUGS.md row.
    - Note for live runs: SYSTEM on a fresh copy is NOT full (the 2026-12-14 copy took the create),
