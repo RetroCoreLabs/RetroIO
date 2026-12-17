@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: on a private D100 copy, catch XMSG error 27 at 141203 again and read the HDLC card's receive list (Phase 3); Phase 1 waits for the NAT resend test to fail again.
+Next: on a private D100 copy, catch XMSG error 27 at 141203 again and read the HDLC card's receive list (Phase 3); Phase 1 waits for the NAT resend or the DriveWire checksum-timeout test to fail again.
 
 ## Done since the last update (2026-12-12 to 2026-12-14)
 
@@ -27,6 +27,8 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
 
 1. **Phase 1: keep main green.** The NAT resend test fails now and then (BUGS.md row): 40 runs
    here on 2026-12-18 all passed; it waits for its next failure on GitHub, then read the poll count first.
+   The DriveWire test `ClientStopsBeforeTheChecksum_TheTransactionIsGivenUp` failed once on GitHub
+   (2026-12-18, BUGS.md row); 60 runs here passed.
 2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the answer a real
    file server sends when all its conversation slots are in use (BUGS.md).
 3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
