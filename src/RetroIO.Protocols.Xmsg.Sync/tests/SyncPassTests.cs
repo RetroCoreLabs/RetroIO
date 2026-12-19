@@ -245,24 +245,87 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         [Fact]
         public void ACreateRefusedWithTooManyFiles_IsRetriedThreeTimes_ThenWaitsForTheFileToChange_AndSaysSo()
         {
+            RetriedThreeTimesThenWaitsForAChange(63, "Attempt to create too many files", SyncDirection.ToMachine, false);
+        }
+
+        /// <summary>
+        /// A create on a write-protected pack, refused with 97, is held the same way as 63.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-18 on a D100 copy: the create on a pack remounted read-only was refused with 97 on 4 tries
+        /// of 4. Ronny decided 2026-12-19: the same handling as 63.
+        /// </remarks>
+        [Fact]
+        public void ACreateRefusedOnAWriteProtectedPack_IsRetriedThreeTimes_ThenWaitsForTheFileToChange()
+        {
+            RetriedThreeTimesThenWaitsForAChange(97, "Transfer error", SyncDirection.ToMachine, false);
+        }
+
+        /// <summary>
+        /// An overwrite refused with 75, no read and write access, is held the same way as 63.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-18 on a D100 copy: the replace of a file with access N,N,RWACD was refused with 75 on 4
+        /// tries of 4. Ronny decided 2026-12-19: hold refused overwrites and fetches too.
+        /// </remarks>
+        [Fact]
+        public void AnOverwriteRefusedWithNoWriteAccess_IsRetriedThreeTimes_ThenWaitsForTheFileToChange()
+        {
+            RetriedThreeTimesThenWaitsForAChange(75, "Not read and write access", SyncDirection.ToMachine, true);
+        }
+
+        /// <summary>
+        /// A fetch refused with 73, no read access, is tried 3 more times and then not again until the sync restarts:
+        /// the machine's listing gives only a name and a type, so there is nothing that could show the file changed.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-18 on a D100 copy: the read of a file with access N,N,RWACD was refused with 73 on 4 tries
+        /// of 4. Ronny decided 2026-12-19: hold refused fetches too.
+        /// </remarks>
+        [Fact]
+        public void AFetchRefusedWithNoReadAccess_IsRetriedThreeTimes_ThenWaitsUntilTheSyncRestarts()
+        {
+            RetriedThreeTimesThenWaitsForAChange(73, "Not read access", SyncDirection.FromMachine, true);
+        }
+
+        /// <summary>
+        /// Runs one refusal through a pass: the first try, 3 retries 5 s, 10 s and 20 s apart with a line each, then a
+        /// warning naming the file, the error number and name and what it waits for; then no more tries on later
+        /// passes. For a push, a change of the file on the PC side sends it again.
+        /// </summary>
+        private static void RetriedThreeTimesThenWaitsForAChange(int error, string errorName, SyncDirection direction, bool onTheMachine)
+        {
             SyncLedger ledger = new SyncLedger();
-            RefusingAgent agent = new RefusingAgent(63);
+            RefusingAgent agent = new RefusingAgent(error);
             SyncRunner runner = new SyncRunner(agent, ledger);
             List<string> lines = new List<string>();
             runner.Log = lines.Add;
 
             SyncFolderMapping mapping = Mapping();
+            mapping.Direction = direction;
+            if (direction == SyncDirection.FromMachine)
+            {
+                mapping.AddPullType("SYMB");
+            }
+
             SyncFolderMap map = new SyncFolderMap();
             map.Add(mapping);
             SyncPass pass = new SyncPass(new SyncPlanner(map, ledger), new FileSettleTracker(Quiet));
 
             string path = Root + "\\work\\F.SYMB";
             List<LocalFileState> files = new List<LocalFileState>();
-            files.Add(new LocalFileState(path, new byte[] { 6 }));
+            if (direction == SyncDirection.ToMachine)
+            {
+                files.Add(new LocalFileState(path, new byte[] { 6 }));
+            }
+
+            RemoteFileState[] remote = onTheMachine
+                ? new RemoteFileState[] { new RemoteFileState("F", "SYMB") }
+                : Array.Empty<RemoteFileState>();
             Dictionary<string, FileSizeAndTime> none = new Dictionary<string, FileSizeAndTime>();
 
             DateTime t = new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc);
-            Assert.Equal(1, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
+            Assert.Equal(1, pass.Run(mapping, files, none, remote, runner, t.Ticks));
             runner.Pump(t);
             runner.Pump(t);
             Assert.Equal(1, agent.Begun);
@@ -274,7 +337,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
                 Assert.True(IndexOf(lines, $"retry {retry + 1} of 3 in {waits[retry]} s") >= 0, string.Join("\n", lines));
 
                 // A pass during the wait does not queue it a second time.
-                Assert.Equal(0, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
+                Assert.Equal(0, pass.Run(mapping, files, none, remote, runner, t.Ticks));
 
                 // One second short of the wait: not sent.
                 runner.Pump(t.AddSeconds(waits[retry] - 1));
@@ -292,26 +355,30 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
             Assert.True(warningAt >= 0, string.Join("\n", lines));
             string warning = lines[warningAt];
             Assert.Contains(path, warning, StringComparison.Ordinal);
-            Assert.Contains("63", warning, StringComparison.Ordinal);
-            Assert.Contains("Attempt to create too many files", warning, StringComparison.Ordinal);
-            Assert.Contains("until the file changes", warning, StringComparison.Ordinal);
+            Assert.Contains(error.ToString(System.Globalization.CultureInfo.InvariantCulture), warning, StringComparison.Ordinal);
+            Assert.Contains(errorName, warning, StringComparison.Ordinal);
+            Assert.Contains(direction == SyncDirection.ToMachine ? "until the file changes" : "until the sync restarts", warning, StringComparison.Ordinal);
 
-            // The same content, pass after pass and long after: not sent again.
+            // The same state, pass after pass and long after: not sent again.
             for (int pass2 = 0; pass2 < 3; pass2++)
             {
                 t = t.AddMinutes(10);
-                Assert.Equal(0, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
+                Assert.Equal(0, pass.Run(mapping, files, none, remote, runner, t.Ticks));
                 runner.Pump(t);
                 runner.Pump(t);
             }
 
             Assert.Equal(4, agent.Begun);
+            Assert.Equal(1, runner.WaitingForChange);
 
-            // The file changes on the PC side: it is sent again.
-            files[0] = new LocalFileState(path, new byte[] { 7 });
-            Assert.Equal(1, pass.Run(mapping, files, none, Array.Empty<RemoteFileState>(), runner, t.Ticks));
-            runner.Pump(t);
-            Assert.Equal(5, agent.Begun);
+            if (direction == SyncDirection.ToMachine)
+            {
+                // The file changes on the PC side: it is sent again.
+                files[0] = new LocalFileState(path, new byte[] { 7 });
+                Assert.Equal(1, pass.Run(mapping, files, none, remote, runner, t.Ticks));
+                runner.Pump(t);
+                Assert.Equal(5, agent.Begun);
+            }
         }
 
         private static int IndexOf(List<string> lines, string text)
@@ -328,14 +395,14 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         }
 
         /// <summary>
-        /// A refusal that is not known to be for good (here 97, a transfer error) keeps the old
-        /// behaviour: the next pass sends the file again.
+        /// A refusal that is not known to be for good (here 56, not directory access, not measured repeating) keeps the
+        /// old behaviour: the next pass sends the file again.
         /// </summary>
         [Fact]
         public void ACreateRefusedWithAnotherError_IsSentAgainOnTheNextPass()
         {
             SyncLedger ledger = new SyncLedger();
-            RefusingAgent agent = new RefusingAgent(97);
+            RefusingAgent agent = new RefusingAgent(56);
             SyncRunner runner = new SyncRunner(agent, ledger);
 
             SyncFolderMapping mapping = Mapping();

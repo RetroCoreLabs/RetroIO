@@ -37,8 +37,6 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    comes back, find which of the routines 4741, 5744, 21352 made the stray release (BUGS.md row).
    A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
    New, 2026-12-14:
-   - [ ] Sync, for Ronny: 73, 75 and 97 repeat on every try (measured 2026-12-18, BUGS.md sync row).
-     97 is a create refusal and fits the hold that 63 has; 73 and 75 come on a read or a replace.
    - [ ] Error 27: what starts the link kill is still not known. A background search of the code
      on 2026-12-14 came back with no report; it needs doing again, from the BUGS.md row.
    - Note for live runs: SYSTEM on a fresh copy is NOT full (the 2026-12-14 copy took the create),
@@ -125,7 +123,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    - Two classes named `PartitionDetector`: `RetroIO.Storage.Core/src/PartitionDetector.cs` and
      `RetroIO.Storage.Core/src/Partitions/PartitionDetector.cs`.
    - `RetroIO.Security` is referenced by no project in RetroIO, RetroServer, RetroCommander or
-     RetroX25. Keep or drop is Ronny's call.
+     RetroX25. Ronny, 2026-12-19: keep it.
    - Names: the namespace `RetroIO.Protocols.X25.Protocols` says "Protocols" twice; the package name
      `RetroIO.Security.Implementation` says nothing about what it holds.
    - `ManagementHost` and `MonitorHost` live in the `RetroX25.Switch` app (RetroX25 repository), not
@@ -140,7 +138,7 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      banner (last commit 2026-08-29); there is no X25Emulator checkout on this PC to look at. Changing
      those repositories is Ronny's call.
    - `tests/RetroIO.Protocols.X25.Tests/PacketAnalysis100to102.txt` is read by no test, and its frame
-     labels are guesses ("FRMR or similar"). Keep or remove is Ronny's call.
+     labels are guesses ("FRMR or similar"). Ronny, 2026-12-19: keep it.
    - A failed X.25 call: checked 2026-12-18. After a call whose far line could not be dialled, the
      next call from the same caller is placed and connects (`X25CallJoinTests.AfterACallThatCouldNotBeDialled_TheNextCallIsPlacedAndConnects`).
      Not shown: that the failed call gives its channel back; with `EndJoin` taken out the test still

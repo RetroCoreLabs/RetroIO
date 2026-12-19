@@ -69,6 +69,11 @@ namespace RetroIO.Protocols.Xmsg.Sync
         // (this table lives only as long as the runner). Ronny, 2026-12-13.
         private readonly Dictionary<string, WaitingCreate> _waitingForChange;
 
+        // Fetches the machine refused for good, by path. A fetch has no content on this side to watch, and the
+        // machine's listing gives only a name and a type, so nothing can show the file changed: such a fetch is not
+        // tried again until the sync restarts (this set lives only as long as the runner). Ronny, 2026-12-19.
+        private readonly HashSet<string> _pullsWaiting;
+
         // Creates the machine refused for good that are waiting out a back-off before the next try.
         // Ronny, 2026-12-14: three more tries, 5 s, 10 s and 20 s apart, before the file waits for a
         // change. The path stays in _inFlight meanwhile, so a pass does not queue it a second time.
@@ -112,6 +117,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
             _inFlight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _queuedContent = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             _waitingForChange = new Dictionary<string, WaitingCreate>(StringComparer.OrdinalIgnoreCase);
+            _pullsWaiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _retryWaits = new List<RetryWait>();
             _retriesUsed = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         }
@@ -177,11 +183,38 @@ namespace RetroIO.Protocols.Xmsg.Sync
         private const int SintranTooManyFiles = 63;
 
         /// <summary>
+        /// SINTRAN's "Not read access" - 73 decimal, 0111 octal.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-18 on a private D100 copy: a read through <c>*FA-SERVER</c> of a file with access N,N,RWACD
+        /// was refused with it on 4 tries of 4.
+        /// </remarks>
+        private const int SintranNotReadAccess = 73;
+
+        /// <summary>
+        /// SINTRAN's "Not read and write access" - 75 decimal, 0113 octal.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-18 on a private D100 copy: a replace through <c>*FA-SERVER</c> of a file with access
+        /// N,N,RWACD was refused with it on 4 tries of 4.
+        /// </remarks>
+        private const int SintranNotReadAndWriteAccess = 75;
+
+        /// <summary>
+        /// SINTRAN's "Transfer error" - 97 decimal, 0141 octal.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-18 on a private D100 copy: a create through <c>*FA-SERVER</c> on a pack remounted read-only
+        /// was refused with it on 4 tries of 4.
+        /// </remarks>
+        private const int SintranTransferError = 97;
+
+        /// <summary>
         /// Gets how many files wait for a change after a create the machine refused for good.
         /// </summary>
         public int WaitingForChange
         {
-            get { return _waitingForChange.Count; }
+            get { return _waitingForChange.Count + _pullsWaiting.Count; }
         }
 
         /// <summary>
@@ -221,9 +254,12 @@ namespace RetroIO.Protocols.Xmsg.Sync
         }
 
         /// <summary>
-        /// Says whether a refused create is refused for good: sending the same file again cannot
+        /// Says whether a refused transfer is refused for good: sending the same request again cannot
         /// change the answer until something changes.
         /// </summary>
+        /// <param name="kind">
+        /// What was being carried.
+        /// </param>
         /// <param name="sintranError">
         /// The SINTRAN error number the machine sent.
         /// </param>
@@ -234,15 +270,36 @@ namespace RetroIO.Protocols.Xmsg.Sync
         /// True when the refusal is for good.
         /// </returns>
         /// <remarks>
-        /// Only 63 is in the set: it is the one refusal measured to repeat on every try (2026-12-12).
-        /// GUESS, NOT VALIDATED, and so NOT in the set: 56 (not directory access), 73 and 75 (rights)
-        /// and 97 (write-protected pack) might repeat the same way, but none has been seen repeating.
+        /// Each pair is one measured on a D100 copy to repeat on every try:
+        ///  - a create refused with 63, too many files (2026-12-12), and with 97, a write-protected pack (2026-12-18).
+        ///  - an overwrite refused with 75, no read and write access (2026-12-18).
+        ///  - a fetch refused with 73, no read access (2026-12-18).
+        /// 63 since Ronny's decision of 2026-12-13; 97, 75 and 73 since his decision of 2026-12-19. NOT in the set,
+        /// because not measured repeating: 56 (not directory access), and 97 on an overwrite.
         /// </remarks>
-        private static bool IsRefusedForGood(int sintranError, out string name)
+        private static bool IsRefusedForGood(SyncActionKind kind, int sintranError, out string name)
         {
-            if (sintranError == SintranTooManyFiles)
+            if (kind == SyncActionKind.Create && sintranError == SintranTooManyFiles)
             {
                 name = "Attempt to create too many files";
+                return true;
+            }
+
+            if (kind == SyncActionKind.Create && sintranError == SintranTransferError)
+            {
+                name = "Transfer error";
+                return true;
+            }
+
+            if (kind == SyncActionKind.Overwrite && sintranError == SintranNotReadAndWriteAccess)
+            {
+                name = "Not read and write access";
+                return true;
+            }
+
+            if (kind == SyncActionKind.Pull && sintranError == SintranNotReadAccess)
+            {
+                name = "Not read access";
                 return true;
             }
 
@@ -334,6 +391,12 @@ namespace RetroIO.Protocols.Xmsg.Sync
                         // Already waiting or already going out: the next pass will see it again
                         // anyway if it still needs carrying, because a transfer only reaches the
                         // ledger once it has actually finished.
+                        // A fetch the machine refused for good is not tried again until the sync restarts.
+                        if (action.Kind == SyncActionKind.Pull && _pullsWaiting.Contains(action.LocalPath))
+                        {
+                            break;
+                        }
+
                         if (!_inFlight.Add(action.LocalPath))
                         {
                             break;
@@ -396,7 +459,11 @@ namespace RetroIO.Protocols.Xmsg.Sync
                 if (nowUtc >= wait.DueUtc)
                 {
                     _retryWaits.RemoveAt(i);
-                    _queuedContent[wait.Request.LocalPath] = wait.Content;
+                    if (wait.Content != null)
+                    {
+                        _queuedContent[wait.Request.LocalPath] = wait.Content;
+                    }
+
                     _queue.Enqueue(wait.Request);
                 }
             }
@@ -493,12 +560,13 @@ namespace RetroIO.Protocols.Xmsg.Sync
                 Failed++;
                 Log?.Invoke($"[sync] FAILED {Describe(request)}: {result.Reason}");
 
-                // A create refused for good is not sent again until the file changes on this side or
-                // the sync restarts (Ronny, 2026-12-13). Before, it was sent again every pass for ever:
-                // MEASURED 2026-12-12, 88 tries in 7 minutes. Only when the content that was refused is
-                // known; without it the file is tried again as before.
-                if (request.Kind == SyncActionKind.Create && content != null
-                    && IsRefusedForGood(result.SintranError, out string errorName))
+                // A transfer refused for good is not sent again until the file changes on this side or the sync
+                // restarts (Ronny, 2026-12-13 for a create refused with 63; 2026-12-19 for 97, and for overwrites and
+                // fetches). Before, it was sent again every pass for ever: MEASURED 2026-12-12, 88 tries in 7 minutes. A
+                // push only when the content that was refused is known; without it the file is tried again as before.
+                bool isPull = request.Kind == SyncActionKind.Pull;
+                if ((isPull || content != null)
+                    && IsRefusedForGood(request.Kind, result.SintranError, out string errorName))
                 {
                     // First three more tries, 5 s, 10 s and 20 s apart (Ronny, 2026-12-14): the machine
                     // may have made room meanwhile. The path stays in flight so no pass queues it too.
@@ -516,12 +584,23 @@ namespace RetroIO.Protocols.Xmsg.Sync
                         return;
                     }
 
-                    _waitingForChange[request.LocalPath] = new WaitingCreate(content, result.SintranError);
+                    string until;
+                    if (isPull)
+                    {
+                        _pullsWaiting.Add(request.LocalPath);
+                        until = "until the sync restarts (the machine's listing cannot show that the file changed).";
+                    }
+                    else
+                    {
+                        _waitingForChange[request.LocalPath] = new WaitingCreate(content!, result.SintranError);
+                        until = "until the file changes on this side or the sync restarts.";
+                    }
+
                     Log?.Invoke(
                         $"[sync] WARNING: {request.LocalPath} ({request.FileSpec} on {request.Machine}) was refused"
                         + $" with SINTRAN error {result.SintranError} ({errorName}) on the first try and on"
-                        + $" {RetryBackOff.Length} retries; it is not sent again"
-                        + " until the file changes on this side or the sync restarts.");
+                        + $" {RetryBackOff.Length} retries; it is not sent again "
+                        + until);
                 }
 
                 return;
@@ -578,7 +657,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
         /// </summary>
         private sealed class RetryWait
         {
-            public RetryWait(SyncTransferRequest request, byte[] content, DateTime dueUtc)
+            public RetryWait(SyncTransferRequest request, byte[]? content, DateTime dueUtc)
             {
                 Request = request;
                 Content = content;
@@ -587,7 +666,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
 
             public SyncTransferRequest Request { get; }
 
-            public byte[] Content { get; }
+            public byte[]? Content { get; }
 
             public DateTime DueUtc { get; }
         }
