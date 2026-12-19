@@ -28,6 +28,9 @@ public sealed class LocalMoveWhileHeldTests
 {
     private string _temp = string.Empty;
 
+    /// <summary>
+    /// Makes a new, empty folder for the test under the system temp folder.
+    /// </summary>
     [SetUp]
     public void SetUp()
     {
@@ -35,6 +38,9 @@ public sealed class LocalMoveWhileHeldTests
         Directory.CreateDirectory(_temp);
     }
 
+    /// <summary>
+    /// Deletes the test's folder and everything in it.
+    /// </summary>
     [TearDown]
     public void TearDown()
     {

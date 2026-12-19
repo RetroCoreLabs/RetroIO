@@ -184,6 +184,12 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// Tells whether an error is one a scanner or indexer holding a file for a moment gives: access denied (5),
     /// sharing violation (32) or lock violation (33), from the low 16 bits of the HResult.
     /// </summary>
+    /// <param name="ex">
+    /// The error the move gave.
+    /// </param>
+    /// <returns>
+    /// True when the error is one of the three, so the move is worth trying again.
+    /// </returns>
     private static bool IsHeldForAMoment(IOException ex)
     {
         int code = ex.HResult & 0xFFFF;

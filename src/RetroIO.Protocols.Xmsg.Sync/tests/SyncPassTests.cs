@@ -293,6 +293,19 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// warning naming the file, the error number and name and what it waits for; then no more tries on later
         /// passes. For a push, a change of the file on the PC side sends it again.
         /// </summary>
+        /// <param name="error">
+        /// The SINTRAN error number the machine refuses with.
+        /// </param>
+        /// <param name="errorName">
+        /// The error's name the warning must carry.
+        /// </param>
+        /// <param name="direction">
+        /// <see cref="SyncDirection.ToMachine"/> for a create or an overwrite, <see cref="SyncDirection.FromMachine"/>
+        /// for a fetch.
+        /// </param>
+        /// <param name="onTheMachine">
+        /// True when the machine's listing holds the file, which makes a push an overwrite and makes a fetch possible.
+        /// </param>
         private static void RetriedThreeTimesThenWaitsForAChange(int error, string errorName, SyncDirection direction, bool onTheMachine)
         {
             SyncLedger ledger = new SyncLedger();
