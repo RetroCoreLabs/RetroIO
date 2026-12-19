@@ -19,6 +19,10 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     // File.Open sharing (none), which every other user of this backend has always had.
     private readonly bool _shareOpenFiles;
 
+    // How long a folder move waits for a file another program holds for a moment, and how often it tries.
+    private const int MoveRetryMilliseconds = 2000;
+    private const int MoveRetryStepMilliseconds = 20;
+
     /// <summary>
     /// Initialises the backend with the plain sharing of <see cref="File.Open(string, FileMode, FileAccess)"/>:
     /// a file open here cannot be opened again until it is closed.
@@ -175,10 +179,6 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
             }
         }
     }
-
-    // How long a folder move waits for a file another program holds for a moment, and how often it tries.
-    private const int MoveRetryMilliseconds = 2000;
-    private const int MoveRetryStepMilliseconds = 20;
 
     /// <summary>
     /// Tells whether an error is one a scanner or indexer holding a file for a moment gives: access denied (5),
