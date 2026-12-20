@@ -48,6 +48,47 @@ namespace RetroIO.Storage.Ndfs.Security
         }
 
         /// <summary>
+        /// The 5 rights bits one user has to a file, as SINTRAN's GFIAC (S3FS 057771B) works them out.
+        /// </summary>
+        /// <remarks>
+        /// Owner: the owner group only. Friend (an in-use slot of the owner's 8 naming the user): the file's friend
+        /// group AND the slot's rights (bits 12-8). Anyone else, SYSTEM included: public. Nothing falls back to public
+        /// (lane 2 S3OW1, S3AC2, S3AC3, S3SY2; nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md row 76).
+        /// </remarks>
+        /// <param name="file">
+        /// The file's object entry.
+        /// </param>
+        /// <param name="userIndex">
+        /// The user's index in the file's directory.
+        /// </param>
+        /// <param name="owner">
+        /// The owner's user entry, or null when it is not found.
+        /// </param>
+        /// <param name="isOwner">
+        /// Whether the user is the owner; null means "userIndex equals the file's owner index" (same directory).
+        /// </param>
+        /// <param name="mayBeFriend">
+        /// False when the user is not found in the file's directory: public only.
+        /// </param>
+        /// <returns>
+        /// The rights: read 1, write 2, append 4, common 8, directory/delete 16.
+        /// </returns>
+        public static byte FileRights(ObjectEntry file, int userIndex, UserEntry? owner, bool? isOwner = null, bool mayBeFriend = true)
+        {
+            bool own = isOwner ?? userIndex == file.UserIndex;
+            if (own)
+                return (byte)(file.AccessBits & 0x1F);
+            if (mayBeFriend && owner != null)
+            {
+                UserFriend? slot = owner.GetFriend(userIndex);
+                if (slot != null)
+                    return (byte)(((file.AccessBits >> 5) & 0x1F) & (uint)((slot.Bits >> 8) & 0x1F));
+            }
+
+            return (byte)((file.AccessBits >> 10) & 0x1F);
+        }
+
+        /// <summary>
         /// Checks if user can perform specific operation on file.
         /// </summary>
         /// <param name="file">
@@ -136,7 +177,8 @@ namespace RetroIO.Storage.Ndfs.Security
         }
 
         /// <summary>
-        /// Comprehensive access check combining file permissions and friend-specific permissions.
+        /// Checks one operation against the rights SINTRAN's GFIAC gives (<see cref="FileRights"/>): the owner group
+        /// for the owner, the file's friend group AND the friend slot for a friend, public for anyone else.
         /// </summary>
         /// <param name="file">
         /// File to access
@@ -158,20 +200,22 @@ namespace RetroIO.Storage.Ndfs.Security
             if (file == null || user == null || owner == null)
                 return false;
 
-            // Owner always has full access
-            if (user.UserIndex == owner.UserIndex)
-                return true;
-
-            // Check if user is a friend with custom permissions
-            var friendEntry = GetFriendPermissions(user, owner);
-            if (friendEntry != null && friendEntry.EntryUsed)
+            // The rights GFIAC gives (FileRights). Until 2026-12-20 the owner always got full access here and a friend
+            // slot replaced the file's friend group; lane 2 S3OW1 (owner group only) and S3AC2 (friend group AND the
+            // slot) measured otherwise.
+            int bit = operation switch
             {
-                // Friend-specific permissions override file's Friend tier
-                return HasFriendPermission(friendEntry, operation);
-            }
-
-            // Fall back to file's standard permission tiers
-            return CanPerformOperation(file, user, owner, operation);
+                FileOperationType.Read => 0,
+                FileOperationType.Write => 1,
+                FileOperationType.Append => 2,
+                FileOperationType.Execute => 3,
+                FileOperationType.Delete => 4,
+                FileOperationType.List => 0,
+                _ => -1
+            };
+            if (bit < 0)
+                return false;
+            return ((FileRights(file, user.UserIndex, owner) >> bit) & 1) == 1;
         }
 
         /// <summary>

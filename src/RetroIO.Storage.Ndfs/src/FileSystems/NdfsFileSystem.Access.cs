@@ -226,6 +226,55 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             return (ushort)(obj.AccessBits & 0x7FFF);
         }
 
+        /// <inheritdoc/>
+        public byte GetFileRights(string path, ushort cuser, string? userName, byte directoryIndex, ushort deviceField13B)
+        {
+            EnsureInitialized();
+            var (fileUser, fileName) = ParseNdfsPath(path);
+            ObjectEntry obj = FindObjectEntry(fileUser, fileName)
+                ?? throw new FileNotFoundException($"File not found: {path}");
+
+            int caller = cuser & 0xFF;
+            bool isHere = ((cuser >> 8) & 0xFF) == directoryIndex;
+            bool foundHere = true;
+            IReadOnlyList<UserEntry> users = _userFile.GetUsers();
+            if (!isHere)
+            {
+                // A user in another directory: his index HERE, found by his exact name among the in-use users of this
+                // directory (GUSEN 055111B, GUSEI 053740B with COMPS 041552B; GFIAC 060035B-060047B). An abbreviation
+                // match, no match or index 0 gives public (060043B-060047B).
+                if (userName == null)
+                    throw new Security.NdfsOtherDirectoryException($"User in directory {(cuser >> 8) & 0xFF} needs a name to be found here");
+                foundHere = false;
+                for (int i = 0; i < users.Count; i++)
+                {
+                    if (string.Equals(users[i].UserName, userName, StringComparison.Ordinal))
+                    {
+                        caller = users[i].UserIndex;
+                        foundHere = caller != 0;
+                        break;
+                    }
+                }
+            }
+
+            UserEntry? owner = null;
+            for (int i = 0; i < users.Count; i++)
+            {
+                if (users[i].UserIndex == obj.UserIndex)
+                {
+                    owner = users[i];
+                    break;
+                }
+            }
+
+            byte rights = Security.AccessControl.FileRights(obj, caller, owner, isHere && caller == obj.UserIndex, foundHere);
+
+            // Device-table field 13B bit 3 set: every group is cut to read and common (060014B BSKP ONE 30).
+            if ((deviceField13B & (1 << 3)) != 0)
+                rights &= 1 | 8;
+            return rights;
+        }
+
         /// <summary>
         /// Sets a user's default file access, the access word a file gets when the user creates it
         /// (user entry offset 40; <c>@SET-DEFAULT-FILE-ACCESS</c>). Existing files keep their own.

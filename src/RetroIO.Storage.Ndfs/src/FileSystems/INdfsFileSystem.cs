@@ -188,6 +188,55 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         ushort GetFileAccess(string path);
 
         /// <summary>
+        /// Works out what one user may do with a file, as SINTRAN's GFIAC (S3FS 057771B) does. Same as norskdata-ndfs
+        /// ndfs_get_file_access (C), get_file_access (Python) and getFileAccess (TypeScript).
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// It only answers: no other call checks it, every other call is a full-rights operator call. Rules from
+        /// nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md row 76 and the lane-2 runs after it:
+        /// </para>
+        /// <list type="bullet">
+        /// <item><description>the owner (the same user in the same directory: the whole CUSER word equals the file's
+        /// object index word, 060021B-060027B) gets the owner group only (S3OW1);</description></item>
+        /// <item><description>a friend (an in-use slot of the owner's 8 naming the user) gets the file's friend group
+        /// AND the slot's own rights (S3AC2); everyone else, SYSTEM included, gets public (S3AC3, S3SY2); nothing
+        /// falls back to public;</description></item>
+        /// <item><description>a user in another directory is looked up here by his EXACT name (GUSEN 055111B, GUSEI
+        /// 053740B, COMPS 041552B; GFIAC 060035B-060047B); found with an index other than 0, the owner's friend
+        /// slots are matched against that index, and he is never the owner; not found, or index 0: public;
+        /// </description></item>
+        /// <item><description>bit 3 of the device's field 13B set cuts every group to read and common (060014B).
+        /// What the bit means is not known; it is not the drive's write protection (S3WP2, S3WP3).</description></item>
+        /// </list>
+        /// </remarks>
+        /// <param name="path">
+        /// <c>USER/NAME:TYPE</c>.
+        /// </param>
+        /// <param name="cuser">
+        /// The user as SINTRAN's CUSER holds it: the directory index in the high byte, the user index in the low byte.
+        /// </param>
+        /// <param name="userName">
+        /// The user's name as his own directory stores it; used only when he is in another directory.
+        /// </param>
+        /// <param name="directoryIndex">
+        /// This pack's directory index in the running SINTRAN.
+        /// </param>
+        /// <param name="deviceField13B">
+        /// Field 13B of the device-table entry of the device the pack is on.
+        /// </param>
+        /// <returns>
+        /// The rights, 5 bits: read 1, write 2, append 4, common 8, directory/delete 16.
+        /// </returns>
+        /// <exception cref="System.IO.FileNotFoundException">
+        /// Thrown when the file does not exist.
+        /// </exception>
+        /// <exception cref="Security.NdfsOtherDirectoryException">
+        /// Thrown when the user is in another directory and <paramref name="userName"/> is null.
+        /// </exception>
+        byte GetFileRights(string path, ushort cuser, string? userName, byte directoryIndex, ushort deviceField13B);
+
+        /// <summary>
         /// Sets the access a user's new files get (<c>@SET-DEFAULT-FILE-ACCESS</c>).
         /// </summary>
         /// <param name="userNameOrIndex">
