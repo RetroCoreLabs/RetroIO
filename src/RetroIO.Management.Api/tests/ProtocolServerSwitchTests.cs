@@ -19,6 +19,7 @@ using RetroIO.Management.Api.Authentication;
 using RetroIO.Management.Api.Services;
 using RetroIO.Management.Client;
 using RetroIO.Management.Contracts;
+using RetroIO.Protocols.Tnfs.Common;
 using RetroIO.Server;
 using RetroIO.Server.Hosting;
 using RetroIO.Server.Hosting.Configuration;
@@ -133,8 +134,9 @@ public sealed class ProtocolServerSwitchTests
         stream.Write(Mount(1));
         stream.Write(Mount(2));
 
-        Assert.That(ReadReplySequence(stream), Is.EqualTo(1), "the first reply answers the first MOUNT");
-        Assert.That(ReadReplySequence(stream), Is.EqualTo(2), "the second reply answers the second MOUNT, not the first again");
+        TnfsTcpMessageReader replies = new TnfsTcpMessageReader(requests: false, TnfsTcpFraming.MaxTcpReplyLength);
+        Assert.That(ReadReplySequence(replies, stream), Is.EqualTo(1), "the first reply answers the first MOUNT");
+        Assert.That(ReadReplySequence(replies, stream), Is.EqualTo(2), "the second reply answers the second MOUNT, not the first again");
     }
 
     [Test]
@@ -319,21 +321,18 @@ public sealed class ProtocolServerSwitchTests
 
     private static byte[] Mount(byte sequence)
     {
-        // Length (2, little-endian), then session 0, sequence, MOUNT, version 1.2, mount point "/", no user, no password.
-        byte[] message = new byte[] { 0x00, 0x00, sequence, 0x00, 0x02, 0x01, (byte)'/', 0x00, 0x00, 0x00 };
-        byte[] framed = new byte[message.Length + 2];
-        framed[0] = (byte)message.Length;
-        Array.Copy(message, 0, framed, 2, message.Length);
-        return framed;
+        // The bare message, as TNFS over TCP carries it (no length in front): session 0, sequence, MOUNT,
+        // version 1.2, mount point "/", no user, no password.
+        return new byte[] { 0x00, 0x00, sequence, 0x00, 0x02, 0x01, (byte)'/', 0x00, 0x00, 0x00 };
     }
 
-    private static int ReadReplySequence(NetworkStream stream)
+    private static int ReadReplySequence(TnfsTcpMessageReader reader, NetworkStream stream)
     {
-        byte[] lengthBytes = new byte[2];
-        stream.ReadExactly(lengthBytes);
-        byte[] reply = new byte[lengthBytes[0] | (lengthBytes[1] << 8)];
-        stream.ReadExactly(reply);
-        return reply[2];
+        // The reader finds the end of each reply from its own bytes, and keeps the second reply if both
+        // arrive in one read.
+        TnfsTcpRead read = reader.Read(stream);
+        Assert.That(read.Result, Is.EqualTo(TnfsFrameResult.Complete), "a whole reply");
+        return read.Message.Span[2];
     }
 
     private static int FreeTcpPort()

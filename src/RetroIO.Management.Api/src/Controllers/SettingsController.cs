@@ -103,6 +103,8 @@ public class SettingsController : ControllerBase
             if (request.MaxSessionsPerIP.HasValue) settings.MaxSessionsPerIP = request.MaxSessionsPerIP.Value;
             if (request.RootPath != null) settings.RootPath = request.RootPath;
             if (request.AllowedAddresses != null) settings.AllowedAddresses = request.AllowedAddresses;
+            if (request.UdpBindAddresses != null) settings.UdpBindAddresses = request.UdpBindAddresses;
+            if (request.TcpBindAddresses != null) settings.TcpBindAddresses = request.TcpBindAddresses;
             if (request.AllowAnonymous.HasValue) settings.AllowAnonymous = request.AllowAnonymous.Value;
 
             string? problem = CheckTnfsSettings(settings);
@@ -283,6 +285,8 @@ public class SettingsController : ControllerBase
             SessionTimeoutSeconds = config.SessionTimeoutSeconds,
             RootPath = config.RootDirectory,
             AllowedAddresses = new List<string>(config.AllowedAddresses),
+            UdpBindAddresses = new List<string>(config.UdpBindAddresses),
+            TcpBindAddresses = new List<string>(config.TcpBindAddresses),
             AllowAnonymous = config.AllowAnonymous,
         };
     }
@@ -307,8 +311,40 @@ public class SettingsController : ControllerBase
         config.SessionTimeoutSeconds = settings.SessionTimeoutSeconds;
         config.RootDirectory = settings.RootPath;
         config.AllowedAddresses = new List<string>(settings.AllowedAddresses);
+        config.UdpBindAddresses = new List<string>(settings.UdpBindAddresses);
+        config.TcpBindAddresses = new List<string>(settings.TcpBindAddresses);
         config.AllowAnonymous = settings.AllowAnonymous;
         ProtocolConfigurationLoader.SaveSettingsFile(_dataPath, ProtocolConfigurationLoader.TnfsConfigurationFileName, config);
+    }
+
+    /// <summary>
+    /// Checks one list of TNFS listen addresses: at least one, each an IP address.
+    /// </summary>
+    /// <param name="addresses">
+    /// The addresses.
+    /// </param>
+    /// <param name="transport">
+    /// UDP or TCP, for the message.
+    /// </param>
+    /// <returns>
+    /// Null when they are good, else what is wrong.
+    /// </returns>
+    private static string? CheckListenAddresses(List<string>? addresses, string transport)
+    {
+        if (addresses == null || addresses.Count == 0)
+        {
+            return "TNFS over " + transport + " needs at least one address to listen on, for example 0.0.0.0 for every address.";
+        }
+
+        for (int i = 0; i < addresses.Count; i++)
+        {
+            if (!System.Net.IPAddress.TryParse((addresses[i] ?? string.Empty).Trim(), out _))
+            {
+                return "\"" + addresses[i] + "\" is not an IP address (TNFS over " + transport + "). Use an address such as 127.0.0.1, 0.0.0.0 or ::1.";
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -346,6 +382,20 @@ public class SettingsController : ControllerBase
         if (ranges != null)
         {
             return ranges;
+        }
+
+        // The listen addresses: the same check the server makes when it starts (TnfsServerExtensions
+        // .ParseBindAddresses), so a list the server would refuse is never saved.
+        string? udp = CheckListenAddresses(settings.UdpBindAddresses, "UDP");
+        if (udp != null)
+        {
+            return udp;
+        }
+
+        string? tcp = CheckListenAddresses(settings.TcpBindAddresses, "TCP");
+        if (tcp != null)
+        {
+            return tcp;
         }
 
         return null;

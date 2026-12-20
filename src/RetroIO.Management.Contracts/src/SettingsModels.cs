@@ -58,6 +58,16 @@ public class TnfsSettingsDto
     [System.ComponentModel.Description("The addresses TNFS clients may connect from, written like firewall rules: 192.168.1.0/24 for a whole local network, 10.0.0.5/32 for one machine, fd00::/8 for IPv6. Empty lets every address in. A client outside them is refused, with or without a user name. On the local network a UDP sender address can be faked, so this keeps the wider world out but does not prove who a client is.")]
     public List<string> AllowedAddresses { get; set; } = new();
     /// <summary>
+    /// Gets or sets the local addresses TNFS listens on over UDP, one socket each. 0.0.0.0 is every IPv4 address.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses on this computer that TNFS listens on over UDP, one or more: 0.0.0.0 for every address, 127.0.0.1 for this computer only, or the address of one network card. IPv6 such as ::1 works too. Takes effect when TNFS starts again.")]
+    public List<string> UdpBindAddresses { get; set; } = new() { "0.0.0.0" };
+    /// <summary>
+    /// Gets or sets the local addresses TNFS listens on over TCP, one listener each. 0.0.0.0 is every IPv4 address.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses on this computer that TNFS listens on over TCP, one or more: 0.0.0.0 for every address, 127.0.0.1 for this computer only, or the address of one network card. IPv6 such as ::1 works too. Takes effect when TNFS starts again.")]
+    public List<string> TcpBindAddresses { get; set; } = new() { "0.0.0.0" };
+    /// <summary>
     /// Gets or sets whether a client may mount with no user name. Such a client may only list and read.
     /// </summary>
     [System.ComponentModel.Description("Whether a TNFS client may connect without a user name. Such a client may only list folders and read files; saving, deleting, renaming and making or removing folders are refused. Turn it off to let in only users with a TNFS password.")]
@@ -115,6 +125,16 @@ public class UpdateTnfsSettingsRequest
     /// </summary>
     [System.ComponentModel.Description("The addresses TNFS clients may connect from, written like firewall rules: 192.168.1.0/24, 10.0.0.5/32, fd00::/8. An empty list lets every address in; leave it out to keep the current list. A range that cannot be read refuses the whole change. On the local network a UDP sender address can be faked.")]
     public List<string>? AllowedAddresses { get; set; }
+    /// <summary>
+    /// Gets or sets the new UDP listen addresses, or null to keep them.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses TNFS listens on over UDP, such as 0.0.0.0 (every address) or 127.0.0.1 (this computer only). Leave it out to keep the current list; an entry that is not an IP address, or an empty list, refuses the whole change.")]
+    public List<string>? UdpBindAddresses { get; set; }
+    /// <summary>
+    /// Gets or sets the new TCP listen addresses, or null to keep them.
+    /// </summary>
+    [System.ComponentModel.Description("The addresses TNFS listens on over TCP, such as 0.0.0.0 (every address) or 127.0.0.1 (this computer only). Leave it out to keep the current list; an entry that is not an IP address, or an empty list, refuses the whole change.")]
+    public List<string>? TcpBindAddresses { get; set; }
     /// <summary>
     /// Gets or sets whether a client may mount with no user name (read-only), or null to keep it.
     /// </summary>
