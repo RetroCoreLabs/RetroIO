@@ -188,9 +188,10 @@ namespace RetroIO.Tests
             driver.DeleteFile("/DAVE/MIXED:DAT");
             uint after = PagesUsedFor(driver, "DAVE");
 
-            // Delete refunds the data pages and the index block. The user's object data page stays
-            // charged: SINTRAN never gives it back.
-            Assert.That(after, Is.EqualTo(before + 1u), "delete must refund the data pages and the index block");
+            // Delete refunds the data pages and the index block, and the object page made for DAVE's only
+            // file: SINTRAN gives an emptied object page back and stops charging it (WOBJE 056215B-056250B; nd-lang lane 2
+            // OBG7 -> OBG9, row 29). Same as norskdata-ndfs ndfs-c 983534e.
+            Assert.That(after, Is.EqualTo(before), "delete refunds the data pages, the index block and the emptied object page");
         }
 
         [Test]

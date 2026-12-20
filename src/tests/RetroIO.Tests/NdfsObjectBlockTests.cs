@@ -100,12 +100,15 @@ namespace RetroIO.Tests
         /// </summary>
         /// <remarks>
         /// User 8 (BIGMAN): F0010 = FILE 8 at physical 2056, F0250 = FILE 190 at 2238, and
-        /// F0500 = FILE 307 at 18483. The last is the important one - it sits in the user's SECOND
-        /// object block, and the old model reads 18483 as file 51 owned by user 72.
+        /// F0500 = FILE 307 at 67635. The last is the important one - it sits in the user's SECOND
+        /// object block. CORRECTED 2026-12-20: this said 18483 (page 577). Read 2026-12-20 off BIGDISK0-K-100.IMG (a SINTRAN K pack): BIGMAN (user 8) has entries on pages 64-71 and
+        /// 2112-2119, and F0500 (FILE 307) is entry 67635 = page 2113, slot 19.
+        /// 18483 is where the old placement of this library would put it; SINTRAN K does not see a
+        /// file there (nd-lang OBGK2).
         /// </remarks>
         [TestCase(2056, 8, 8)]
         [TestCase(2238, 8, 190)]
-        [TestCase(18483, 8, 307)]
+        [TestCase(67635, 8, 307)]
         public void FileNumberMatchesTheLiveMachine(int physical, int user, int expected)
         {
             Assert.That(ObjectEntry.ComputeFileNumber(physical, user), Is.EqualTo(expected));
@@ -118,8 +121,10 @@ namespace RetroIO.Tests
         [Test]
         public void FileNumberRejectsAPositionOutsideTheUser()
         {
-            // 18483 belongs to user 8's second block, not to user 0.
-            Assert.That(ObjectEntry.ComputeFileNumber(18483, 0), Is.EqualTo(-1));
+            // 67635 belongs to user 8's second block, not to user 0; 18483 (the old record) to no block of user 8.
+            Assert.That(ObjectEntry.ComputeFileNumber(67635, 0), Is.EqualTo(-1));
+            Assert.That(ObjectEntry.ComputeFileNumber(18483, 8), Is.EqualTo(-1));
+            Assert.That(ObjectEntry.ComputeFileNumberKRecord(18483, 8), Is.EqualTo(307));
         }
 
         /// <summary>
@@ -161,11 +166,15 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
-        /// Block n sits at page n*512 + user*8 - the placement measured on the pack, where BIGMAN
-        /// (user 8) had entries on pages 64-71 and 576-583.
+        /// Block n sits at page n*2048 + user*8 - the placement read off the pack.
         /// </summary>
+        /// <remarks>
+        /// CORRECTED 2026-12-20: Read 2026-12-20 off BIGDISK0-K-100.IMG (a SINTRAN K pack): BIGMAN (user 8) has entries on pages 64-71 and
+        /// 2112-2119, and F0500 (FILE 307) is entry 67635 = page 2113, slot 19.
+        /// The earlier record of pages 576-583 is not what the pack holds.
+        /// </remarks>
         [Test]
-        public void BlockPlacementStrideIsOneIndexBlock()
+        public void BlockPlacementStrideIsFourIndexBlocks()
         {
             const int entriesPerPage = 32;
 
@@ -176,9 +185,9 @@ namespace RetroIO.Tests
 
             Assert.That(firstPageBlock0, Is.EqualTo(64));
             Assert.That(lastPageBlock0, Is.EqualTo(71));
-            Assert.That(firstPageBlock1, Is.EqualTo(576));
-            Assert.That(lastPageBlock1, Is.EqualTo(583));
-            Assert.That(firstPageBlock1 - firstPageBlock0, Is.EqualTo(512));
+            Assert.That(firstPageBlock1, Is.EqualTo(2112));
+            Assert.That(lastPageBlock1, Is.EqualTo(2119));
+            Assert.That(firstPageBlock1 - firstPageBlock0, Is.EqualTo(2048));
         }
 
         // ---------------------------------------------------------------
@@ -303,23 +312,28 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
-        /// A user's SECOND object block occupies the same pages as user 64+U's FIRST block.
+        /// A user's SECOND object block lies above every user's first block; only the old placement
+        /// overlaps user 64+U's first block.
         /// </summary>
         /// <remarks>
-        /// This is the collision that makes the multi-block and multi-user layouts incompatible.
-        /// Both are real - the multi-user layout is how RetroFS reaches 256 users, the multi-block
-        /// one was measured on a live SINTRAN K pack - so the filesystem layer refuses to grow into
-        /// a block whose pages another user already owns.
+        /// CORRECTED 2026-12-20: this said block n of user U is group n, the same place as user
+        /// (n*64 + U)'s first block. Read 2026-12-20 off BIGDISK0-K-100.IMG (a SINTRAN K pack): BIGMAN (user 8) has entries on pages 64-71 and
+        /// 2112-2119, and F0500 (FILE 307) is entry 67635 = page 2113, slot 19.
+        /// So block n is group 4n + U/64: the 256 users' first blocks fill groups 0-3, and every
+        /// later block lies above them. The overlap, and the refusal that guards it, remain for
+        /// the old placement (NdfsObjectBlockPlacement.KRecord).
         /// </remarks>
         [Test]
-        public void SecondBlockOfAUserOverlapsTheHighUserRegion()
+        public void SecondBlockOfAUserOverlapsNoUserOnlyTheOldPlacementDoes()
         {
             const int usersPerIndexBlock = 64;
 
             int secondBlockOfUser8 = ObjectFile.PhysicalSlot(8, 1, 0);
             int firstBlockOfUser72 = ObjectFile.PhysicalSlot(usersPerIndexBlock + 8, 0, 0);
 
-            Assert.That(secondBlockOfUser8, Is.EqualTo(firstBlockOfUser72));
+            Assert.That(secondBlockOfUser8, Is.Not.EqualTo(firstBlockOfUser72));
+            Assert.That(ObjectFile.PhysicalSlot(255, 0, 255) / 32, Is.LessThan(2048));
+            Assert.That(ObjectFile.PhysicalSlotKRecord(8, 1, 0), Is.EqualTo(firstBlockOfUser72));
         }
 
         /// <summary>

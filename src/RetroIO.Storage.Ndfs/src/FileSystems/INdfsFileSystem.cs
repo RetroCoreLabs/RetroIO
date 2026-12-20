@@ -53,6 +53,31 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         int GiveObjectBlocks(string userNameOrIndex, int count = 1);
 
         /// <summary>
+        /// Chooses where object blocks made from now on go. Blocks already on the disc stay where they are.
+        /// </summary>
+        /// <param name="placement">
+        /// <see cref="NdfsObjectBlockPlacement.Sintran"/> (the default) or <see cref="NdfsObjectBlockPlacement.KRecord"/>.
+        /// </param>
+        /// <exception cref="System.ArgumentOutOfRangeException">
+        /// Thrown for a value that is neither.
+        /// </exception>
+        void SetObjectBlockPlacement(NdfsObjectBlockPlacement placement);
+
+        /// <summary>
+        /// Moves every entry the old placement put where SINTRAN does not look to where SINTRAN looks.
+        /// </summary>
+        /// <returns>
+        /// The entries moved, at their new positions.
+        /// </returns>
+        /// <remarks>
+        /// An old-way entry is block n at pages n*512 + user*8 (see <see cref="ObjectEntry.SintranCannotSee"/>). It goes
+        /// to block n at pages n*2048 + user*8: the same file number when that entry is free, else the lowest free
+        /// entry of the block. Only the 64-byte entry moves; pointer, pages and data stay. A file with versions is
+        /// not moved. The same as fsck repair R8 of norskdata-ndfs ndfs-c.
+        /// </remarks>
+        IReadOnlyList<ObjectEntry> MoveFilesSintranCannotSee();
+
+        /// <summary>
         /// Lowers a user's object-block maximum.
         /// </summary>
         /// <param name="userNameOrIndex">

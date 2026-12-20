@@ -222,6 +222,41 @@ namespace RetroIO.Storage.Ndfs.Structures
         {
             const int entriesPerPage = 32;
             const int pagesPerObjectBlock = 8;
+            // Block b of user u is pages b*2048 + u*8 .. +7, as SINTRAN K and L place it (nd-lang lane 2
+            // OBG7/OBG13/OBGK1; carve ROBJE 055607B-055611B). Read 2026-12-20 off BIGDISK0-K-100.IMG: BIGMAN
+            // (user 8) has entries on pages 64-71 and 2112-2119. Until then this used b*512, the old placement
+            // (PhysicalSlotKRecord), which SINTRAN K does not see (OBGK2).
+            const int pagesPerBlockRow = 2048;
+
+            int page = (block * pagesPerBlockRow)
+                     + (userIndex * pagesPerObjectBlock)
+                     + (slotInBlock / entriesPerPage);
+            return (page * entriesPerPage) + (slotInBlock % entriesPerPage);
+        }
+
+        /// <summary>
+        /// Physical position of a slot under the OLD placement of this library: block n at pages n*512 + user*8.
+        /// </summary>
+        /// <param name="userIndex">
+        /// The owning user.
+        /// </param>
+        /// <param name="block">
+        /// The object block, 0-based.
+        /// </param>
+        /// <param name="slotInBlock">
+        /// The slot within that block, 0..255.
+        /// </param>
+        /// <returns>
+        /// The physical position.
+        /// </returns>
+        /// <remarks>
+        /// NOT what SINTRAN K or L does (measured OBGK1, nd-lang 8b9885d22). Used only by
+        /// <c>NdfsObjectBlockPlacement.KRecord</c>.
+        /// </remarks>
+        public static int PhysicalSlotKRecord(int userIndex, int block, int slotInBlock)
+        {
+            const int entriesPerPage = 32;
+            const int pagesPerObjectBlock = 8;
             const int pagesPerIndexBlock = 512;
 
             int page = (block * pagesPerIndexBlock)
@@ -264,22 +299,37 @@ namespace RetroIO.Storage.Ndfs.Structures
         /// past 256 files as it used to.
         /// </para>
         /// </remarks>
-        /// <remarks>
-        /// <para>
-        /// Block 1 and above overlap the high-user region. An index block holds 512 pages =
-        /// 64 users at 8 pages each, so index-block group <c>g</c> is where this library places
-        /// users <c>g*64 .. g*64+63</c>. SINTRAN instead puts user <c>U</c>'s object block
-        /// <c>n</c> in group <c>n</c> at the same offset - so a second block for user <c>U</c>
-        /// lands exactly where user <c>64+U</c>'s FIRST block would go. Both layouts are real and
-        /// they cannot both own those pages.
-        /// </para>
-        /// <para>
-        /// This method only computes placement. The caller must refuse to grow into block
-        /// <c>n</c> when user <c>n*64 + userIndex</c> exists - see
-        /// <c>NdfsFileSystem.AllocateUserObjectSlot</c>.
-        /// </para>
-        /// </remarks>
         public int FindFreeUserSlot(int userIndex, int maxObjectBlocks, int allocatedObjectBlocks)
+        {
+            return FindFreeUserSlot(userIndex, maxObjectBlocks, allocatedObjectBlocks, false);
+        }
+
+        /// <summary>
+        /// Finds a free physical slot for a user, under SINTRAN's placement or the old one.
+        /// </summary>
+        /// <param name="userIndex">
+        /// The owning user.
+        /// </param>
+        /// <param name="maxObjectBlocks">
+        /// The user's MXOBL.
+        /// </param>
+        /// <param name="allocatedObjectBlocks">
+        /// The user's ACOBL.
+        /// </param>
+        /// <param name="oldPlacement">
+        /// False (the default): block n at pages n*2048 + user*8, as SINTRAN K and L place it - no other user's
+        /// block can be there, since the 256 users' first blocks fill pages 0..2047. True: the old placement of
+        /// this library (block n at pages n*512 + user*8), where block 1 and above overlap user 64*n + user's first
+        /// block, so the caller must refuse to grow into a block another user owns - see
+        /// <c>NdfsFileSystem.AllocateUserObjectSlot</c>. NOT what SINTRAN does (nd-lang OBGK1).
+        /// </param>
+        /// <returns>
+        /// A free physical slot, or <c>-1</c> when every block the user is permitted is full.
+        /// </returns>
+        /// <remarks>
+        /// A new file takes the lowest free number, block 0 first (lane 2 OBG11, COBJE 061502B).
+        /// </remarks>
+        public int FindFreeUserSlot(int userIndex, int maxObjectBlocks, int allocatedObjectBlocks, bool oldPlacement)
         {
             const int filesPerObjectBlock = 256;
             const int maxObjectBlocksAllowed = 16;
@@ -295,7 +345,9 @@ namespace RetroIO.Storage.Ndfs.Structures
             {
                 for (int slotInBlock = 0; slotInBlock < filesPerObjectBlock; slotInBlock++)
                 {
-                    int physical = PhysicalSlot(userIndex, block, slotInBlock);
+                    int physical = oldPlacement
+                        ? PhysicalSlotKRecord(userIndex, block, slotInBlock)
+                        : PhysicalSlot(userIndex, block, slotInBlock);
                     if (!_objectEntries.ContainsKey(physical))
                     {
                         return physical;
@@ -306,7 +358,7 @@ namespace RetroIO.Storage.Ndfs.Structures
             // Every allocated block is full: open the next one if the user's maximum allows.
             if (allocated < maxBlocks)
             {
-                return PhysicalSlot(userIndex, allocated, 0);
+                return oldPlacement ? PhysicalSlotKRecord(userIndex, allocated, 0) : PhysicalSlot(userIndex, allocated, 0);
             }
 
             return -1;

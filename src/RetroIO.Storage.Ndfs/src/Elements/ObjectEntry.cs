@@ -72,15 +72,17 @@ namespace RetroIO.Storage.Ndfs.Elements
         /// </para>
         /// <para>
         /// The two coincide only inside a user's FIRST object block. A user may own up to 16 blocks
-        /// of 256 files, and block <c>n</c> sits at object-file pages <c>n*512 + user*8</c>, so
+        /// of 256 files, and block <c>n</c> sits at object-file pages <c>n*2048 + user*8</c>, so
         /// beyond the first block the physical position encodes both the block and the slot. Use
         /// <see cref="ComputeFileNumber"/> to convert.
         /// </para>
         /// <para>
-        /// Worked example from a verified pack: <c>F0500</c> is <c>FILE 307</c> owned by user 8, and
-        /// its physical position is 18483. Reading 18483 as the old model does gives file number
-        /// <c>18483 AND 0xFF</c> = 51 and owner <c>18483 shifted right by 8</c> = 72 - a user that does not
-        /// exist. Both are wrong; only <see cref="ComputeFileNumber"/> gives 307.
+        /// Worked example from a verified pack: <c>F0500</c> is <c>FILE 307</c> owned by user 8 on
+        /// BIGDISK0-K-100.IMG, and its physical position is 67635 (page 2113, slot 19; read 2026-12-20).
+        /// Reading the position as a plain index gives the wrong number and owner;
+        /// <see cref="ComputeFileNumber"/> gives 307. CORRECTED 2026-12-20: this said 18483 and n*512,
+        /// which is where the old placement of this library would put it, and SINTRAN K does not see a
+        /// file there (nd-lang OBGK2).
         /// </para>
         /// </remarks>
         public int FileNumber { get; set; }
@@ -111,14 +113,17 @@ namespace RetroIO.Storage.Ndfs.Elements
         {
             const int entriesPerPage = 32;
             const int pagesPerObjectBlock = 8;
-            const int pagesPerIndexBlock = 512;
+            // Block b of user u is pages b*2048 + u*8 .. +7: one row of 256 users x 8 pages per block (measured,
+            // nd-lang lane 2 OBG7/OBG13/OBGK1; S3FN1-S3FN2 show the block comes from the position). Until
+            // 2026-12-20 this used a 512-page row, which is the old placement - see ComputeFileNumberKRecord.
+            const int pagesPerBlockRow = 2048;
             const int filesPerObjectBlock = pagesPerObjectBlock * entriesPerPage;
 
             int page = objectIndex / entriesPerPage;
             int slotInPage = objectIndex % entriesPerPage;
 
-            int block = page / pagesPerIndexBlock;
-            int pageWithinBlockRow = page % pagesPerIndexBlock;
+            int block = page / pagesPerBlockRow;
+            int pageWithinBlockRow = page % pagesPerBlockRow;
             int firstPageOfUser = userIndex * pagesPerObjectBlock;
 
             int offsetPages = pageWithinBlockRow - firstPageOfUser;
@@ -130,6 +135,83 @@ namespace RetroIO.Storage.Ndfs.Elements
             int slot = (offsetPages * entriesPerPage) + slotInPage;
             return (block * filesPerObjectBlock) + slot;
         }
+
+        /// <summary>
+        /// Converts a physical position into a file number by the OLD placement of this library (block n at pages
+        /// n*512 + user*8).
+        /// </summary>
+        /// <param name="objectIndex">
+        /// The physical position, <c>page * 32 + slotInPage</c>.
+        /// </param>
+        /// <param name="userIndex">
+        /// The owning user.
+        /// </param>
+        /// <returns>
+        /// The number under the old rule, or <c>-1</c> outside the user's slot.
+        /// </returns>
+        /// <remarks>
+        /// NOT what SINTRAN K or L does (measured OBGK1, nd-lang 8b9885d22): SINTRAN K does not see a block-1 file
+        /// placed this way (OBGK2). Used only to read discs the old placement wrote, and by
+        /// <c>NdfsObjectBlockPlacement.KRecord</c>.
+        /// </remarks>
+        public static int ComputeFileNumberKRecord(int objectIndex, int userIndex)
+        {
+            const int entriesPerPage = 32;
+            const int pagesPerObjectBlock = 8;
+            const int pagesPerIndexBlock = 512;
+
+            int page = objectIndex / entriesPerPage;
+            int offsetPages = (page % pagesPerIndexBlock) - (userIndex * pagesPerObjectBlock);
+            if (offsetPages < 0 || offsetPages >= pagesPerObjectBlock)
+            {
+                return -1;
+            }
+
+            return ((page / pagesPerIndexBlock) * 256) + (offsetPages * entriesPerPage) + (objectIndex % entriesPerPage);
+        }
+
+        /// <summary>
+        /// Sets <see cref="FileNumber"/> and <see cref="SintranCannotSee"/> from the position.
+        /// </summary>
+        /// <remarks>
+        /// The measured rule first. An entry in none of the user's blocks under it but in one under the old rule
+        /// (pages n*512 + user*8) was written by the old placement: SINTRAN K does not list it (OBGK2), so it is
+        /// marked and keeps its old-rule number so it can still be listed and read.
+        /// </remarks>
+        public void AssignFileNumber()
+        {
+            int fn = ComputeFileNumber(ObjectIndex, UserIndex);
+            SintranCannotSee = false;
+            if (fn < 0)
+            {
+                fn = ComputeFileNumberKRecord(ObjectIndex, UserIndex);
+                SintranCannotSee = fn >= 0;
+            }
+
+            FileNumber = fn;
+        }
+
+        /// <summary>
+        /// Puts the entry's object block into bits 15-12 of word 16B (<see cref="FileTypeFlags"/>), as SINTRAN's
+        /// create does. Call after <see cref="AssignFileNumber"/>.
+        /// </summary>
+        /// <remarks>
+        /// Word 16B is octal: word 14, bytes 28-29. Read raw 2026-12-20: on the nd-lang OBGK1 disc SINTRAN K made
+        /// KF003 (file 254) with word 16B = 0 and KF004 (file 256, first of block 1) with 010000B; on
+        /// BIGDISK0-K-100 BIGMAN F0250 = 000020B and F0500 (FILE 307) = 010020B. Lane 2 OBG7 (SINTRAN L) gives
+        /// 010000B for F162. The low twelve bits keep the file's own flags.
+        /// </remarks>
+        public void SetBlockBits()
+        {
+            int block = (FileNumber < 0 ? 0 : FileNumber) / 256;
+            FileTypeFlags = (FileTypes)(((ushort)FileTypeFlags & 0x0FFF) | ((block & 0x0F) << 12));
+        }
+
+        /// <summary>
+        /// True when the entry sits where SINTRAN does not look for this user's files: written by the old placement
+        /// of this library. Still listed and read; <c>INdfsFileSystem.MoveFilesSintranCannotSee</c> moves it.
+        /// </summary>
+        public bool SintranCannotSee { get; set; }
 
         /// <summary>
         /// Object/file name (max 16 characters).

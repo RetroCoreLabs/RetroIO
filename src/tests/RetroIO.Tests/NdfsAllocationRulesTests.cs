@@ -415,9 +415,11 @@ namespace RetroIO.Tests
             Assert.That(PagesUsedOf(ndfs, "ALPHA"), Is.EqualTo(1u + 1u + 1u), "data page, index block and object page");
 
             ndfs.DeleteFile("ALPHA/A1:DATA");
-            Assert.That(PagesUsedOf(ndfs, "ALPHA"), Is.EqualTo(1u), "the object page stays charged");
+            // The file was the user's only one, so its object page is empty: SINTRAN gives an emptied object page back and stops charging it (WOBJE 056215B-056250B; nd-lang lane 2
+            // OBG7 -> OBG9, row 29). Same as norskdata-ndfs ndfs-c 983534e.
+            Assert.That(PagesUsedOf(ndfs, "ALPHA"), Is.EqualTo(0u), "the emptied object page is no longer charged");
             ndfs.DeleteFile("SYSTEM/Q1:DATA");
-            Assert.That(PagesUsedOf(ndfs, "SYSTEM"), Is.EqualTo(1u));
+            Assert.That(PagesUsedOf(ndfs, "SYSTEM"), Is.EqualTo(0u));
             driver.Dispose();
         }
 
