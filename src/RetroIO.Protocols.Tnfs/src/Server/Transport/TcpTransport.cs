@@ -10,6 +10,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
+using RetroIO.Protocols.Tnfs.Common;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Security.Firewall;
@@ -28,6 +29,7 @@ public sealed class TcpTransport : ITransport
     private readonly ILogger<TcpTransport> _logger;
     private readonly ArrayPool<byte> _bufferPool;
     private readonly int _port;
+    private readonly IPAddress _bindAddress;
     private readonly FirewallEngine? _firewall;
     private readonly SecurityEventEmitter? _securityEvents;
     private readonly int _maxConnections;
@@ -84,12 +86,16 @@ public sealed class TcpTransport : ITransport
     /// The most connections open at one time. The default is the reference daemon's MAX_TCP_CONN
     /// (tnfsd config.h, 4096). It must be 1 or more.
     /// </param>
+    /// <param name="bindAddress">
+    /// The local address to listen on, IPv4 or IPv6, or null for every IPv4 address (0.0.0.0).
+    /// </param>
     public TcpTransport(
         int port,
         ILogger<TcpTransport> logger,
         FirewallEngine? firewall = null,
         SecurityEventEmitter? securityEvents = null,
-        int maxConnections = TnfsConstants.MAX_TCP_CONN)
+        int maxConnections = TnfsConstants.MAX_TCP_CONN,
+        IPAddress? bindAddress = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxConnections, 1);
         _maxConnections = maxConnections;
@@ -101,7 +107,8 @@ public sealed class TcpTransport : ITransport
         _connections = new ConcurrentDictionary<int, TcpConnection>();
 
         // Create TCP listener
-        _listener = new TcpListener(IPAddress.Any, port);
+        _bindAddress = bindAddress ?? IPAddress.Any;
+        _listener = new TcpListener(_bindAddress, port);
 
         _logger.LogInformation("TCP transport created for port {Port}", port);
     }
@@ -186,10 +193,10 @@ public sealed class TcpTransport : ITransport
         {
             // C7: the reason names the port, so a user can tell which setting to change or which program to close.
             throw new IOException(
-                $"TNFS cannot listen on TCP port {_port}: {ex.Message}. Another program may hold the port.", ex);
+                $"TNFS cannot listen on TCP {_bindAddress} port {_port}: {ex.Message}. Another program may hold the port.", ex);
         }
 
-        _logger.LogInformation("TCP transport listening on port {Port}", _port);
+        _logger.LogInformation("TCP transport listening on {Address} port {Port}", _bindAddress, _port);
 
         try
         {
@@ -268,68 +275,48 @@ public sealed class TcpTransport : ITransport
         TcpConnection connection,
         CancellationToken ct)
     {
-        var buffer = _bufferPool.Rent(TnfsConstants.MAXMSGSZ + 2);
+        // TNFS over TCP has no length in front of a message (TNFS protocol text; tnfsd datagram.c
+        // tnfs_handle_tcpmsg reads the bare bytes). The reader finds each request's end from its own
+        // bytes, so a request split over several reads, or several requests in one read, are both
+        // handled.
+        TnfsTcpMessageReader reader = new TnfsTcpMessageReader(requests: true, TnfsTcpFraming.MaxRequestLength);
         try
         {
             var stream = connection.Client.GetStream();
 
             while (!ct.IsCancellationRequested && connection.Client.Connected)
             {
-                // Read message length (2 bytes, little-endian)
-                int lengthBytesRead = await stream.ReadAsync(buffer.AsMemory(0, 2), ct);
-                if (lengthBytesRead < 2)
+                TnfsTcpRead read = await reader.ReadAsync(stream, ct);
+                if (read.EndOfStream)
                 {
-                    _logger.LogDebug("TCP connection {Id} closed by client", connection.Id);
+                    if (reader.Buffered > 0)
+                        _logger.LogWarning("TCP connection {Id} closed mid-message ({Bytes} bytes of it received)", connection.Id, reader.Buffered);
+                    else
+                        _logger.LogDebug("TCP connection {Id} closed by client", connection.Id);
                     break;
                 }
 
-                ushort msgLength = BitConverter.ToUInt16(buffer, 0);
-
-                if (_logger.IsEnabled(LogLevel.Debug))
+                if (read.Result == TnfsFrameResult.TooLarge)
                 {
-                    _logger.LogDebug("TCP connection {Id} received length prefix: {Length} bytes",
-                        connection.Id, msgLength);
-                }
-
-                if (msgLength == 0)
-                {
-                    _logger.LogWarning("TCP connection {Id} sent zero-length message (protocol error)", connection.Id);
+                    _logger.LogWarning("TCP connection {Id} sent a message longer than {Max} bytes; closing it",
+                        connection.Id, TnfsTcpFraming.MaxRequestLength);
                     break;
                 }
 
-                if (msgLength < TnfsConstants.TNFS_HEADERSZ)
+                if (read.Result == TnfsFrameResult.UnknownCommand)
                 {
-                    _logger.LogWarning("TCP connection {Id} sent message too small ({Length} bytes, need at least {MinSize})",
-                        connection.Id, msgLength, TnfsConstants.TNFS_HEADERSZ);
+                    // The command's layout is unknown, so the end of this message, and with it the start
+                    // of the next one, cannot be found. The stream cannot be followed; close it.
+                    _logger.LogWarning("TCP connection {Id} sent command 0x{Command:X2}, whose length cannot be worked out; closing it",
+                        connection.Id, read.Message.Span[3]);
                     break;
                 }
 
-                if (msgLength > TnfsConstants.MAXMSGSZ)
-                {
-                    _logger.LogWarning("TCP connection {Id} sent oversized message ({Length} bytes)",
-                        connection.Id, msgLength);
-                    break;
-                }
-
-                // Read message body
-                int totalRead = 0;
-                while (totalRead < msgLength)
-                {
-                    int bytesRead = await stream.ReadAsync(
-                        buffer.AsMemory(totalRead, msgLength - totalRead), ct);
-
-                    if (bytesRead == 0)
-                    {
-                        _logger.LogWarning("TCP connection {Id} closed mid-message", connection.Id);
-                        return;
-                    }
-
-                    totalRead += bytesRead;
-                }
+                int msgLength = read.Message.Length;
 
                 // Parse message
                 var message = TnfsMessage.ParseRequest(
-                    buffer.AsSpan(0, msgLength),
+                    read.Message.Span,
                     connection.RemoteIP,
                     connection.RemotePort,
                     tcpConnectionId: connection.Id);
@@ -360,7 +347,6 @@ public sealed class TcpTransport : ITransport
         }
         finally
         {
-            _bufferPool.Return(buffer);
             _connections.TryRemove(connection.Id, out _);
             connection.Dispose();
             _logger.LogInformation("TCP connection {Id} closed", connection.Id);
@@ -375,18 +361,14 @@ public sealed class TcpTransport : ITransport
         // TCP sends via existing connection
         if (_connections.TryGetValue(message.TcpConnectionId, out var connection))
         {
-            var buffer = _bufferPool.Rent(TnfsConstants.MAXMSGSZ + 2);
+            var buffer = _bufferPool.Rent(TnfsConstants.MAXMSGSZ);
             try
             {
-                // Serialize message (without length prefix)
-                int length = message.SerializeResponse(buffer.AsSpan(2));
+                // The bare message, as tnfsd sends it (datagram.c tnfs_send): no length in front.
+                int length = message.SerializeResponse(buffer.AsSpan(0, TnfsConstants.MAXMSGSZ));
 
-                // Prepend message length (2 bytes, little-endian)
-                BitConverter.TryWriteBytes(buffer.AsSpan(0, 2), (ushort)length);
-
-                // Send: length(2) + message
                 await connection.Client.GetStream()
-                    .WriteAsync(buffer.AsMemory(0, length + 2));
+                    .WriteAsync(buffer.AsMemory(0, length));
 
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {

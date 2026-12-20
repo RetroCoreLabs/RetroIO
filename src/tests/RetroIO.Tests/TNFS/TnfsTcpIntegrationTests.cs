@@ -15,6 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using RetroIO.Protocols.Tnfs.Common;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
 using RetroIO.Protocols.Tnfs.Server.Handlers;
@@ -122,7 +123,6 @@ public class TnfsTcpIntegrationTests
         // Create MOUNT request
         var request = CreateMountRequest("/");
 
-        // Send with length prefix
         await SendTcpMessageAsync(stream, request);
 
         // Receive response
@@ -266,38 +266,23 @@ public class TnfsTcpIntegrationTests
 
     private async Task SendTcpMessageAsync(NetworkStream stream, byte[] message)
     {
-        // Write 2-byte length prefix (little-endian)
-        ushort length = (ushort)message.Length;
-        byte[] lengthBytes = BitConverter.GetBytes(length);
-        await stream.WriteAsync(lengthBytes, 0, 2);
-
-        // Write message
+        // TNFS over TCP: the bare message, the same bytes as a UDP datagram, nothing in front.
         await stream.WriteAsync(message, 0, message.Length);
     }
 
     private async Task<byte[]> ReceiveTcpMessageAsync(NetworkStream stream)
     {
-        // Read 2-byte length prefix
-        byte[] lengthBytes = new byte[2];
-        int bytesRead = await stream.ReadAsync(lengthBytes, 0, 2);
-        if (bytesRead != 2)
-            throw new Exception("Failed to read length prefix");
+        // One reader per stream, so bytes of a following reply read in the same go are kept.
+        TnfsTcpMessageReader reader = _readers.GetValue(stream, _ => new TnfsTcpMessageReader(requests: false, TnfsTcpFraming.MaxTcpReplyLength));
 
-        ushort length = BitConverter.ToUInt16(lengthBytes, 0);
-
-        // Read message
-        byte[] message = new byte[length];
-        bytesRead = 0;
-        while (bytesRead < length)
-        {
-            int read = await stream.ReadAsync(message, bytesRead, length - bytesRead);
-            if (read == 0)
-                throw new Exception("Connection closed while reading message");
-            bytesRead += read;
-        }
-
-        return message;
+        using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
+        TnfsTcpRead read = await reader.ReadAsync(stream, timeout.Token);
+        if (read.Result != TnfsFrameResult.Complete)
+            throw new Exception("No whole reply: " + read.Result + (read.EndOfStream ? " (connection closed)" : string.Empty));
+        return read.Message.ToArray();
     }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<NetworkStream, TnfsTcpMessageReader> _readers = new();
 
     private byte[] CreateMountRequest(string path)
     {
@@ -311,6 +296,8 @@ public class TnfsTcpIntegrationTests
         bw.Write((byte)0x00); // Protocol version MSB
         bw.Write(Encoding.ASCII.GetBytes(path));
         bw.Write((byte)0x00); // Null terminator
+        bw.Write((byte)0x00); // Empty user (the TNFS text: three NUL-ended strings)
+        bw.Write((byte)0x00); // Empty password
 
         return ms.ToArray();
     }

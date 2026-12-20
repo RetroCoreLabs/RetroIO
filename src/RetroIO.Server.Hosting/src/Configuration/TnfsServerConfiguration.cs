@@ -42,6 +42,18 @@ public sealed class TnfsServerConfiguration
     /// </summary>
     public bool EnableUdp { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets the local addresses UDP listens on, one socket each. The default is 0.0.0.0, every IPv4
+    /// address; 127.0.0.1 keeps the server to this machine. IPv6 addresses such as ::1 are accepted.
+    /// </summary>
+    public List<string> UdpBindAddresses { get; set; } = ["0.0.0.0"];
+
+    /// <summary>
+    /// Gets or sets the local addresses TCP listens on, one listener each. The default is 0.0.0.0, every IPv4
+    /// address; 127.0.0.1 keeps the server to this machine. IPv6 addresses such as ::1 are accepted.
+    /// </summary>
+    public List<string> TcpBindAddresses { get; set; } = ["0.0.0.0"];
+
     // The four limits below were added 2026-11-10. The TNFS server always had them, but they were
     // fixed at the reference daemon's numbers because nothing passed them in from this file.
     // Defaults are tnfsd config.h MAX_TCP_CONN / MAX_SESSIONS / MAX_SESSIONS_PER_IP (4096) and

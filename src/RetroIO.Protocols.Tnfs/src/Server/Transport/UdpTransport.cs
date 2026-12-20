@@ -36,6 +36,7 @@ public sealed class UdpTransport : ITransport
     private readonly ILogger<UdpTransport> _logger;
     private readonly ArrayPool<byte> _bufferPool;
     private readonly int _port;
+    private readonly IPAddress _bindAddress;
     private readonly FirewallEngine? _firewall;
     private readonly SecurityEventEmitter? _securityEvents;
     private bool _disposed;
@@ -80,13 +81,18 @@ public sealed class UdpTransport : ITransport
     /// <param name="securityEvents">
     /// The emitter for security events, or null for none.
     /// </param>
+    /// <param name="bindAddress">
+    /// The local address to listen on, IPv4 or IPv6, or null for every IPv4 address (0.0.0.0).
+    /// </param>
     public UdpTransport(
         int port,
         ILogger<UdpTransport> logger,
         FirewallEngine? firewall = null,
-        SecurityEventEmitter? securityEvents = null)
+        SecurityEventEmitter? securityEvents = null,
+        IPAddress? bindAddress = null)
     {
         _port = port;
+        _bindAddress = bindAddress ?? IPAddress.Any;
         _logger = logger;
         _firewall = firewall;
         _securityEvents = securityEvents;
@@ -104,7 +110,7 @@ public sealed class UdpTransport : ITransport
     /// </returns>
     private Socket CreateAndBind()
     {
-        Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        Socket socket = new Socket(_bindAddress.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
 
         // On Windows an answer sent to a closed port (a client that went away before it arrived)
@@ -118,7 +124,7 @@ public sealed class UdpTransport : ITransport
 
         try
         {
-            socket.Bind(new IPEndPoint(IPAddress.Any, _port));
+            socket.Bind(new IPEndPoint(_bindAddress, _port));
         }
         catch (SocketException ex)
         {
@@ -126,10 +132,10 @@ public sealed class UdpTransport : ITransport
 
             // C7: the reason names the port, so a user can tell which setting to change or which program to close.
             throw new IOException(
-                $"TNFS cannot listen on UDP port {_port}: {ex.Message}. Another program may hold the port.", ex);
+                $"TNFS cannot listen on UDP {_bindAddress} port {_port}: {ex.Message}. Another program may hold the port.", ex);
         }
 
-        _logger.LogInformation("UDP transport listening on port {Port}", _port);
+        _logger.LogInformation("UDP transport listening on {Address} port {Port}", _bindAddress, _port);
         return socket;
     }
 
@@ -152,7 +158,7 @@ public sealed class UdpTransport : ITransport
             try
             {
                 // Receive datagram
-                var remoteEndPoint = new IPEndPoint(IPAddress.Any, 0);
+                var remoteEndPoint = new IPEndPoint(_bindAddress.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
                 EndPoint endPoint = remoteEndPoint;
 
                 var result = await socket.ReceiveFromAsync(

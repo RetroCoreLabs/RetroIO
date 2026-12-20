@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using RetroIO.Protocols.Tnfs.Common;
 using RetroIO.Protocols.Tnfs.Protocol;
 
 namespace RetroIO.Protocols.Tnfs.Client;
@@ -37,6 +38,9 @@ public sealed class TnfsClient : IDisposable
     private UdpClient? _udpClient;
     private TcpClient? _tcpClient;
     private NetworkStream? _tcpStream;
+
+    // Reads whole replies from the TCP stream; see TnfsTcpMessageReader.
+    private readonly TnfsTcpMessageReader _tcpReader = new TnfsTcpMessageReader(requests: false, TnfsTcpFraming.MaxTcpReplyLength);
     private ushort _sessionId;
     private byte _sequenceNumber;
     private bool _isMounted;
@@ -297,8 +301,7 @@ public sealed class TnfsClient : IDisposable
     }
 
     /// <summary>
-    /// Open directory for reading.
-    /// Uses OPENDIRX with default options for compatibility with TNFS_DIR_EXT servers.
+    /// Open directory for reading, with OPENDIR (0x10); entries are then read with READDIR.
     /// </summary>
     /// <param name="path">
     /// Directory path
@@ -383,75 +386,28 @@ public sealed class TnfsClient : IDisposable
 
         try
         {
-            // Try extended READDIRX (0x18) first to get file sizes and metadata
+            // READDIR (0x11): the handle comes from OPENDIR, and the TNFS protocol text says READDIRX
+            // needs a handle from OPENDIRX ("OPENDIRX must be used to initiate the directory read,
+            // otherwise READDIRX may not return any results"). Both tnfsd (directory.c
+            // tnfs_readdirx) and our server answer READDIRX on an OPENDIR handle with end-of-folder.
+            // This client used to send READDIRX here with the handle only, without the count byte
+            // the text requires; both servers answered EBADF, and the listing always came from the
+            // READDIR below. Over TCP, where the end of a request is found from its bytes, that
+            // short request would leave the server waiting for the missing byte.
             byte[] handleBytes = new byte[1] { handle };
-            _logger.LogDebug("ReadDir sending handle: {Handle}", handle);
-
-            byte[] packet = BuildPacket(TnfsCommand.ReadDirX, handleBytes);
-            _logger.LogDebug("ReadDir packet: {Packet}", BitConverter.ToString(packet));
-
+            byte[] packet = BuildPacket(TnfsCommand.ReadDir, handleBytes);
             byte[]? response = SendWithRetry(packet);
 
             if (response == null || response.Length < 5)
             {
-                _logger.LogDebug("ReadDir invalid response: length={Length}", response?.Length ?? 0);
                 return TnfsResult<TnfsDirectoryEntry?>.CreateError(TnfsReturnCode.EIO, "Invalid response");
             }
 
-            _logger.LogDebug("ReadDir response: {Response}", BitConverter.ToString(response));
-
             TnfsReturnCode returnCode = (TnfsReturnCode)response[4];
-            _logger.LogDebug("ReadDir return code: {ReturnCode}", returnCode);
 
             if (returnCode == TnfsReturnCode.EOF)
             {
                 return TnfsResult<TnfsDirectoryEntry?>.CreateSuccess(null);
-            }
-
-            // If READDIRX not supported (EBADF/ENOSYS), fall back to standard READDIR
-            if (returnCode == TnfsReturnCode.EBADF || returnCode == TnfsReturnCode.ENOSYS)
-            {
-                _logger.LogDebug("READDIRX not supported, falling back to READDIR");
-
-                // Retry with standard READDIR (0x11) - no metadata
-                packet = BuildPacket(TnfsCommand.ReadDir, handleBytes);
-                response = SendWithRetry(packet);
-
-                if (response == null || response.Length < 5)
-                {
-                    return TnfsResult<TnfsDirectoryEntry?>.CreateError(TnfsReturnCode.EIO, "Invalid response");
-                }
-
-                returnCode = (TnfsReturnCode)response[4];
-
-                if (returnCode == TnfsReturnCode.EOF)
-                {
-                    return TnfsResult<TnfsDirectoryEntry?>.CreateSuccess(null);
-                }
-
-                if (returnCode != TnfsReturnCode.SUCCESS)
-                {
-                    return TnfsResult<TnfsDirectoryEntry?>.CreateError(returnCode, $"ReadDir failed: {returnCode}");
-                }
-
-                // Parse standard READDIR response (no size/timestamps)
-                TnfsDirectoryEntry? entry = ParseDirectoryEntry(response, 5);
-
-                // Enable lazy loading of metadata via STAT (metadata NOT loaded from READDIR)
-                if (entry != null && _dirHandlePaths.TryGetValue(handle, out string? dirPath))
-                {
-                    string fullPath = string.IsNullOrEmpty(dirPath) || dirPath == "/"
-                        ? "/" + entry.Name
-                        : dirPath + "/" + entry.Name;
-
-                    entry.EnableLazyLoad(fullPath, path =>
-                    {
-                        var statResult = Stat(path);
-                        return statResult.Success ? statResult.Data : null;
-                    }, metadataAlreadyLoaded: false); // READDIR doesn't provide metadata
-                }
-
-                return TnfsResult<TnfsDirectoryEntry?>.CreateSuccess(entry);
             }
 
             if (returnCode != TnfsReturnCode.SUCCESS)
@@ -459,11 +415,24 @@ public sealed class TnfsClient : IDisposable
                 return TnfsResult<TnfsDirectoryEntry?>.CreateError(returnCode, $"ReadDir failed: {returnCode}");
             }
 
-            // Parse extended READDIRX response:
-            // Offset 4: return code (already checked)
-            // Offset 5+: extended directory entry data with size/timestamps
-            TnfsDirectoryEntry? entry2 = ParseDirectoryEntryExtended(response, 5);
-            return TnfsResult<TnfsDirectoryEntry?>.CreateSuccess(entry2);
+            // Parse standard READDIR response (no size/timestamps)
+            TnfsDirectoryEntry? entry = ParseDirectoryEntry(response, 5);
+
+            // Enable lazy loading of metadata via STAT (metadata NOT loaded from READDIR)
+            if (entry != null && _dirHandlePaths.TryGetValue(handle, out string? dirPath))
+            {
+                string fullPath = string.IsNullOrEmpty(dirPath) || dirPath == "/"
+                    ? "/" + entry.Name
+                    : dirPath + "/" + entry.Name;
+
+                entry.EnableLazyLoad(fullPath, path =>
+                {
+                    var statResult = Stat(path);
+                    return statResult.Success ? statResult.Data : null;
+                }, metadataAlreadyLoaded: false); // READDIR doesn't provide metadata
+            }
+
+            return TnfsResult<TnfsDirectoryEntry?>.CreateSuccess(entry);
         }
         catch (Exception ex)
         {
@@ -1121,46 +1090,32 @@ public sealed class TnfsClient : IDisposable
 
         try
         {
-            // TCP: Send length prefix (2 bytes, little-endian) + TNFS packet
-            byte[] lengthPrefix = BitConverter.GetBytes((ushort)packet.Length);
-            _logger.LogDebug("TCP sending {TotalBytes} bytes: length={Length}, packet={Packet}",
-                packet.Length + 2, packet.Length, BitConverter.ToString(packet));
-            _tcpStream.Write(lengthPrefix, 0, 2);
+            // TCP carries the bare TNFS message, the same bytes as a UDP datagram, with no length in
+            // front (TNFS protocol text; tnfsd datagram.c; FujiNet tnfslib.cpp _tnfs_tcp_send).
+            // Bytes left over from an earlier exchange that failed are dropped first, so a late reply
+            // to an old request is not taken as the answer to this one.
+            _tcpReader.Clear();
+            _logger.LogDebug("TCP sending {Bytes} bytes: {Packet}", packet.Length, BitConverter.ToString(packet));
             _tcpStream.Write(packet, 0, packet.Length);
             _tcpStream.Flush();
 
-            // Read response: length prefix (2 bytes) + TNFS packet
-            byte[] lenBuffer = new byte[2];
-            int lenRead = _tcpStream.Read(lenBuffer, 0, 2);
-            if (lenRead < 2)
+            // The reply's end is worked out from its own bytes; it may arrive in several reads.
+            TnfsTcpRead read = _tcpReader.Read(_tcpStream);
+            if (read.EndOfStream)
             {
-                _logger.LogError("TCP error: Could not read length prefix");
+                _logger.LogError("TCP error: the server closed the connection before a whole reply arrived");
                 return null;
             }
 
-            ushort responseLength = BitConverter.ToUInt16(lenBuffer, 0);
-            if (responseLength == 0 || responseLength > 8192)
+            if (read.Result != TnfsFrameResult.Complete)
             {
-                _logger.LogError("TCP error: Invalid response length {ResponseLength}", responseLength);
+                _logger.LogError("TCP error: the reply cannot be read ({Result}): {Bytes}", read.Result, BitConverter.ToString(read.Message.ToArray()));
+                _tcpReader.Clear();
                 return null;
             }
 
-            // Read the actual message
-            byte[] buffer = new byte[responseLength];
-            int totalRead = 0;
-            while (totalRead < responseLength)
-            {
-                int bytesRead = _tcpStream.Read(buffer, totalRead, responseLength - totalRead);
-                if (bytesRead <= 0)
-                {
-                    _logger.LogError("TCP error: Connection closed while reading response");
-                    return null;
-                }
-                totalRead += bytesRead;
-            }
-
-            _logger.LogDebug("TCP received {ResponseLength} bytes: {Response}",
-                responseLength, BitConverter.ToString(buffer));
+            byte[] buffer = read.Message.ToArray();
+            _logger.LogDebug("TCP received {ResponseLength} bytes: {Response}", buffer.Length, BitConverter.ToString(buffer));
             return buffer;
         }
         catch (Exception ex)
@@ -1233,6 +1188,9 @@ public sealed class TnfsClient : IDisposable
         return entry;
     }
 
+    // Not called at present: ReadDir reads with READDIR (see there). Note before using it again: a
+    // READDIRX reply has count (1), status (1) and dirpos (2) after the status byte, before the first
+    // entry (TNFS protocol text, READDIRX), so the first entry starts at offset 9, not 5.
     private TnfsDirectoryEntry? ParseDirectoryEntryExtended(byte[] data, int offset)
     {
         // READDIRX entry format:

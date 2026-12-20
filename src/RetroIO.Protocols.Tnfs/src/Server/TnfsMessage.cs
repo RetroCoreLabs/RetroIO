@@ -97,6 +97,9 @@ public sealed class TnfsMessage : IDisposable
         return message;
     }
 
+    // The version bytes a failed MOUNT reply carries; see CreateResponse.
+    private static readonly byte[] FailedMountVersion = { TnfsConstants.PROTOVERSION_LSB, TnfsConstants.PROTOVERSION_MSB };
+
     /// <summary>
     /// Create response message from request.
     /// </summary>
@@ -115,6 +118,13 @@ public sealed class TnfsMessage : IDisposable
                 TcpConnectionId = request.Header.TcpConnectionId
             }
         };
+
+        // A failed MOUNT reply carries the server's protocol version after the status (TNFS protocol
+        // text, MOUNT: "A failed MOUNT command with error 1F for a version 3.5 server:
+        // 0x0000 0x00 0x00 0x1F 0x05 0x03"; tnfsd session.c tnfs_mount sends these 2 bytes). Over TCP
+        // the client finds the end of the reply from this layout, so every failure path must add them.
+        if (request.Header.Command == TnfsConstants.TNFS_MOUNT && returnCode != TnfsReturnCode.SUCCESS && responseData.Length == 0)
+            responseData = FailedMountVersion;
 
         if (responseData.Length > 0)
         {

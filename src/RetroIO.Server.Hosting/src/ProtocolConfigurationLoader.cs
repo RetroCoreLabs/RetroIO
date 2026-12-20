@@ -784,6 +784,26 @@ public static class ProtocolConfigurationLoader
         if (!string.IsNullOrEmpty(tcpPortOverride) && int.TryParse(tcpPortOverride, out int tcpPort))
             config.TcpPort = tcpPort;
 
+        // UDP and TCP on or off for this run only (--Tnfs:EnableUdp=false, --Tnfs:EnableTcp=false).
+        string? enableUdp = configuration["Tnfs:EnableUdp"];
+        if (!string.IsNullOrEmpty(enableUdp))
+            config.EnableUdp = ParseSwitch(enableUdp, "Tnfs:EnableUdp");
+
+        string? enableTcp = configuration["Tnfs:EnableTcp"];
+        if (!string.IsNullOrEmpty(enableTcp))
+            config.EnableTcp = ParseSwitch(enableTcp, "Tnfs:EnableTcp");
+
+        // The addresses to listen on for this run only, comma separated
+        // (--Tnfs:UdpBindAddresses=127.0.0.1, --Tnfs:TcpBindAddresses=192.168.1.10,::1). An address that cannot
+        // be read stops the start, so a typing mistake never leaves the server listening somewhere else.
+        string? udpAddresses = configuration["Tnfs:UdpBindAddresses"];
+        if (!string.IsNullOrEmpty(udpAddresses))
+            config.UdpBindAddresses = ParseAddressList(udpAddresses, "Tnfs:UdpBindAddresses");
+
+        string? tcpAddresses = configuration["Tnfs:TcpBindAddresses"];
+        if (!string.IsNullOrEmpty(tcpAddresses))
+            config.TcpBindAddresses = ParseAddressList(tcpAddresses, "Tnfs:TcpBindAddresses");
+
         // Anonymous mounts on or off for this run only (--Tnfs:AllowAnonymous=false).
         string? anonymous = configuration["Tnfs:AllowAnonymous"];
         if (!string.IsNullOrEmpty(anonymous) && bool.TryParse(anonymous, out bool allowAnonymous))
@@ -804,6 +824,31 @@ public static class ProtocolConfigurationLoader
                 throw new InvalidOperationException("Tnfs:AllowedAddresses: " + problem);
             config.AllowedAddresses = list;
         }
+    }
+
+    // A true/false switch given on the command line; anything else stops the start with the setting named.
+    private static bool ParseSwitch(string text, string setting)
+    {
+        if (bool.TryParse(text, out bool value))
+            return value;
+        throw new InvalidOperationException($"{setting}: \"{text}\" is not true or false.");
+    }
+
+    // A comma separated list of IP addresses; an entry that is not an address stops the start.
+    private static List<string> ParseAddressList(string text, string setting)
+    {
+        string[] parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+            throw new InvalidOperationException($"{setting}: give at least one address to listen on, for example 0.0.0.0.");
+        List<string> list = new List<string>(parts.Length);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!System.Net.IPAddress.TryParse(parts[i], out _))
+                throw new InvalidOperationException($"{setting}: \"{parts[i]}\" is not an IP address. Use an address such as 127.0.0.1, 0.0.0.0 or ::1.");
+            list.Add(parts[i]);
+        }
+
+        return list;
     }
 
     private static void ApplyEconetOverrides(IConfiguration configuration, EconetServerConfiguration config)

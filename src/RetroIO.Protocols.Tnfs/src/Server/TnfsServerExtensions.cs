@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using RetroIO.Identity;
@@ -75,26 +76,39 @@ public static class TnfsServerExtensions
                 sp.GetRequiredService<IFileSystemBackend>(),
                 sp.GetService<SecurityEventEmitter>()));
 
-        // Register transports based on options
+        // Register transports based on options: one transport per listen address. The addresses are
+        // checked here, before anything listens, so a typing error stops the start with a plain reason.
         if (options.EnableUdp)
         {
-            services.AddSingleton<ITransport>(sp =>
-                new UdpTransport(
-                    options.UdpPort,
-                    sp.GetRequiredService<ILogger<UdpTransport>>(),
-                    sp.GetService<FirewallEngine>(),
-                    sp.GetService<SecurityEventEmitter>()));
+            IPAddress[] udpAddresses = ParseBindAddresses(options.UdpBindAddresses, "UdpBindAddresses");
+            for (int i = 0; i < udpAddresses.Length; i++)
+            {
+                IPAddress address = udpAddresses[i];
+                services.AddSingleton<ITransport>(sp =>
+                    new UdpTransport(
+                        options.UdpPort,
+                        sp.GetRequiredService<ILogger<UdpTransport>>(),
+                        sp.GetService<FirewallEngine>(),
+                        sp.GetService<SecurityEventEmitter>(),
+                        address));
+            }
         }
 
         if (options.EnableTcp)
         {
-            services.AddSingleton<ITransport>(sp =>
-                new TcpTransport(
-                    options.TcpPort,
-                    sp.GetRequiredService<ILogger<TcpTransport>>(),
-                    sp.GetService<FirewallEngine>(),
-                    sp.GetService<SecurityEventEmitter>(),
-                    options.MaxTcpConnections));
+            IPAddress[] tcpAddresses = ParseBindAddresses(options.TcpBindAddresses, "TcpBindAddresses");
+            for (int i = 0; i < tcpAddresses.Length; i++)
+            {
+                IPAddress address = tcpAddresses[i];
+                services.AddSingleton<ITransport>(sp =>
+                    new TcpTransport(
+                        options.TcpPort,
+                        sp.GetRequiredService<ILogger<TcpTransport>>(),
+                        sp.GetService<FirewallEngine>(),
+                        sp.GetService<SecurityEventEmitter>(),
+                        options.MaxTcpConnections,
+                        address));
+            }
         }
 
         // Register the TNFS server background service with authentication event wiring
@@ -161,6 +175,39 @@ public static class TnfsServerExtensions
             return TnfsAuthenticationResponse.Failed(result.ErrorMessage ?? "Authentication failed");
         };
     }
+
+    /// <summary>
+    /// Turns the listen addresses from the options into addresses, refusing a bad or empty list.
+    /// </summary>
+    /// <param name="addresses">
+    /// The addresses as text, IPv4 or IPv6; "0.0.0.0" means every IPv4 address.
+    /// </param>
+    /// <param name="setting">
+    /// The setting's name, for the error message.
+    /// </param>
+    /// <returns>
+    /// The addresses, one per listener; a repeated address is listed once.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The list is empty or an entry is not an IP address.
+    /// </exception>
+    public static IPAddress[] ParseBindAddresses(IReadOnlyList<string>? addresses, string setting)
+    {
+        if (addresses == null || addresses.Count == 0)
+            throw new ArgumentException($"TNFS setting {setting} is empty: give at least one address to listen on, for example 0.0.0.0 for every address.");
+
+        List<IPAddress> result = new List<IPAddress>(addresses.Count);
+        for (int i = 0; i < addresses.Count; i++)
+        {
+            string text = (addresses[i] ?? string.Empty).Trim();
+            if (!IPAddress.TryParse(text, out IPAddress? address))
+                throw new ArgumentException($"TNFS setting {setting}: \"{text}\" is not an IP address. Use an address such as 127.0.0.1, 0.0.0.0 or ::1.");
+            if (!result.Contains(address))
+                result.Add(address);
+        }
+
+        return result.ToArray();
+    }
 }
 
 /// <summary>
@@ -192,6 +239,18 @@ public class TnfsServerOptions
     /// Enable TCP transport (default: true).
     /// </summary>
     public bool EnableTcp { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the local addresses the UDP transport listens on, one socket each (default: 0.0.0.0,
+    /// every IPv4 address). IPv6 addresses such as ::1 are accepted.
+    /// </summary>
+    public string[] UdpBindAddresses { get; set; } = ["0.0.0.0"];
+
+    /// <summary>
+    /// Gets or sets the local addresses the TCP transport listens on, one listener each (default: 0.0.0.0,
+    /// every IPv4 address). IPv6 addresses such as ::1 are accepted.
+    /// </summary>
+    public string[] TcpBindAddresses { get; set; } = ["0.0.0.0"];
 
     /// <summary>
     /// Gets or sets the most TCP connections open at one time (default: 4096, the reference daemon's MAX_TCP_CONN).

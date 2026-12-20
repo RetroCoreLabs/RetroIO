@@ -371,8 +371,9 @@ public class TnfsReferenceLimitsTests
     }
 
     /// <summary>
-    /// A TCP connection that sends a length prefix over MAXMSGSZ is closed, and nothing is passed on. A message of
-    /// exactly MAXMSGSZ is still delivered, with all of its bytes.
+    /// A TCP connection that sends a message whose own fields make it longer than MAXMSGSZ is closed, and nothing
+    /// is passed on: a WRITE whose size field passes the limit, and a path with no NUL inside the limit. A message
+    /// of exactly MAXMSGSZ is still delivered, with all of its bytes.
     /// </summary>
     [Test]
     public async Task TcpTransport_MessageOverMaxMessageSize_IsDropped_AndExactlyMaxIsDelivered()
@@ -393,12 +394,23 @@ public class TnfsReferenceLimitsTests
 
         using (TcpClient tooBig = await ConnectAsync(port))
         {
-            byte[] prefix = BitConverter.GetBytes((ushort)(TnfsConstants.MAXMSGSZ + 1));
-            await tooBig.GetStream().WriteAsync(prefix, 0, 2);
-            Assert.That(await IsClosedByServerAsync(tooBig), Is.True, "an oversized length prefix closes the connection");
+            // Header and the WRITE fields only: the size field alone says the message passes MAXMSGSZ.
+            byte[] start = WriteMessage(TnfsConstants.MAXMSGSZ + 1).AsSpan(0, 7).ToArray();
+            await tooBig.GetStream().WriteAsync(start, 0, start.Length);
+            Assert.That(await IsClosedByServerAsync(tooBig), Is.True, "a WRITE longer than MAXMSGSZ closes the connection");
         }
 
-        Assert.That(probe.Count, Is.EqualTo(1), "the oversized message was not passed on");
+        using (TcpClient endless = await ConnectAsync(port))
+        {
+            // A STAT whose path has no NUL within MAXMSGSZ bytes.
+            byte[] stat = new byte[TnfsConstants.MAXMSGSZ + 1];
+            stat[3] = TnfsConstants.TNFS_STAT;
+            stat.AsSpan(4).Fill((byte)'a');
+            await endless.GetStream().WriteAsync(stat, 0, stat.Length);
+            Assert.That(await IsClosedByServerAsync(endless), Is.True, "a path without its NUL inside MAXMSGSZ closes the connection");
+        }
+
+        Assert.That(probe.Count, Is.EqualTo(1), "the oversized messages were not passed on");
 
         cts.Cancel();
         await StopAsync(run);
@@ -596,10 +608,23 @@ public class TnfsReferenceLimitsTests
 
     private static async Task SendFrameAsync(TcpClient client, int messageLength)
     {
-        // Two length bytes, then a message of all zeros: the 4 header bytes are session 0, sequence 0, command 0.
-        byte[] frame = new byte[2 + messageLength];
-        BitConverter.TryWriteBytes(frame.AsSpan(0, 2), (ushort)messageLength);
-        await client.GetStream().WriteAsync(frame, 0, frame.Length);
+        // TNFS over TCP has no length in front, so a message of an exact length is made from a WRITE, whose size
+        // field gives the length of the data that follows.
+        byte[] message = WriteMessage(messageLength);
+        await client.GetStream().WriteAsync(message, 0, message.Length);
+    }
+
+    // A WRITE of messageLength bytes in all: header (session 0, sequence 0, WRITE), handle 0, the data size, then
+    // zero bytes of data up to the length asked for. The size field may say more than the array holds when
+    // messageLength passes MAXMSGSZ; only the start is sent then.
+    private static byte[] WriteMessage(int messageLength)
+    {
+        int dataLength = messageLength - 7;
+        byte[] message = new byte[Math.Max(messageLength, 7)];
+        message[3] = TnfsConstants.TNFS_WRITE;
+        message[5] = (byte)dataLength;
+        message[6] = (byte)(dataLength >> 8);
+        return message;
     }
 
     private static async Task<bool> IsClosedByServerAsync(TcpClient client)

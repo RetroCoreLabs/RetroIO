@@ -23,7 +23,7 @@ namespace RetroIO.Tests.TNFS;
 
 /// <summary>
 /// Integration tests using TnfsClient with TCP transport.
-/// Tests the complete client/server stack including length prefix protocol.
+/// Tests the complete client/server stack over TCP, where messages travel with no length in front.
 /// </summary>
 [TestFixture]
 [Category("Integration")]

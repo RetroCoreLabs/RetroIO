@@ -119,6 +119,8 @@ public static class RetroServerComposition
                 o.TcpPort = tnfsConfig.TcpPort;
                 o.EnableUdp = tnfsConfig.EnableUdp;
                 o.EnableTcp = tnfsConfig.EnableTcp;
+                o.UdpBindAddresses = tnfsConfig.UdpBindAddresses.ToArray();
+                o.TcpBindAddresses = tnfsConfig.TcpBindAddresses.ToArray();
                 o.MaxTcpConnections = tnfsConfig.MaxTcpConnections;
                 o.MaxSessions = tnfsConfig.MaxSessions;
                 o.MaxSessionsPerIP = tnfsConfig.MaxSessionsPerIP;
