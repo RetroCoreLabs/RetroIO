@@ -128,6 +128,30 @@ namespace RetroIO.Tests.FileSources
             Assert.ThrowsAsync<FileSourceException>(() => new FtpFileSourceKind(true).OpenAsync(options));
         }
 
+        // The server's own certificate trusted by its fingerprint alone: RETROIO_TEST_FTPS_FINGERPRINT holds it, as
+        // openssl x509 -fingerprint -sha256 prints it. The refusal without it must give the same fingerprint.
+        [Test]
+        public async Task AgainstARealServer_ItsCertificate_IsTrustedByItsFingerprint()
+        {
+            Dictionary<string, string> options = ServerOptions(null, true, false);
+            string? fingerprint = Environment.GetEnvironmentVariable("RETROIO_TEST_FTPS_FINGERPRINT");
+            if (string.IsNullOrEmpty(fingerprint))
+            {
+                Assert.Ignore("Set RETROIO_TEST_FTPS_FINGERPRINT to the server certificate's SHA-256 fingerprint.");
+            }
+
+            if (Environment.GetEnvironmentVariable("RETROIO_TEST_FTPS_TRUSTED") != "true")
+            {
+                FileSourceException? refused = Assert.ThrowsAsync<FileSourceException>(() => new FtpFileSourceKind(true).OpenAsync(options));
+                Assert.That(refused!.Error, Is.EqualTo(FileSourceError.AccessDenied));
+                Assert.That(refused.Message.Replace(":", string.Empty), Does.Contain(fingerprint!.Replace(":", string.Empty).ToUpperInvariant()), "the refusal gives the fingerprint");
+            }
+
+            options[FtpFileSourceKind.CertificateId] = fingerprint!;
+            using IFileSource source = await new FtpFileSourceKind(true).OpenAsync(options);
+            Assert.That(await source.ListAsync(Base().Length == 0 ? "/" : Base()), Is.Not.Null);
+        }
+
         // The folder the test may write in, without a trailing slash; empty for the top.
         private static string Base() => (Environment.GetEnvironmentVariable("RETROIO_TEST_FTP_FOLDER") ?? string.Empty).TrimEnd('/');
 

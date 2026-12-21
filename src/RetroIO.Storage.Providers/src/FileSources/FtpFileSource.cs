@@ -9,9 +9,14 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using FluentFTP;
+using FluentFTP.Client.BaseClient;
 using FluentFTP.Exceptions;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
@@ -43,6 +48,8 @@ namespace RetroIO.Storage.Providers.FileSources
         private readonly string _password;
         private readonly bool _useFtps;
         private readonly bool _allowInvalidCertificate;
+        private readonly List<string> _pinnedCertificates = new List<string>();
+        private volatile string? _certificateRefusal;
         private readonly string _root;
         private readonly bool _readOnly;
         private readonly string _kind;
@@ -79,7 +86,61 @@ namespace RetroIO.Storage.Providers.FileSources
         /// True to refuse every change.
         /// </param>
         public FtpFileSource(string host, int port, string user, string password, string root, bool useFtps, bool allowInvalidCertificate, bool readOnly)
+            : this(host, port, user, password, root, useFtps, allowInvalidCertificate, null, readOnly)
         {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="FtpFileSource"/> class that trusts the server certificates
+        /// with the given fingerprints. Nothing is sent until the first operation.
+        /// </summary>
+        /// <param name="host">
+        /// The server.
+        /// </param>
+        /// <param name="port">
+        /// The TCP port.
+        /// </param>
+        /// <param name="user">
+        /// The user name; empty for <c>anonymous</c>.
+        /// </param>
+        /// <param name="password">
+        /// The password.
+        /// </param>
+        /// <param name="root">
+        /// The folder on the server shown as the top.
+        /// </param>
+        /// <param name="useFtps">
+        /// True for FTPS with explicit TLS.
+        /// </param>
+        /// <param name="allowInvalidCertificate">
+        /// True to accept a server certificate that does not check (a self-signed one); for FTPS
+        /// only, and only for this connection.
+        /// </param>
+        /// <param name="certificateFingerprints">
+        /// SHA-256 fingerprints of the server certificates to trust (64 hex digits, with or without colons, as
+        /// <c>openssl x509 -fingerprint -sha256</c> prints them), or null or empty for none. When given, a
+        /// certificate is accepted only if its fingerprint is one of them, whether or not it checks otherwise; a
+        /// self-signed certificate can be trusted this way without trusting every certificate.
+        /// </param>
+        /// <param name="readOnly">
+        /// True to refuse every change.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when a fingerprint is not 64 hex digits, or when fingerprints are given together with
+        /// <paramref name="allowInvalidCertificate"/>, which would make them mean nothing.
+        /// </exception>
+        public FtpFileSource(string host, int port, string user, string password, string root, bool useFtps, bool allowInvalidCertificate, IReadOnlyList<string>? certificateFingerprints, bool readOnly)
+        {
+            for (int i = 0; certificateFingerprints != null && i < certificateFingerprints.Count; i++)
+            {
+                _pinnedCertificates.Add(NormalizeFingerprint(certificateFingerprints[i]));
+            }
+
+            if (_pinnedCertificates.Count > 0 && allowInvalidCertificate)
+            {
+                throw new ArgumentException("A Certificate (certificate) cannot be combined with Accept any certificate (allow_invalid_certificate): the fingerprint would be ignored.", nameof(certificateFingerprints));
+            }
+
             _host = host;
             _port = port;
             _login = string.IsNullOrEmpty(user) ? "anonymous" : user;
@@ -417,6 +478,104 @@ namespace RetroIO.Storage.Providers.FileSources
             };
         }
 
+        /// <summary>
+        /// Gives the SHA-256 fingerprint of a certificate as <c>openssl x509 -fingerprint -sha256</c> prints it:
+        /// upper-case hex pairs with colons between them.
+        /// </summary>
+        /// <param name="certificate">
+        /// The certificate.
+        /// </param>
+        /// <returns>
+        /// The fingerprint.
+        /// </returns>
+        public static string Fingerprint(X509Certificate certificate)
+        {
+            byte[] hash = SHA256.HashData(certificate.GetRawCertData());
+            StringBuilder text = new StringBuilder(hash.Length * 3);
+            for (int i = 0; i < hash.Length; i++)
+            {
+                if (i > 0)
+                {
+                    text.Append(':');
+                }
+
+                text.Append(hash[i].ToString("X2", CultureInfo.InvariantCulture));
+            }
+
+            return text.ToString();
+        }
+
+        // A fingerprint as 64 upper-case hex digits: colons, spaces and an optional "SHA256:" or "sha256 Fingerprint="
+        // in front are dropped, so the forms people copy from openssl and from browsers compare equal.
+        private static string NormalizeFingerprint(string fingerprint)
+        {
+            string text = fingerprint.Trim();
+            int equals = text.IndexOf('=');
+            if (equals >= 0)
+            {
+                text = text.Substring(equals + 1);
+            }
+
+            if (text.StartsWith("SHA256:", StringComparison.OrdinalIgnoreCase))
+            {
+                text = text.Substring(7);
+            }
+
+            StringBuilder hex = new StringBuilder(64);
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (c == ':' || c == ' ')
+                {
+                    continue;
+                }
+
+                if (!Uri.IsHexDigit(c))
+                {
+                    throw new ArgumentException("A certificate fingerprint is 64 hex digits (SHA-256), not '" + fingerprint + "'.", nameof(fingerprint));
+                }
+
+                hex.Append(char.ToUpperInvariant(c));
+            }
+
+            if (hex.Length != 64)
+            {
+                throw new ArgumentException("A certificate fingerprint is 64 hex digits (SHA-256), not '" + fingerprint + "'.", nameof(fingerprint));
+            }
+
+            return hex.ToString();
+        }
+
+        // Decides one TLS handshake. With fingerprints given, the certificate must be one of them; without, it must
+        // check (chain and name). A refusal is kept, so the error the connection then fails with can say why and
+        // give the fingerprint to trust.
+        private void OnValidateCertificate(BaseFtpClient control, FtpSslValidationEventArgs e)
+        {
+            string seen = Fingerprint(e.Certificate);
+            string where = _host + ":" + _port.ToString(CultureInfo.InvariantCulture);
+            if (_pinnedCertificates.Count > 0)
+            {
+                e.Accept = _pinnedCertificates.Contains(NormalizeFingerprint(seen));
+                if (!e.Accept)
+                {
+                    _certificateRefusal = "the server presented a certificate with the fingerprint " + seen
+                        + ", which is not the one in the Certificate setting (certificate). If the server's certificate was"
+                        + " replaced on purpose, put the new fingerprint there.";
+                }
+
+                return;
+            }
+
+            e.Accept = e.PolicyErrors == SslPolicyErrors.None;
+            if (!e.Accept)
+            {
+                _certificateRefusal = "its certificate does not check (" + e.PolicyErrors + "). Check that this is the"
+                    + " certificate of " + where + ", then put its fingerprint " + seen + " in the Certificate setting"
+                    + " (certificate), or tick Accept any certificate (allow_invalid_certificate) to skip the check for this"
+                    + " connection.";
+            }
+        }
+
         // The three-digit FTP reply code as a number, or null.
         private static int? ReplyCode(string code)
         {
@@ -427,6 +586,16 @@ namespace RetroIO.Storage.Providers.FileSources
         // gives for both "not found" and "no access", so it is not taken to mean either.
         private FileSourceException TranslateFtp(Exception error, string path)
         {
+            // A certificate this source refused: the library's error only says it was rejected, so the reason
+            // kept by OnValidateCertificate is given instead (as SFTP does for a refused host key).
+            string? refusal = _certificateRefusal;
+            if (refusal != null)
+            {
+                _certificateRefusal = null;
+                return new FileSourceException(FileSourceError.AccessDenied, path,
+                    "The certificate of " + _host + ":" + _port.ToString(CultureInfo.InvariantCulture) + " is refused: " + refusal, null, error);
+            }
+
             // A refused login first: the library's login error is a kind of command error, so
             // tested after that it was never reached and a wrong password came back as Other
             // (measured on vsftpd 3.0.5, reply 530).
@@ -479,6 +648,12 @@ namespace RetroIO.Storage.Providers.FileSources
             {
                 client.Config.EncryptionMode = FtpEncryptionMode.Explicit;
                 client.Config.ValidateAnyCertificate = _allowInvalidCertificate;
+                if (!_allowInvalidCertificate)
+                {
+                    // FluentFTP fires this for each TLS handshake (the command connection and every data
+                    // connection), and not at all when ValidateAnyCertificate is set.
+                    client.ValidateCertificate += OnValidateCertificate;
+                }
             }
 
             client.Config.ConnectTimeout = TimeoutMilliseconds;

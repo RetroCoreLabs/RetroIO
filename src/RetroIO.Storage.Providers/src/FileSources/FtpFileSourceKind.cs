@@ -5,6 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
@@ -23,6 +24,11 @@ namespace RetroIO.Storage.Providers.FileSources
         /// The id of the FTPS setting that accepts a server certificate that does not check.
         /// </summary>
         public const string AllowInvalidCertificateId = "allow_invalid_certificate";
+
+        /// <summary>
+        /// The id of the FTPS setting that names the server certificates to trust by their SHA-256 fingerprint.
+        /// </summary>
+        public const string CertificateId = "certificate";
 
         private readonly bool _ftps;
         private readonly OptionDescription[] _options;
@@ -55,6 +61,14 @@ namespace RetroIO.Storage.Providers.FileSources
                     Kind = OptionKind.Flag,
                     Default = "false",
                 });
+                options.Add(new OptionDescription
+                {
+                    Id = CertificateId,
+                    Label = "Certificate",
+                    Description = "The SHA-256 fingerprint of the server's certificate, as openssl prints it (AB:CD:...). Several can be given, comma separated. When given, only these are accepted, a self-signed one included; the refusal message shows a server's fingerprint.",
+                    Kind = OptionKind.Text,
+                    Default = string.Empty,
+                });
             }
 
             _options = options.ToArray();
@@ -85,15 +99,27 @@ namespace RetroIO.Storage.Providers.FileSources
         {
             Dictionary<string, string> v = ConnectionSettings.Resolve(_options, options);
             bool allowInvalid = _ftps && v[AllowInvalidCertificateId] == "true";
-            FtpFileSource source = new FtpFileSource(
-                v[ConnectionSettings.HostId],
-                int.Parse(v[ConnectionSettings.PortId], CultureInfo.InvariantCulture),
-                v[ConnectionSettings.UserId],
-                v[ConnectionSettings.PasswordId],
-                v[ConnectionSettings.PathId],
-                _ftps,
-                allowInvalid,
-                v[ConnectionSettings.ReadOnlyId] == "true");
+            string[] pins = _ftps
+                ? v[CertificateId].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : Array.Empty<string>();
+            FtpFileSource source;
+            try
+            {
+                source = new FtpFileSource(
+                    v[ConnectionSettings.HostId],
+                    int.Parse(v[ConnectionSettings.PortId], CultureInfo.InvariantCulture),
+                    v[ConnectionSettings.UserId],
+                    v[ConnectionSettings.PasswordId],
+                    v[ConnectionSettings.PathId],
+                    _ftps,
+                    allowInvalid,
+                    pins,
+                    v[ConnectionSettings.ReadOnlyId] == "true");
+            }
+            catch (ArgumentException e)
+            {
+                throw new FileSourceException(FileSourceError.InvalidValue, "/", e.Message, null, e);
+            }
 
             try
             {
