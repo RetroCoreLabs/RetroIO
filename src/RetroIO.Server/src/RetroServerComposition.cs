@@ -309,6 +309,26 @@ public static class RetroServerComposition
             }
         }
 
+        if (opts.EnableX25Switch)
+        {
+            X25SwitchServerConfiguration x25Config =
+                ProtocolConfigurationLoader.LoadX25SwitchConfiguration(retroFsPath, configuration);
+
+            // Always registered; Enabled in x25switch-config.json makes it run (see the switches above).
+            {
+                firstIndex = services.Count;
+                string switchDataFolder = retroFsPath;
+                services.AddSingleton(sp => new RetroIO.Server.X25.X25SwitchHostedService(
+                    x25Config, switchDataFolder,
+                    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RetroIO.Server.X25.X25SwitchHostedService>>()));
+                services.AddHostedService(sp => sp.GetRequiredService<RetroIO.Server.X25.X25SwitchHostedService>());
+                ProtocolServerSwitchRegistration.Wrap(
+                    services, switches, firstIndex, ProtocolServerSwitches.X25Switch, x25Config.Enabled, retroFsPath,
+                    ProtocolConfigurationLoader.X25SwitchConfigurationFileName, X25SwitchServerConfiguration.GetDefault,
+                    c => c.Enabled, (c, on) => c.Enabled = on);
+            }
+        }
+
         if (opts.EnableXmsgNode)
         {
             XmsgNodeServerConfiguration nodeConfig =

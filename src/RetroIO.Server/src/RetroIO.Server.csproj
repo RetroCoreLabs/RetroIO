@@ -35,6 +35,7 @@
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Hub\src\RetroIO.Protocols.Xmsg.Hub.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg.Plugins\src\RetroIO.Protocols.Xmsg.Plugins.csproj" />
     <ProjectReference Include="..\..\RetroIO.Network.DialUp\src\RetroIO.Network.DialUp.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.X25.Switch.Hosting\src\RetroIO.Protocols.X25.Switch.Hosting.csproj" />
     <ProjectReference Include="..\..\RetroIO.Storage.Utilities\src\RetroIO.Storage.Utilities.csproj" />
   </ItemGroup>
 

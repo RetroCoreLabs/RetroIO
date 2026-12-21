@@ -53,6 +53,8 @@
     href: ../../RetroIO.Protocols.X25.Routing/README.md
   - name: RetroIO.Protocols.X25.Runtime
     href: ../../RetroIO.Protocols.X25.Runtime/README.md
+  - name: RetroIO.Protocols.X25.Switch.Hosting
+    href: ../../RetroIO.Protocols.X25.Switch.Hosting/README.md
   - name: RetroIO.Protocols.X25.Switch.Management
     href: ../../RetroIO.Protocols.X25.Switch.Management/README.md
   - name: RetroIO.Protocols.X25.Switch

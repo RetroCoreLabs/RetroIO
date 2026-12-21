@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A whole running X.25 switch from one configuration: its ports, the call routing, the call record
+    file, the telnet management console, the management calls over X.25 and the monitoring stream.
+    The x25switch program (RetroX25) and RetroServer both run a switch through this package, so the
+    two cannot drift apart.
+  -->
+  <PropertyGroup>
+    <PackageId>RetroIO.Protocols.X25.Switch.Hosting</PackageId>
+    <AssemblyName>RetroIO.Protocols.X25.Switch.Hosting</AssemblyName>
+    <RootNamespace>RetroIO.Protocols.X25.Switch.Hosting</RootNamespace>
+    <Description>Runs a complete X.25 switch from its configuration: ports, routing, call records, the telnet management console, management calls over X.25 and the monitoring stream.</Description>
+    <PackageTags>retroio;x25;switch;hosting</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroIO.Protocols.X25.Monitor\src\RetroIO.Protocols.X25.Monitor.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.X25.Routing\src\RetroIO.Protocols.X25.Routing.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.X25.Switch\src\RetroIO.Protocols.X25.Switch.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.X25.Switch.Management\src\RetroIO.Protocols.X25.Switch.Management.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

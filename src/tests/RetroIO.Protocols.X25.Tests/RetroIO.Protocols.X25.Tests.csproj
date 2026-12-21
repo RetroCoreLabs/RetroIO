@@ -39,6 +39,7 @@
     <ProjectReference Include="..\..\RetroIO.Protocols.X25.Routing\src\RetroIO.Protocols.X25.Routing.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.X25.Switch\src\RetroIO.Protocols.X25.Switch.csproj" />
     <ProjectReference Include="..\..\RetroIO.Protocols.X25.Switch.Management\src\RetroIO.Protocols.X25.Switch.Management.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.X25.Switch.Hosting\src\RetroIO.Protocols.X25.Switch.Hosting.csproj" />
     <!-- Referenced for XotSwitchPort in the socket-level switch interop tests; the app's Main is not run. -->
 
     <ProjectReference Include="..\..\RetroIO.Protocols.X25.Nmc\src\RetroIO.Protocols.X25.Nmc.csproj" />

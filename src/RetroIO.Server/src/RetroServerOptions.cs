@@ -64,6 +64,15 @@ public sealed class RetroServerOptions
     public bool EnableDialUp { get; set; } = true;
 
     /// <summary>
+    /// Host the X.25 switch, with its telnet management console and monitoring stream. Default true.
+    /// </summary>
+    /// <remarks>
+    /// The switch also has its own switch, Enabled in x25switch-config.json (or X25Switch:Enabled), which is OFF by
+    /// default; both must be on. This one exists so a host can leave the switch out entirely.
+    /// </remarks>
+    public bool EnableX25Switch { get; set; } = true;
+
+    /// <summary>
     /// Host RetroServer's own XMSG node, which client and server programs connect to. Default true.
     /// </summary>
     /// <remarks>

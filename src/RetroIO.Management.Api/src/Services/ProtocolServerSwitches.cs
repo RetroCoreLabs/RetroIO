@@ -49,6 +49,11 @@ public sealed class ProtocolServerSwitches
     /// </summary>
     public const string DialUp = "dialup";
 
+    /// <summary>
+    /// The short name of the X.25 switch.
+    /// </summary>
+    public const string X25Switch = "x25switch";
+
     private readonly List<ProtocolServerSwitch> _switches = new List<ProtocolServerSwitch>();
     private readonly object _lock = new object();
 

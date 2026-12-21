@@ -80,6 +80,10 @@
   <Folder Name="/src/RetroIO.Protocols.X25.Runtime/src/">
     <Project Path="RetroIO.Protocols.X25.Runtime/src/RetroIO.Protocols.X25.Runtime.csproj" />
   </Folder>
+  <Folder Name="/src/RetroIO.Protocols.X25.Switch.Hosting/" />
+  <Folder Name="/src/RetroIO.Protocols.X25.Switch.Hosting/src/">
+    <Project Path="RetroIO.Protocols.X25.Switch.Hosting/src/RetroIO.Protocols.X25.Switch.Hosting.csproj" />
+  </Folder>
   <Folder Name="/src/RetroIO.Protocols.X25.Switch.Management/" />
   <Folder Name="/src/RetroIO.Protocols.X25.Switch.Management/src/">
     <Project Path="RetroIO.Protocols.X25.Switch.Management/src/RetroIO.Protocols.X25.Switch.Management.csproj" />

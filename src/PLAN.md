@@ -29,6 +29,8 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    here on 2026-12-18 all passed; it waits for its next failure on GitHub, then read the poll count first.
    The DriveWire test `ClientStopsBeforeTheChecksum_TheTransactionIsGivenUp` failed once on GitHub
    (2026-12-18, BUGS.md row); 60 runs here passed.
+   The XMSG test `TwoDialInLinesAndOneDialOutLine_AllCarryAtOnce` hit its 30 s limit once in a
+   full local run (2026-12-21, BUGS.md row); 5 runs alone passed. Read its exception text when it fails again.
 2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the answer a real
    file server sends when all its conversation slots are in use (BUGS.md).
 3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read

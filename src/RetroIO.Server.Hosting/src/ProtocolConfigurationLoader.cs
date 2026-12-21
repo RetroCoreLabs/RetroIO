@@ -404,6 +404,79 @@ public static class ProtocolConfigurationLoader
     }
 
     /// <summary>
+    /// Loads the X.25 switch settings from x25switch-config.json, applies overrides from the application configuration, and writes the file only when it did not exist.
+    /// </summary>
+    /// <remarks>
+    /// Works like <see cref="LoadDialUpConfiguration"/>. The keys X25Switch:Enabled, X25Switch:ConfigFile and
+    /// X25Switch:BindAddress override the loaded values.
+    /// </remarks>
+    /// <param name="retroFsPath">
+    /// The folder that holds the JSON file.
+    /// </param>
+    /// <param name="configuration">
+    /// The application configuration with the optional overrides.
+    /// </param>
+    /// <returns>
+    /// The X.25 switch settings.
+    /// </returns>
+    public static X25SwitchServerConfiguration LoadX25SwitchConfiguration(string retroFsPath, IConfiguration configuration)
+    {
+        string configPath = Path.Combine(retroFsPath, X25SwitchConfigurationFileName);
+        bool existed = File.Exists(configPath);
+        X25SwitchServerConfiguration config;
+
+        if (existed)
+        {
+            try
+            {
+                string json = File.ReadAllText(configPath);
+                config = JsonSerializer.Deserialize<X25SwitchServerConfiguration>(json) ?? X25SwitchServerConfiguration.GetDefault();
+            }
+            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
+            {
+                Console.WriteLine($"Failed to load X.25 switch configuration: {ex.Message}");
+                Console.WriteLine("Using default configuration...");
+                config = X25SwitchServerConfiguration.GetDefault();
+            }
+        }
+        else
+        {
+            config = X25SwitchServerConfiguration.GetDefault();
+        }
+
+        // The new file gets the file's own values, BEFORE the command-line overrides: an override is for this
+        // run only (see LoadDialUpConfiguration, where this was found 2026-11-23).
+        if (!existed)
+        {
+            SaveConfiguration(configPath, config, "X.25 switch");
+        }
+
+        ApplyX25SwitchOverrides(configuration, config);
+
+        return config;
+    }
+
+    /// <summary>
+    /// The file name of the X.25 switch settings inside the RetroFS data folder.
+    /// </summary>
+    public const string X25SwitchConfigurationFileName = "x25switch-config.json";
+
+    private static void ApplyX25SwitchOverrides(IConfiguration configuration, X25SwitchServerConfiguration config)
+    {
+        string? enabled = configuration["X25Switch:Enabled"];
+        if (!string.IsNullOrEmpty(enabled) && bool.TryParse(enabled, out bool isEnabled))
+            config.Enabled = isEnabled;
+
+        string? configFile = configuration["X25Switch:ConfigFile"];
+        if (!string.IsNullOrEmpty(configFile))
+            config.ConfigFile = configFile;
+
+        string? bindAddress = configuration["X25Switch:BindAddress"];
+        if (!string.IsNullOrEmpty(bindAddress))
+            config.BindAddress = bindAddress;
+    }
+
+    /// <summary>
     /// The file name of the hub settings inside the RetroFS data folder.
     /// </summary>
     public const string XmsgHubConfigurationFileName = "xmsghub-config.json";
