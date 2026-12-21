@@ -522,6 +522,55 @@ namespace RetroIO.Tests
             });
         }
         /// <summary>
+        /// A1 tie rule: on equal unused counts the lower user index gives first.
+        /// </summary>
+        [Test]
+        public void Write_TieOnUnused_LowerUserIndexGivesFirst()
+        {
+            string image = MakeImage("tie.img", 4986);
+            WithMount(image, ndfs =>
+            {
+                Assert.That(ndfs.UpdateUserQuota(0, UserOf(ndfs, 0).PagesUsed), Is.True);
+                Assert.That(ndfs.AddUser("TIEA", 50), Is.True);
+                Assert.That(ndfs.AddUser("TIEB", 50), Is.True);
+                Assert.That(ndfs.AddUser("TIEW", 0), Is.True);
+            });
+            SetWord(image, 0);
+
+            WithMount(image, ndfs =>
+            {
+                int a = IndexOf(ndfs, "TIEA"), b = IndexOf(ndfs, "TIEB"), w = IndexOf(ndfs, "TIEW");
+                Assert.That(a, Is.LessThan(b));
+                ndfs.WriteFile("TIEW/A:DATA", new byte[] { 1, 2, 3 });
+                uint given = UserOf(ndfs, w).PagesReserved;
+                Assert.That(given, Is.EqualTo(3u), "the write needs 3 pages");
+                Assert.That(UserOf(ndfs, a).PagesReserved, Is.EqualTo(50u - given));
+                Assert.That(UserOf(ndfs, b).PagesReserved, Is.EqualTo(50u));
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u));
+            });
+        }
+
+        /// <summary>
+        /// AddUser with a quota the stored count cannot give is refused with 54B BEFORE any page is taken
+        /// back for its new user-file data page: the pack is byte-identical afterwards.
+        /// </summary>
+        [Test]
+        public void AddUser_QuotaRefused54B_ChangesNothing_EvenWhenANewUserPageIsNeeded()
+        {
+            string image = MakeImage("refuse-page.img", 0);
+            WithMount(image, ndfs =>
+            {
+                for (int i = 1; i < 32; i++)
+                    Assert.That(ndfs.AddUser("U" + i, 0), Is.True);
+                Assert.That(UserOf(ndfs, 0).PagesReserved, Is.GreaterThan(UserOf(ndfs, 0).PagesUsed), "SYSTEM has unused pages");
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u));
+            });
+
+            byte[] before = File.ReadAllBytes(image);
+            WithMount(image, ndfs => Assert.That(ndfs.AddUser("U32", 1), Is.False));
+            Assert.That(File.ReadAllBytes(image), Is.EqualTo(before), "nothing written");
+        }
+        /// <summary>
         /// Image creation: CREATE-DIRECTORY (size - 1 - bit-file pages), WUSER (-2), WOBJE (-1), then
         /// GIVE every user's quota, the extra users' quotas included.
         /// </summary>

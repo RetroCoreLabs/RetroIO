@@ -1170,8 +1170,12 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // The new user-file data page needs the count above 0: take unused reserved pages back first
             // (library choice, TakeBackUnusedFor). The stop by name below then fires only when no user has
             // an unused page left.
+            // The quota itself must come from the stored count (GIVE-USER-SPACE, error 54B): checked
+            // BEFORE anything is taken back, so a refused AddUser changes nothing on the pack.
+            if (_masterBlock != null && reservedPages > _masterBlock.UnreservedPages)
+                return false;
             if (pageTake > 0)
-                TakeBackUnusedFor(pageTake, null);
+                TakeBackUnusedFor(reservedPages + pageTake, null);
             CheckUnreservedTake(pageTake, "CREATE-USER (WUSER, a new user-file data page)");
             if (_masterBlock != null && reservedPages > _masterBlock.UnreservedPages - pageTake)
                 return false;
