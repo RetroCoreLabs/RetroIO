@@ -138,52 +138,135 @@ namespace RetroIO.Storage.Providers.FileSources
                 p,
                 () =>
                 {
-                    TnfsResult<byte> open = _client.OpenDir(p);
-                    if (!open.Success)
+                    // OPENDIRX + READDIRX: one reply carries as many entries as fit, each with its size and
+                    // times, so a listing is a few round trips instead of one READDIR plus one STAT per entry.
+                    // The server's defaults leave hidden and special entries out (TNFS protocol text,
+                    // OPENDIRX; tnfsd src/directory.c _load_directory); both are asked for, so the listing
+                    // shows everything the folder holds. The server's sort order is kept.
+                    const byte options = TnfsConstants.TNFS_DIROPT_NO_SKIPHIDDEN | TnfsConstants.TNFS_DIROPT_NO_SKIPSPECIAL;
+                    TnfsResult<TnfsOpenDirXResult> openX = _client.OpenDirX(p, options, 0, 0, null);
+                    if (openX.ReturnCode == TnfsReturnCode.ENOSYS)
                     {
-                        throw Failure(open.ReturnCode, p, open.ErrorMessage);
+                        // A server that does not know OPENDIRX answers ENOSYS, as tnfsd does for any command
+                        // it does not have (src/datagram.c tnfs_badcommand). Such a server is read with
+                        // OPENDIR + READDIR, one entry per round trip.
+                        return ListWithReadDir(p);
                     }
 
-                    List<FileMetadata> list = new List<FileMetadata>();
+                    if (!openX.Success)
+                    {
+                        throw Failure(openX.ReturnCode, p, openX.ErrorMessage);
+                    }
+
+                    byte handle = openX.Data!.DirHandle;
+                    List<FileMetadata> list = new List<FileMetadata>(openX.Data.EntryCount);
                     try
                     {
                         while (true)
                         {
-                            TnfsResult<TnfsDirectoryEntry?> read = _client.ReadDir(open.Data);
-                            if (!read.Success || read.Data == null)
+                            TnfsResult<TnfsReadDirXResult> read = _client.ReadDirX(handle, 0);
+                            if (!read.Success)
                             {
-                                // The end of the folder is EOF; any other error ends it too.
+                                throw Failure(read.ReturnCode, p, read.ErrorMessage);
+                            }
+
+                            TnfsDirEntryExtended[] entries = read.Data!.Entries;
+                            for (int i = 0; i < entries.Length; i++)
+                            {
+                                TnfsDirEntryExtended entry = entries[i];
+
+                                // The folder's own and its parent's entries are not files of the folder.
+                                if (entry.Name == "." || entry.Name == "..")
+                                {
+                                    continue;
+                                }
+
+                                list.Add(new FileMetadata
+                                {
+                                    Name = entry.Name,
+                                    Path = Join(p, entry.Name),
+                                    Size = entry.Size,
+                                    IsDirectory = entry.IsDirectory,
+                                    // Seconds from 1970 UTC (TNFS protocol text, READDIRX); kept as UTC (Kind Utc).
+                                    ModifiedTime = DateTimeOffset.FromUnixTimeSeconds(entry.ModifiedTime).UtcDateTime,
+                                    Attributes = entry.IsHidden ? "H" : null,
+                                });
+                            }
+
+                            // A reply with no entries that is not marked as the end would ask the same
+                            // question again for ever; it is reported instead.
+                            if (read.Data.IsEndOfDirectory)
+                            {
                                 break;
                             }
 
-                            TnfsDirectoryEntry entry = read.Data;
-
-                            // The folder's own and its parent's entries are not files of the folder.
-                            if (entry.Name == "." || entry.Name == "..")
+                            if (entries.Length == 0)
                             {
-                                continue;
+                                throw new IOException($"TNFS: READDIRX on '{p}' gave no entries and no end of folder");
                             }
-
-                            DateTime modified = entry.GetModifiedDateTime();
-                            list.Add(new FileMetadata
-                            {
-                                Name = entry.Name,
-                                Path = Join(p, entry.Name),
-                                Size = entry.Size,
-                                IsDirectory = entry.IsDirectory,
-                                ModifiedTime = modified,
-                                Attributes = entry.IsHidden ? "H" : null,
-                            });
                         }
                     }
                     finally
                     {
-                        _client.CloseDir(open.Data);
+                        _client.CloseDir(handle);
                     }
 
                     return (IReadOnlyList<FileMetadata>)list;
                 },
                 cancellationToken);
+        }
+
+        /// <summary>
+        /// Lists a folder with OPENDIR + READDIR, for a server that does not have OPENDIRX. READDIR gives only
+        /// the name; size, time and folder flag come from one STAT per entry (TnfsDirectoryEntry loads them when
+        /// first read).
+        /// </summary>
+        private IReadOnlyList<FileMetadata> ListWithReadDir(string p)
+        {
+            TnfsResult<byte> open = _client.OpenDir(p);
+            if (!open.Success)
+            {
+                throw Failure(open.ReturnCode, p, open.ErrorMessage);
+            }
+
+            List<FileMetadata> list = new List<FileMetadata>();
+            try
+            {
+                while (true)
+                {
+                    TnfsResult<TnfsDirectoryEntry?> read = _client.ReadDir(open.Data);
+                    if (!read.Success || read.Data == null)
+                    {
+                        // The end of the folder is EOF; any other error ends it too.
+                        break;
+                    }
+
+                    TnfsDirectoryEntry entry = read.Data;
+
+                    // The folder's own and its parent's entries are not files of the folder.
+                    if (entry.Name == "." || entry.Name == "..")
+                    {
+                        continue;
+                    }
+
+                    DateTime modified = entry.GetModifiedDateTime();
+                    list.Add(new FileMetadata
+                    {
+                        Name = entry.Name,
+                        Path = Join(p, entry.Name),
+                        Size = entry.Size,
+                        IsDirectory = entry.IsDirectory,
+                        ModifiedTime = modified,
+                        Attributes = entry.IsHidden ? "H" : null,
+                    });
+                }
+            }
+            finally
+            {
+                _client.CloseDir(open.Data);
+            }
+
+            return list;
         }
 
         /// <inheritdoc/>
@@ -212,9 +295,9 @@ namespace RetroIO.Storage.Providers.FileSources
                         Path = p,
                         Size = s.Size,
                         IsDirectory = s.IsDirectory,
-                        CreatedTime = DateTimeOffset.FromUnixTimeSeconds(s.CreationTime).DateTime,
-                        ModifiedTime = DateTimeOffset.FromUnixTimeSeconds(s.ModifiedTime).DateTime,
-                        AccessedTime = DateTimeOffset.FromUnixTimeSeconds(s.AccessTime).DateTime,
+                        CreatedTime = DateTimeOffset.FromUnixTimeSeconds(s.CreationTime).UtcDateTime,
+                        ModifiedTime = DateTimeOffset.FromUnixTimeSeconds(s.ModifiedTime).UtcDateTime,
+                        AccessedTime = DateTimeOffset.FromUnixTimeSeconds(s.AccessTime).UtcDateTime,
                     };
                 },
                 cancellationToken);

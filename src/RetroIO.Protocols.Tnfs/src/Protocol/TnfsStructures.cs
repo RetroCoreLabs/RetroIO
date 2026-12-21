@@ -105,7 +105,9 @@ public sealed class TnfsDirectoryEntry
     /// </summary>
     public DateTime GetModifiedDateTime()
     {
-        return DateTimeOffset.FromUnixTimeSeconds(ModifiedTime).DateTime;
+        // A Unix time counts seconds from 1970-01-01 UTC; the result says so (Kind Utc), so a program that
+        // shows it in local time can convert it.
+        return DateTimeOffset.FromUnixTimeSeconds(ModifiedTime).UtcDateTime;
     }
 
     /// <summary>

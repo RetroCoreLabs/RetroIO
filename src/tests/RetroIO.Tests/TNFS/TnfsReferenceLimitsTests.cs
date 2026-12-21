@@ -331,6 +331,25 @@ public class TnfsReferenceLimitsTests
     }
 
     /// <summary>
+    /// A READ with nothing left to read answers EOF with no data, as the TNFS protocol text (READ: "Subsequent READ
+    /// commands will return the code EOF") and tnfsd src/tnfs_file.c tnfs_read do; it is not success with 0 bytes.
+    /// </summary>
+    [Test]
+    public void Read_PastTheEnd_IsEof_WithNoData()
+    {
+        _mockFS.AddFile("/tmp/tnfs/small.bin", new byte[100]);
+        TnfsMessage open = _fileHandler.HandleOpen(OpenFile(_session.SessionId, "/small.bin"));
+        byte fd = open.Data.Span[0];
+
+        TnfsMessage first = _fileHandler.HandleRead(ReadRequest(_session.SessionId, fd, 4000));
+        Assert.That((TnfsReturnCode)first.Header.Status, Is.EqualTo(TnfsReturnCode.SUCCESS), "the 100 bytes");
+
+        TnfsMessage after = _fileHandler.HandleRead(ReadRequest(_session.SessionId, fd, 4000));
+        Assert.That((TnfsReturnCode)after.Header.Status, Is.EqualTo(TnfsReturnCode.EOF));
+        Assert.That(after.Data.Length, Is.EqualTo(0), "EOF carries no count and no data");
+    }
+
+    /// <summary>
     /// When the backend knows no file times (it reports null), STAT answers with the time of the call for the
     /// access, modification and creation times, and still reports the true size.
     /// </summary>

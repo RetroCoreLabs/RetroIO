@@ -117,7 +117,8 @@ namespace RetroIO.Storage.Providers.FileSources
             SftpHostKeyPolicy policy;
             try
             {
-                policy = new SftpHostKeyPolicy(mode, pins, null);
+                // The user set these in the kind's settings, so the messages name those settings.
+                policy = new SftpHostKeyPolicy(mode, pins, null, namedBySettings: true);
             }
             catch (ArgumentException e)
             {

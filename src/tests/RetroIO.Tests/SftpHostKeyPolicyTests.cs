@@ -6,12 +6,15 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 using NUnit.Framework;
 using Renci.SshNet;
+using RetroIO.Storage.Core.FileSources;
 using RetroIO.Storage.Providers;
+using RetroIO.Storage.Providers.FileSources;
 
 namespace RetroIO.Tests
 {
@@ -54,6 +57,33 @@ namespace RetroIO.Tests
             Assert.That(d.Reason, Does.Contain("SHA256:" + KeyA));
             Assert.That(d.Reason, Does.Contain("hostKey=").And.Contain("accept-new"));
             Assert.That(File.Exists(_knownHosts), Is.False, "a refusal must not record anything");
+        }
+
+        [Test]
+        public void Strict_UnknownHost_FromTheKindsSettings_NamesTheSettings_NotTheAddressForm()
+        {
+            SftpHostKeyPolicy policy = new SftpHostKeyPolicy(SftpHostKeyMode.Strict, null, _knownHosts, namedBySettings: true);
+            SftpHostKeyDecision d = policy.Evaluate("files.example", 22, KeyA);
+
+            Assert.That(d.Trust, Is.False);
+            Assert.That(d.Reason, Does.Contain("put SHA256:" + KeyA + " in the Host key setting (host_key)"));
+            Assert.That(d.Reason, Does.Contain("set Host key check (host_key_check) to Trust the first time (accept-new)"));
+            Assert.That(d.Reason, Does.Not.Contain("hostKey="), "the address form is not where the user typed it");
+        }
+
+        [Test]
+        public void TheKind_NamesItsSettings_WhenTheyContradict()
+        {
+            Dictionary<string, string> options = new Dictionary<string, string>
+            {
+                { ConnectionSettings.HostId, "files.example" },
+                { SftpFileSourceKind.HostKeyCheckId, "off" },
+                { SftpFileSourceKind.HostKeyId, "SHA256:" + KeyA },
+            };
+
+            FileSourceException? e = Assert.ThrowsAsync<FileSourceException>(() => new SftpFileSourceKind().OpenAsync(options));
+            Assert.That(e!.Error, Is.EqualTo(FileSourceError.InvalidValue));
+            Assert.That(e.Message, Does.Contain("Host key (host_key)").And.Contain("Host key check Off"), "named as the window names them");
         }
 
         [Test]

@@ -37,6 +37,12 @@ namespace RetroIO.Tests.FileSources
         // Distinct from the other TNFS test ports (16666, 16667, 16690).
         private const int Port = 16691;
 
+        // A whole second, as a Unix time carries no less.
+        private static readonly DateTime KnownTime = new DateTime(2024, 5, 6, 7, 8, 9, DateTimeKind.Utc);
+
+        private const int ManyCount = 80;
+
+        private readonly List<byte> _received = new List<byte>();
         private IHost _host = null!;
         private string _root = null!;
 
@@ -47,6 +53,24 @@ namespace RetroIO.Tests.FileSources
             Directory.CreateDirectory(Path.Combine(_root, "sub"));
             File.WriteAllText(Path.Combine(_root, "hello.txt"), "Hello TNFS");
             File.WriteAllText(Path.Combine(_root, "sub", "inner.txt"), "inner");
+
+            // A folder holding a hidden entry: on a POSIX server a name that starts with "." is hidden; on
+            // Windows the hidden attribute marks it (tnfsd src/fileinfo.c get_fileinfo, and our server's
+            // DirectoryCommandHandler follows it). Both are set so the test means the same on both.
+            Directory.CreateDirectory(Path.Combine(_root, "withhidden"));
+            string hidden = Path.Combine(_root, "withhidden", ".secret.txt");
+            File.WriteAllText(hidden, "twelve bytes");
+            File.SetAttributes(hidden, File.GetAttributes(hidden) | FileAttributes.Hidden);
+            File.WriteAllText(Path.Combine(_root, "withhidden", "plain.txt"), "plain");
+            File.SetLastWriteTimeUtc(Path.Combine(_root, "withhidden", "plain.txt"), KnownTime);
+
+            // More entries than one READDIRX reply holds: a reply is at most TNFS_MAX_PAYLOAD (527) bytes, the
+            // 4-byte reply header and then 14 bytes plus the name per entry, so about 12 of these names fit.
+            Directory.CreateDirectory(Path.Combine(_root, "many"));
+            for (int i = 0; i < ManyCount; i++)
+            {
+                File.WriteAllText(Path.Combine(_root, "many", $"a-rather-long-file-name-{i:D3}.txt"), new string('x', i));
+            }
             _host = Host.CreateDefaultBuilder()
                 .ConfigureServices((context, services) =>
                 {
@@ -68,6 +92,17 @@ namespace RetroIO.Tests.FileSources
                 })
                 .Build();
             await _host.StartAsync();
+
+            // Count what reaches the server, by command, next to the server's own handler.
+            _host.Services.GetRequiredService<ITransport>().OnMessageReceived += message =>
+            {
+                lock (_received)
+                {
+                    _received.Add(message.Header.Command);
+                }
+
+                return ValueTask.CompletedTask;
+            };
         }
 
         [OneTimeTearDown]
@@ -122,7 +157,7 @@ namespace RetroIO.Tests.FileSources
             Assert.That(source.Describe().Kind, Is.EqualTo("tnfs"));
 
             IReadOnlyList<FileMetadata> top = await source.ListAsync("/");
-            Assert.That(Names(top), Is.EqualTo("hello.txt sub "), "the folder's own entries are left out");
+            Assert.That(Names(top), Is.EqualTo("hello.txt many sub withhidden "), "the folder's own entries are left out");
             Assert.That(Find(top, "sub")!.IsDirectory, Is.True);
             Assert.That(Find(top, "hello.txt")!.Size, Is.EqualTo(10));
 
@@ -157,6 +192,169 @@ namespace RetroIO.Tests.FileSources
             FileMetadata? entry = await source.GetEntryAsync("/hello.txt");
             Assert.That(entry!.Size, Is.EqualTo(10));
             Assert.That(await source.GetEntryAsync("/nothing.txt"), Is.Null);
+        }
+
+        [Test]
+        public async Task AListing_IsOpenDirXAndReadDirX_WithHiddenEntries_SizesAndTimes_AndNoStatPerEntry()
+        {
+            using IFileSource source = await OpenAsync(readOnly: true);
+            lock (_received)
+            {
+                _received.Clear();
+            }
+
+            IReadOnlyList<FileMetadata> list = await source.ListAsync("/withhidden");
+
+            List<byte> sent;
+            lock (_received)
+            {
+                sent = new List<byte>(_received);
+            }
+
+            // OPENDIRX 0x17, READDIRX 0x18, CLOSEDIR 0x12; no OPENDIR 0x10, READDIR 0x11 or STAT 0x24.
+            Assert.That(sent, Does.Contain((byte)0x17), "the folder is opened with OPENDIRX");
+            Assert.That(sent, Does.Contain((byte)0x18), "the entries are read with READDIRX");
+            Assert.That(sent, Does.Not.Contain((byte)0x11), "no READDIR, one entry per round trip");
+            Assert.That(sent, Does.Not.Contain((byte)0x24), "no STAT per entry: READDIRX carries size and times");
+
+            Assert.That(Names(list), Is.EqualTo(".secret.txt plain.txt "), "the hidden entry is asked for and shown");
+            Assert.That(Find(list, ".secret.txt")!.Attributes, Is.EqualTo("H"));
+            Assert.That(Find(list, ".secret.txt")!.Size, Is.EqualTo(12));
+            Assert.That(Find(list, "plain.txt")!.Size, Is.EqualTo(5));
+            Assert.That(Find(list, "plain.txt")!.ModifiedTime, Is.EqualTo(KnownTime), "the time comes from the READDIRX entry");
+            Assert.That(Find(list, "plain.txt")!.ModifiedTime!.Value.Kind, Is.EqualTo(DateTimeKind.Utc), "a Unix time is UTC, and says so, so a program can show it in local time");
+        }
+
+        [Test]
+        public async Task AFolderLargerThanOneReply_IsReadWithSeveralReadDirX_AndNothingIsLost()
+        {
+            using IFileSource source = await OpenAsync(readOnly: true);
+            lock (_received)
+            {
+                _received.Clear();
+            }
+
+            IReadOnlyList<FileMetadata> list = await source.ListAsync("/many");
+
+            int readDirX = 0;
+            lock (_received)
+            {
+                for (int i = 0; i < _received.Count; i++)
+                {
+                    if (_received[i] == 0x18)
+                    {
+                        readDirX++;
+                    }
+                }
+            }
+
+            Assert.That(readDirX, Is.GreaterThan(1), "more than one READDIRX reply was needed");
+            Assert.That(list.Count, Is.EqualTo(ManyCount));
+            for (int i = 0; i < ManyCount; i++)
+            {
+                FileMetadata? entry = Find(list, $"a-rather-long-file-name-{i:D3}.txt");
+                Assert.That(entry, Is.Not.Null, $"entry {i}");
+                Assert.That(entry!.Size, Is.EqualTo(i), $"size of entry {i}");
+            }
+        }
+
+        [Test]
+        public async Task AServerWithoutOpenDirX_AnswersEnosys_AndIsListedWithReadDir()
+        {
+            // A stand-in server that knows OPENDIR and READDIR but answers ENOSYS to OPENDIRX, as tnfsd answers
+            // any command it does not have (src/datagram.c tnfs_badcommand).
+            System.Net.Sockets.TcpListener listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            List<byte> commands = new List<byte>();
+            Task server = Task.Run(async () =>
+            {
+                using System.Net.Sockets.TcpClient peer = await listener.AcceptTcpClientAsync();
+                System.Net.Sockets.NetworkStream stream = peer.GetStream();
+                RetroIO.Protocols.Tnfs.Common.TnfsTcpMessageReader reader = new RetroIO.Protocols.Tnfs.Common.TnfsTcpMessageReader(
+                    requests: true, RetroIO.Protocols.Tnfs.Common.TnfsTcpFraming.MaxRequestLength);
+                int readDirs = 0;
+                while (true)
+                {
+                    RetroIO.Protocols.Tnfs.Common.TnfsTcpRead read = await reader.ReadAsync(stream, System.Threading.CancellationToken.None);
+                    if (read.Result != RetroIO.Protocols.Tnfs.Common.TnfsFrameResult.Complete)
+                    {
+                        return;
+                    }
+
+                    byte[] request = read.Message.ToArray();
+                    lock (commands)
+                    {
+                        commands.Add(request[3]);
+                    }
+
+                    List<byte> reply = new List<byte> { 0x34, 0x12, request[2], request[3] };
+                    switch (request[3])
+                    {
+                        case 0x00: // MOUNT: success, version 1.2, retry 1000 ms
+                            reply.AddRange(new byte[] { 0x00, 0x02, 0x01, 0xE8, 0x03 });
+                            break;
+                        case 0x10: // OPENDIR: handle 4
+                            reply.AddRange(new byte[] { 0x00, 0x04 });
+                            break;
+                        case 0x11: // READDIR: one name, then end of folder
+                            readDirs++;
+                            if (readDirs == 1)
+                            {
+                                reply.Add(0x00);
+                                reply.AddRange(Encoding.ASCII.GetBytes("game.prg\0"));
+                            }
+                            else
+                            {
+                                reply.Add(0x21);
+                            }
+
+                            break;
+                        case 0x12: // CLOSEDIR
+                            reply.Add(0x00);
+                            break;
+                        case 0x24: // STAT: mode, uid, gid, size, atime, mtime, ctime (22 bytes)
+                            bool root = request.Length == 6 && request[4] == (byte)'/';
+                            reply.Add(0x00);
+                            reply.AddRange(new byte[] { 0xA4, root ? (byte)0x41 : (byte)0x81, 0, 0, 0, 0 });
+                            reply.AddRange(new byte[] { 0x2A, 0, 0, 0, 0, 0, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0 });
+                            break;
+                        default: // OPENDIRX and anything else: ENOSYS
+                            reply.Add(0x16);
+                            break;
+                    }
+
+                    await stream.WriteAsync(reply.ToArray());
+                }
+            });
+
+            try
+            {
+                TnfsFileSourceKind kind = new TnfsFileSourceKind();
+                Dictionary<string, string> options = new Dictionary<string, string>
+                {
+                    { ConnectionSettings.HostId, "127.0.0.1" },
+                    { ConnectionSettings.PortId, port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                    { ConnectionSettings.ReadOnlyId, "true" },
+                };
+                using (IFileSource source = await kind.OpenAsync(options))
+                {
+                    IReadOnlyList<FileMetadata> list = await source.ListAsync("/");
+                    Assert.That(Names(list), Is.EqualTo("game.prg "));
+                    Assert.That(Find(list, "game.prg")!.Size, Is.EqualTo(42), "the size comes from the STAT the older way needs");
+                }
+            }
+            finally
+            {
+                listener.Stop();
+                await server.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+
+            lock (commands)
+            {
+                Assert.That(commands, Does.Contain((byte)0x17), "OPENDIRX was asked first");
+                Assert.That(commands, Does.Contain((byte)0x11), "then the folder was read with READDIR");
+            }
         }
 
         [Test]

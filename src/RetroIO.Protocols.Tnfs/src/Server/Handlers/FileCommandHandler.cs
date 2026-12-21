@@ -454,6 +454,14 @@ public class FileCommandHandler
                     { "RequestedLength", length }
                 });
 
+            // Nothing left to read is EOF with no data, not success with 0 bytes: the TNFS protocol text
+            // (READ: "Subsequent READ commands will return the code EOF") and tnfsd src/tnfs_file.c tnfs_read,
+            // which answers TNFS_EOF when read() gives 0.
+            if (bytesRead == 0)
+            {
+                return TnfsMessage.CreateResponse(request, TnfsReturnCode.EOF);
+            }
+
             return TnfsMessage.CreateResponse(request, TnfsReturnCode.SUCCESS, response);
         }
         catch (Exception ex)

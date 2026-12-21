@@ -441,6 +441,191 @@ public sealed class TnfsClient : IDisposable
     }
 
     /// <summary>
+    /// Open a folder for reading with OPENDIRX (0x17); its entries are then read with <see cref="ReadDirX"/>.
+    /// </summary>
+    /// <param name="path">
+    /// The folder, an absolute path with "/" between the parts.
+    /// </param>
+    /// <param name="directoryOptions">
+    /// TNFS_DIROPT bits (TnfsConstants.TNFS_DIROPT_*). 0 is the server's default: hidden and special entries
+    /// left out, folders first.
+    /// </param>
+    /// <param name="sortOptions">
+    /// TNFS_DIRSORT bits (TnfsConstants.TNFS_DIRSORT_*). 0 is the server's default: by name, A to Z, case ignored.
+    /// </param>
+    /// <param name="maxResults">
+    /// The most entries the server should load, or 0 for no limit.
+    /// </param>
+    /// <param name="pattern">
+    /// A wildcard pattern for the names, or null for none.
+    /// </param>
+    /// <returns>
+    /// The handle and the number of entries the server found.
+    /// </returns>
+    /// <remarks>
+    /// Request layout from the TNFS protocol text (OPENDIRX) and tnfsd src/directory.c tnfs_opendirx: options (1),
+    /// sort (1), max results (2, little-endian), the pattern with its 0, the path with its 0. An empty pattern
+    /// (a lone 0) is no pattern. The reply is the handle (1) and the entry count (2, little-endian).
+    /// </remarks>
+    public TnfsResult<TnfsOpenDirXResult> OpenDirX(string path, byte directoryOptions, byte sortOptions, ushort maxResults, string? pattern)
+    {
+        if (!_isMounted)
+        {
+            return TnfsResult<TnfsOpenDirXResult>.CreateError(TnfsReturnCode.EINVAL, "Not mounted");
+        }
+
+        if (!EnsureConnected())
+        {
+            return TnfsResult<TnfsOpenDirXResult>.CreateError(TnfsReturnCode.EIO, "Connection failed");
+        }
+
+        try
+        {
+            byte[] patternBytes = Encoding.ASCII.GetBytes((pattern ?? string.Empty) + '\0');
+            byte[] pathBytes = Encoding.ASCII.GetBytes(path + '\0');
+            byte[] payload = new byte[4 + patternBytes.Length + pathBytes.Length];
+            payload[0] = directoryOptions;
+            payload[1] = sortOptions;
+            payload[2] = (byte)(maxResults & 0xFF);
+            payload[3] = (byte)(maxResults >> 8);
+            patternBytes.CopyTo(payload, 4);
+            pathBytes.CopyTo(payload, 4 + patternBytes.Length);
+
+            byte[]? response = SendWithRetry(BuildPacket(TnfsCommand.OpenDirX, payload));
+
+            // An error answer is the 5-byte header with its status and nothing else.
+            if (response == null || response.Length < 5)
+            {
+                return TnfsResult<TnfsOpenDirXResult>.CreateError(TnfsReturnCode.EIO, "Invalid response");
+            }
+
+            TnfsReturnCode returnCode = (TnfsReturnCode)response[4];
+            if (returnCode != TnfsReturnCode.SUCCESS)
+            {
+                return TnfsResult<TnfsOpenDirXResult>.CreateError(returnCode, $"OpenDirX failed: {returnCode}");
+            }
+
+            if (response.Length < 8)
+            {
+                return TnfsResult<TnfsOpenDirXResult>.CreateError(TnfsReturnCode.EIO, "Invalid response length");
+            }
+
+            TnfsOpenDirXResult result = new TnfsOpenDirXResult
+            {
+                DirHandle = response[5],
+                EntryCount = (ushort)(response[6] | (response[7] << 8)),
+            };
+            _dirHandlePaths[result.DirHandle] = path.TrimEnd('/');
+            return TnfsResult<TnfsOpenDirXResult>.CreateSuccess(result);
+        }
+        catch (Exception ex)
+        {
+            return TnfsResult<TnfsOpenDirXResult>.CreateError(TnfsReturnCode.EIO, $"Error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Read the next entries of a folder opened with <see cref="OpenDirX"/>, with READDIRX (0x18).
+    /// </summary>
+    /// <param name="handle">
+    /// The handle OpenDirX gave.
+    /// </param>
+    /// <param name="count">
+    /// The most entries wanted, or 0 for as many as fit in one reply.
+    /// </param>
+    /// <returns>
+    /// The entries, with size and times. At the end of the folder <see cref="TnfsReadDirXResult.IsEndOfDirectory"/>
+    /// is set; an EOF status from the server (asked again after the end) gives no entries and the same flag.
+    /// </returns>
+    /// <remarks>
+    /// Reply layout from the TNFS protocol text (READDIRX) and tnfsd src/directory.c tnfs_readdirx: count (1),
+    /// status (1, TNFS_DIRSTATUS_EOF set with the last entries), position of the first entry (2), then each entry:
+    /// flags (1), size (4), modified time (4), created time (4), all little-endian, then the name and its 0. The
+    /// field order is tnfsd's packed struct _dir_entry (src/tnfs.h).
+    /// </remarks>
+    public TnfsResult<TnfsReadDirXResult> ReadDirX(byte handle, byte count)
+    {
+        if (!_isMounted)
+        {
+            return TnfsResult<TnfsReadDirXResult>.CreateError(TnfsReturnCode.EINVAL, "Not mounted");
+        }
+
+        if (!EnsureConnected())
+        {
+            return TnfsResult<TnfsReadDirXResult>.CreateError(TnfsReturnCode.EIO, "Connection failed");
+        }
+
+        try
+        {
+            byte[]? response = SendWithRetry(BuildPacket(TnfsCommand.ReadDirX, new byte[2] { handle, count }));
+            if (response == null || response.Length < 5)
+            {
+                return TnfsResult<TnfsReadDirXResult>.CreateError(TnfsReturnCode.EIO, "Invalid response");
+            }
+
+            TnfsReturnCode returnCode = (TnfsReturnCode)response[4];
+            if (returnCode == TnfsReturnCode.EOF)
+            {
+                return TnfsResult<TnfsReadDirXResult>.CreateSuccess(new TnfsReadDirXResult { IsEndOfDirectory = true });
+            }
+
+            if (returnCode != TnfsReturnCode.SUCCESS)
+            {
+                return TnfsResult<TnfsReadDirXResult>.CreateError(returnCode, $"ReadDirX failed: {returnCode}");
+            }
+
+            if (response.Length < 9)
+            {
+                return TnfsResult<TnfsReadDirXResult>.CreateError(TnfsReturnCode.EIO, "Invalid response length");
+            }
+
+            int entryCount = response[5];
+            TnfsDirEntryExtended[] entries = new TnfsDirEntryExtended[entryCount];
+            int offset = 9;
+            for (int i = 0; i < entryCount; i++)
+            {
+                // flags (1) + size (4) + mtime (4) + ctime (4), then at least the name's 0.
+                if (offset + 14 > response.Length)
+                {
+                    return TnfsResult<TnfsReadDirXResult>.CreateError(TnfsReturnCode.EIO,
+                        $"ReadDirX reply ends inside entry {i} of {entryCount}");
+                }
+
+                TnfsDirEntryExtended entry = new TnfsDirEntryExtended
+                {
+                    Flags = (TnfsDirEntryFlags)response[offset],
+                    Size = TnfsEndian.ReadUInt32(response, offset + 1),
+                    ModifiedTime = TnfsEndian.ReadUInt32(response, offset + 5),
+                    CreatedTime = TnfsEndian.ReadUInt32(response, offset + 9),
+                };
+                offset += 13;
+
+                int nameEnd = Array.IndexOf(response, (byte)0, offset);
+                if (nameEnd < 0)
+                {
+                    return TnfsResult<TnfsReadDirXResult>.CreateError(TnfsReturnCode.EIO,
+                        $"ReadDirX reply: the name of entry {i} has no ending 0");
+                }
+
+                entry.Name = Encoding.ASCII.GetString(response, offset, nameEnd - offset);
+                offset = nameEnd + 1;
+                entries[i] = entry;
+            }
+
+            TnfsReadDirXResult result = new TnfsReadDirXResult
+            {
+                Entries = entries,
+                IsEndOfDirectory = (response[6] & TnfsConstants.TNFS_DIRSTATUS_EOF) != 0,
+            };
+            return TnfsResult<TnfsReadDirXResult>.CreateSuccess(result);
+        }
+        catch (Exception ex)
+        {
+            return TnfsResult<TnfsReadDirXResult>.CreateError(TnfsReturnCode.EIO, $"Error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
     /// Close directory.
     /// </summary>
     /// <param name="handle">

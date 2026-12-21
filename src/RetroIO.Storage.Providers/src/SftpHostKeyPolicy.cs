@@ -106,7 +106,34 @@ namespace RetroIO.Storage.Providers
         /// Thrown when <paramref name="mode"/> is <see cref="SftpHostKeyMode.Off"/> and fingerprints are also pinned, because the two contradict each other.
         /// </exception>
         public SftpHostKeyPolicy(SftpHostKeyMode mode, IReadOnlyList<string>? pinnedFingerprints, string? knownHostsPath)
+            : this(mode, pinnedFingerprints, knownHostsPath, namedBySettings: false)
         {
+        }
+
+        /// <summary>
+        /// Creates a policy whose messages name the options the way the user gave them.
+        /// </summary>
+        /// <param name="mode">
+        /// How to treat a host that is neither pinned nor listed.
+        /// </param>
+        /// <param name="pinnedFingerprints">
+        /// Fingerprints to require, or null or empty for none.
+        /// </param>
+        /// <param name="knownHostsPath">
+        /// The known-hosts file, or null for the default file in the user profile folder.
+        /// </param>
+        /// <param name="namedBySettings">
+        /// True when the options came from the SFTP kind's connection settings (a window's "Host key" and "Host key
+        /// check" fields, ids <c>host_key</c> and <c>host_key_check</c>); false when they came from the query of an
+        /// sftp volume URI (<c>hostKey</c>, <c>hostKeyCheck</c>). A message then tells the user what to change in the
+        /// place they actually typed it.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <paramref name="mode"/> is <see cref="SftpHostKeyMode.Off"/> and fingerprints are also pinned, because the two contradict each other.
+        /// </exception>
+        public SftpHostKeyPolicy(SftpHostKeyMode mode, IReadOnlyList<string>? pinnedFingerprints, string? knownHostsPath, bool namedBySettings)
+        {
+            NamedBySettings = namedBySettings;
             Mode = mode;
             _pinned = new List<string>();
             if (pinnedFingerprints != null)
@@ -116,10 +143,18 @@ namespace RetroIO.Storage.Providers
             }
 
             if (mode == SftpHostKeyMode.Off && _pinned.Count > 0)
-                throw new ArgumentException("hostKey cannot be combined with hostKeyCheck=off: a pinned key would be ignored.", nameof(pinnedFingerprints));
+                throw new ArgumentException(namedBySettings
+                    ? "A Host key (host_key) cannot be combined with Host key check Off (off): the key would be ignored."
+                    : "hostKey cannot be combined with hostKeyCheck=off: a pinned key would be ignored.", nameof(pinnedFingerprints));
 
             KnownHostsPath = string.IsNullOrWhiteSpace(knownHostsPath) ? DefaultKnownHostsPath() : knownHostsPath;
         }
+
+        /// <summary>
+        /// Gets whether the options came from the SFTP kind's connection settings rather than a volume URI's query;
+        /// it decides the names the messages use.
+        /// </summary>
+        public bool NamedBySettings { get; }
 
         /// <summary>
         /// Gets how a host that is neither pinned nor listed is treated.
@@ -230,8 +265,11 @@ namespace RetroIO.Storage.Providers
 
             return new SftpHostKeyDecision(false,
                 "The host key of " + entryName + " (" + Sha256Prefix + seen + ") is not known. Check that this is the server's key, then " +
-                "add hostKey=" + Sha256Prefix + seen + " to the URI, or add the line '" + entryName + " " + Sha256Prefix + seen + "' to " +
-                KnownHostsPath + ", or use hostKeyCheck=accept-new to remember it on the first connection.");
+                (NamedBySettings
+                    ? "put " + Sha256Prefix + seen + " in the Host key setting (host_key), or add the line '" + entryName + " " + Sha256Prefix + seen + "' to " +
+                      KnownHostsPath + ", or set Host key check (host_key_check) to Trust the first time (accept-new) to remember it on the first connection."
+                    : "add hostKey=" + Sha256Prefix + seen + " to the URI, or add the line '" + entryName + " " + Sha256Prefix + seen + "' to " +
+                      KnownHostsPath + ", or use hostKeyCheck=accept-new to remember it on the first connection."));
         }
 
         // Strips the optional SHA256: prefix and the base64 padding, so the pinned, listed and presented forms compare equal.
