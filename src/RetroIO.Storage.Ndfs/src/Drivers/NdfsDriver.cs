@@ -229,9 +229,9 @@ namespace RetroIO.Storage.Ndfs.Drivers
         }
 
         // NDFS has no nested directories: a root-level "directory" is a User. NdfsFileSystem
-        // interprets a path like "/ALICE" as "create user ALICE" with a default quota.
+        // interprets a path like "/ALICE" as "create user ALICE" with 0 reserved pages (as SINTRAN's CREATE-USER).
         /// <summary>
-        /// Creates a user. NDFS has no nested directories, so a root-level path such as <c>/ALICE</c> is passed to the file system, which creates a user with a default quota.
+        /// Creates a user. NDFS has no nested directories, so a root-level path such as <c>/ALICE</c> is passed to the file system, which creates a user with 0 reserved pages, as SINTRAN's CREATE-USER does.
         /// </summary>
         /// <param name="path">
         /// The root-level path whose last part is the new user name.

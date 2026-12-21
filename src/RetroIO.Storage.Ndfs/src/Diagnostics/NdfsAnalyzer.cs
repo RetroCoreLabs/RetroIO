@@ -591,24 +591,18 @@ namespace RetroIO.Storage.Ndfs.Diagnostics
 
         private void ValidateUnreservedPages(MasterBlock master, BitFile bitFile)
         {
-            // Count actual free blocks
-            uint actualFree = 0;
-            foreach (var block in _blockMap.Values)
-            {
-                if (!block.IsMarkedUsedInBitmap && block.BlockId >= 7)
-                    actualFree++;
-            }
-
-            if (actualFree != master.UnreservedPages)
-            {
-                _issues.Add(new AnalysisIssue
-                {
-                    Severity = IssueSeverity.Warning,
-                    Category = IssueCategory.UnreservedPagesMismatch,
-                    Description = $"MasterBlock.UnreservedPages={master.UnreservedPages} but actual free blocks={actualFree}",
-                    Recommendation = $"Update MasterBlock.UnreservedPages to {actualFree}"
-                });
-            }
+            // NO CHECK OF THE UNRESERVED COUNT IS SUPPORTED by what has been read of SINTRAN, so this
+            // reports nothing.
+            //
+            // This used to compare the master block's Unreserved Pages with the free page count and
+            // call any difference a mismatch. That was wrong: the word is SINTRAN's directory field 23B,
+            // the pool the users' quotas are given from, not a free page count. SINTRAN keeps it as a
+            // stored count changed step by step (CREATE-DIRECTORY, WUSER, WOBJE, GIVE-/TAKE-USER-SPACE,
+            // DELETE-USER; carve of DIRST 141531B in NDInsight tools/sintran-segment-carver/versions/
+            // L-VSX-500/re/file-system-s3fs/routines/141531-DIRST/README.md). On the lane-2 pack it is
+            // 4986 while 19376 pages are unused. No number can be worked out from the pack to compare it
+            // with: a bound such as "size - 1 - bit-file pages - the reserved pages" has NOT been read
+            // in SINTRAN's code, so it is not used here.
         }
     }
 

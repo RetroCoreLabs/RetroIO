@@ -54,9 +54,13 @@ public sealed class SintranRightsTests
         NdfsImageCreator.CreateImageFromTemplate(image, NdfsImageTemplate.Floppy360KB, directoryName: "RIGHTS", bootLoaderType: NdfsBootLoaderType.Floppy);
         using (NdfsDriver driver = Mount(image))
         {
+            INdfsFileSystem fs = driver.GetFileSystem()!;
+            // A new floppy gives SYSTEM every page, so nothing is unreserved. As an operator would on
+            // SINTRAN, take SYSTEM's unused pages back first (TAKE-USER-SPACE) so BOB can be given pages
+            // for his file (GIVE-USER-SPACE refuses with error 54B otherwise).
+            Assert.That(fs.UpdateUserQuota(0, fs.GetUser(0)!.PagesUsed), Is.True);
             driver.CreateDirectory("/BOB");
             driver.CreateDirectory("/EVE");
-            INdfsFileSystem fs = driver.GetFileSystem()!;
             fs.WriteFile(DataFile, Encoding.ASCII.GetBytes("HELLO\r\n"));
 
             // PUBLIC none, FRIEND read only, OWN everything.

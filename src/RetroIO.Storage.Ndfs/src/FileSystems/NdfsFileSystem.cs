@@ -99,12 +99,20 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         }
 
         /// <summary>
-        /// Rewrites the "Unreserved Pages" field (offset 0x1C of the 32-byte master block, at
-        /// <see cref="NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET"/> within page 0) with the
-        /// true free-page count from the bit file. Real SINTRAN reads this cached field to report
-        /// free disk space without rescanning the bitmap, so every operation that allocates or
-        /// frees pages must call this afterward or the cached count goes stale relative to the
-        /// real bit-file state.
+        /// Writes the in-memory master block (offset <see cref="NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET"/>
+        /// within page 0) back to the disk: name, file pointers and the stored "Unreserved Pages" word
+        /// at offset 0x1C exactly as they are in memory.
+        ///
+        /// The unreserved word is NOT worked out here. It is SINTRAN's directory field 23B and SINTRAN
+        /// keeps it as a stored count, changed one step at a time (see <see cref="TakeUnreservedForIndexPages"/>,
+        /// <see cref="AddUser"/>, <see cref="UpdateUserQuota"/>, <see cref="RemoveUser"/>; carve of DIRST
+        /// 141531B in NDInsight tools/sintran-segment-carver/versions/L-VSX-500/re/file-system-s3fs/routines/
+        /// 141531-DIRST/README.md). An earlier version rewrote it here from a formula (capacity - 1 - bit
+        /// file pages - 3 - the users' reserved pages, measured with SINTRAN M on 9 runs, norskdata-ndfs
+        /// docs/NDFS-ALLOCATION-RULES.md section 7a). That threw away the value SINTRAN had stored on the
+        /// pack and replaced it with a number that is right only while every step SINTRAN took is one the
+        /// formula happens to model (a second user-file data page, an object-file sub-index, an image
+        /// whose stored word differs for any other reason, all break it).
         ///
         /// This must be called AFTER the bit file itself has been persisted (i.e. after
         /// <c>_bitFile.WriteToDisk</c>), and only after mutating operations — never after
@@ -119,21 +127,6 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             if (_device == null || _masterBlock == null)
                 return;
 
-            // Unreserved Pages is the pool for user quotas, not a free page count. SINTRAN keeps it as
-            // the pages a directory can hand out (capacity - 1 - bit file pages - 3: page 0, the user
-            // file's index block and data page, the object file's index block, and the object data
-            // page) minus the sum of what the users have reserved. Measured with SINTRAN M on 9 runs,
-            // see docs/NDFS-ALLOCATION-RULES.md section 7a in the norskdata-ndfs repository. Setting it
-            // to the free page count made DIR show more unreserved pages than the directory has.
-            uint total = _device.TotalBlocks;
-            uint capacity = _bitFile.AllocCeiling != 0 ? _bitFile.AllocCeiling : total;
-            long available = (long)capacity - BitFileDiskPages() - 4;
-            long reserved = 0;
-            foreach (UserEntry user in _userFile.GetUsers())
-                reserved += user.PagesReserved;
-            long unreserved = available - reserved;
-            _masterBlock.UnreservedPages = unreserved > 0 ? (uint)unreserved : 0;
-
             // Read page 0 fresh so we only patch the master-block bytes within it and leave
             // everything else (including the Extended Info Block) exactly as it is on disk.
             var pageBuffer = new byte[NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE];
@@ -142,6 +135,84 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             _masterBlock.WriteToBytes(pageBuffer);
 
             _device.WriteBlock(BlockAddress.FromLBA(0), pageBuffer);
+        }
+
+        /// <summary>
+        /// Checks that <paramref name="pages"/> can come off the stored unreserved count for a
+        /// user-file or object-file page take (WUSER, WOBJE), and stops by name when it cannot.
+        /// </summary>
+        /// <remarks>
+        /// Call this BEFORE any page is allocated, so a stop leaves the pack unchanged.
+        /// </remarks>
+        /// <param name="pages">
+        /// The pages that will come off.
+        /// </param>
+        /// <param name="step">
+        /// The SINTRAN step, for the message.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// Thrown when the take would push the count below 0: what SINTRAN does there has not been read.
+        /// </exception>
+        private void CheckUnreservedTake(uint pages, string step)
+        {
+            if (_masterBlock != null && pages > _masterBlock.UnreservedPages)
+                throw new NotSupportedException(
+                    $"{step} would take {pages} page(s) off the unreserved count {_masterBlock.UnreservedPages}, " +
+                    "pushing it below 0. The carve of WUSER/WOBJE (NDInsight 141531-DIRST, 052501-WINDX) has not " +
+                    "read what SINTRAN does in that case, so this stops instead of guessing.");
+        }
+
+        /// <summary>
+        /// Takes the index or data pages of a WUSER or WOBJE step off the stored unreserved count
+        /// (SINTRAN's directory field 23B) and writes the master block at once, as SINTRAN's PDDRT does.
+        /// </summary>
+        /// <remarks>
+        /// WUSER 053512B-053523B: minus T + 1 when the user file needs a new data page (T = index pages
+        /// WINDX took). WOBJE 056101B-056120B: minus T only; the object file's new data page is charged to
+        /// the owning user instead (CUSED, 056033B-056053B). Carve: NDInsight
+        /// tools/sintran-segment-carver/versions/L-VSX-500/re/file-system-s3fs/routines/141531-DIRST/README.md
+        /// and 052501-WINDX/README.md.
+        /// </remarks>
+        /// <param name="pages">
+        /// The pages that come off.
+        /// </param>
+        /// <param name="step">
+        /// The SINTRAN step, for the message.
+        /// </param>
+        private void TakeUnreservedForIndexPages(uint pages, string step)
+        {
+            if (_masterBlock == null || pages == 0)
+                return;
+            CheckUnreservedTake(pages, step);
+            _masterBlock.UnreservedPages -= pages;
+            PersistMasterBlock();
+        }
+
+        /// <summary>
+        /// Raises a user's reserved pages by <paramref name="pages"/> for a write that needs more than
+        /// the user has, as GIVE-USER-SPACE does: the stored unreserved count goes down by the same number.
+        /// </summary>
+        /// <param name="user">
+        /// The user whose quota grows.
+        /// </param>
+        /// <param name="pages">
+        /// The pages given.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown, with nothing changed, when <paramref name="pages"/> is more than the stored unreserved
+        /// count (SINTRAN's GIVE-USER-SPACE refuses with error 54B, GIUSE 144673B).
+        /// </exception>
+        private void GiveUserSpaceForWrite(UserEntry user, uint pages)
+        {
+            if (_masterBlock == null)
+                return;
+            if (pages > _masterBlock.UnreservedPages)
+                throw new InvalidOperationException(
+                    $"User {user.UserName} needs {pages} more reserved page(s), but only {_masterBlock.UnreservedPages} " +
+                    "page(s) are unreserved on the directory (SINTRAN GIVE-USER-SPACE error 54B).");
+            user.PagesReserved += pages;
+            _masterBlock.UnreservedPages -= pages;
+            PersistMasterBlock();
         }
 
         /// <summary>
@@ -450,9 +521,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                     if (availableOnDisk < expansionNeeded)
                         throw new InvalidOperationException($"Insufficient disk space. Need {expansionNeeded} pages, only {availableOnDisk} available.");
 
-                    // Automatically expand user quota
-                    uint newQuota = user.PagesReserved + expansionNeeded;
-                    user.PagesReserved = newQuota;
+                    // Automatically expand user quota. Raising a user's reserved pages is GIVE-USER-SPACE,
+                    // so it comes off the stored unreserved count, with SINTRAN's error 54B.
+                    GiveUserSpaceForWrite(user, expansionNeeded);
 
                     // Write just this user's page
                     if (_masterBlock?.UserFilePointer != null)
@@ -697,7 +768,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         }
 
         /// <summary>
-        /// Creates a user. A root-level path names the new user, and the user gets a default quota of at least 100 pages.
+        /// Creates a user. A root-level path names the new user, who starts with 0 reserved pages, as after
+        /// SINTRAN's CREATE-USER; a later write gives the pages it needs (GIVE-USER-SPACE).
         /// </summary>
         /// <param name="path">
         /// The root-level path whose last part is the new user name.
@@ -737,11 +809,16 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 throw new ArgumentException("Invalid path: user name required", nameof(path));
             }
 
-            // Start with a reasonable default quota (10% of available space, min 100 pages)
-            // Pages SINTRAN would report free: 0 bits below the directory's capacity, not the whole image
-            // (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
-            uint availablePages = _bitFile.GetUnusedPages();
-            uint defaultQuota = Math.Max(100, availablePages / 10);
+            // The new user starts with 0 reserved pages, as after SINTRAN's CREATE-USER (CRUSE does not
+            // touch the unreserved count; measured on lane 2, DST4: 4986 -> 4986). A write that needs
+            // pages then gives them with GIVE-USER-SPACE (see GiveUserSpaceForWrite), taken off the
+            // stored unreserved count.
+            //
+            // This used to give a default of 10% of the unused pages (at least 100). That only worked
+            // while the unreserved count was recomputed from a formula and clamped at 0: every new user
+            // took a tenth of the disk out of a pool that was already empty after about ten users, and
+            // the quotas added up to more than the directory has, which SINTRAN refuses (error 54B).
+            const uint defaultQuota = 0;
 
             // Add user with default quota
             bool success = AddUser(userName, defaultQuota);
@@ -934,10 +1011,22 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// The number of pages reserved for the user.
         /// </param>
         /// <returns>
-        /// True when the user was added, false when a user with that name already exists.
+        /// True when the user was added. False, with nothing changed, when a user with that name already
+        /// exists, or when <paramref name="reservedPages"/> is more than the stored unreserved count
+        /// (SINTRAN's GIVE-USER-SPACE refuses with error 54B).
         /// </returns>
+        /// <remarks>
+        /// SINTRAN does this as two commands: CREATE-USER, which does not touch the unreserved count
+        /// itself (CRUSE has no access to directory field 23B) but writes the user entry with WUSER, and
+        /// then GIVE-USER-SPACE for the quota. WUSER takes T + 1 off the count when the entry needs a new
+        /// user-file data page (T = 0 here: the user-file index page always exists). GIVE takes the quota.
+        /// Measured on lane 2 (DST4): CREATE-USER with the user page already there, 4986 -> 4986.
+        /// </remarks>
         /// <exception cref="System.ArgumentException">
         /// Thrown when <paramref name="userName"/> is empty or longer than 16 characters.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// Thrown when the new user-file data page would push the unreserved count below 0 (not read in SINTRAN).
         /// </exception>
         public bool AddUser(string userName, uint reservedPages)
         {
@@ -955,6 +1044,13 @@ namespace RetroIO.Storage.Ndfs.FileSystems
 
             // Get next available user index
             int userIndex = _userFile.GetNextAvailableIndex();
+
+            // Check both unreserved steps before anything changes: WUSER's new data page (if one is
+            // needed), then GIVE-USER-SPACE's error 54B against what is left.
+            uint pageTake = UserFilePageMissing(userIndex) ? 1u : 0u;
+            CheckUnreservedTake(pageTake, "CREATE-USER (WUSER, a new user-file data page)");
+            if (_masterBlock != null && reservedPages > _masterBlock.UnreservedPages - pageTake)
+                return false;
 
             // Create new user entry
             var newUser = new UserEntry
@@ -984,8 +1080,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // Write just this user's page
             _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, newUser.UserIndex);
 
-            // EnsureUserFilePageAllocated may have allocated a fresh bitmap page above —
-            // refresh the cached "Unreserved Pages" count so it stays accurate on disk.
+            // GIVE-USER-SPACE n (GIUSE 144662B-144707B): the stored count minus n. Checked above.
+            _masterBlock.UnreservedPages -= reservedPages;
             PersistMasterBlock();
 
             return true;
@@ -1023,6 +1119,12 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             if (dataPointer.BlockID != 0)
                 return; // already allocated — WritePageForEntry can write directly
 
+            // WUSER (053444B-053524B): a new user-file data page takes T + 1 off the stored unreserved
+            // count. T = 0: the user-file index page already exists (it is made with the directory and
+            // the user file never grows past its 8 data pages here). Checked and taken before the page
+            // is allocated, so a stop leaves the pack unchanged.
+            TakeUnreservedForIndexPages(1, "CREATE-USER (WUSER, a new user-file data page)");
+
             // Allocate a fresh data page from the free-space bitmap.
             // User pages follow SINTRAN's RSBPG rule: first free page going down from the home word of
             // the bit file address (BitAddress - 1).
@@ -1049,6 +1151,24 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         }
 
         /// <summary>
+        /// Tells whether the user-file data page that would hold <paramref name="userIndex"/> is not
+        /// there yet, so writing that entry needs a new page (WUSER's RSPAG path).
+        /// </summary>
+        /// <remarks>
+        /// RetroIO never gives a user-file page back. SINTRAN's WUSER adds 1 to the unreserved count
+        /// after RLPAG gives a page back (053632B-053637B); when that path runs has not been read, and
+        /// nothing here takes it.
+        /// </remarks>
+        private bool UserFilePageMissing(int userIndex)
+        {
+            if (_device == null || _masterBlock?.UserFilePointer == null || _masterBlock.UserFilePointer.BlockID == 0)
+                return false;
+            byte[] indexBuffer = new byte[NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE];
+            _device.ReadBlock(BlockAddress.FromLBA(_masterBlock.UserFilePointer.BlockID), indexBuffer);
+            return BlockPointer.FromBytes(indexBuffer, (userIndex / 32) * 4).BlockID == 0;
+        }
+
+        /// <summary>
         /// Removes a user that has no files.
         /// </summary>
         /// <param name="userIndex">
@@ -1069,7 +1189,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             if (user == null)
                 return false;
 
-            // Check if user has any files
+            // Check if user has any files. Kept as a refusal: the carve has not read what DELETE-USER
+            // does with files (or with the user's object-file pages), so deleting a user that still
+            // has files is not done here.
             var userObjects = _objectFile.GetUserObjects(user.UserName);
             if (userObjects.Count > 0)
                 throw new InvalidOperationException($"Cannot delete user {user.UserName}: user has {userObjects.Count} files. Delete files first.");
@@ -1085,7 +1207,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // Write just this user's page
             _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, userIndex);
 
-            // The removed user's quota goes back to the Unreserved Pages pool in the master block.
+            // DELETE-USER: ALPOF (144503B-144516B) adds the user's reserved pages (word 43B) back to the
+            // stored unreserved count. Measured on lane 2 (DST4): 4981 -> 4986 for a user holding 5.
+            _masterBlock.UnreservedPages += user.PagesReserved;
             PersistMasterBlock();
 
             return true;
@@ -1137,7 +1261,13 @@ namespace RetroIO.Storage.Ndfs.FileSystems
 
             _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, userIndex);
 
-            // The quota is taken from the Unreserved Pages pool, so the master block changes too.
+            // GIVE-USER-SPACE n takes n off the stored unreserved count, TAKE-USER-SPACE n adds n back
+            // (GIUSE 144662B-144707B, TAUSE 145300B-145327B). Measured on lane 2 (DST4): GIVE 10
+            // 4986 -> 4976, TAKE 5 4976 -> 4981.
+            if (newReservedPages > oldReservedPages)
+                _masterBlock.UnreservedPages -= newReservedPages - oldReservedPages;
+            else
+                _masterBlock.UnreservedPages += oldReservedPages - newReservedPages;
             PersistMasterBlock();
 
             // The block device holds writes in memory until it is flushed (see ClearUserPassword).
@@ -3082,6 +3212,12 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 // pointers for pageIdx 0-511 stay exactly where they are.
                 uint oldIndexBlockId = idxPtr.BlockID;
 
+                // WOBJE/WINDX step 4 (052564B-052637B): the new sub-index page is one of WINDX's T
+                // pages, and WOBJE takes T off the stored unreserved count (056101B-056120B). Checked
+                // here, before anything is allocated, for both pages this path can take: the sub-index
+                // page and, below, the new inner index page (OBG7 on SINTRAN: down by 2).
+                CheckUnreservedTake(2, "WOBJE (object file Indexed -> SubIndexed, a new sub-index and inner index page)");
+
                 var subIndexBlock = _bitFile.FindFreeHint();
                 if (subIndexBlock == null)
                     throw new InvalidOperationException("No free block for object-file sub-index conversion");
@@ -3094,7 +3230,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
 
                 var newObjectFilePointer = new BlockPointer(subIndexBlock.Value, BlockPointer.PointerType.SubIndexed);
                 _masterBlock.ObjectFilePointer = newObjectFilePointer;
-                PersistMasterBlock();
+                TakeUnreservedForIndexPages(1, "WOBJE (object file Indexed -> SubIndexed, a new sub-index page)");
 
                 idxPtr = newObjectFilePointer;
             }
@@ -3109,6 +3245,11 @@ namespace RetroIO.Storage.Ndfs.FileSystems
 
             if (groupPointer.BlockID == 0)
             {
+                // WINDX step 5 (052663B-053027B): a new inner index page linked into the sub-index page
+                // is one of WINDX's T pages; WOBJE takes it off the stored unreserved count. Checked
+                // before the page is allocated.
+                CheckUnreservedTake(1, "WOBJE (a new inner index page of the object file)");
+
                 // Allocate a new group index block and link it into the sub-index block.
                 var newGroupBlock = _bitFile.FindFreeHint();
                 if (newGroupBlock == null)
@@ -3119,6 +3260,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 groupPointer = new BlockPointer(newGroupBlock.Value, BlockPointer.PointerType.Indexed);
                 WriteBlockPointer(subIndexPage, groupIdx * 4, groupPointer.Native);
                 _device.WriteBlock(BlockAddress.FromLBA(idxPtr.BlockID), subIndexPage);
+                TakeUnreservedForIndexPages(1, "WOBJE (a new inner index page of the object file)");
             }
 
             EnsureObjectDirPageInGroup(groupPointer.BlockID, innerIdx, pageIdx, ownerUser);
@@ -3160,6 +3302,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 throw new InvalidOperationException("No free block for object directory page");
             _bitFile.AllocateBlocks(blk.Value, 1);
 
+            // The new object data page is NOT taken off the stored unreserved count: WOBJE takes only
+            // WINDX's index pages (T) off it (056101B-056120B).
             // SINTRAN charges a new object page to the user whose entry it will hold (WOBJE 056033B, CUSED +1;
             // nd-lang row 27). Working it out from the position names the wrong user past block 0, so the
             // caller gives it. The caller writes the user's page after the file is created.
@@ -3281,7 +3425,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                     throw new InvalidOperationException(
                         $"Insufficient disk space. Need {expansionNeeded} more pages for the quota.");
 
-                user.PagesReserved += expansionNeeded;
+                // Raising a user's reserved pages is GIVE-USER-SPACE: off the stored unreserved count.
+                GiveUserSpaceForWrite(user, expansionNeeded);
             }
 
             // The defining property: one run, no index block. FindFreeBlockRange is the only

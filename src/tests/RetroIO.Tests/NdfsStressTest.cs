@@ -403,7 +403,9 @@ namespace RetroIO.Tests
             for (int i = 0; i < count; i++)
             {
                 string userName = GenerateRandomUserName();
-                uint quota = (uint)_random.Next(100, 1000); // 100-1000 pages quota
+                // 20-150 pages: the 10 quotas must fit in the 2041 unreserved pages of the 2048-page test image,
+                // with room left for the pages the writes below give (GIVE-USER-SPACE refuses with 54B).
+                uint quota = (uint)_random.Next(20, 150);
 
                 // Add user to filesystem
                 bool added = fileSystem.AddUser(userName, quota);
@@ -724,7 +726,9 @@ namespace RetroIO.Tests
                     for (int u = 0; u < usersNeeded; u++)
                     {
                         string userName = $"USER{u:D3}";
-                        bool added = fileSystem.AddUser(userName, 5000); // 5000 pages quota
+                        // 900 pages each: both quotas must fit in the 2041 unreserved pages of the 2048-page test
+                        // image (GIVE-USER-SPACE refuses with 54B).
+                        bool added = fileSystem.AddUser(userName, 900);
                         Assert.That(added, Is.True, $"Failed to create user {userName}");
                         userNames.Add(userName);
                     }

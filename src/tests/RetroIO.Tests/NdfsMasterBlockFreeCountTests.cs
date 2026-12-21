@@ -237,7 +237,7 @@ namespace RetroIO.Tests
             // (EnsureUserFilePageAllocated) — that allocation must also be reflected here.
             string image = MakeImage("adduser.img");
 
-            uint liveFreeAfterAdd;
+            uint before = ReadOnDiskUnreservedPages(image);
 
             using (FileStream stream = new FileStream(image, FileMode.Open, FileAccess.ReadWrite))
             {
@@ -252,12 +252,13 @@ namespace RetroIO.Tests
                     ndfs.AddUser("USER" + i, reservedPages: 5);
                 }
 
-                liveFreeAfterAdd = ExpectedPool(ndfs);
                 driver.Dispose();
             }
 
-            Assert.That(ReadOnDiskUnreservedPages(image), Is.EqualTo(liveFreeAfterAdd),
-                "On-disk Unreserved Pages must take the quotas of the new users from the pool.");
+            // Step by step, as SINTRAN keeps the count: 40 GIVE-USER-SPACE 5, and one new user-file data
+            // page for user 32 (WUSER, T + 1 = 1). The created image's user-file data page holds users 0..31.
+            Assert.That(ReadOnDiskUnreservedPages(image), Is.EqualTo(before - (40 * 5) - 1),
+                "On-disk Unreserved Pages must take the quotas of the new users and the new user page from the pool.");
         }
 
         [Test]

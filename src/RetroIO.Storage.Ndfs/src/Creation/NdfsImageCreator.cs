@@ -309,8 +309,8 @@ namespace RetroIO.Storage.Ndfs.Creation
             if (ba < 8 || ba + layout.BitmapPages > cap)
                 throw new ArgumentException("The bit file address is outside the disk");
 
-            // Pages left for the user quota. Unreserved Pages in the master block is this minus the
-            // sum of the user quotas (measured on 9 runs).
+            // Pages left for the user quota, used to size the SYSTEM quota below (measured on 9 runs).
+            // The master block's Unreserved Pages is built step by step at the end of this method.
             if (cap < 40 + layout.BitmapPages)
                 throw new ArgumentException("The disk is too small for a directory");
             layout.Available = cap - 1 - layout.BitmapPages - 2 - 1;
@@ -345,7 +345,27 @@ namespace RetroIO.Storage.Ndfs.Creation
             spec.BitFileBlock = ba;
             spec.UserFileBlock = (uint)userIndex;
             spec.ObjectFileBlock = (uint)objectIndex;
-            spec.UnreservedPages = layout.Available - layout.Quota;
+
+            // The stored unreserved count (SINTRAN's directory field 23B), built as the steps SINTRAN
+            // takes, not from a formula. Carve: NDInsight tools/sintran-segment-carver/versions/L-VSX-500/
+            // re/file-system-s3fs/routines/141531-DIRST/README.md and 052501-WINDX/README.md.
+            //  1. CREATE-DIRECTORY (CRDIR 137153B-137352B): the size, minus page 0 and the bit-file pages.
+            long unreserved = (long)cap - 1 - layout.BitmapPages;
+            //  2. WUSER for SYSTEM: a new user-file index page (T = 1) and the first data page: minus 2.
+            unreserved -= 2;
+            //  3. WOBJE for the first object entry: the object file's index page (T = 1): minus 1. Its data
+            //     page is charged to SYSTEM's pages used, not taken from this count (CUSED 056033B).
+            unreserved -= 1;
+            //  4. GIVE-USER-SPACE for every user's quota (GIUSE 144662B-144707B); below 0 is error 54B.
+            unreserved -= layout.Quota;
+            if (options.Users != null)
+            {
+                for (int i = 0; i < options.Users.Count && i + 1 < 32; i++)
+                    unreserved -= options.Users[i].PageQuota;
+            }
+            if (unreserved < 0)
+                throw new ArgumentException("The users' page quotas are more than the directory has unreserved (SINTRAN error 54B)");
+            spec.UnreservedPages = (uint)unreserved;
             return layout;
         }
 

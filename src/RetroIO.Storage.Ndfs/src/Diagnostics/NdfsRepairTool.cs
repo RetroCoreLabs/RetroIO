@@ -390,27 +390,16 @@ namespace RetroIO.Storage.Ndfs.Diagnostics
 
         private bool FixUnreservedPages()
         {
-            // Count actual free blocks
-            uint actualFree = 0;
-            foreach (var block in _report.BlockMap.Values)
-            {
-                if (!block.IsMarkedUsedInBitmap && block.BlockId >= 7)
-                    actualFree++;
-            }
-
-            // Update master block
-            byte[] buffer = new byte[NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE];
-            _device.ReadBlock(BlockAddress.FromLBA(0), buffer);
-
-            int offset = NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET + 0x1C;
-            buffer[offset] = (byte)(actualFree >> 24);
-            buffer[offset + 1] = (byte)(actualFree >> 16);
-            buffer[offset + 2] = (byte)(actualFree >> 8);
-            buffer[offset + 3] = (byte)actualFree;
-
-            _device.WriteBlock(BlockAddress.FromLBA(0), buffer);
-
-            return true;
+            // This used to overwrite the master block's Unreserved Pages with the free page count. That
+            // was wrong: the word is SINTRAN's directory field 23B, a stored count SINTRAN changes step
+            // by step (carve of DIRST 141531B in NDInsight tools/sintran-segment-carver/versions/
+            // L-VSX-500/re/file-system-s3fs/routines/141531-DIRST/README.md), not a free page count, and
+            // no value can be worked out from the pack to put there. The analyzer no longer reports it,
+            // so nothing plans this action; asked to run anyway, it stops by name and writes nothing.
+            throw new NotSupportedException(
+                "FixUnreservedPages: no check of the unreserved page count is supported by what has been " +
+                "read of SINTRAN (the count is a stored value changed step by step, not a free page count), " +
+                "so it is never rewritten.");
         }
 
         private bool RemoveInvalidPointers()
