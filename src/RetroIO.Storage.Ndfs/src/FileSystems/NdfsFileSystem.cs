@@ -443,7 +443,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 {
                     // Need to expand quota
                     uint expansionNeeded = additionalPagesNeeded - pagesAvailableToUser;
-                    uint availableOnDisk = _bitFile.GetFreePages();
+                    // Pages SINTRAN would report free: 0 bits below the directory's capacity, not the whole image
+                    // (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
+                    uint availableOnDisk = _bitFile.GetUnusedPages();
 
                     if (availableOnDisk < expansionNeeded)
                         throw new InvalidOperationException($"Insufficient disk space. Need {expansionNeeded} pages, only {availableOnDisk} available.");
@@ -674,7 +676,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         public int GetBlocksFree()
         {
             EnsureInitialized();
-            return (int)_bitFile.GetFreePages();
+            // Pages SINTRAN would report free: 0 bits below the directory's capacity, not the whole image
+            // (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
+            return (int)_bitFile.GetUnusedPages();
         }
 
         /// <summary>
@@ -734,7 +738,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             }
 
             // Start with a reasonable default quota (10% of available space, min 100 pages)
-            uint availablePages = _bitFile.GetFreePages();
+            // Pages SINTRAN would report free: 0 bits below the directory's capacity, not the whole image
+            // (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
+            uint availablePages = _bitFile.GetUnusedPages();
             uint defaultQuota = Math.Max(100, availablePages / 10);
 
             // Add user with default quota
@@ -1096,7 +1102,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// </param>
         /// <returns>
         /// True when the user was found and the change was written; false when the user does not exist or the
-        /// device is read-only, in which case nothing is changed.
+        /// device is read-only, in which case nothing is changed. Also false, with nothing changed, when the
+        /// increase is larger than the master block's Unreserved Pages (SINTRAN error 54B) or the new count is
+        /// below the pages the user has used (SINTRAN error 55B).
         /// </returns>
         public bool UpdateUserQuota(int userIndex, uint newReservedPages)
         {
@@ -1108,6 +1116,20 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // Refuse BEFORE changing the in-memory user: a quota that cannot reach the disk must not
             // look changed to the rest of the program.
             if (_device == null || _device.IsReadOnly || _masterBlock == null || _masterBlock.UserFilePointer == null)
+                return false;
+
+            // SINTRAN's own checks, from the carve of DIRST and its neighbours (NDInsight
+            // tools/sintran-segment-carver/.../141531-DIRST/README.md):
+            //  - GIVE-USER-SPACE n (GIUSE 144662B-144707B): Unreserved Pages minus n; below 0 is
+            //    error 54B and nothing changes.
+            //  - TAKE-USER-SPACE n (TAUSE 145233B-145305B): the new reserved count minus the pages the
+            //    user has used; below 0 is error 55B and nothing changes.
+            UserEntry current = _userFile.GetUser(userIndex)!;
+            uint oldReservedPages = current.PagesReserved;
+            if (newReservedPages > oldReservedPages
+                && newReservedPages - oldReservedPages > _masterBlock.UnreservedPages)
+                return false;
+            if (newReservedPages < oldReservedPages && newReservedPages < current.PagesUsed)
                 return false;
 
             if (!_userFile.UpdateUserQuota(userIndex, newReservedPages))
@@ -1410,7 +1432,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         public uint GetPagesAvailable()
         {
             EnsureInitialized();
-            return _bitFile.GetFreePages();
+            // Pages SINTRAN would report free: 0 bits below the directory's capacity, not the whole image
+            // (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
+            return _bitFile.GetUnusedPages();
         }
 
         /// <summary>
@@ -3251,7 +3275,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             if (pagesAvailableToUser < pages)
             {
                 uint expansionNeeded = pages - pagesAvailableToUser;
-                if (_bitFile.GetFreePages() < expansionNeeded)
+                // Pages SINTRAN would report free: 0 bits below the directory's capacity, not the whole image
+                // (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
+                if (_bitFile.GetUnusedPages() < expansionNeeded)
                     throw new InvalidOperationException(
                         $"Insufficient disk space. Need {expansionNeeded} more pages for the quota.");
 

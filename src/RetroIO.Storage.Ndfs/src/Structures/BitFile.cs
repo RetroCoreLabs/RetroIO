@@ -244,6 +244,81 @@ namespace RetroIO.Storage.Ndfs.Structures
         }
 
         /// <summary>
+        /// The free pages SINTRAN reports for the directory: the 0 bits for pages 0 .. size-1, where
+        /// size is the directory's capacity (<see cref="AllocCeiling"/>, or <see cref="TotalPages"/>
+        /// when that is 0).
+        /// </summary>
+        /// <returns>
+        /// The number the DIRECTORY-STATISTICS command prints as "PAGES UNUSED".
+        /// </returns>
+        /// <remarks>
+        /// AUTHORITY: NDInsight tools/sintran-segment-carver/versions/L-VSX-500/re/file-system-s3fs/
+        /// routines/141531-DIRST/README.md, "Pages unused and the largest area": DIRST walks the bit
+        /// file up to the directory's size (GSIZE) and counts each 0 bit (141766B-141775B). Pages of the
+        /// image past the capacity are not counted. <see cref="GetFreePages"/> counts the whole image
+        /// and is kept as it is. Pages 0-6 ARE counted when free (SINTRAN counts every 0 bit), so this
+        /// is not the same window as <see cref="CountAllocatable"/>.
+        /// </remarks>
+        public uint GetUnusedPages()
+        {
+            if (_bitmap == null)
+                return 0;
+
+            uint size = Ceiling();
+            uint unused = 0;
+            for (uint i = 0; i < size; i++)
+            {
+                if (!IsBlockUsed(i))
+                    unused++;
+            }
+
+            return unused;
+        }
+
+        /// <summary>
+        /// The longest run of consecutive free pages among pages 0 .. size-1, where size is the
+        /// directory's capacity (<see cref="AllocCeiling"/>, or <see cref="TotalPages"/> when that is 0).
+        /// </summary>
+        /// <returns>
+        /// The number the DIRECTORY-STATISTICS command prints as "MAXIMUM UNUSED CONTIGUOUS AREA";
+        /// 0 when no page is free.
+        /// </returns>
+        /// <remarks>
+        /// AUTHORITY: NDInsight tools/sintran-segment-carver/versions/L-VSX-500/re/file-system-s3fs/
+        /// routines/141531-DIRST/README.md: a 0 bit adds one to the run, a 1 bit closes it
+        /// (141777B-142012B), and the run is closed once more after the last block (142025B-142036B).
+        /// The run goes on from one bit-file block to the next, so it is not cut at multiples of 16384.
+        /// </remarks>
+        public uint GetLargestFreeRun()
+        {
+            if (_bitmap == null)
+                return 0;
+
+            uint size = Ceiling();
+            uint run = 0;
+            uint longest = 0;
+            for (uint i = 0; i < size; i++)
+            {
+                if (!IsBlockUsed(i))
+                {
+                    run++;
+                }
+                else
+                {
+                    if (run > longest)
+                        longest = run;
+                    run = 0;
+                }
+            }
+
+            // Close the last run, as DIRST does after its last block.
+            if (run > longest)
+                longest = run;
+
+            return longest;
+        }
+
+        /// <summary>
         /// The first allocatable page: block 7 (blocks 0-6 are system-reserved — master
         /// block, alternate, and the object/user/bit-file roots). This is the block-7
         /// floor that SINTRAN's scanner (TESTP 51355B) stops at.

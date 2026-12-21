@@ -114,11 +114,15 @@ namespace RetroIO.Tests
             // Flush the new user here, so that what is read back below can only come from UpdateUserQuota itself.
             _device.Flush();
 
-            Assert.That(_fs.UpdateUserQuota(index, 99), Is.True);
+            // A decrease: the test image's SYSTEM user reserves 1000 pages on a 512 page disk, so the
+            // Unreserved Pages pool is 0 and SINTRAN would refuse any increase (GIVE-USER-SPACE, error 54B;
+            // NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md). ALICE has used no pages,
+            // so going down is allowed (TAKE-USER-SPACE, error 55B only below the pages used).
+            Assert.That(_fs.UpdateUserQuota(index, 25), Is.True);
 
             UserEntry? onDisk = ReadBackUser("ALICE");
             Assert.That(onDisk, Is.Not.Null);
-            Assert.That(onDisk!.PagesReserved, Is.EqualTo(99u));
+            Assert.That(onDisk!.PagesReserved, Is.EqualTo(25u));
         }
 
         [Test]
