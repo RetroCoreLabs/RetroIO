@@ -14,7 +14,6 @@ using NUnit.Framework;
 
 using RetroIO.Storage.Ndfs.Creation;
 using RetroIO.Storage.Ndfs.Drivers;
-using RetroIO.Storage.Ndfs.Elements;
 using RetroIO.Storage.Ndfs.FileSystems;
 using RetroIO.Storage.Ndfs.Security;
 
@@ -87,12 +86,6 @@ namespace RetroIO.Tests
 
             using (NdfsDriver driver = Open(imagePath, readOnly: false, out INdfsFileSystem fs))
             {
-                // A new floppy gives SYSTEM every page, so nothing is unreserved. As an operator would
-                // on SINTRAN, take SYSTEM's unused pages back first (TAKE-USER-SPACE) so the users
-                // below can be given pages for their files (GIVE-USER-SPACE, error 54B otherwise).
-                UserEntry system = fs.GetUser(0)!;
-                Assert.That(fs.UpdateUserQuota(0, system.PagesUsed), Is.True);
-
                 driver.CreateDirectory("/" + Owner);
                 driver.CreateDirectory("/" + Friend);
                 fs.WriteFile(DataFile, Encoding.ASCII.GetBytes("HELLO\r\n"));

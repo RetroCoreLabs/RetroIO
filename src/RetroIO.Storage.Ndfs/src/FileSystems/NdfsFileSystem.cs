@@ -189,6 +189,53 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         }
 
         /// <summary>
+        /// Makes sure <paramref name="needed"/> pages are unreserved, by first taking SYSTEM's unused
+        /// reserved pages (SYSTEM reserved minus SYSTEM used) back into the stored count when it is too low.
+        /// </summary>
+        /// <remarks>
+        /// A LIBRARY CONVENIENCE chosen by Ronny (2026-12-21), NOT SINTRAN behaviour: SINTRAN never does this
+        /// by itself; an operator would run TAKE-USER-SPACE on SYSTEM first. It is done the way that command
+        /// does it: SYSTEM's reservation goes down and the stored unreserved count goes up by the same number
+        /// (TAUSE 145300B-145327B). Only the pages that are missing are taken. A fresh pack gives SYSTEM
+        /// every page (a floppy) or half the disk, so without this a new user could not be given any pages.
+        /// Nothing is changed when SYSTEM cannot cover the shortfall, or when the user being given pages is
+        /// SYSTEM itself; the caller then refuses as before.
+        /// </remarks>
+        /// <param name="needed">
+        /// The pages that must be unreserved.
+        /// </param>
+        /// <param name="forUser">
+        /// The user the pages are for, or <c>null</c> for a user not created yet.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when at least <paramref name="needed"/> pages are now unreserved.
+        /// </returns>
+        private bool TakeBackFromSystemFor(uint needed, UserEntry? forUser)
+        {
+            if (_masterBlock == null)
+                return false;
+            if (needed <= _masterBlock.UnreservedPages)
+                return true;
+
+            UserEntry? system = _userFile.GetUser(0);
+            if (system == null || ReferenceEquals(system, forUser))
+                return false;
+
+            uint shortfall = needed - _masterBlock.UnreservedPages;
+            uint spare = system.PagesReserved > system.PagesUsed ? system.PagesReserved - system.PagesUsed : 0;
+            if (spare < shortfall)
+                return false;
+
+            // TAKE-USER-SPACE shortfall on SYSTEM: its reservation down, the stored count up.
+            system.PagesReserved -= shortfall;
+            _masterBlock.UnreservedPages += shortfall;
+            if (_device != null && _masterBlock.UserFilePointer != null)
+                _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, system.UserIndex);
+            PersistMasterBlock();
+            return true;
+        }
+
+        /// <summary>
         /// Raises a user's reserved pages by <paramref name="pages"/> for a write that needs more than
         /// the user has, as GIVE-USER-SPACE does: the stored unreserved count goes down by the same number.
         /// </summary>
@@ -206,6 +253,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         {
             if (_masterBlock == null)
                 return;
+            TakeBackFromSystemFor(pages, user);
             if (pages > _masterBlock.UnreservedPages)
                 throw new InvalidOperationException(
                     $"User {user.UserName} needs {pages} more reserved page(s), but only {_masterBlock.UnreservedPages} " +
@@ -812,14 +860,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // The new user starts with 0 reserved pages, as after SINTRAN's CREATE-USER (CRUSE does not
             // touch the unreserved count; measured on lane 2, DST4: 4986 -> 4986). A write that needs
             // pages then gives them with GIVE-USER-SPACE (see GiveUserSpaceForWrite), taken off the
-            // stored unreserved count.
-            //
-            // This used to give a default of 10% of the unused pages (at least 100). That only worked
-            // while the unreserved count was recomputed from a formula and clamped at 0: every new user
-            // took a tenth of the disk out of a pool that was already empty after about ten users, and
-            // the quotas added up to more than the directory has, which SINTRAN refuses (error 54B).
+            // stored unreserved count, with SYSTEM's unused pages taken back first when it is too low.
             const uint defaultQuota = 0;
-
             // Add user with default quota
             bool success = AddUser(userName, defaultQuota);
             if (!success)

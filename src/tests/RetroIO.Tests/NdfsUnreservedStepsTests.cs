@@ -331,6 +331,62 @@ namespace RetroIO.Tests
             Assert.That(OnDisk(image), Is.EqualTo(0u));
         }
 
+        private string MakeFloppy(string name)
+        {
+            string path = Path.Combine(_testDir, name);
+            NdfsImageCreator.CreateImageFromTemplate(path, NdfsImageTemplate.Floppy360KB, "FLOPPY");
+            return path;
+        }
+
+        /// <summary>
+        /// Library convenience chosen by Ronny (2026-12-21), not SINTRAN behaviour: a write that needs more
+        /// pages than the user has reserved takes them off the stored unreserved count, and when that is too
+        /// low first takes SYSTEM's unused reserved pages back into it (as TAKE-USER-SPACE would). A fresh
+        /// floppy gives SYSTEM every page, so unreserved is 0.
+        /// </summary>
+        [Test]
+        public void Write_UnreservedTooLow_TakesSystemsUnusedPagesBack()
+        {
+            string image = MakeFloppy("takeback.img");
+            WithMount(image, ndfs =>
+            {
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u), "a fresh floppy");
+                Assert.That(ndfs.AddUser("ALICE", 0), Is.True);
+                int alice = IndexOf(ndfs, "ALICE");
+                uint systemBefore = UserOf(ndfs, 0).PagesReserved;
+
+                ndfs.WriteFile("ALICE/A:DATA", new byte[] { 1, 2, 3 });
+
+                uint given = UserOf(ndfs, alice).PagesReserved;
+                Assert.That(given, Is.GreaterThan(0u));
+                Assert.That(UserOf(ndfs, alice).PagesUsed, Is.LessThanOrEqualTo(given));
+                Assert.That(UserOf(ndfs, 0).PagesReserved, Is.EqualTo(systemBefore - given), "SYSTEM gave exactly what ALICE got");
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u), "only what is needed is taken back");
+            });
+            Assert.That(OnDisk(image), Is.EqualTo(0u));
+        }
+
+        /// <summary>
+        /// The same convenience refuses only when the disc is truly full: the stored count plus SYSTEM's
+        /// unused reserved pages is still too small. Nothing changes.
+        /// </summary>
+        [Test]
+        public void Write_TrulyFull_IsRefused()
+        {
+            string image = MakeFloppy("full.img");
+            WithMount(image, ndfs =>
+            {
+                Assert.That(ndfs.AddUser("ALICE", 0), Is.True);
+                uint systemBefore = UserOf(ndfs, 0).PagesReserved;
+
+                // More pages than the whole floppy has.
+                Assert.Throws<InvalidOperationException>(() => ndfs.WriteFile("ALICE/BIG:DATA", new byte[200 * 2048]));
+                Assert.That(UserOf(ndfs, IndexOf(ndfs, "ALICE")).PagesReserved, Is.EqualTo(0u));
+                Assert.That(UserOf(ndfs, 0).PagesReserved, Is.EqualTo(systemBefore));
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u));
+            });
+        }
+
         /// <summary>
         /// Image creation: CREATE-DIRECTORY (size - 1 - bit-file pages), WUSER (-2), WOBJE (-1), then
         /// GIVE every user's quota, the extra users' quotas included.

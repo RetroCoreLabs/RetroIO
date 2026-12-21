@@ -199,12 +199,8 @@ public class RightsControllerTests
         using (NdfsDriver driver = new NdfsDriver())
         {
             driver.Mount(new FileStream(image, FileMode.Open, FileAccess.ReadWrite), readOnly: false);
-            INdfsFileSystem fs = driver.GetFileSystem()!;
-            // A new floppy gives SYSTEM every page, so nothing is unreserved. As an operator would on
-            // SINTRAN, take SYSTEM's unused pages back first (TAKE-USER-SPACE) so BOB can be given pages
-            // for his file (GIVE-USER-SPACE refuses with error 54B otherwise).
-            Assert.That(fs.UpdateUserQuota(0, fs.GetUser(0)!.PagesUsed), Is.True);
             driver.CreateDirectory("/BOB");
+            INdfsFileSystem fs = driver.GetFileSystem()!;
             fs.WriteFile("BOB/DATA:SYMB", System.Text.Encoding.ASCII.GetBytes("HELLO\r\n"));
             fs.SetFileAccess("BOB/DATA:SYMB", SintranAccessForm.ApplyAccessTriple(fs.GetFileAccess("BOB/DATA:SYMB"), "N,R,RWACD"));
         }
