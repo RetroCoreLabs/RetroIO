@@ -189,17 +189,24 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         }
 
         /// <summary>
-        /// Makes sure <paramref name="needed"/> pages are unreserved, by first taking SYSTEM's unused
-        /// reserved pages (SYSTEM reserved minus SYSTEM used) back into the stored count when it is too low.
+        /// Makes sure <paramref name="needed"/> pages are unreserved. When the stored count is too low,
+        /// users' unused reserved pages (reserved minus used) are taken back into it first: SYSTEM's, then the
+        /// other users', the user with the most unused pages first.
         /// </summary>
         /// <remarks>
-        /// A LIBRARY CONVENIENCE chosen by Ronny (2026-12-21), NOT SINTRAN behaviour: SINTRAN never does this
-        /// by itself; an operator would run TAKE-USER-SPACE on SYSTEM first. It is done the way that command
-        /// does it: SYSTEM's reservation goes down and the stored unreserved count goes up by the same number
-        /// (TAUSE 145300B-145327B). Only the pages that are missing are taken. A fresh pack gives SYSTEM
-        /// every page (a floppy) or half the disk, so without this a new user could not be given any pages.
-        /// Nothing is changed when SYSTEM cannot cover the shortfall, or when the user being given pages is
-        /// SYSTEM itself; the caller then refuses as before.
+        /// A LIBRARY CONVENIENCE chosen by Ronny (2026-12-21, options A and A1), NOT SINTRAN behaviour:
+        /// SINTRAN never does this by itself; an operator would run TAKE-USER-SPACE first. It is done the way
+        /// that command does it: the user's reservation goes down, the stored unreserved count goes up by the
+        /// same number (TAUSE 145300B-145327B), and that user's entry is written. Rules:
+        /// <list type="bullet">
+        /// <item><description>SYSTEM first, then the others by most unused pages; on equal counts the lower
+        /// user index first.</description></item>
+        /// <item><description>Never from <paramref name="forUser"/>, the user the pages are for.</description></item>
+        /// <item><description>Only the pages that are missing are taken.</description></item>
+        /// <item><description>Nothing changes when the count plus every other user's unused pages is still too
+        /// small (no page on the disc is free); the caller then refuses as before.</description></item>
+        /// </list>
+        /// The same C, Python and TypeScript libraries follow the same order.
         /// </remarks>
         /// <param name="needed">
         /// The pages that must be unreserved.
@@ -210,31 +217,85 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// <returns>
         /// <c>true</c> when at least <paramref name="needed"/> pages are now unreserved.
         /// </returns>
-        private bool TakeBackFromSystemFor(uint needed, UserEntry? forUser)
+        private bool TakeBackUnusedFor(uint needed, UserEntry? forUser)
         {
             if (_masterBlock == null)
                 return false;
             if (needed <= _masterBlock.UnreservedPages)
                 return true;
 
-            UserEntry? system = _userFile.GetUser(0);
-            if (system == null || ReferenceEquals(system, forUser))
-                return false;
-
             uint shortfall = needed - _masterBlock.UnreservedPages;
-            uint spare = system.PagesReserved > system.PagesUsed ? system.PagesReserved - system.PagesUsed : 0;
-            if (spare < shortfall)
+            if ((ulong)UnusedReservedPages(forUser) < shortfall)
                 return false;
 
-            // TAKE-USER-SPACE shortfall on SYSTEM: its reservation down, the stored count up.
-            system.PagesReserved -= shortfall;
-            _masterBlock.UnreservedPages += shortfall;
-            if (_device != null && _masterBlock.UserFilePointer != null)
-                _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, system.UserIndex);
+            IReadOnlyList<UserEntry> users = _userFile.GetUsers();
+
+            // SYSTEM first.
+            UserEntry? system = _userFile.GetUser(0);
+            if (system != null && !ReferenceEquals(system, forUser))
+                shortfall -= TakeUnusedFrom(system, shortfall);
+
+            // Then the user with the most unused pages, again and again, until nothing is missing.
+            while (shortfall > 0)
+            {
+                UserEntry? best = null;
+                uint bestUnused = 0;
+                for (int i = 0; i < users.Count; i++)
+                {
+                    UserEntry u = users[i];
+                    if (ReferenceEquals(u, forUser) || ReferenceEquals(u, system))
+                        continue;
+                    uint unused = u.PagesReserved > u.PagesUsed ? u.PagesReserved - u.PagesUsed : 0;
+                    if (unused > bestUnused || (unused == bestUnused && unused > 0 && best != null && u.UserIndex < best.UserIndex))
+                    {
+                        best = u;
+                        bestUnused = unused;
+                    }
+                }
+                if (best == null)
+                    throw new InvalidOperationException("Unused reserved pages were counted but none could be taken back");
+                shortfall -= TakeUnusedFrom(best, shortfall);
+            }
+
             PersistMasterBlock();
             return true;
         }
 
+        /// <summary>
+        /// The sum of every user's unused reserved pages, leaving out <paramref name="except"/>.
+        /// </summary>
+        private ulong UnusedReservedPages(UserEntry? except)
+        {
+            ulong sum = 0;
+            IReadOnlyList<UserEntry> users = _userFile.GetUsers();
+            for (int i = 0; i < users.Count; i++)
+            {
+                UserEntry u = users[i];
+                if (!ReferenceEquals(u, except) && u.PagesReserved > u.PagesUsed)
+                    sum += u.PagesReserved - u.PagesUsed;
+            }
+            return sum;
+        }
+
+        /// <summary>
+        /// TAKE-USER-SPACE on one user for at most <paramref name="max"/> of its unused pages: its
+        /// reservation down, the stored count up, its entry written.
+        /// </summary>
+        /// <returns>
+        /// The pages taken.
+        /// </returns>
+        private uint TakeUnusedFrom(UserEntry user, uint max)
+        {
+            uint unused = user.PagesReserved > user.PagesUsed ? user.PagesReserved - user.PagesUsed : 0;
+            uint take = unused < max ? unused : max;
+            if (take == 0 || _masterBlock == null)
+                return 0;
+            user.PagesReserved -= take;
+            _masterBlock.UnreservedPages += take;
+            if (_device != null && _masterBlock.UserFilePointer != null)
+                _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, user.UserIndex);
+            return take;
+        }
         /// <summary>
         /// Raises a user's reserved pages by <paramref name="pages"/> for a write that needs more than
         /// the user has, as GIVE-USER-SPACE does: the stored unreserved count goes down by the same number.
@@ -253,7 +314,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         {
             if (_masterBlock == null)
                 return;
-            TakeBackFromSystemFor(pages, user);
+            TakeBackUnusedFor(pages, user);
             if (pages > _masterBlock.UnreservedPages)
                 throw new InvalidOperationException(
                     $"User {user.UserName} needs {pages} more reserved page(s), but only {_masterBlock.UnreservedPages} " +
@@ -816,8 +877,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         }
 
         /// <summary>
-        /// Creates a user. A root-level path names the new user, who starts with 0 reserved pages, as after
-        /// SINTRAN's CREATE-USER; a later write gives the pages it needs (GIVE-USER-SPACE).
+        /// Creates a user. A root-level path names the new user, who is given 10% of the unused pages, at least 100,
+        /// or what is left (the unreserved count plus SYSTEM's unused pages) when that much is not there, down to 0.
         /// </summary>
         /// <param name="path">
         /// The root-level path whose last part is the new user name.
@@ -857,11 +918,27 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 throw new ArgumentException("Invalid path: user name required", nameof(path));
             }
 
-            // The new user starts with 0 reserved pages, as after SINTRAN's CREATE-USER (CRUSE does not
-            // touch the unreserved count; measured on lane 2, DST4: 4986 -> 4986). A write that needs
-            // pages then gives them with GIVE-USER-SPACE (see GiveUserSpaceForWrite), taken off the
-            // stored unreserved count, with SYSTEM's unused pages taken back first when it is too low.
-            const uint defaultQuota = 0;
+            // RetroIO's default for a folder-style new user (Ronny, 2026-12-21): 10% of the unused pages,
+            // at least 100. Pages SINTRAN would report free: 0 bits below the directory's capacity, not the
+            // whole image (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
+            uint availablePages = _bitFile.GetUnusedPages();
+            uint defaultQuota = Math.Max(100, availablePages / 10);
+
+            // The quota is a GIVE-USER-SPACE off the stored unreserved count (AddUser checks error 54B),
+            // after WUSER's possible new user-file data page. A LIBRARY CHOICE by Ronny (2026-12-21, his
+            // option A), not SINTRAN behaviour: when that much is not there, the user gets what is left,
+            // down to 0, and is still created. "Left" is the stored count plus every user's unused reserved
+            // pages, taken back in the order of TakeBackUnusedFor (SYSTEM, then the most unused first).
+            uint pageTake = UserFilePageMissing(_userFile.GetNextAvailableIndex()) ? 1u : 0u;
+            ulong left = (_masterBlock?.UnreservedPages ?? 0) + UnusedReservedPages(null);
+            ulong canGiveLong = left > pageTake ? left - pageTake : 0;
+            uint canGive = canGiveLong > uint.MaxValue ? uint.MaxValue : (uint)canGiveLong;
+            if (defaultQuota > canGive)
+                defaultQuota = canGive;
+
+            // Take back from SYSTEM only what this user and its possible new user-file page need. If even
+            // the page cannot be covered, AddUser stops by name (CheckUnreservedTake).
+            TakeBackUnusedFor(defaultQuota + pageTake, null);
             // Add user with default quota
             bool success = AddUser(userName, defaultQuota);
             if (!success)
@@ -1090,6 +1167,11 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // Check both unreserved steps before anything changes: WUSER's new data page (if one is
             // needed), then GIVE-USER-SPACE's error 54B against what is left.
             uint pageTake = UserFilePageMissing(userIndex) ? 1u : 0u;
+            // The new user-file data page needs the count above 0: take unused reserved pages back first
+            // (library choice, TakeBackUnusedFor). The stop by name below then fires only when no user has
+            // an unused page left.
+            if (pageTake > 0)
+                TakeBackUnusedFor(pageTake, null);
             CheckUnreservedTake(pageTake, "CREATE-USER (WUSER, a new user-file data page)");
             if (_masterBlock != null && reservedPages > _masterBlock.UnreservedPages - pageTake)
                 return false;
@@ -3258,6 +3340,9 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 // pages, and WOBJE takes T off the stored unreserved count (056101B-056120B). Checked
                 // here, before anything is allocated, for both pages this path can take: the sub-index
                 // page and, below, the new inner index page (OBG7 on SINTRAN: down by 2).
+                // Library choice (TakeBackUnusedFor): take unused reserved pages back first, so the stop
+                // by name fires only when no user has an unused page left.
+                TakeBackUnusedFor(2, null);
                 CheckUnreservedTake(2, "WOBJE (object file Indexed -> SubIndexed, a new sub-index and inner index page)");
 
                 var subIndexBlock = _bitFile.FindFreeHint();
@@ -3290,6 +3375,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 // WINDX step 5 (052663B-053027B): a new inner index page linked into the sub-index page
                 // is one of WINDX's T pages; WOBJE takes it off the stored unreserved count. Checked
                 // before the page is allocated.
+                TakeBackUnusedFor(1, null);
                 CheckUnreservedTake(1, "WOBJE (a new inner index page of the object file)");
 
                 // Allocate a new group index block and link it into the sub-index block.

@@ -57,6 +57,15 @@ namespace RetroIO.Tests
         {
             string path = Path.Combine(_testDir, name);
             NdfsImageCreator.CreateImageFromTemplate(path, NdfsImageTemplate.Smd75MB, "PACK-ONE");
+            SetWord(path, value);
+            return path;
+        }
+
+        /// <summary>
+        /// Patches the stored unreserved word of an image.
+        /// </summary>
+        private static void SetWord(string path, uint value)
+        {
             using (var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite))
             {
                 fs.Position = WordOffset;
@@ -65,7 +74,6 @@ namespace RetroIO.Tests
                 fs.WriteByte((byte)(value >> 8));
                 fs.WriteByte((byte)value);
             }
-            return path;
         }
 
         private static uint OnDisk(string image)
@@ -318,6 +326,12 @@ namespace RetroIO.Tests
         public void PageTakeBelowZero_StopsByName()
         {
             string image = MakeImage("zero.img", 0);
+
+            // No user may hold an unused reserved page either, or the library would take it back first
+            // (TakeBackUnusedFor): SYSTEM down to its used pages, then the word patched back to 0.
+            WithMount(image, ndfs => Assert.That(ndfs.UpdateUserQuota(0, UserOf(ndfs, 0).PagesUsed), Is.True));
+            SetWord(image, 0);
+
             WithMount(image, ndfs =>
             {
                 for (int i = 1; i < 32; i++)
@@ -387,6 +401,126 @@ namespace RetroIO.Tests
             });
         }
 
+        /// <summary>
+        /// The folder-style new user (CreateDirectory) gets 10% of the unused pages, at least 100, given with
+        /// GIVE-USER-SPACE off the stored count (Ronny, 2026-12-21).
+        /// </summary>
+        [Test]
+        public void CreateDirectory_DefaultQuota_IsGivenOffTheStoredCount()
+        {
+            string image = MakeImage("default.img", 18466);
+            using (var stream = new FileStream(image, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var driver = new NdfsDriver();
+                driver.Mount(stream, readOnly: false);
+                INdfsFileSystem ndfs = driver.GetFileSystem()!;
+                uint unused = ndfs.GetBitFile().GetUnusedPages();
+                uint expected = Math.Max(100u, unused / 10);
+                driver.CreateDirectory("/ALPHA");
+                Assert.That(UserOf(ndfs, IndexOf(ndfs, "ALPHA")).PagesReserved, Is.EqualTo(expected));
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(18466u - expected));
+                driver.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// On a fresh floppy nothing is unreserved: the default quota comes from SYSTEM's unused pages.
+        /// </summary>
+        [Test]
+        public void CreateDirectory_DefaultQuota_TakesSystemsUnusedPagesBack()
+        {
+            string image = MakeFloppy("default-floppy.img");
+            using (var stream = new FileStream(image, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var driver = new NdfsDriver();
+                driver.Mount(stream, readOnly: false);
+                INdfsFileSystem ndfs = driver.GetFileSystem()!;
+                uint systemBefore = UserOf(ndfs, 0).PagesReserved;
+                driver.CreateDirectory("/ALPHA");
+                Assert.That(UserOf(ndfs, IndexOf(ndfs, "ALPHA")).PagesReserved, Is.EqualTo(100u));
+                Assert.That(UserOf(ndfs, 0).PagesReserved, Is.EqualTo(systemBefore - 100));
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u));
+                driver.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Option A (Ronny, 2026-12-21): when the default cannot be given in full, a later user gets what is
+        /// left (the stored count plus SYSTEM's unused pages), down to 0, and is still created.
+        /// </summary>
+        [Test]
+        public void CreateDirectory_DefaultQuota_LaterUsersGetWhatIsLeft()
+        {
+            string image = MakeFloppy("default-left.img");
+            using (var stream = new FileStream(image, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var driver = new NdfsDriver();
+                driver.Mount(stream, readOnly: false);
+                INdfsFileSystem ndfs = driver.GetFileSystem()!;
+                UserEntry system = UserOf(ndfs, 0);
+                uint spare = system.PagesReserved - system.PagesUsed;
+                Assert.That(spare, Is.GreaterThan(100u).And.LessThan(200u), "a 360 KB floppy");
+
+                driver.CreateDirectory("/ALPHA");
+                Assert.That(UserOf(ndfs, IndexOf(ndfs, "ALPHA")).PagesReserved, Is.EqualTo(100u));
+
+                // A1: "left" also counts the other users' unused pages. BETA gets its 100: SYSTEM gives all
+                // its unused pages first, then ALPHA (the most unused) gives the rest.
+                driver.CreateDirectory("/BETA");
+                Assert.That(UserOf(ndfs, IndexOf(ndfs, "BETA")).PagesReserved, Is.EqualTo(100u));
+                Assert.That(UserOf(ndfs, 0).PagesReserved, Is.EqualTo(UserOf(ndfs, 0).PagesUsed), "SYSTEM gave all its unused pages");
+                Assert.That(UserOf(ndfs, IndexOf(ndfs, "ALPHA")).PagesReserved, Is.EqualTo(spare - 100), "ALPHA gave the rest");
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u));
+
+                // Every page is now reserved and none used but the system's: a user whose default cannot be
+                // given in full gets what is left and is still created.
+                for (int i = 0; i < 3; i++)
+                    driver.CreateDirectory("/LATE" + i);
+                Assert.That(UserOf(ndfs, IndexOf(ndfs, "LATE2")).PagesReserved, Is.LessThanOrEqualTo(100u));
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u));
+
+                driver.Dispose();
+            }
+        }
+        /// <summary>
+        /// A1 (Ronny, 2026-12-21): when the stored count plus SYSTEM's unused pages is too small, a write
+        /// takes unused reserved pages back from the other users, the one with the most unused first,
+        /// never from the writing user, only what is needed.
+        /// </summary>
+        [Test]
+        public void Write_AllPagesReservedByOthers_TakesFromTheUserWithTheMostUnused()
+        {
+            string path = Path.Combine(_testDir, "a1.img");
+            NdfsImageCreator.CreateImage(path, new NdfsImageCreationOptions
+            {
+                Template = NdfsImageTemplate.Custom,
+                CustomNdfsPages = 90000,
+                DevicePages = 90000,
+                ControllerType = NdfsControllerType.Smd,
+                DirectoryName = "A1"
+            });
+            WithMount(path, ndfs =>
+            {
+                // SYSTEM keeps nothing unused; BIG and SMALL hold every other page.
+                Assert.That(ndfs.UpdateUserQuota(0, UserOf(ndfs, 0).PagesUsed), Is.True);
+                uint all = ndfs.GetUnreservedPages();
+                Assert.That(ndfs.AddUser("BIG", all - 1000), Is.True);
+                Assert.That(ndfs.AddUser("SMALL", 1000), Is.True);
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u));
+                Assert.That(ndfs.AddUser("LATE", 0), Is.True);
+
+                int big = IndexOf(ndfs, "BIG"), small = IndexOf(ndfs, "SMALL"), late = IndexOf(ndfs, "LATE");
+                uint bigBefore = UserOf(ndfs, big).PagesReserved;
+
+                ndfs.WriteFile("LATE/A:DATA", new byte[] { 1, 2, 3 });
+
+                uint given = UserOf(ndfs, late).PagesReserved;
+                Assert.That(given, Is.GreaterThan(0u));
+                Assert.That(UserOf(ndfs, big).PagesReserved, Is.EqualTo(bigBefore - given), "the most unused gives");
+                Assert.That(UserOf(ndfs, small).PagesReserved, Is.EqualTo(1000u), "the other is not touched");
+                Assert.That(ndfs.GetUnreservedPages(), Is.EqualTo(0u), "only what is needed");
+            });
+        }
         /// <summary>
         /// Image creation: CREATE-DIRECTORY (size - 1 - bit-file pages), WUSER (-2), WOBJE (-1), then
         /// GIVE every user's quota, the extra users' quotas included.
