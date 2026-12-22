@@ -114,5 +114,38 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(got[0].Key, Is.EqualTo("members"));
             Assert.That(got[1].Key, Is.EqualTo("extra"));
         }
+
+        [Test]
+        public void RemoveSection_TakesTheSectionAndItsLines_AndKeepsEverythingElse()
+        {
+            List<string> lines = new List<string>
+            {
+                "# the switch",
+                "[port.0]",
+                "type = access",
+                "[port.1]",
+                "# second port",
+                "type = trunk",
+                "",
+                "[route.0]",
+                "default = yes",
+            };
+
+            bool removed = IniConfig.RemoveSection(lines, "port.1");
+
+            Assert.That(removed, Is.True);
+            Assert.That(lines, Is.EqualTo(new[] { "# the switch", "[port.0]", "type = access", "[route.0]", "default = yes" }));
+        }
+
+        [Test]
+        public void RemoveSection_ThatIsNotThere_ChangesNothing()
+        {
+            List<string> lines = new List<string> { "[port.0]", "type = access" };
+
+            bool removed = IniConfig.RemoveSection(lines, "port.7");
+
+            Assert.That(removed, Is.False);
+            Assert.That(lines, Is.EqualTo(new[] { "[port.0]", "type = access" }));
+        }
     }
 }

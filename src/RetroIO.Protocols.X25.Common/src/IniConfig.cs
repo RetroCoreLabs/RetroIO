@@ -255,6 +255,61 @@ namespace RetroIO.Protocols.X25.Common
         }
 
         /// <summary>
+        /// Removes a whole section from a configuration file held as lines: its header and every line up to the
+        /// next section header, comments and blank lines included. The rest of the file is kept as it is.
+        /// </summary>
+        /// <param name="lines">
+        /// The file's lines; changed in place.
+        /// </param>
+        /// <param name="section">
+        /// The section name without brackets, such as <c>port.3</c>.
+        /// </param>
+        /// <returns>
+        /// True when the section was there and has been removed.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="lines"/> is null.
+        /// </exception>
+        public static bool RemoveSection(List<string> lines, string section)
+        {
+            if (lines == null)
+            {
+                throw new ArgumentNullException(nameof(lines));
+            }
+
+            int start = -1;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string p = Trim(lines[i]);
+                if (p.Length == 0 || p[0] != '[')
+                {
+                    continue;
+                }
+
+                if (start >= 0)
+                {
+                    lines.RemoveRange(start, i - start);
+                    return true;
+                }
+
+                int end = p.IndexOf(']');
+                string name = end >= 0 ? p.Substring(1, end - 1) : p.Substring(1);
+                if (name == section)
+                {
+                    start = i;
+                }
+            }
+
+            if (start < 0)
+            {
+                return false;
+            }
+
+            lines.RemoveRange(start, lines.Count - start);
+            return true;
+        }
+
+        /// <summary>
         /// Returns whether any entry exists in the given section.
         /// </summary>
         /// <param name="section">

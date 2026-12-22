@@ -319,13 +319,18 @@ public static class RetroServerComposition
                 firstIndex = services.Count;
                 string switchDataFolder = retroFsPath;
                 services.AddSingleton(sp => new RetroIO.Server.X25.X25SwitchHostedService(
-                    x25Config, switchDataFolder,
+                    // Read again on every start: RetroAdmin saves the file and restarts the switch alone.
+                    () => ProtocolConfigurationLoader.LoadX25SwitchConfiguration(switchDataFolder, configuration),
+                    switchDataFolder,
                     sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RetroIO.Server.X25.X25SwitchHostedService>>()));
                 services.AddHostedService(sp => sp.GetRequiredService<RetroIO.Server.X25.X25SwitchHostedService>());
                 ProtocolServerSwitchRegistration.Wrap(
                     services, switches, firstIndex, ProtocolServerSwitches.X25Switch, x25Config.Enabled, retroFsPath,
                     ProtocolConfigurationLoader.X25SwitchConfigurationFileName, X25SwitchServerConfiguration.GetDefault,
                     c => c.Enabled, (c, on) => c.Enabled = on);
+                // Its metrics and log, for the management API (api/v1/telemetry) and RetroAdmin.
+                services.AddSingleton<RetroIO.Telemetry.ITelemetrySource>(
+                    sp => sp.GetRequiredService<RetroIO.Server.X25.X25SwitchHostedService>().Telemetry);
             }
         }
 

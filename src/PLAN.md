@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: on a private D100 copy, catch XMSG error 27 at 141203 again and read the HDLC card's receive list (Phase 3); Phase 1 waits for the NAT resend or the DriveWire checksum-timeout test to fail again.
+Next: look at the new X.25 switch pages in RetroAdmin with a running switch (RetroIO item 5). D100 work (Phase 3) and the flaky tests (Phase 1) wait.
 
 ## Done since the last update (2026-12-12 to 2026-12-14)
 
@@ -128,20 +128,20 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      RetroX25. Ronny, 2026-12-19: keep it.
    - Names: the namespace `RetroIO.Protocols.X25.Protocols` says "Protocols" twice; the package name
      `RetroIO.Security.Implementation` says nothing about what it holds.
-   - `ManagementHost` and `MonitorHost` live in the `RetroX25.Switch` app (RetroX25 repository), not
-     in a RetroIO package. The migration plan wanted them in a hosting package so RetroServer could
-     use them. Checked 2026-12-18: no project or source file in RetroServer names either; only RetroX25.Switch
-     and its tests do. Whether RetroServer should get them is Ronny's call.
    - RetroX25: one themed X.25 desktop app in place of `RetroX25.Desktop`, `RetroX25.Monitor.Desktop`
      and `RetroX25.Xot`, with RetroTerm's themes (decided 2026-09-02, D10 of the migration plan). Not
      started; it belongs in RetroX25's own plan.
-   - The old source repositories RetroFS and X25Emulator (Azure DevOps): a banner saying where the
-     code went, then made read-only. Checked 2026-12-18: RetroFS's README on its Azure remote has no such
-     banner (last commit 2026-08-29); there is no X25Emulator checkout on this PC to look at. Changing
-     those repositories is Ronny's call.
+   - The old repositories RetroFS and X25Emulator (Azure DevOps) carry a moved notice (pushed
+     2026-12-21); Ronny makes them read-only himself.
    - `tests/RetroIO.Protocols.X25.Tests/PacketAnalysis100to102.txt` is read by no test, and its frame
      labels are guesses ("FRMR or similar"). Ronny, 2026-12-19: keep it.
    - A failed X.25 call: checked 2026-12-18. After a call whose far line could not be dialled, the
      next call from the same caller is placed and connects (`X25CallJoinTests.AfterACallThatCouldNotBeDialled_TheNextCallIsPlacedAndConnects`).
      Not shown: that the failed call gives its channel back; with `EndJoin` taken out the test still
      passed, so a channel leak would only show once all channels are used.
+
+5. **X.25 switch in RetroAdmin: one check left.** Built 2026-12-22 (Ronny: full setup plus live view, admins
+   only, a save asks whether to restart the switch): `api/v1/x25switch/` here, the Settings and Monitor pages in
+   RetroServer. Open: nobody has looked at the two pages on screen with a running switch yet (the tests check the
+   logic and the bindings, not how it looks). A `[port.N]` with no `type` is skipped by the switch without a word,
+   so the editor always writes `type`.

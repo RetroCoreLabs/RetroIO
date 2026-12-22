@@ -984,6 +984,82 @@ public sealed class ManagementApiClient : IDisposable
         PutAsync<XmsgHubSettingsDto, XmsgHubSettingsDto>("update XMSG hub settings", "/api/v1/xmsghub/settings", settings);
 
     /// <summary>
+    /// Gets the X.25 switch settings (x25switch-config.json), with whether the switch runs and whether it needs a
+    /// restart to use what is saved.
+    /// </summary>
+    /// <returns>
+    /// Settings envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<X25SwitchSettingsDto>?> GetX25SwitchSettingsAsync() =>
+        GetAsync<X25SwitchSettingsDto>("get X.25 switch settings", "/api/v1/x25switch/settings");
+
+    /// <summary>
+    /// Saves the X.25 switch settings. Enabled starts or stops the switch at once; the file name and listen address
+    /// apply at the next start of the switch.
+    /// </summary>
+    /// <param name="settings">
+    /// Every setting.
+    /// </param>
+    /// <returns>
+    /// The saved settings envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<X25SwitchSettingsDto>?> UpdateX25SwitchSettingsAsync(X25SwitchSettingsDto settings) =>
+        PutAsync<X25SwitchSettingsDto, X25SwitchSettingsDto>("update X.25 switch settings", "/api/v1/x25switch/settings", settings);
+
+    /// <summary>
+    /// Gets the description of the X.25 switch configuration file: every section and key, in plain words.
+    /// </summary>
+    /// <returns>
+    /// Schema envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<X25ConfigSchemaDto>?> GetX25SwitchSchemaAsync() =>
+        GetAsync<X25ConfigSchemaDto>("get X.25 switch file description", "/api/v1/x25switch/schema");
+
+    /// <summary>
+    /// Gets the sections and values of the X.25 switch configuration file. Passwords are not sent.
+    /// </summary>
+    /// <returns>
+    /// Configuration envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<X25SwitchConfigDto>?> GetX25SwitchConfigAsync() =>
+        GetAsync<X25SwitchConfigDto>("get X.25 switch configuration", "/api/v1/x25switch/config");
+
+    /// <summary>
+    /// Saves the X.25 switch configuration file. The server checks it with the switch's own reader first and keeps
+    /// comments and unknown keys.
+    /// </summary>
+    /// <param name="config">
+    /// Every section the file should hold.
+    /// </param>
+    /// <returns>
+    /// The saved configuration envelope (or the refusal with its reason), or null on failure.
+    /// </returns>
+    public Task<ApiResponse<X25SwitchConfigDto>?> UpdateX25SwitchConfigAsync(X25SwitchConfigDto config) =>
+        PutAsync<X25SwitchConfigDto, X25SwitchConfigDto>("update X.25 switch configuration", "/api/v1/x25switch/config", config);
+
+    /// <summary>
+    /// Restarts the X.25 switch alone, so it uses the saved settings and file. Calls that are up are cleared.
+    /// </summary>
+    /// <returns>
+    /// The settings envelope after the restart, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<X25SwitchSettingsDto>?> RestartX25SwitchAsync() =>
+        PostAsync<X25SwitchSettingsDto>("restart X.25 switch", "/api/v1/x25switch/restart");
+
+    /// <summary>
+    /// Gets what the running X.25 switch is doing: ports, calls and log lines.
+    /// </summary>
+    /// <param name="logAfter">
+    /// Only log lines numbered higher than this; 0 for every line kept.
+    /// </param>
+    /// <returns>
+    /// Live envelope, or null on failure.
+    /// </returns>
+    public Task<ApiResponse<X25SwitchLiveDto>?> GetX25SwitchLiveAsync(long logAfter) =>
+        GetAsync<X25SwitchLiveDto>("get X.25 switch live view",
+            "/api/v1/x25switch/live?logAfter=" + logAfter.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>
     /// Gets the DriveWire settings saved on the server (drivewire-config.json).
     /// </summary>
     /// <returns>

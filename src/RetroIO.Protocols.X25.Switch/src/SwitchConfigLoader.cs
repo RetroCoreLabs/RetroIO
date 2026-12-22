@@ -20,13 +20,13 @@ namespace RetroIO.Protocols.X25.Switch
     public static class SwitchConfigLoader
     {
         // Iteration bounds per config section type.
-        private const int MaxPorts = 256;
-        private const int MaxRoutes = 512;
-        private const int MaxHuntGroups = 32;
-        private const int MaxHuntMembers = 16;
-        private const int MaxStitches = 4096;
-        private const int MaxAccounts = 64;
-        private const int MaxUsers = 16;
+        internal const int MaxPorts = 256;
+        internal const int MaxRoutes = 512;
+        internal const int MaxHuntGroups = 32;
+        internal const int MaxHuntMembers = 16;
+        internal const int MaxStitches = 4096;
+        internal const int MaxAccounts = 64;
+        internal const int MaxUsers = 16;
         private const int MaxIniSettings = 16384;
 
         /// <summary>

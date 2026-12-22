@@ -112,6 +112,79 @@ public sealed class X25SwitchHostedServiceTests
     }
 
     [Test]
+    public void Start_ReadsTheSettingsAgain_SoAChangedFileNameIsUsedAfterASwitchRestart()
+    {
+        // RetroAdmin saves x25switch-config.json and restarts the switch only, not RetroServer.
+        int mgmtA = FreePort();
+        int mgmtB = FreePort();
+        File.WriteAllLines(Path.Combine(_folder, "a.conf"), SwitchFile(FreePort(), mgmtA, 0));
+        File.WriteAllLines(Path.Combine(_folder, "b.conf"), SwitchFile(FreePort(), mgmtB, 0));
+        X25SwitchServerConfiguration current = new X25SwitchServerConfiguration { Enabled = true, ConfigFile = "a.conf" };
+        using X25SwitchHostedService service = new X25SwitchHostedService(
+            () => current, _folder, NullLogger<X25SwitchHostedService>.Instance);
+
+        service.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(CanConnect(mgmtA), Is.True, "the first run uses a.conf");
+        Assert.That(service.RunningSettings!.ConfigFile, Is.EqualTo("a.conf"));
+
+        current = new X25SwitchServerConfiguration { Enabled = true, ConfigFile = "b.conf" };
+        service.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(service.RunningSettings, Is.Null, "nothing runs after stop");
+        service.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        Assert.That(CanConnect(mgmtB), Is.True, "the second run uses b.conf");
+        Assert.That(CanConnect(mgmtA), Is.False, "a.conf's console is not open any more");
+        Assert.That(service.RunningSettings!.ConfigFile, Is.EqualTo("b.conf"));
+    }
+
+    [Test]
+    public void Live_ShowsTheRunningSwitch_ItsPorts_AndItsLogLines_AndOnlyNewLinesAfterASeq()
+    {
+        int xot = FreePort();
+        File.WriteAllLines(Path.Combine(_folder, "switch.conf"), SwitchFile(xot, FreePort(), 0));
+        X25SwitchServerConfiguration config = new X25SwitchServerConfiguration { Enabled = true, ConfigFile = "switch.conf" };
+        using X25SwitchHostedService service = new X25SwitchHostedService(config, _folder, NullLogger<X25SwitchHostedService>.Instance);
+        RetroIO.Management.Api.Services.IX25SwitchControl control = service;
+
+        Assert.That(control.GetLive(0).Running, Is.False, "nothing runs before the start");
+        Assert.That(control.RunningFileWriteTimeUtc, Is.Null);
+
+        service.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+        RetroIO.Management.Contracts.X25SwitchLiveDto live = control.GetLive(0);
+
+        Assert.That(live.Running, Is.True);
+        Assert.That(live.Name, Is.EqualTo("RetroServer Test"));
+        Assert.That(live.Dnic, Is.EqualTo("2340"));
+        Assert.That(live.Ports.Count, Is.EqualTo(1));
+        Assert.That(live.Ports[0].Transport, Is.EqualTo("xot"));
+        Assert.That(live.Ports[0].Mode, Is.EqualTo("dce"));
+        Assert.That(live.Calls, Is.Empty);
+        Assert.That(control.RunningFileWriteTimeUtc, Is.EqualTo(File.GetLastWriteTimeUtc(Path.Combine(_folder, "switch.conf"))));
+
+        bool started = false;
+        for (int i = 0; i < live.Log.Count; i++)
+        {
+            started |= live.Log[i].Message.Contains("started with 1 ports", StringComparison.Ordinal);
+        }
+
+        Assert.That(started, Is.True, "the start-up line is kept");
+        long last = live.Log[live.Log.Count - 1].Seq;
+        Assert.That(control.GetLive(last).Log, Is.Empty, "nothing new after the last line");
+
+        List<RetroIO.Telemetry.MetricReading> metrics = new List<RetroIO.Telemetry.MetricReading>();
+        service.Telemetry.CollectMetrics(metrics);
+        Assert.That(service.Telemetry.Name, Is.EqualTo(X25SwitchHostedService.TelemetryName));
+        List<string> names = new List<string>();
+        for (int i = 0; i < metrics.Count; i++)
+        {
+            names.Add(metrics[i].Name);
+        }
+
+        Assert.That(names, Does.Contain("retroio.x25switch.calls.active"));
+        Assert.That(names, Does.Contain("retroio.x25switch.ports.connected"));
+    }
+
+    [Test]
     public void Start_WithNoConfigurationFileSet_SaysSo()
     {
         X25SwitchServerConfiguration config = new X25SwitchServerConfiguration { Enabled = true };
