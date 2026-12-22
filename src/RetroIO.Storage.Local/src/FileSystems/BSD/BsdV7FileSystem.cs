@@ -258,6 +258,9 @@ namespace RetroIO.Storage.Local.V7.FileSystems
                     metadata.SetProperty("IsSocket", true);
                 }
 
+                // The same properties GetMetadata gives, so a file list can show the mode without asking again.
+                FillUnixProperties(metadata, entryInode);
+
                 var retroEntry = new DirectoryEntry
                 {
                     Name = bsdEntry.Name,
@@ -341,11 +344,56 @@ namespace RetroIO.Storage.Local.V7.FileSystems
                 AccessedTime = inode.AccessTime
             };
 
-            // The permission bits (with set-user-id, set-group-id and sticky), the owner and the group.
-            metadata.SetProperty(UnixFileProperties.ModeKey, inode.Mode & 0xFFF);
-            metadata.SetProperty(UnixFileProperties.UidKey, (int)inode.Uid);
-            metadata.SetProperty(UnixFileProperties.GidKey, (int)inode.Gid);
+            // The type, permission bits (with set-user-id, set-group-id and sticky), links, owner, group, and
+            // for a device its number, for a symbolic link its target.
+            FillUnixProperties(metadata, inode);
             return metadata;
+        }
+
+        /// <summary>
+        /// Puts the UNIX properties of an inode on its metadata (<see cref="UnixFileProperties.Fill"/>).
+        /// </summary>
+        /// <param name="metadata">
+        /// The metadata to fill.
+        /// </param>
+        /// <param name="inode">
+        /// The file's inode.
+        /// </param>
+        private void FillUnixProperties(FileMetadata metadata, V7Inode inode)
+        {
+            // A device's number is in the first block address. 2.11BSD sys/h/inode.h puts it there in a union
+            // { u_short I_dummy; dev_t I_rdev; } over i_addr[0], so it is the second 16-bit word of that
+            // PDP-11 long, which is the low half as the address is read here.
+            int mode = inode.Mode;
+            string? target = null;
+            if (((mode >> 12) & 0xF) == UnixFileProperties.TypeSymbolicLink)
+            {
+                target = ReadLinkTarget(inode);
+            }
+
+            UnixFileProperties.Fill(metadata, mode, inode.NLink, inode.Uid, inode.Gid, (int)(inode.Addr[0] & 0xFFFF), target);
+        }
+
+        /// <summary>
+        /// Reads a symbolic link's target: the link's data, the path as its bytes (4.2BSD and 2.11BSD keep it in
+        /// the link's data blocks, readlink returns those bytes).
+        /// </summary>
+        /// <param name="inode">
+        /// The link's inode.
+        /// </param>
+        /// <returns>
+        /// The target, or null when the link is empty or longer than a path can be (1024 bytes, MAXPATHLEN).
+        /// </returns>
+        private string? ReadLinkTarget(V7Inode inode)
+        {
+            ulong size = inode.Size;
+            if (size == 0 || size > 1024)
+            {
+                return null;
+            }
+
+            byte[] data = _mapper!.ReadFileData(inode, 0, (uint)size);
+            return System.Text.Encoding.Latin1.GetString(data);
         }
 
         /// <summary>

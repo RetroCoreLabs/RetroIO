@@ -108,6 +108,17 @@ namespace RetroIO.Storage.Core
         public string ShownWhenId { get; init; } = string.Empty;
 
         /// <summary>
+        /// Gets where a file list shows this file property, if anywhere.
+        /// </summary>
+        /// <remarks>
+        /// A file manager reads this, not a list of its own, to decide which properties go in its file list
+        /// (a UNIX disk's mode, for example). The text shown is the file system's own
+        /// (<see cref="IPropertyTextForm.PropertyText"/>). Connection options leave it at
+        /// <see cref="ListingPlace.None"/>.
+        /// </remarks>
+        public ListingPlace Listing { get; init; } = ListingPlace.None;
+
+        /// <summary>
         /// Gets the values of the <see cref="ShownWhenId"/> choice that show this option.
         /// </summary>
         public IReadOnlyList<string> ShownWhenValues { get; init; } = Array.Empty<string>();
@@ -409,6 +420,33 @@ namespace RetroIO.Storage.Core
 
             return value;
         }
+    }
+
+    /// <summary>
+    /// Where a file list shows a file property (<see cref="OptionDescription.Listing"/>).
+    /// </summary>
+    public enum ListingPlace
+    {
+        /// <summary>
+        /// Not in the file list; only in the file's properties.
+        /// </summary>
+        None,
+
+        /// <summary>
+        /// A column of its own, before the size.
+        /// </summary>
+        Column,
+
+        /// <summary>
+        /// In the size column, in place of the size, for the files that have it (a UNIX device's major and
+        /// minor number, as ls -l prints them).
+        /// </summary>
+        InSizeColumn,
+
+        /// <summary>
+        /// After the name, as "name -> text" (a symbolic link's target, as ls -l prints it).
+        /// </summary>
+        AfterName,
     }
 
     /// <summary>

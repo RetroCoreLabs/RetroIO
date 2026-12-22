@@ -269,12 +269,8 @@ namespace RetroIO.Storage.Local.Drivers
         /// </remarks>
         public string? PropertyText(string key, IDictionary<string, object> properties)
         {
-            if (key == UnixFileProperties.ModeKey && ExtendedAttributeValues.TryGetLong(properties, key, out long mode))
-            {
-                return UnixFileProperties.ModeText(mode);
-            }
-
-            return null;
+            // The mode with its type letter, the type by name, a device as major and minor.
+            return UnixFileProperties.PropertyText(key, properties);
         }
 
         /// <summary>

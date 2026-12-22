@@ -355,6 +355,9 @@ namespace RetroIO.Storage.Local.FFS.FileSystems
                     metadata.SetProperty("IsSocket", true);
                 }
 
+                // The same properties GetMetadata gives, so a file list can show the mode without asking again.
+                FillUnixProperties(metadata, entryInode);
+
                 var retroEntry = new DirectoryEntry
                 {
                     Name = ffsEntry.d_name,
@@ -438,11 +441,55 @@ namespace RetroIO.Storage.Local.FFS.FileSystems
                 AccessedTime = inode.AccessTime
             };
 
-            // The permission bits (with set-user-id, set-group-id and sticky), the owner and the group.
-            metadata.SetProperty(UnixFileProperties.ModeKey, inode.di_mode & 0xFFF);
-            metadata.SetProperty(UnixFileProperties.UidKey, (int)inode.di_uid);
-            metadata.SetProperty(UnixFileProperties.GidKey, (int)inode.di_gid);
+            // The type, permission bits (with set-user-id, set-group-id and sticky), links, owner, group, and
+            // for a device its number, for a symbolic link its target.
+            FillUnixProperties(metadata, inode);
             return metadata;
+        }
+
+        /// <summary>
+        /// Puts the UNIX properties of an inode on its metadata (<see cref="UnixFileProperties.Fill"/>).
+        /// </summary>
+        /// <param name="metadata">
+        /// The metadata to fill.
+        /// </param>
+        /// <param name="inode">
+        /// The file's inode.
+        /// </param>
+        private void FillUnixProperties(FileMetadata metadata, FfsInode inode)
+        {
+            // A device's number is the first direct block address: 4.2BSD sys/h/inode.h,
+            // #define di_rdev di_ic.ic_db[0].
+            int mode = inode.di_mode;
+            string? target = null;
+            if (((mode >> 12) & 0xF) == UnixFileProperties.TypeSymbolicLink)
+            {
+                target = ReadLinkTarget(inode);
+            }
+
+            UnixFileProperties.Fill(metadata, mode, inode.di_nlink, inode.di_uid, inode.di_gid, (int)(inode.di_db[0] & 0xFFFF), target);
+        }
+
+        /// <summary>
+        /// Reads a symbolic link's target: the link's data, the path as its bytes (4.2BSD and 2.11BSD keep it in
+        /// the link's data blocks, readlink returns those bytes).
+        /// </summary>
+        /// <param name="inode">
+        /// The link's inode.
+        /// </param>
+        /// <returns>
+        /// The target, or null when the link is empty or longer than a path can be (1024 bytes, MAXPATHLEN).
+        /// </returns>
+        private string? ReadLinkTarget(FfsInode inode)
+        {
+            ulong size = inode.di_size;
+            if (size == 0 || size > 1024)
+            {
+                return null;
+            }
+
+            byte[] data = _mapper!.ReadFileData(inode, 0, (ulong)size);
+            return System.Text.Encoding.Latin1.GetString(data);
         }
 
         /// <summary>
