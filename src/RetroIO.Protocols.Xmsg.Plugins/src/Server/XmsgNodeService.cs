@@ -1214,6 +1214,20 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     Log($"[link] {changed.Name}: {oldStatus} -> {newStatus} ({reason})");
                 };
 
+                // Frames that arrive before the line is joined to its machine (below) are kept and handed over,
+                // in order, when it is. LAPB has already acknowledged them, so the machine never sends them again.
+                // Found 2026-12-23 on GitHub Actions: a dialled machine's XMSG restart announcement came in the
+                // same read as the link start, was delivered before the join, and was dropped; the machine then
+                // waited for the answer for ever. Both events run on the adapter's own loop thread, so no lock.
+                List<byte[]> early = new List<byte[]>();
+                adapter.PayloadReceived += delegate (ILink from, byte[] payload, int length)
+                {
+                    if (links == null)
+                    {
+                        early.Add(new ReadOnlySpan<byte>(payload, 0, length).ToArray());
+                    }
+                };
+
                 adapter.LoopTick += delegate
                 {
                     if (links == null && !lineStop.IsCancellationRequested)
@@ -1268,6 +1282,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                             links = machines.GetOrAddPeer(named, PathsPerMachine);
                             path = links.ClaimPath("HDLC " + where, XmsgLinkKind.HdlcTcp, true);
                             links.Attach(path, adapter);
+                            for (int i = 0; i < early.Count; i++)
+                            {
+                                links.Deliver(adapter, early[i], early[i].Length);
+                            }
+
+                            early.Clear();
                             counted = true;
                             Interlocked.Increment(ref _listenerLinesUp);
                             Interlocked.Increment(ref _connectionsOpened);

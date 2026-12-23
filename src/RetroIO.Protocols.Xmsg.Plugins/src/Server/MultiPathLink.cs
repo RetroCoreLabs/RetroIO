@@ -574,6 +574,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
+        /// Hands over a frame the link received before it was attached, exactly as if it had come in now.
+        /// </summary>
+        /// <param name="link">
+        /// The attached link the frame came in on.
+        /// </param>
+        /// <param name="payload">
+        /// The frame buffer.
+        /// </param>
+        /// <param name="length">
+        /// The number of valid bytes.
+        /// </param>
+        internal void Deliver(ILink link, byte[] payload, int length)
+        {
+            OnPayloadReceived(link, payload, length);
+        }
+
+        /// <summary>
         /// Passes a frame from any path up to the node.
         /// </summary>
         /// <param name="link">

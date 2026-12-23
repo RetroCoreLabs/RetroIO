@@ -301,6 +301,92 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
         }
 
+        /// <summary>
+        /// A dialled machine that answers the node's SABM and sends its XMSG restart announcement in the same TCP
+        /// write gets the node's answer: the announcement is not lost while the node is still joining the line.
+        /// </summary>
+        /// <remarks>
+        /// Found 2026-12-23 on GitHub Actions (TwoDialInLinesAndOneDialOutLine_AllCarryAtOnce, run 51333295755):
+        /// the dialled machine's announcement arrived in the same read as the link start, before the node had
+        /// joined the line to its machine table, and was dropped after LAPB had acknowledged it, so it was never
+        /// sent again. The bytes are the ones that machine sent there.
+        /// </remarks>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task AnAnnouncementInTheSameWriteAsTheLinkStart_IsAnswered()
+        {
+            string root = NewRoot();
+            int outPort = FreePort();
+            using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            Task<TcpBridgeTransport> outLine = TcpBridgeTransport.ListenAsync(outPort, stop.Token);
+            XmsgNodeService service = NewService(root, FreePort(), "out " + OutMachine + " 127.0.0.1:" + outPort);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                using TcpBridgeTransport line = await outLine;
+
+                // UA naming us (19997 = 4E1D), then I frame 0 carrying the announcement, in one write.
+                byte[] ua = HdlcEncoder.Encode(new byte[] { 0x01, 0x73, 0x4E, 0x1D });
+                byte[] announcement = HdlcEncoder.Encode(new byte[]
+                {
+                    0x09, 0x00, 0x21, 0x13, 0x00, 0x19, 0x00, 0x66, 0x4E, 0x1D, 0xFF, 0xFF, 0x00, 0x01, 0x90, 0x4F,
+                });
+                byte[] both = new byte[ua.Length + announcement.Length];
+                ua.CopyTo(both, 0);
+                announcement.CopyTo(both, ua.Length);
+
+                // The answer the node must send: a reachability reply (13h) to 19997 (4E1D) from 102 (0066), as
+                // 21 13 00 13 4E 1F 00 66 was sent to 19999 in the same run.
+                byte[] wanted = { 0x00, 0x13, 0x4E, 0x1D, 0x00, 0x66 };
+                List<byte> heard = new List<byte>();
+                byte[] buffer = new byte[4096];
+                bool answeredSabm = false;
+                bool answered = false;
+                while (!answered)
+                {
+                    int n = await line.ReadAsync(buffer, 0, buffer.Length, stop.Token);
+                    Assert.True(n > 0, "the node closed the line without answering the announcement");
+                    for (int i = 0; i < n; i++)
+                    {
+                        heard.Add(buffer[i]);
+                    }
+
+                    if (!answeredSabm && heard.Contains(0x3F))
+                    {
+                        answeredSabm = true;
+                        await line.WriteAsync(both, stop.Token);
+                    }
+
+                    answered = answeredSabm && IndexOf(heard, wanted) >= 0;
+                }
+            }
+            finally
+            {
+                await StopAsync(service, root);
+            }
+        }
+
+        private static int IndexOf(List<byte> haystack, byte[] needle)
+        {
+            for (int i = 0; i + needle.Length <= haystack.Count; i++)
+            {
+                int j = 0;
+                while (j < needle.Length && haystack[i + j] == needle[j])
+                {
+                    j++;
+                }
+
+                if (j == needle.Length)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
         private XmsgNodeService NewService(string root, int listenPort, string links)
         {
             return new XmsgNodeService(
