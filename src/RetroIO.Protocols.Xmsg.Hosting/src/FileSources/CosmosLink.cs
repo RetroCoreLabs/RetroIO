@@ -85,7 +85,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         private EthernetLink? _ethernet;
         private Task? _loop;
         private ICosmosJob? _current;
-        private RestartAnnouncement? _announcement;
+        // Set on the link thread; read there and by HowFarItGot on the caller's thread.
+        private volatile RestartAnnouncement? _announcement;
         private ushort _peer;
         private bool _announced;
         private int _ethernetOpened;
@@ -332,6 +333,13 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                         + " Is it running, and is its HDLC line set to this port?";
                 }
 
+                RestartAnnouncement? announcement = _announcement;
+                if (announcement != null && !announcement.IsAnswered)
+                {
+                    return "LAPB is up to machine " + _peer.ToString(CultureInfo.InvariantCulture)
+                        + ", but it never answered our XMSG restart announcement. Is XMSG running there, and is this the HDLC line XMSG uses?";
+                }
+
                 return "LAPB is up, but the machine did not give its system number.";
             }
 
@@ -502,10 +510,21 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
                     host.AnnounceRestart(_peer);
                     host.ServerHost.OpenLink(_peer);
                     _announcement = new RestartAnnouncement(host.ServerHost, _peer);
-                    _ready.TrySetResult(true);
                 }
 
                 host.Pump();
+
+                // On HDLC the link is ready when the machine's XMSG has answered our restart announcement:
+                // only then can a frame we originate reach it, and only then does a job start (below). It
+                // used to be marked ready the moment the announcement was SENT. Measured 2026-12-23 on the
+                // real D100's HDLC line 1: LAPB came up, the announcement was acknowledged at link level but
+                // never answered, the open returned at once, and the listing then waited for ever for a job
+                // that could not start - past OpenAsync's time limit, which no longer applied.
+                RestartAnnouncement? announcement = _announcement;
+                if (announcement != null && announcement.IsAnswered)
+                {
+                    _ready.TrySetResult(true);
+                }
 
                 if ((_current == null || _current.IsFinished) && (_announcement == null || _announcement.IsAnswered))
                 {
