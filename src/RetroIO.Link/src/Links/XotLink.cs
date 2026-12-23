@@ -558,12 +558,48 @@ namespace RetroIO.Link
                 StartKeepAlive();
 
                 // Start receive thread
-                _receiveThread = new Thread(ReceiveLoop)
+                NetworkStream stream = _networkStream!;
+                _receiveThread = new Thread(() => ServerReceive(stream))
                 {
                     Name = $"XotLink-{_config.Name}-Receive",
                     IsBackground = true
                 };
                 _receiveThread.Start();
+            }
+        }
+
+        /// <summary>
+        /// Reads one accepted connection until it ends, then treats the end as a hang-up.
+        /// </summary>
+        /// <remarks>
+        /// When the caller closes or resets the TCP connection, LAPB (Cisco mode) is dropped to
+        /// disconnected at once and the XOT and HDLC framing are thrown away, and the link goes on
+        /// listening for the next caller. A connection already replaced by a newer one does not touch
+        /// the newer one.
+        /// </remarks>
+        /// <param name="stream">
+        /// The stream of the connection this thread reads.
+        /// </param>
+        private void ServerReceive(NetworkStream stream)
+        {
+            string reason = ReceiveLoop(stream);
+
+            lock (_lock)
+            {
+                if (_stopping || !ReferenceEquals(_networkStream, stream))
+                {
+                    return;
+                }
+
+                _logger.LogInformation("XotLink[{Name}]: Caller hung up ({Reason}); listening again",
+                    _config.Name, reason);
+                CloseConnection();
+                _xotCodec.Reset();
+                if (_config.UseLapbFraming)
+                {
+                    _lapbInstance?.Reset();
+                    _hdlcFramer?.Reset();
+                }
             }
         }
 
@@ -619,7 +655,8 @@ namespace RetroIO.Link
                     StartKeepAlive();
 
                     // Enter receive loop
-                    ReceiveLoop();
+                    string reason = ReceiveLoop(_networkStream!);
+                    _logger.LogInformation("XotLink[{Name}]: Connection ended ({Reason})", _config.Name, reason);
 
                     // If we get here, connection was closed
                     if (!_stopping)
@@ -684,42 +721,48 @@ namespace RetroIO.Link
 
         #region Receive Loop
 
-        private void ReceiveLoop()
+        /// <summary>
+        /// Reads <paramref name="stream"/> and hands the bytes to the XOT codec until the connection ends.
+        /// </summary>
+        /// <remarks>
+        /// The read blocks. A clean close by the far end returns 0 bytes, a reset throws, and
+        /// <see cref="Stop"/> closing the stream throws too; each ends the loop. Until 2026-12-23 the
+        /// loop read only when DataAvailable was true, which a closed or reset socket never makes true,
+        /// so a hang-up was never seen and the link stayed up with nobody at the other end.
+        /// </remarks>
+        /// <param name="stream">
+        /// The connection's stream.
+        /// </param>
+        /// <returns>
+        /// Why the loop ended, for the log.
+        /// </returns>
+        private string ReceiveLoop(NetworkStream stream)
         {
-            while (!_stopping && _networkStream != null && _tcpClient != null && _tcpClient.Connected)
+            while (!_stopping)
             {
                 try
                 {
-                    if (_networkStream.DataAvailable)
+                    int bytesRead = stream.Read(_receiveBuffer, 0, _receiveBuffer.Length);
+                    if (bytesRead <= 0)
                     {
-                        int bytesRead = _networkStream.Read(_receiveBuffer, 0, _receiveBuffer.Length);
+                        return "remote closed the connection";
+                    }
 
-                        if (bytesRead > 0)
-                        {
-                            _statistics.BytesReceived += bytesRead;
-                            ProcessReceivedXotData(_receiveBuffer, bytesRead);
-                        }
-                        else
-                        {
-                            // Connection closed
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        Thread.Sleep(1);
-                    }
+                    _statistics.BytesReceived += bytesRead;
+                    ProcessReceivedXotData(_receiveBuffer, bytesRead);
                 }
                 catch (Exception ex)
                 {
                     if (!_stopping)
                     {
-                        _logger.LogError(ex, "XotLink[{Name}]: Receive error", _config.Name);
+                        _logger.LogWarning("XotLink[{Name}]: Receive error: {Error}", _config.Name, ex.Message);
                         _statistics.Errors++;
                     }
-                    break;
+                    return "read error: " + ex.Message;
                 }
             }
+
+            return "stopped";
         }
 
         /// <summary>

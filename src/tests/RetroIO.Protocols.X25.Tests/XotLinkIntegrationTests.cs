@@ -743,5 +743,198 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         #endregion
+
+        #region Hang-up Tests
+
+        /// <summary>
+        /// A client-mode link whose far end goes away must see the TCP close or reset as a hang-up
+        /// (status leaves Active), then dial again and come back up when the far end is back.
+        /// </summary>
+        /// <remarks>
+        /// The receive loop used to read only when DataAvailable was true. A closed or reset socket never
+        /// makes that true, so the loop slept for ever and the link stayed Active with nobody there.
+        /// </remarks>
+        [TestCase(false, TestName = "XotLink_ClientMode_PeerClosesTcp_LinkGoesDown_AndRedials")]
+        [TestCase(true, TestName = "XotLink_ClientMode_PeerResetsTcp_LinkGoesDown_AndRedials")]
+        public void XotLink_ClientMode_PeerHangsUp(bool reset)
+        {
+            TcpListener far = new TcpListener(IPAddress.Loopback, 0);
+            far.Start();
+            try
+            {
+                var config = new XotLinkConfig
+                {
+                    Name = "XotClientHangUp",
+                    Mode = TcpMode.Client,
+                    RemoteAddress = "127.0.0.1",
+                    Port = ((IPEndPoint)far.LocalEndpoint).Port,
+                    ConnectTimeoutMs = 5000,
+                    ReconnectDelayMs = 200,
+                    RemoteMachineId = "FAR"
+                };
+
+                using var client = new XotLink(_logger, config);
+                Assert.That(client.Start(), Is.True);
+
+                TcpClient first = far.AcceptTcpClient();
+                Assert.That(SpinWait.SpinUntil(() => client.Status == LinkStatus.Active, 5000), Is.True, "link did not come up");
+
+                HangUp(first, reset);
+
+                Assert.That(SpinWait.SpinUntil(() => client.Status != LinkStatus.Active, 3000), Is.True,
+                    "the hang-up was not seen: link still Active 3 s after the far end's TCP went away");
+
+                using TcpClient second = far.AcceptTcpClient();
+                Assert.That(SpinWait.SpinUntil(() => client.Status == LinkStatus.Active, 5000), Is.True,
+                    "link did not come back up after the far end returned");
+            }
+            finally
+            {
+                far.Stop();
+            }
+        }
+
+        /// <summary>
+        /// A server-mode link in Cisco mode (LAPB inside XOT) whose caller goes away must see the TCP
+        /// close or reset as a hang-up and take LAPB down, then take the next caller and bring LAPB up.
+        /// </summary>
+        [TestCase(false, TestName = "XotLink_ServerMode_PeerClosesTcp_LapbGoesDown_AndReconnects")]
+        [TestCase(true, TestName = "XotLink_ServerMode_PeerResetsTcp_LapbGoesDown_AndReconnects")]
+        public void XotLink_ServerMode_PeerHangsUp(bool reset)
+        {
+            var config = new XotLinkConfig
+            {
+                Name = "XotServerHangUp",
+                Mode = TcpMode.Server,
+                Port = PortFor(reset ? 55341 : 55340),
+                RemoteMachineId = "PEER",
+                UseLapbFraming = true,
+                IsPrimary = false
+            };
+
+            using var server = new XotLink(_logger, config);
+            Assert.That(server.Start(), Is.True);
+
+            using (RawXotLapbPeer first = new RawXotLapbPeer(_logger, config.Port))
+            {
+                Assert.That(SpinWait.SpinUntil(() => server.LapbState == LapbState.DataTransfer
+                    && first.Line.State == LapbState.DataTransfer, 5000), Is.True, "LAPB did not come up the first time");
+
+                first.HangUp(reset);
+
+                Assert.That(SpinWait.SpinUntil(() => server.LapbState != LapbState.DataTransfer, 3000), Is.True,
+                    "the hang-up was not seen: LAPB still in data transfer 3 s after the caller's TCP went away");
+            }
+
+            using (RawXotLapbPeer second = new RawXotLapbPeer(_logger, config.Port))
+            {
+                Assert.That(SpinWait.SpinUntil(() => server.LapbState == LapbState.DataTransfer
+                    && second.Line.State == LapbState.DataTransfer, 5000), Is.True, "LAPB did not come up after the reconnect");
+            }
+        }
+
+        /// <summary>
+        /// Drops a TCP connection with nothing said first: a clean close (FIN), or a reset (RST) when
+        /// <paramref name="reset"/> is true.
+        /// </summary>
+        private static void HangUp(TcpClient tcp, bool reset)
+        {
+            if (reset)
+            {
+                tcp.Client.LingerState = new LingerOption(true, 0);
+            }
+            tcp.Close();
+        }
+
+        /// <summary>
+        /// A caller made of a plain TCP socket and its own LAPB line (the primary side), sending each
+        /// write from the line inside an RFC 1613 header, so a test can drop the TCP connection with no
+        /// LAPB DISC first.
+        /// </summary>
+        private sealed class RawXotLapbPeer : IDisposable
+        {
+            private readonly TcpClient _tcp;
+            private readonly NetworkStream _stream;
+            private readonly Thread _reader;
+            private readonly Timer _ticker;
+
+            public RawXotLapbPeer(ILogger logger, int port)
+            {
+                _tcp = new TcpClient();
+                _tcp.NoDelay = true;
+                _tcp.Connect("127.0.0.1", port);
+                _stream = _tcp.GetStream();
+
+                RetroIO.Link.Lines.HdlcLapbLineOptions options = new RetroIO.Link.Lines.HdlcLapbLineOptions(
+                    RetroIO.Link.Lines.HdlcLapbLineRole.Dte, initiateLinkSetup: false)
+                {
+                    EscapeControlOctets = false,
+                    T1Ms = 500,
+                    T2Ms = 100,
+                    T3Ms = int.MaxValue,
+                };
+                Line = new RetroIO.Link.Lines.HdlcLapbLine(logger, "XotPeer", options, Write);
+                _reader = new Thread(ReadLoop) { IsBackground = true, Name = "RawXotLapbPeer-Read" };
+                _reader.Start();
+                _ticker = new Timer(_ => Line.Tick(), null, 50, 50);
+                Line.Connect();
+            }
+
+            public RetroIO.Link.Lines.HdlcLapbLine Line { get; }
+
+            public void HangUp(bool reset)
+            {
+                _ticker.Change(Timeout.Infinite, Timeout.Infinite);
+                XotLinkIntegrationTests.HangUp(_tcp, reset);
+            }
+
+            public void Dispose()
+            {
+                _ticker.Dispose();
+                _tcp.Close();
+                _reader.Join(2000);
+                Line.Dispose();
+            }
+
+            private bool Write(byte[] data)
+            {
+                byte[] packet = new byte[4 + data.Length];
+                packet[2] = (byte)(data.Length >> 8);
+                packet[3] = (byte)data.Length;
+                Array.Copy(data, 0, packet, 4, data.Length);
+                try
+                {
+                    _stream.Write(packet, 0, packet.Length);
+                    return true;
+                }
+                catch (Exception)
+                {
+                    // The peer hung up on purpose; a frame the line still sends after that has nowhere to go.
+                    return false;
+                }
+            }
+
+            private void ReadLoop()
+            {
+                byte[] header = new byte[4];
+                byte[] payload = new byte[65536];
+                try
+                {
+                    while (true)
+                    {
+                        _stream.ReadExactly(header, 0, 4);
+                        int length = (header[2] << 8) | header[3];
+                        _stream.ReadExactly(payload, 0, length);
+                        Line.Feed(payload, length);
+                    }
+                }
+                catch (Exception)
+                {
+                    // The socket was closed by HangUp or Dispose: the read ends there.
+                }
+            }
+        }
+
+        #endregion
     }
 }
