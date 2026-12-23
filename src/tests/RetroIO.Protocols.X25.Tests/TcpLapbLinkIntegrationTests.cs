@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using RetroIO.Link;
 using RetroIO.Link.Lapb;
+using RetroIO.Link.Lines;
 using RetroIO.Link.Models;
 using RetroIO.Protocols.X25.Layers;
 using RetroIO.Protocols.X25.Models;
@@ -337,6 +338,143 @@ namespace RetroIO.Protocols.X25.Tests
             // Assert
             Assert.That(clientStats.IFramesSent, Is.GreaterThan(0), "Client should have sent I-frames");
             Assert.That(serverStats.IFramesReceived, Is.GreaterThan(0), "Server should have received I-frames");
+        }
+
+        #endregion
+
+        #region Hang-up Tests
+
+        /// <summary>
+        /// The machine at the other end of a server-mode link goes away (a D100 closed to swap its
+        /// program, 2026-12-23): the link must see the TCP close or reset as a hang-up and take LAPB
+        /// down, then take the next connection and bring LAPB up again.
+        /// </summary>
+        /// <remarks>
+        /// The receive loop used to read only when DataAvailable was true. A closed or reset socket
+        /// never makes that true, so the loop slept forever, LAPB stayed in data transfer and the far
+        /// end looked up long after it had gone.
+        /// </remarks>
+        [TestCase(false, TestName = "TcpLapbLink_ServerMode_PeerClosesTcp_LapbGoesDown_AndReconnects")]
+        [TestCase(true, TestName = "TcpLapbLink_ServerMode_PeerResetsTcp_LapbGoesDown_AndReconnects")]
+        public void TcpLapbLink_ServerMode_PeerHangsUp(bool reset)
+        {
+            var serverConfig = new TcpLapbLinkConfig
+            {
+                Name = "Server0",
+                Mode = TcpMode.Server,
+                Port = 0,
+                RemoteMachineId = "PEER",
+                T1TimeoutMs = 1000,
+                T2TimeoutMs = 100
+            };
+
+            using var server = new TcpLapbLink(_logger, serverConfig);
+            Assert.That(server.Start(), Is.True);
+
+            using (RawLapbPeer first = new RawLapbPeer(_logger, server.BoundPort))
+            {
+                Assert.That(SpinWait.SpinUntil(() => server.LapbState == LapbState.DataTransfer
+                    && first.Line.State == LapbState.DataTransfer, 5000), Is.True, "LAPB did not come up the first time");
+
+                first.HangUp(reset);
+
+                Assert.That(SpinWait.SpinUntil(() => server.LapbState != LapbState.DataTransfer, 3000), Is.True,
+                    "the hang-up was not seen: LAPB still in data transfer 3 s after the peer's TCP went away");
+            }
+
+            using (RawLapbPeer second = new RawLapbPeer(_logger, server.BoundPort))
+            {
+                Assert.That(SpinWait.SpinUntil(() => server.LapbState == LapbState.DataTransfer
+                    && second.Line.State == LapbState.DataTransfer, 5000), Is.True, "LAPB did not come up after the reconnect");
+            }
+        }
+
+        /// <summary>
+        /// A far end made of a plain TCP socket and its own LAPB line (the DCE side), so a test can drop
+        /// the TCP connection without a LAPB DISC first, as a machine that is shut down does.
+        /// </summary>
+        private sealed class RawLapbPeer : IDisposable
+        {
+            private readonly System.Net.Sockets.TcpClient _tcp;
+            private readonly System.Net.Sockets.NetworkStream _stream;
+            private readonly Thread _reader;
+            private readonly Timer _ticker;
+
+            public RawLapbPeer(ILogger logger, int port)
+            {
+                _tcp = new System.Net.Sockets.TcpClient();
+                _tcp.NoDelay = true;
+                _tcp.Connect("127.0.0.1", port);
+                _stream = _tcp.GetStream();
+
+                HdlcLapbLineOptions options = new HdlcLapbLineOptions(HdlcLapbLineRole.Dce, initiateLinkSetup: false)
+                {
+                    EscapeControlOctets = true,
+                    T1Ms = 500,
+                    T2Ms = 100,
+                    T3Ms = int.MaxValue,
+                };
+                Line = new HdlcLapbLine(logger, "Peer", options, Write);
+                _reader = new Thread(ReadLoop) { IsBackground = true, Name = "RawLapbPeer-Read" };
+                _reader.Start();
+                _ticker = new Timer(_ => Line.Tick(), null, 50, 50);
+                Line.Connect();
+            }
+
+            public HdlcLapbLine Line { get; }
+
+            /// <summary>
+            /// Drops the TCP connection with no LAPB DISC: a clean close (FIN), or a reset (RST) when
+            /// <paramref name="reset"/> is true.
+            /// </summary>
+            public void HangUp(bool reset)
+            {
+                _ticker.Change(Timeout.Infinite, Timeout.Infinite);
+                if (reset)
+                {
+                    _tcp.Client.LingerState = new System.Net.Sockets.LingerOption(true, 0);
+                }
+                _tcp.Close();
+            }
+
+            public void Dispose()
+            {
+                _ticker.Dispose();
+                _tcp.Close();
+                _reader.Join(2000);
+                Line.Dispose();
+            }
+
+            private bool Write(byte[] data)
+            {
+                try
+                {
+                    _stream.Write(data, 0, data.Length);
+                    return true;
+                }
+                catch (Exception)
+                {
+                    // The peer hung up on purpose; a frame the line still sends after that has nowhere to go.
+                    return false;
+                }
+            }
+
+            private void ReadLoop()
+            {
+                byte[] buffer = new byte[4096];
+                try
+                {
+                    int read;
+                    while ((read = _stream.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        Line.Feed(buffer, read);
+                    }
+                }
+                catch (Exception)
+                {
+                    // The socket was closed by HangUp or Dispose: the read ends there.
+                }
+            }
         }
 
         #endregion
