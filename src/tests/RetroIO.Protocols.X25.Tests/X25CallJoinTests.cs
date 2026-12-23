@@ -634,6 +634,64 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         /// <summary>
+        /// A joined call that cannot be placed (the far XOT port is closed) gives its local channel back.
+        /// </summary>
+        /// <remarks>
+        /// Added 2026-12-23 for PLAN.md item 4: the older test of a failed call passed with the join's clean-up taken
+        /// out, because there the router refuses the call before a join (and its channel) exists. Here the call is
+        /// joined first, so a channel kept after the failure shows at once instead of after 4095 failed calls.
+        /// </remarks>
+        [Test]
+        public void ACallOnANewXotConnection_ThatCannotBeDialled_GivesItsChannelBack()
+        {
+            XotClientTransport dialler = StartWithXotClientRoute();
+            try
+            {
+                _farListener!.Stop();
+                ManualResetEventSlim cleared = new ManualResetEventSlim(false);
+                _client!.SetOnClear((c, vc, cause, diag) => cleared.Set());
+                ushort freeBefore = _runtime!.FindAvailableLCN();
+
+                Assert.That(_client.Call(FarAddress), Is.Not.Null);
+                Assert.That(cleared.Wait(15000), Is.True, "the caller is cleared when the far port cannot be dialled");
+                Assert.That(_runtime.FindAvailableLCN(), Is.EqualTo(freeBefore), "the failed call gives its local channel back");
+            }
+            finally
+            {
+                dialler.Stop();
+            }
+        }
+
+        /// <summary>
+        /// A joined call that the far end refuses gives its local channel back.
+        /// </summary>
+        /// <remarks>
+        /// Added 2026-12-23 with the test above; this one goes through the far end's Clear Indication instead of a
+        /// call that was never placed.
+        /// </remarks>
+        [Test]
+        public void ACallOnANewXotConnection_TheFarEndRefuses_GivesItsChannelBack()
+        {
+            XotClientTransport dialler = StartWithXotClientRoute();
+            try
+            {
+                ManualResetEventSlim cleared = new ManualResetEventSlim(false);
+                _client!.SetOnClear((c, vc, cause, diag) => cleared.Set());
+                ushort freeBefore = _runtime!.FindAvailableLCN();
+
+                Assert.That(_client.Call(FarAddress), Is.Not.Null);
+                byte[] call = AcceptFarCall();
+                WriteXot(_far!.GetStream(), new byte[] { call[0], call[1], 0x13, 0x00, 0x41 });
+                Assert.That(cleared.Wait(5000), Is.True, "the caller is told the call is refused");
+                Assert.That(_runtime.FindAvailableLCN(), Is.EqualTo(freeBefore), "the refused call gives its local channel back");
+            }
+            finally
+            {
+                dialler.Stop();
+            }
+        }
+
+        /// <summary>
         /// The caller clears while the call on the XOT_Client route still waits for its answer: the far call is
         /// cleared at once, not left until T21 (200 s) runs out.
         /// </summary>

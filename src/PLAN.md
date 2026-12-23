@@ -135,10 +135,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
      2026-12-21); Ronny makes them read-only himself.
    - `tests/RetroIO.Protocols.X25.Tests/PacketAnalysis100to102.txt` is read by no test, and its frame
      labels are guesses ("FRMR or similar"). Ronny, 2026-12-19: keep it.
-   - A failed X.25 call: checked 2026-12-18. After a call whose far line could not be dialled, the
-     next call from the same caller is placed and connects (`X25CallJoinTests.AfterACallThatCouldNotBeDialled_TheNextCallIsPlacedAndConnects`).
-     Not shown: that the failed call gives its channel back; with `EndJoin` taken out the test still
-     passed, so a channel leak would only show once all channels are used.
 
 5. **X.25 switch in RetroAdmin: one check left.** Built 2026-12-22 (Ronny: full setup plus live view, admins
    only, a save asks whether to restart the switch): `api/v1/x25switch/` here, the Settings and Monitor pages in
