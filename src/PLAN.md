@@ -35,12 +35,13 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    file server sends when all its conversation slots are in use (BUGS.md).
 3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
    the HDLC card's receive list and the last ZLKIL entry in the CPU trace ring. The early end of a
-   COSMOS listing (status 002C) is on watch: not seen in 56 rounds since the port-block fix; if it
-   comes back, find which of the routines 4741, 5744, 21352 made the stray release (BUGS.md row).
+   COSMOS listing (status 002C) came back once on 2026-12-23 (round 11 of 30, on a port block last used six
+   links before); next, a run with breakpoints on the routines 4741, 5744, 21352 to find which made the
+   stray release (BUGS.md row). Error 27 was not hit in those 30 rounds (120 since 2026-12-13).
    A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
    New, 2026-12-14:
-   - [ ] Error 27: what starts the link kill is still not known. A background search of the code
-     on 2026-12-14 came back with no report; it needs doing again, from the BUGS.md row.
+   - What starts the link kill is measured (BUGS.md row, 2026-12-13: the next connection's SABM or the
+     link timeout); what is open is the card's receive list at a hit, which needs the crash to come back.
    - Note for live runs: SYSTEM on a fresh copy is NOT full (the 2026-12-14 copy took the create),
      so the too-many-files test needs a user filled to 256 files; the steps are in the test's comment.
    Runs go on a PRIVATE copy of D100, never the real one: how to make a copy and the port block
