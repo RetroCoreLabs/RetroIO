@@ -222,6 +222,34 @@ namespace RetroIO.Storage.Local.Drivers
         /// <summary>
         /// Detects filesystem type by reading boot sector.
         /// </summary>
+        // A master boot record: the 55 AA mark at the end, and at least one of its four partition entries
+        // (from offset 1BEh, 16 bytes each) in use (type byte at +4 not zero) with a boot flag of 00 or 80.
+        private static bool HasPartitionTable(byte[] sector)
+        {
+            if (sector[510] != 0x55 || sector[511] != 0xAA)
+            {
+                return false;
+            }
+
+            bool used = false;
+            for (int i = 0; i < 4; i++)
+            {
+                int entry = 0x1BE + (i * 16);
+                byte flag = sector[entry];
+                if (flag != 0x00 && flag != 0x80)
+                {
+                    return false;
+                }
+
+                if (sector[entry + 4] != 0)
+                {
+                    used = true;
+                }
+            }
+
+            return used;
+        }
+
         private IBlockFileSystem DetectFatFilesystem(IBlockDevice device)
         {
             // Read boot sector
@@ -257,6 +285,26 @@ namespace RetroIO.Storage.Local.Drivers
             uint totalSectors32 = (uint)(bootSector[32] | (bootSector[33] << 8) | (bootSector[34] << 16) | (bootSector[35] << 24));
 
             uint totalSectors = totalSectors16 != 0 ? (uint)totalSectors16 : totalSectors32;
+
+            // The fields are checked before they are divided by or subtracted. A whole hard disk opened at its
+            // master boot record has zeros there (seen 2026-12-20: a divide by zero on a blank PC/AT disk).
+            bool powerOfTwoSector = bytesPerSector >= 128 && bytesPerSector <= 4096 && (bytesPerSector & (bytesPerSector - 1)) == 0;
+            bool powerOfTwoCluster = sectorsPerCluster != 0 && (sectorsPerCluster & (sectorsPerCluster - 1)) == 0;
+            ulong overhead = (ulong)reservedSectors + ((ulong)numberOfFATs * sectorsPerFAT);
+            if (!powerOfTwoSector || !powerOfTwoCluster || numberOfFATs == 0 || reservedSectors == 0 || totalSectors <= overhead)
+            {
+                if (HasPartitionTable(bootSector))
+                {
+                    throw new InvalidDataException(
+                        "This is a whole hard disk: its first sector is a partition table, not a FAT boot sector. Open one of its partitions instead.");
+                }
+
+                throw new InvalidDataException(
+                    "Not a FAT file system: the boot sector says " + bytesPerSector.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " bytes per sector, " + sectorsPerCluster.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + " sectors per cluster and " + numberOfFATs.ToString(System.Globalization.CultureInfo.InvariantCulture) + " FATs.");
+            }
+
             uint rootDirSectors = ((uint)rootEntryCount * 32u + (uint)bytesPerSector - 1) / (uint)bytesPerSector;
             uint dataSectors = totalSectors - ((uint)reservedSectors + ((uint)numberOfFATs * (uint)sectorsPerFAT) + rootDirSectors);
             uint clusterCount = dataSectors / sectorsPerCluster;
