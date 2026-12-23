@@ -209,6 +209,17 @@ namespace RetroIO.Storage.Providers.FileSources
                     {
                         client = new AunFileServerClient(host, port, localNet, localStation, localPort);
                     }
+                    catch (SocketException e) when (e.SocketErrorCode == SocketError.AccessDenied || e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+                    {
+                        // The local port, not the server: another program holds it, or Windows keeps it in one of
+                        // its reserved ranges (Hyper-V and WinNAT add ranges that change at each start; RetroCommander
+                        // BUGS.md B16, the default 50000 refused once on GitHub's machine).
+                        string port = localPort.ToString(CultureInfo.InvariantCulture);
+                        throw new FileSourceException(FileSourceError.Protocol, "/",
+                            "Cannot use local UDP port " + port + " to reach the Econet server " + host + ": " + e.Message
+                            + " Another program may hold it, or Windows may keep it for itself (netsh interface ipv4 show excludedportrange protocol=udp lists those)."
+                            + " In the connection's settings, set another local port.", null, e);
+                    }
                     catch (Exception e) when (e is SocketException || e is ArgumentException)
                     {
                         throw new FileSourceException(FileSourceError.Protocol, "/", "Cannot reach the Econet server " + host + ": " + e.Message, null, e);

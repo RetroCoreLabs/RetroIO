@@ -68,6 +68,25 @@ namespace RetroIO.Tests.FileSources
             Assert.That(port, Is.EqualTo(10101));
         }
 
+        /// <summary>
+        /// A local port Windows will not give (held by another program, or in a range Windows keeps for
+        /// itself) is named in the error, with what to do: set another local port. RetroCommander BUGS.md
+        /// B16: GitHub's machine refused the default 50000 once with only Windows' own words.
+        /// </summary>
+        [Test]
+        public void ALocalPortThatCannotBeTaken_IsNamed_WithWhatToDo()
+        {
+            using Socket holder = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { ExclusiveAddressUse = true };
+            holder.Bind(new IPEndPoint(IPAddress.Any, 0));
+            int held = ((IPEndPoint)holder.LocalEndPoint!).Port;
+
+            FileSourceException ex = Assert.ThrowsAsync<FileSourceException>(() =>
+                EconetFileSource.OpenAsync("127.0.0.1", 32768, "SYST", string.Empty, 0, 101, held))!;
+
+            Assert.That(ex.Message, Does.Contain("local UDP port " + held.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.That(ex.Message, Does.Contain("set another local port"));
+        }
+
         [Test]
         public void ABadValue_IsRefused()
         {
