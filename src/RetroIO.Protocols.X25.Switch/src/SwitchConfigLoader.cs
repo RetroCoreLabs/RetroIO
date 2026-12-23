@@ -98,7 +98,9 @@ namespace RetroIO.Protocols.X25.Switch
                     + "): must be 0 (no limit) or a positive number of calls");
             }
             sw.MgmtPort = (ushort)ini.GetInt("switch", "mgmt_port", 9000);
-            sw.MgmtOpen = ini.GetInt("switch", "mgmt_open", 0) != 0;
+            // yes/no like every other switch key (RetroAdmin's editor writes yes or no); 1 and 0, which the console's
+            // write memory saves, are still taken. It was read as a number until 2026-12-23, so "yes" quietly meant closed.
+            sw.MgmtOpen = ReadYesNo(ini, "switch", "mgmt_open");
             sw.MonitorPort = (ushort)ini.GetInt("switch", "monitor_port", 0);
             sw.PvcRecordMinutes = ini.GetInt("switch", "pvc_record_minutes", 15);
             if (sw.PvcRecordMinutes < 0)

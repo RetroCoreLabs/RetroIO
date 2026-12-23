@@ -270,5 +270,30 @@ namespace RetroIO.Protocols.X25.Tests
 
             Assert.That(foundPvc, Is.True, "PVC route present");
         }
+
+        // mgmt_open was read as a number, so "mgmt_open = yes" - the word RetroAdmin's editor offers for this key
+        // (SwitchConfigSchema lists it as yes/no) - became 0 and the console still asked for a login. Found
+        // 2026-12-23 on the ND-100 X.25 test. The old form 1/0, which the console's write memory saves, must keep working.
+        [TestCase("yes", true)]
+        [TestCase("no", false)]
+        [TestCase("1", true)]
+        [TestCase("0", false)]
+        public void MgmtOpen_TakesYesNoAndOneZero(string value, bool expected)
+        {
+            SwitchConfig sw = Load(new[] { "[switch]", "dnic = 2342", "mgmt_open = " + value });
+
+            Assert.That(sw.MgmtOpen, Is.EqualTo(expected));
+        }
+
+        // A value that is neither yes nor no is refused with the key named, as every other yes/no key is, instead of
+        // quietly meaning "closed".
+        [Test]
+        public void MgmtOpen_SomethingElse_IsRefused()
+        {
+            System.IO.InvalidDataException? ex = Assert.Throws<System.IO.InvalidDataException>(
+                () => Load(new[] { "[switch]", "dnic = 2342", "mgmt_open = maybe" }));
+
+            Assert.That(ex!.Message, Does.Contain("mgmt_open"));
+        }
     }
 }
