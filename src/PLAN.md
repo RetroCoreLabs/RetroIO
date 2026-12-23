@@ -1,6 +1,6 @@
 # Plan: outstanding work only
 
-Next: item 6a, a private copy of the X.25 test machine; its run also covers the on-screen check of item 5. D100 work (Phase 3) and the flaky tests (Phase 1) wait.
+Next: Phase 3 on a D100 copy (error 27: what starts the link kill). Item 5's on-screen check is Ronny's.
 
 ## Done since the last update (2026-12-12 to 2026-12-14)
 
@@ -145,29 +145,14 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
    RetroServer. Open: nobody has looked at the two pages on screen with a running switch yet (the tests check the
    logic and the bindings, not how it looks). A `[port.N]` with no `type` is skipped by the switch without a word,
    so the editor always writes `type`.
-6. **Test RetroServer's X.25 switch with an emulated ND-100 (Ronny, 2026-12-22: ND first, Acorn later).**
-   Starting point: the RetroCore setup `HDLC1-X25` in Ronny's test folder (described here, not
-   located). Read 2026-12-22, read only: SINTRAN K on `BIGDISK0-K-100.IMG` (last written
-   2026-11-21) with the COSMOS X.25 Option C00 and the KBS PAD installed; HDLC 2 listens on TCP 2362
-   for the switch; it uses the REAL D100's ports (terminal 9010, HDLC 1 10364, debugger 4100, hub
-   5010), so it never runs as it is. Measured on it 2026-11-17 against the old RetroX25 switch
-   (NDInsight `Installation/Communication/X.25/KBS-X29-PAD-GATE-A00/README.md`): the start-up job
-   brings X.25 up; `@KBS-PAD-GATE`, `CONNECT-TO 23420000` reached the switch console; calls to echo
-   and TAD services worked, 1000 numbered lines arrived once and in order.
-   Steps:
-   - [ ] a. Private copy in a new %TEMP% folder (exe, ini, MediaConfig, both SDL DLLs, the disc),
-     ports from block rcl-82 in `D100-QUEUE.md`: terminal 20410, console 20411, HDLC 1 20464,
-     HDLC 2 (X.25) 20462, debugger 20400; the hub line commented out. Boot, check X.25 comes up
-     (`MODULE-STATUS` in `X25-COMMAND`).
-   - [ ] b. RetroServer on its own data folder and ports, X.25 switch on, set up from RetroAdmin's
-     new Settings page: DNIC 2342, one access port `hdlc-tcp`, dialling 127.0.0.1:20462. NOT KNOWN:
-     whether that port must be `dce` or `dte`. The NDInsight README says DCE, a comment in the
-     ini says DTE, and the 2026-11-17 switch file was not found. Try `dce` first and read the
-     LAPB frames.
-   - [ ] c. From SINTRAN: `CONNECT-TO 23420000` (the switch console), then a call to a TAD or echo
-     service on the switch, `LOREM 1000` counted on the far side. Watch it on the Monitor tab
-     (this is also the on-screen check of item 5).
-   - [ ] d. Repeat the two open faults from 2026-11-17 against this switch: the first call after a
-     switch start is cleared; a burst of link resets right after the line connects.
-   - [ ] e. Failing test first for every fault found, fix in RetroIO, BUGS.md row if it is not fixed.
-     Stop the copy by its PID and delete the folder.
+   Run against an emulated ND-100 on 2026-12-23 (a private copy of the `HDLC1-X25` setup, SINTRAN K with COSMOS
+   X.25 C00 and the KBS PAD, against RetroServer's switch on its own data folder; the switch file was written by
+   hand and the live view read through `api/v1/x25switch/live`, not through the pages): the access port as `dce`,
+   `tcp = dial` to the machine's HDLC 2, brought LAPB up first time; from `@KBS-PAD-GATE`, `CONNECT-TO 23420000`
+   reached the switch console, `23420001` (RetroX25's x25echo) echoed a line, `23420003` (x25emu's x25tadsrv in
+   WSL) ran `LOREM 1000`: the switch carried 78,347 bytes back in 1,005 packets, exactly 1000 lines (78,166 bytes)
+   plus the banner and prompts, and line 1000 was the last on screen; `QUIT` cleared the call. The two faults of
+   2026-11-17 did not show: the first call after each of two switch starts connected, and the log has one LAPB
+   link-up per start, no burst of resets. Found and fixed: `mgmt_open = yes` was read as a number and meant closed
+   (d6a4bc1c). Seen, not a switch fault: 20 lines typed in one burst at the SINTRAN terminal reached the PAD only in
+   part (the PAD's own count, "Sent: 113 character(s)", equals the switch's); single lines all arrived.
