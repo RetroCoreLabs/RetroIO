@@ -774,6 +774,19 @@ namespace RetroIO.Protocols.X25.Tests
                 };
 
                 using var client = new XotLink(_logger, config);
+
+                // The drop is caught on the status change itself, not by looking at Status later: the
+                // redial comes 200 ms after the drop and the listener's queue takes it at once, so on a
+                // slow machine Status can be Active again before a poll sees it leave (GitHub run
+                // 51343392030, 2026-12-23).
+                using ManualResetEventSlim wentDown = new ManualResetEventSlim(false);
+                client.StatusChanged += (link, oldStatus, newStatus, reason) =>
+                {
+                    if (oldStatus == LinkStatus.Active && newStatus != LinkStatus.Active)
+                    {
+                        wentDown.Set();
+                    }
+                };
                 Assert.That(client.Start(), Is.True);
 
                 TcpClient first = far.AcceptTcpClient();
@@ -781,8 +794,8 @@ namespace RetroIO.Protocols.X25.Tests
 
                 HangUp(first, reset);
 
-                Assert.That(SpinWait.SpinUntil(() => client.Status != LinkStatus.Active, 3000), Is.True,
-                    "the hang-up was not seen: link still Active 3 s after the far end's TCP went away");
+                Assert.That(wentDown.Wait(3000), Is.True,
+                    "the hang-up was not seen: link did not leave Active within 3 s of the far end's TCP going away");
 
                 using TcpClient second = far.AcceptTcpClient();
                 Assert.That(SpinWait.SpinUntil(() => client.Status == LinkStatus.Active, 5000), Is.True,
