@@ -29,8 +29,10 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
 3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
    the HDLC card's receive list and the last ZLKIL entry in the CPU trace ring. The early end of a
    COSMOS listing (status 002C) came back once on 2026-12-23 (round 11 of 30, on a port block last used six
-   links before); next, a run with breakpoints on the routines 4741, 5744, 21352 to find which made the
-   stray release (BUGS.md row). Error 27 was not hit in those 30 rounds (120 since 2026-12-13).
+   links before). 2026-12-24: 40 rounds with breakpoints on every caller of the release had no early end;
+   all releases came from operation 3 or routine 5744, 4741 never ran, the clean-up 21352 released nothing
+   and keys on our port word (BUGS.md row). Next: keep the same breakpoints on for longer runs until an
+   early end is caught with its caller. Error 27 was not hit in those 70 rounds (160 since 2026-12-13).
    A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
    New, 2026-12-14:
    - What starts the link kill is measured (BUGS.md row, 2026-12-13: the next connection's SABM or the
