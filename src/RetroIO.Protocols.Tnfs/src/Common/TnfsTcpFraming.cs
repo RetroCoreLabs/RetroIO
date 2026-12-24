@@ -57,8 +57,7 @@ public enum TnfsFrameResult
 /// byte, then the command's data.
 /// </para>
 /// <para>
-/// Cases where the bytes alone do not settle the length, and the choice made (each also listed in
-/// the RetroCommander BUGS.md entry on TNFS over TCP):
+/// Cases where the bytes alone do not settle the length, and the choice made:
 /// </para>
 /// <list type="bullet">
 /// <item><description>MOUNT request: the text gives three NUL-ended strings (path, user, password),
