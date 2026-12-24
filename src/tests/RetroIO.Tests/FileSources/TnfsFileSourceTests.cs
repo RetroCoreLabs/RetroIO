@@ -261,13 +261,77 @@ namespace RetroIO.Tests.FileSources
         [Test]
         public async Task AServerWithoutOpenDirX_AnswersEnosys_AndIsListedWithReadDir()
         {
-            // A stand-in server that knows OPENDIR and READDIR but answers ENOSYS to OPENDIRX, as tnfsd answers
-            // any command it does not have (src/datagram.c tnfs_badcommand).
+            List<byte> commands = new List<byte>();
+            System.Net.Sockets.TcpListener listener = StartServerWithoutOpenDirX(0x21, commands, out int port, out Task server);
+
+            try
+            {
+                TnfsFileSourceKind kind = new TnfsFileSourceKind();
+                Dictionary<string, string> options = new Dictionary<string, string>
+                {
+                    { ConnectionSettings.HostId, "127.0.0.1" },
+                    { ConnectionSettings.PortId, port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                    { ConnectionSettings.ReadOnlyId, "true" },
+                };
+                using (IFileSource source = await kind.OpenAsync(options))
+                {
+                    IReadOnlyList<FileMetadata> list = await source.ListAsync("/");
+                    Assert.That(Names(list), Is.EqualTo("game.prg "));
+                    Assert.That(Find(list, "game.prg")!.Size, Is.EqualTo(42), "the size comes from the STAT the older way needs");
+                }
+            }
+            finally
+            {
+                listener.Stop();
+                await server.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+
+            lock (commands)
+            {
+                Assert.That(commands, Does.Contain((byte)0x17), "OPENDIRX was asked first");
+                Assert.That(commands, Does.Contain((byte)0x11), "then the folder was read with READDIR");
+            }
+        }
+
+        [Test]
+        public async Task AServerWithoutOpenDirX_FailingHalfWayThroughAFolder_IsReported_NotAShorterFolder()
+        {
+            // Only end of folder (EOF, 0x21) ends a READDIR listing; an I/O error (EIO, 0x05) half way is a failure.
+            List<byte> commands = new List<byte>();
+            System.Net.Sockets.TcpListener listener = StartServerWithoutOpenDirX(0x05, commands, out int port, out Task server);
+
+            try
+            {
+                TnfsFileSourceKind kind = new TnfsFileSourceKind();
+                Dictionary<string, string> options = new Dictionary<string, string>
+                {
+                    { ConnectionSettings.HostId, "127.0.0.1" },
+                    { ConnectionSettings.PortId, port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                    { ConnectionSettings.ReadOnlyId, "true" },
+                };
+                using (IFileSource source = await kind.OpenAsync(options))
+                {
+                    Assert.ThrowsAsync<FileSourceException>(() => source.ListAsync("/"));
+                }
+            }
+            finally
+            {
+                listener.Stop();
+                await server.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        }
+
+        /// <summary>
+        /// Starts a stand-in TNFS server over TCP that knows OPENDIR and READDIR but answers ENOSYS to OPENDIRX,
+        /// as tnfsd answers any command it does not have (src/datagram.c tnfs_badcommand). The first READDIR gives
+        /// "game.prg"; the second gives the answer byte <paramref name="secondReadDir"/> (0x21 = end of folder).
+        /// </summary>
+        private static System.Net.Sockets.TcpListener StartServerWithoutOpenDirX(byte secondReadDir, List<byte> commands, out int port, out Task server)
+        {
             System.Net.Sockets.TcpListener listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
-            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            List<byte> commands = new List<byte>();
-            Task server = Task.Run(async () =>
+            port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            server = Task.Run(async () =>
             {
                 using System.Net.Sockets.TcpClient peer = await listener.AcceptTcpClientAsync();
                 System.Net.Sockets.NetworkStream stream = peer.GetStream();
@@ -306,7 +370,7 @@ namespace RetroIO.Tests.FileSources
                             }
                             else
                             {
-                                reply.Add(0x21);
+                                reply.Add(secondReadDir);
                             }
 
                             break;
@@ -328,33 +392,7 @@ namespace RetroIO.Tests.FileSources
                 }
             });
 
-            try
-            {
-                TnfsFileSourceKind kind = new TnfsFileSourceKind();
-                Dictionary<string, string> options = new Dictionary<string, string>
-                {
-                    { ConnectionSettings.HostId, "127.0.0.1" },
-                    { ConnectionSettings.PortId, port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-                    { ConnectionSettings.ReadOnlyId, "true" },
-                };
-                using (IFileSource source = await kind.OpenAsync(options))
-                {
-                    IReadOnlyList<FileMetadata> list = await source.ListAsync("/");
-                    Assert.That(Names(list), Is.EqualTo("game.prg "));
-                    Assert.That(Find(list, "game.prg")!.Size, Is.EqualTo(42), "the size comes from the STAT the older way needs");
-                }
-            }
-            finally
-            {
-                listener.Stop();
-                await server.WaitAsync(TimeSpan.FromSeconds(10));
-            }
-
-            lock (commands)
-            {
-                Assert.That(commands, Does.Contain((byte)0x17), "OPENDIRX was asked first");
-                Assert.That(commands, Does.Contain((byte)0x11), "then the folder was read with READDIR");
-            }
+            return listener;
         }
 
         [Test]

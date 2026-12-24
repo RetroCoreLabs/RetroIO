@@ -235,9 +235,16 @@ namespace RetroIO.Storage.Providers.FileSources
                 while (true)
                 {
                     TnfsResult<TnfsDirectoryEntry?> read = _client.ReadDir(open.Data);
-                    if (!read.Success || read.Data == null)
+                    if (!read.Success)
                     {
-                        // The end of the folder is EOF; any other error ends it too.
+                        // Only end of folder (EOF) ends a listing, and the client turns EOF into success with no
+                        // entry; any other answer is a failure, so a folder never comes back silently shorter.
+                        throw Failure(read.ReturnCode, p, read.ErrorMessage);
+                    }
+
+                    if (read.Data == null)
+                    {
+                        // End of folder.
                         break;
                     }
 
