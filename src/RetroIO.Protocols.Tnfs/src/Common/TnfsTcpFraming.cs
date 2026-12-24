@@ -63,10 +63,11 @@ public enum TnfsFrameResult
 /// <list type="bullet">
 /// <item><description>MOUNT request: the text gives three NUL-ended strings (path, user, password),
 /// and our client and the FujiNet client always send all three. tnfsd also accepts a request that
-/// has only the path; such a request would wait here for two more NULs.</description></item>
+/// has only the path. <see cref="MeasureRequest"/> still waits for the missing strings; see
+/// <see cref="MeasureShortRequest"/> for how the server takes such a request.</description></item>
 /// <item><description>OPENDIRX request: the text gives a pattern and a path, both NUL-ended. tnfsd
-/// (directory.c tnfs_opendirx) and our server also take a request with the path only; such a request
-/// would wait here for a second NUL. Our client does not send OPENDIRX.</description></item>
+/// (directory.c tnfs_opendirx) and our server also take a request with the path only, handled the same
+/// way as the short MOUNT.</description></item>
 /// <item><description>A failed MOUNT reply: the text's example and tnfsd (session.c) both carry the
 /// two version bytes after the status, so two bytes are expected.</description></item>
 /// <item><description>EAGAIN: the text says a 16-bit back-off time follows; tnfsd can send EAGAIN
@@ -94,6 +95,13 @@ public static class TnfsTcpFraming
     /// MAXMSGSZ, read in one recv() of that size by datagram.c tnfs_handle_tcpmsg).
     /// </summary>
     public const int MaxRequestLength = TnfsConstants.MAXMSGSZ;
+
+    /// <summary>
+    /// How long the server waits for more bytes before it takes a request that may have left out its last
+    /// strings (<see cref="MeasureShortRequest"/>). Our own choice: tnfsd does not wait at all, and so
+    /// misreads a request that TCP delivers in two parts.
+    /// </summary>
+    public static readonly TimeSpan ShortRequestQuietTime = TimeSpan.FromMilliseconds(500);
 
     private const int Header = TnfsConstants.TNFS_HEADERSZ;
 
@@ -209,6 +217,42 @@ public static class TnfsTcpFraming
         }
 
         return Finish(buffered, maxLength, pos, out length);
+    }
+
+    /// <summary>
+    /// Checks whether the bytes received so far are a whole MOUNT or OPENDIRX request that leaves out its
+    /// last strings: MOUNT with the path, or the path and the user, and OPENDIRX with the path and no
+    /// pattern. tnfsd accepts these, since it takes each read from the socket as one request (datagram.c
+    /// tnfs_handle_tcpmsg). The bytes cannot tell such a request from a longer one still on its way, so it
+    /// may be taken only when nothing more has come for <see cref="ShortRequestQuietTime"/>.
+    /// </summary>
+    /// <param name="buffered">
+    /// The bytes received so far, starting at the first byte of a request that
+    /// <see cref="MeasureRequest"/> says needs more.
+    /// </param>
+    /// <returns>
+    /// True when all the bytes together can be such a request.
+    /// </returns>
+    public static bool MeasureShortRequest(ReadOnlySpan<byte> buffered)
+    {
+        if (buffered.Length < Header)
+            return false;
+
+        int strings;
+        switch (buffered[3])
+        {
+            case 0x00: // MOUNT: version (2), then the strings
+                strings = Header + 2;
+                break;
+            case 0x17: // OPENDIRX: options (1), sort (1), max results (2), then the strings
+                strings = Header + 4;
+                break;
+            default:
+                return false;
+        }
+
+        // At least one string, and the last one received has its NUL.
+        return buffered.Length > strings && buffered[^1] == 0;
     }
 
     /// <summary>

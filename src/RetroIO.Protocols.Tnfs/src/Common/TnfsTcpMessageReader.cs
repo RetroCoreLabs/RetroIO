@@ -48,6 +48,10 @@ public sealed class TnfsTcpMessageReader
     private int _count;
     private int _consumed;
 
+    // A stream read still under way when a short request was handed out. Its bytes land in _buffer at
+    // _count, so the next ReadAsync finishes it before anything in the buffer is moved.
+    private Task<int>? _pendingRead;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TnfsTcpMessageReader"/> class.
     /// </summary>
@@ -72,7 +76,9 @@ public sealed class TnfsTcpMessageReader
     public int Buffered => _count - _consumed;
 
     /// <summary>
-    /// Reads the next whole message.
+    /// Reads the next whole message. When reading requests, a MOUNT or OPENDIRX that leaves out its last
+    /// strings is also taken as whole once nothing more has come for
+    /// <see cref="TnfsTcpFraming.ShortRequestQuietTime"/>.
     /// </summary>
     /// <param name="stream">
     /// The stream to read from.
@@ -87,12 +93,44 @@ public sealed class TnfsTcpMessageReader
     {
         while (true)
         {
+            int read;
+            if (_pendingRead != null)
+            {
+                Task<int> pending = _pendingRead;
+                _pendingRead = null;
+                read = await pending.ConfigureAwait(false);
+                if (read <= 0)
+                    return new TnfsTcpRead(TnfsFrameResult.NeedMore, ReadOnlyMemory<byte>.Empty, true);
+                _count += read;
+            }
+
             TnfsFrameResult result = Measure(out int length);
             if (result != TnfsFrameResult.NeedMore)
                 return Take(result, length);
 
             Compact();
-            int read = await stream.ReadAsync(_buffer.AsMemory(_count, _buffer.Length - _count), cancellationToken).ConfigureAwait(false);
+            ValueTask<int> reading = stream.ReadAsync(_buffer.AsMemory(_count, _buffer.Length - _count), cancellationToken);
+            if (_requests && !reading.IsCompleted && TnfsTcpFraming.MeasureShortRequest(_buffer.AsSpan(0, _count)))
+            {
+                Task<int> task = reading.AsTask();
+                using CancellationTokenSource quiet = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                Task done = await Task.WhenAny(task, Task.Delay(TnfsTcpFraming.ShortRequestQuietTime, quiet.Token)).ConfigureAwait(false);
+                if (done != task)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _pendingRead = task;
+                    return Take(TnfsFrameResult.Complete, _count);
+                }
+
+                // The read finished first; stop the timer.
+                quiet.Cancel();
+                read = await task.ConfigureAwait(false);
+            }
+            else
+            {
+                read = await reading.ConfigureAwait(false);
+            }
+
             if (read <= 0)
                 return new TnfsTcpRead(TnfsFrameResult.NeedMore, ReadOnlyMemory<byte>.Empty, true);
             _count += read;

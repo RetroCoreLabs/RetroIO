@@ -287,6 +287,119 @@ public class TnfsTcpFramingTests
         await StopAsync(run);
     }
 
+    private static IEnumerable<TestCaseData> ShortRequests()
+    {
+        yield return Case("MOUNT with the path only", Msg(0x00, 0x02, 0x01, "/games"));
+        yield return Case("MOUNT with path and user", Msg(0x00, 0x02, 0x01, "/games", "me"));
+        yield return Case("OPENDIRX with the path only", Msg(0x17, 0x00, 0x00, 0x00, 0x00, "/games"));
+    }
+
+    /// <summary>
+    /// tnfsd acts at once on a MOUNT or OPENDIRX that leaves out its last strings (session.c tnfs_mount,
+    /// directory.c tnfs_opendirx). Our server takes such a request once nothing more has come for a short
+    /// time, and the next request on the same connection is still found whole.
+    /// </summary>
+    [TestCaseSource(nameof(ShortRequests))]
+    public async Task Server_TakesARequestThatLeavesOutItsLastStrings_AndTheNextOneAfterIt(byte[] request)
+    {
+        int port = GetFreePort();
+        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        List<byte[]> seen = new List<byte[]>();
+        using SemaphoreSlim got = new SemaphoreSlim(0);
+        transport.OnMessageReceived += message =>
+        {
+            lock (seen)
+                seen.Add(message.Data.ToArray());
+            got.Release();
+            return ValueTask.CompletedTask;
+        };
+        using CancellationTokenSource cts = new CancellationTokenSource();
+        Task run = transport.RunAsync(cts.Token);
+
+        using TcpClient client = await ConnectAsync(port);
+        NetworkStream stream = client.GetStream();
+        await stream.WriteAsync(request);
+        Assert.That(await got.WaitAsync(TimeSpan.FromSeconds(3)), Is.True, "the short request was taken");
+
+        byte[] next = Msg(0x10, "/next");
+        await stream.WriteAsync(next);
+        Assert.That(await got.WaitAsync(TimeSpan.FromSeconds(3)), Is.True, "the request after it was taken");
+        lock (seen)
+        {
+            Assert.That(seen, Has.Count.EqualTo(2));
+            Assert.That(seen[0], Is.EqualTo(request.AsSpan(4).ToArray()));
+            Assert.That(seen[1], Is.EqualTo(next.AsSpan(4).ToArray()));
+        }
+
+        cts.Cancel();
+        await StopAsync(run);
+    }
+
+    /// <summary>
+    /// A MOUNT whose first part ends exactly after the path, with the rest a little later, is one request.
+    /// </summary>
+    [Test]
+    public async Task Server_AMountCutAfterItsPath_IsStillOneRequest_WhenTheRestFollows()
+    {
+        int port = GetFreePort();
+        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        List<byte[]> seen = new List<byte[]>();
+        using SemaphoreSlim got = new SemaphoreSlim(0);
+        transport.OnMessageReceived += message =>
+        {
+            lock (seen)
+                seen.Add(message.Data.ToArray());
+            got.Release();
+            return ValueTask.CompletedTask;
+        };
+        using CancellationTokenSource cts = new CancellationTokenSource();
+        Task run = transport.RunAsync(cts.Token);
+
+        using TcpClient client = await ConnectAsync(port);
+        NetworkStream stream = client.GetStream();
+        byte[] mount = Msg(0x00, 0x02, 0x01, "/games", "me", "secret");
+        int cut = 4 + 2 + "/games".Length + 1;
+        await stream.WriteAsync(mount.AsMemory(0, cut));
+        await Task.Delay(50);
+        await stream.WriteAsync(mount.AsMemory(cut));
+
+        Assert.That(await got.WaitAsync(TimeSpan.FromSeconds(3)), Is.True);
+        Assert.That(await got.WaitAsync(TimeSpan.FromSeconds(1)), Is.False, "one request, not two");
+        lock (seen)
+            Assert.That(seen[0], Is.EqualTo(mount.AsSpan(4).ToArray()));
+
+        cts.Cancel();
+        await StopAsync(run);
+    }
+
+    /// <summary>
+    /// Only MOUNT and OPENDIRX have strings that may be left out. A RENAME with one name, or a MOUNT whose
+    /// path has no end yet, is never taken however long the pause.
+    /// </summary>
+    [TestCase((byte)0x28, new byte[] { 0x61, 0x00 }, TestName = "RENAME with one name")]
+    [TestCase((byte)0x00, new byte[] { 0x02, 0x01, 0x2F, 0x67 }, TestName = "MOUNT with an unfinished path")]
+    public async Task Server_DoesNotTakeARequestThatIsReallyCut(byte command, byte[] data)
+    {
+        int port = GetFreePort();
+        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        int count = 0;
+        transport.OnMessageReceived += _ =>
+        {
+            Interlocked.Increment(ref count);
+            return ValueTask.CompletedTask;
+        };
+        using CancellationTokenSource cts = new CancellationTokenSource();
+        Task run = transport.RunAsync(cts.Token);
+
+        using TcpClient client = await ConnectAsync(port);
+        await client.GetStream().WriteAsync(Join(new byte[] { 0x34, 0x12, 0x01, command }, data));
+        await Task.Delay(1200);
+        Assert.That(Volatile.Read(ref count), Is.EqualTo(0));
+
+        cts.Cancel();
+        await StopAsync(run);
+    }
+
     /// <summary>
     /// A request with a command the server cannot measure closes the connection, because the next
     /// message cannot be found; nothing is passed on.
