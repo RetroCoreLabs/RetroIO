@@ -2,13 +2,6 @@
 
 Next: Phase 3 on a D100 copy (error 27: what starts the link kill). Item 5's on-screen check is Ronny's.
 
-## Done since the last update (2026-12-12 to 2026-12-14)
-
-- [x] Write-protected pack: a create through D100's `*FA-SERVER` is refused with 97, measured on a D100 copy (543dab0d).
-- [x] SYSTEM's rights on SINTRAN measured (73 on a read, 75 on a replace) and built for the COSMOS file server only (2bcddf5b, 76c547d9).
-- [x] Remote batch through xmsg-sync passes on a D100 copy (79b688de).
-- [x] Sync: a create refused with 63 (too many files) is retried 3 times at 5, 10 and 20 s, then a `[sync] WARNING:` line on xmsg-sync's console, then it waits for the file to change (e210ae4d, 09541c8a). Run on a D100 copy 2026-12-14 with a user holding its 256 files: 4 tries refused with 63, the warning after 45.9 s (`SyncToAFullUser_RetriesThenWarns_OnD100`, 19b1af68).
-
 The servers stay on IFileSystemBackend on purpose (Ronny, 2026-11-30; see FILE-SOURCES.md).
 
 Proof level for all items: lean. One full suite run after a merge, a mutation check for the key new rule only.
