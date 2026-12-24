@@ -6,7 +6,6 @@
 //
 
 using System.Collections.Generic;
-using RetroIO.Storage.Core.Partitions;
 
 namespace RetroIO.Storage.Core
 {

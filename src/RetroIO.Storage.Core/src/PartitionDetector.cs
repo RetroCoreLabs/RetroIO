@@ -118,28 +118,8 @@ namespace RetroIO.Storage.Core
         /// </summary>
         private static List<PartitionMetadata> DetectBsdPartitions(string imagePath)
         {
-            try
-            {
-                // Use reflection to call RetroIO.Storage.Local.BSD.Partitions.BsdPartitionManager.DetectFromFile()
-                var assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Local");
-                var type = assembly.GetType("RetroIO.Storage.Local.BSD.Partitions.BsdPartitionManager");
-                if (type == null)
-                    return new List<PartitionMetadata>();
-
-                var method = type.GetMethod("DetectFromFile", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                if (method == null)
-                    return new List<PartitionMetadata>();
-
-                var result = method.Invoke(null, new object[] { imagePath });
-                if (result is List<PartitionMetadata> partitions)
-                    return partitions;
-
-                return new List<PartitionMetadata>();
-            }
-            catch
-            {
-                return new List<PartitionMetadata>();
-            }
+            // Calls RetroIO.Storage.Local.BSD.Partitions.BsdPartitionManager.DetectFromFile()
+            return CallFinder("RetroIO.Storage.Local.BSD.Partitions.BsdPartitionManager", imagePath);
         }
 
         /// <summary>
@@ -150,28 +130,8 @@ namespace RetroIO.Storage.Core
         /// </summary>
         private static List<PartitionMetadata> DetectSunPartitions(string imagePath)
         {
-            try
-            {
-                // Use reflection to call RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager.DetectFromFile()
-                var assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Local");
-                var type = assembly.GetType("RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager");
-                if (type == null)
-                    return new List<PartitionMetadata>();
-
-                var method = type.GetMethod("DetectFromFile", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                if (method == null)
-                    return new List<PartitionMetadata>();
-
-                var result = method.Invoke(null, new object[] { imagePath });
-                if (result is List<PartitionMetadata> partitions)
-                    return partitions;
-
-                return new List<PartitionMetadata>();
-            }
-            catch
-            {
-                return new List<PartitionMetadata>();
-            }
+            // Calls RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager.DetectFromFile()
+            return CallFinder("RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager", imagePath);
         }
 
         /// <summary>
@@ -179,28 +139,61 @@ namespace RetroIO.Storage.Core
         /// </summary>
         private static List<PartitionMetadata> DetectMbrPartitions(string imagePath)
         {
+            // Calls RetroIO.Storage.Local.MBR.Partitions.MbrPartitionManager.DetectFromFile()
+            return CallFinder("RetroIO.Storage.Local.MBR.Partitions.MbrPartitionManager", imagePath);
+        }
+
+        /// <summary>
+        /// Calls the static DetectFromFile of one partition finder in RetroIO.Storage.Local.
+        /// </summary>
+        /// <remarks>
+        /// Reflection is used because RetroIO.Storage.Local references this assembly, so a direct
+        /// reference back would be circular.
+        /// Every failure comes through to the caller:
+        ///  - the assembly cannot be loaded: the load error.
+        ///  - the finder class or its method is missing, or returns the wrong type: an
+        ///    InvalidOperationException naming it.
+        ///  - the finder itself throws (for example the image cannot be opened): its own
+        ///    exception, unwrapped, with its original stack.
+        /// These used to be caught and turned into an empty list, so a disk that could not be
+        /// read looked the same as a disk with no partition table.
+        /// </remarks>
+        /// <param name="typeName">
+        /// Full name of the finder class.
+        /// </param>
+        /// <param name="imagePath">
+        /// Path to the disk image file.
+        /// </param>
+        /// <returns>
+        /// The partitions the finder found; empty when the image has no table of that kind.
+        /// </returns>
+        private static List<PartitionMetadata> CallFinder(string typeName, string imagePath)
+        {
+            System.Reflection.Assembly assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Local");
+            System.Type? type = assembly.GetType(typeName);
+            if (type == null)
+                throw new System.InvalidOperationException($"Partition finder {typeName} not found in RetroIO.Storage.Local.");
+
+            System.Reflection.MethodInfo? method = type.GetMethod("DetectFromFile", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (method == null)
+                throw new System.InvalidOperationException($"Partition finder {typeName} has no public static DetectFromFile.");
+
+            object? result;
             try
             {
-                // Use reflection to call RetroIO.Storage.Local.MBR.Partitions.MbrPartitionManager.DetectFromFile()
-                var assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Local");
-                var type = assembly.GetType("RetroIO.Storage.Local.MBR.Partitions.MbrPartitionManager");
-                if (type == null)
-                    return new List<PartitionMetadata>();
-
-                var method = type.GetMethod("DetectFromFile", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                if (method == null)
-                    return new List<PartitionMetadata>();
-
-                var result = method.Invoke(null, new object[] { imagePath });
-                if (result is List<PartitionMetadata> partitions)
-                    return partitions;
-
-                return new List<PartitionMetadata>();
+                result = method.Invoke(null, new object[] { imagePath });
             }
-            catch
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException != null)
             {
-                return new List<PartitionMetadata>();
+                // Pass on the finder's own exception, not the reflection wrapper.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
             }
+
+            if (result is List<PartitionMetadata> partitions)
+                return partitions;
+
+            throw new System.InvalidOperationException($"Partition finder {typeName}.DetectFromFile returned {result?.GetType().FullName ?? "null"}, not a list of PartitionMetadata.");
         }
     }
 }

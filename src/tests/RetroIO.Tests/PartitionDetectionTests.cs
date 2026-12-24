@@ -308,6 +308,34 @@ namespace RetroIO.Tests
                 "Table type should be Unknown for non-existent file");
         }
 
+        /// <summary>
+        /// A disk image that cannot be read must report the read error, not "no partitions".
+        /// </summary>
+        /// <remarks>
+        /// The file is held open with no sharing, so opening it for the Sun label check fails.
+        /// The detector used to catch every error from the finders and answer as if the disk
+        /// simply had no partition table, which hid the real fault.
+        /// </remarks>
+        [Test]
+        [Category("Partition")]
+        [Category("Detection")]
+        public void PartitionDetector_DetectFromFile_UnreadableFile_ReportsTheError()
+        {
+            string imagePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"partition-locked-{System.Guid.NewGuid():N}.img");
+            System.IO.File.WriteAllBytes(imagePath, new byte[4096]);
+            try
+            {
+                using (System.IO.FileStream holder = new System.IO.FileStream(imagePath, System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None))
+                {
+                    Assert.Throws<System.IO.IOException>(() => PartitionDetector.DetectFromFile(imagePath));
+                }
+            }
+            finally
+            {
+                System.IO.File.Delete(imagePath);
+            }
+        }
+
         [Test]
         [Category("Partition")]
         [Category("Detection")]
