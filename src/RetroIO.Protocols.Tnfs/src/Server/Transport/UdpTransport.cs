@@ -47,6 +47,13 @@ public sealed class UdpTransport : ITransport
     public string TransportType => "UDP";
 
     /// <summary>
+    /// Gets the UDP port the transport is bound to, or 0 while it is not running. <see cref="RunAsync"/> binds the
+    /// socket before it first waits, so this is set when that call returns its task. With port 0 the system picks a
+    /// free port and this says which one.
+    /// </summary>
+    public int BoundPort => _socket?.LocalEndPoint is IPEndPoint ep ? ep.Port : 0;
+
+    /// <summary>
     /// Gets a new capabilities record on every read.
     /// </summary>
     /// <remarks>

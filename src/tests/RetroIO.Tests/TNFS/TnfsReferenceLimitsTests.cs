@@ -171,12 +171,14 @@ public class TnfsReferenceLimitsTests
     [Test]
     public async Task TcpTransport_ConnectionOverTheLimit_IsClosed_AndCapabilitiesReportTheSameLimit()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance, maxConnections: 2);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance, maxConnections: 2);
         Assert.That(transport.Capabilities.MaxConcurrentConnections, Is.EqualTo(2));
 
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient first = await ConnectAsync(port);
         using TcpClient second = await ConnectAsync(port);
@@ -215,7 +217,7 @@ public class TnfsReferenceLimitsTests
     [Test]
     public void TcpTransport_DefaultLimit_IsMaxTcpConn()
     {
-        using TcpTransport transport = new TcpTransport(GetFreePort(), NullLogger<TcpTransport>.Instance);
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         Assert.That(transport.Capabilities.MaxConcurrentConnections, Is.EqualTo(4096), "config.h MAX_TCP_CONN");
     }
 
@@ -397,12 +399,14 @@ public class TnfsReferenceLimitsTests
     [Test]
     public async Task TcpTransport_MessageOverMaxMessageSize_IsDropped_AndExactlyMaxIsDelivered()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         TransportProbe probe = new TransportProbe();
         transport.OnMessageReceived += probe.OnMessage;
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using (TcpClient exact = await ConnectAsync(port))
         {
@@ -442,12 +446,14 @@ public class TnfsReferenceLimitsTests
     [Test]
     public async Task TcpTransport_SlotIsFreed_WhenAClientDisconnects_AndRefusalsDoNotLeakSlots()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance, maxConnections: 1);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance, maxConnections: 1);
         TransportProbe probe = new TransportProbe();
         transport.OnMessageReceived += probe.OnMessage;
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         TcpClient holder = await ConnectAsync(port);
         await SendFrameAsync(holder, 8);
@@ -495,7 +501,7 @@ public class TnfsReferenceLimitsTests
     public void TcpTransport_MaxConnectionsBelowOne_Throws(int limit)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new TcpTransport(GetFreePort(), NullLogger<TcpTransport>.Instance, maxConnections: limit));
+            new TcpTransport(0, NullLogger<TcpTransport>.Instance, maxConnections: limit));
     }
 
     /// <summary>
@@ -504,7 +510,7 @@ public class TnfsReferenceLimitsTests
     [Test]
     public void TcpTransport_MaxConnections_MatchesTheConstructorArgument()
     {
-        using TcpTransport transport = new TcpTransport(GetFreePort(), NullLogger<TcpTransport>.Instance, maxConnections: 7);
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance, maxConnections: 7);
 
         Assert.That(transport.MaxConnections, Is.EqualTo(7));
         Assert.That(transport.Capabilities.MaxConcurrentConnections, Is.EqualTo(7));
@@ -532,7 +538,7 @@ public class TnfsReferenceLimitsTests
         {
             o.EnableUdp = false;
             o.EnableTcp = true;
-            o.TcpPort = GetFreePort();
+            o.TcpPort = 0; // never started here; the system would pick the port
             o.MaxTcpConnections = 3;
         });
 
@@ -555,7 +561,7 @@ public class TnfsReferenceLimitsTests
         services.AddTnfsServer(o =>
         {
             o.EnableUdp = false;
-            o.TcpPort = GetFreePort();
+            o.TcpPort = 0; // never started here; the system would pick the port
         });
 
         using ServiceProvider provider = services.BuildServiceProvider();
@@ -570,12 +576,14 @@ public class TnfsReferenceLimitsTests
     [Test]
     public async Task UdpTransport_DatagramOverMaxMessageSize_IsNotPassedOnWhole_AndTheLoopSurvives()
     {
-        int port = GetFreeUdpPort();
-        using UdpTransport transport = new UdpTransport(port, NullLogger<UdpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using UdpTransport transport = new UdpTransport(0, NullLogger<UdpTransport>.Instance);
         TransportProbe probe = new TransportProbe();
         transport.OnMessageReceived += probe.OnMessage;
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using UdpClient client = new UdpClient();
         client.Connect(IPAddress.Loopback, port);

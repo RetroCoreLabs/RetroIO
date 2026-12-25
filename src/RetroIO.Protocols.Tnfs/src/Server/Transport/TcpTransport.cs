@@ -43,6 +43,13 @@ public sealed class TcpTransport : ITransport
     public int MaxConnections => _maxConnections;
 
     /// <summary>
+    /// Gets the TCP port the transport is listening on, or 0 before it listens. <see cref="RunAsync"/> binds the
+    /// port before it first waits, so this is set when that call returns its task. With port 0 the system picks a
+    /// free port and this says which one.
+    /// </summary>
+    public int BoundPort => _listener.Server.IsBound ? ((IPEndPoint)_listener.LocalEndpoint).Port : 0;
+
+    /// <summary>
     /// Gets the transport identifier, which is always <c>TCP</c>.
     /// </summary>
     public string TransportType => "TCP";

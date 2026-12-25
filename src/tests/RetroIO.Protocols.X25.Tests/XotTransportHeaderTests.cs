@@ -70,17 +70,17 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void Server_BadVersionHeader_ClosesTheConnection()
         {
-            int port = FreePort();
             XotServerTransport server = new XotServerTransport(Logger, new XotServerConfig
             {
                 Name = "pin",
                 ListenAddress = "127.0.0.1",
-                ListenPort = port,
+                ListenPort = 0, // the system picks the port when the server binds it; read back after Start
             });
 
             int received = 0;
             server.DataReceived += (s, e) => Interlocked.Increment(ref received);
             Assert.That(server.Start(), Is.True);
+            int port = server.BoundPort;
 
             try
             {
@@ -107,12 +107,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void Server_GoodFrame_IsDelivered()
         {
-            int port = FreePort();
             XotServerTransport server = new XotServerTransport(Logger, new XotServerConfig
             {
                 Name = "pin",
                 ListenAddress = "127.0.0.1",
-                ListenPort = port,
+                ListenPort = 0, // the system picks the port when the server binds it; read back after Start
             });
 
             int received = 0;
@@ -124,6 +123,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Interlocked.Increment(ref received);
             };
             Assert.That(server.Start(), Is.True);
+            int port = server.BoundPort;
 
             try
             {

@@ -96,6 +96,12 @@ namespace RetroIO.Link.Physical
             return true;
         }
 
+        /// <summary>
+        /// Gets the TCP port the server is listening on, or 0 when it is not listening. With port 0 given to
+        /// <see cref="StartServer"/> the system picks a free port and this says which one.
+        /// </summary>
+        public int BoundPort => listener?.LocalEndPoint is IPEndPoint ep ? ep.Port : 0;
+
         void StartListen()
         {
             // localEP is initialized in the caller before StartListen is invoked; assert the invariant.

@@ -50,8 +50,6 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void TadOverXot_SetCarriesTheQBit_TextDoesNot()
         {
-            int port = FreePort();
-
             RuntimeConfig config = new RuntimeConfig();
             config.X25.LocalMachineId = "23430200";
             config.Routing.XotInterfaces.Add(new XotInterfaceConfig
@@ -59,7 +57,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "XOT_Server",
                 Enabled = true,
                 Mode = XotMode.Server,
-                LocalPort = port,
+                LocalPort = 0, // the system picks the port when the server binds it
                 RemoteMachineId = "23430001"
             });
             config.Routing.RoutingTable.Add(new X25RouteEntry
@@ -74,6 +72,9 @@ namespace RetroIO.Protocols.X25.Tests
 
             using ProtocolRuntime runtime = new ProtocolRuntime(NullLogger.Instance, config);
             Assert.That(runtime.StartTransportInterfaces(), Is.True, "the XOT server should start listening");
+
+            // The port the server got; a port taken as free beforehand could be taken by another test process before the bind.
+            int port = ((RetroIO.Protocols.X25.Transport.XotServerTransport)runtime.TransportInterfaces["XOT_Server"]).BoundPort;
 
             List<Received> received = new List<Received>();
             ManualResetEventSlim gotPrompt = new ManualResetEventSlim(false);

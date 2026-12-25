@@ -62,7 +62,6 @@ namespace RetroIO.Tools.XmsgSync.Tests
         {
             string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
@@ -73,7 +72,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
                     HdlcPort = D100Port,
-                    PluginPort = programPort,
+                    PluginPort = 0, // the system picks the program port when the node binds it; read back after the start
                     FrameLogEnabled = true,
                     FrameLogPath = Path.Combine(root, "frames.log"),
                     StateDirectory = Path.Combine(root, "node"),
@@ -82,6 +81,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
 
                 // A name D100 surely does not have yet, so the quoted create is accepted.
                 string name = "RS" + DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ":TXT";
@@ -133,7 +133,6 @@ namespace RetroIO.Tools.XmsgSync.Tests
         {
             string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
@@ -144,7 +143,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
                     HdlcPort = D100Port,
-                    PluginPort = programPort,
+                    PluginPort = 0, // the system picks the program port when the node binds it; read back after the start
                     FrameLogEnabled = true,
                     FrameLogPath = Path.Combine(root, "frames.log"),
                     StateDirectory = Path.Combine(root, "node"),
@@ -153,6 +152,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
                 string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
                 SyncSettings settings = new SyncSettings
                 {
@@ -215,7 +215,6 @@ namespace RetroIO.Tools.XmsgSync.Tests
             string folder = Path.Combine(root, "out");
             string state = Path.Combine(root, "state");
             Directory.CreateDirectory(folder);
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
@@ -226,7 +225,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
                     HdlcPort = D100Port,
-                    PluginPort = programPort,
+                    PluginPort = 0, // the system picks the program port when the node binds it; read back after the start
                     FrameLogEnabled = true,
                     FrameLogPath = Path.Combine(root, "frames.log"),
                     StateDirectory = Path.Combine(root, "node"),
@@ -235,6 +234,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
 
                 // Names D100 surely does not have yet, so each quoted create is accepted.
                 string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
@@ -333,7 +333,6 @@ namespace RetroIO.Tools.XmsgSync.Tests
             string folder = Path.Combine(root, "out");
             string state = Path.Combine(root, "state");
             Directory.CreateDirectory(folder);
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
@@ -344,7 +343,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
                     HdlcPort = D100Port,
-                    PluginPort = programPort,
+                    PluginPort = 0, // the system picks the program port when the node binds it; read back after the start
                     FrameLogEnabled = true,
                     FrameLogPath = Path.Combine(root, "frames.log"),
                     StateDirectory = Path.Combine(root, "node"),
@@ -353,6 +352,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
 
                 // A name the user surely does not have yet, so the only reason to refuse it is the file count.
                 string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
@@ -530,7 +530,6 @@ namespace RetroIO.Tools.XmsgSync.Tests
             string user = Environment.GetEnvironmentVariable("RETROIO_D100_BATCH_USER") ?? "RONNY";
             string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
@@ -541,7 +540,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
                     HdlcPort = D100Port,
-                    PluginPort = programPort,
+                    PluginPort = 0, // the system picks the program port when the node binds it; read back after the start
                     FrameLogEnabled = true,
                     FrameLogPath = Path.Combine(root, "frames.log"),
                     StateDirectory = Path.Combine(root, "node"),
@@ -550,6 +549,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
                 string stamp = DateTime.UtcNow.ToString("HHmmss", System.Globalization.CultureInfo.InvariantCulture);
                 string job = "BJ" + stamp + ":BATC";
                 string local = Path.Combine(root, "job.batc");
@@ -632,7 +632,6 @@ namespace RetroIO.Tools.XmsgSync.Tests
         {
             string root = Path.Combine(Path.GetTempPath(), "xmsg-sync-live-d100-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
@@ -643,7 +642,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
                     HdlcPort = D100Port,
-                    PluginPort = programPort,
+                    PluginPort = 0, // the system picks the program port when the node binds it; read back after the start
                     FrameLogEnabled = true,
                     FrameLogPath = Path.Combine(root, "frames.log"),
                     StateDirectory = Path.Combine(root, "node"),
@@ -652,6 +651,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
                 if (first == null)
                 {
                     first = Path.Combine(root, "push.txt");

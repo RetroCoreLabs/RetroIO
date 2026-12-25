@@ -63,6 +63,17 @@ namespace RetroIO.Protocols.X25.Tests
             _runtime?.Dispose();
         }
 
+        /// <summary>
+        /// Gives the port an XOT server line of the runtime got. The lines are given port 0 and the system picks a free
+        /// port when each binds it; a port taken as free beforehand could be taken by another test process before the bind.
+        /// </summary>
+        private int LinePort(string name)
+        {
+            int port = ((XotServerTransport)_runtime!.TransportInterfaces[name]).BoundPort;
+            Assert.That(port, Is.GreaterThan(0), "line " + name + " is listening");
+            return port;
+        }
+
         private static int FreePort()
         {
             TcpListener probe = new TcpListener(IPAddress.Loopback, 0);
@@ -81,7 +92,6 @@ namespace RetroIO.Protocols.X25.Tests
         /// </returns>
         private int Start(bool openClient = true)
         {
-            int portA = FreePort();
             _farListener = new TcpListener(IPAddress.Loopback, 0);
             _farListener.Start();
             int farPort = ((IPEndPoint)_farListener.LocalEndpoint).Port;
@@ -94,7 +104,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "A",
                 Enabled = true,
                 Mode = XotMode.Server,
-                LocalPort = portA,
+                LocalPort = 0, // the system picks the port when the line binds it; read back after the start
                 RemoteMachineId = "23430001",
             });
             config.Routing.XotInterfaces.Add(new XotInterfaceConfig
@@ -102,7 +112,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "B",
                 Enabled = true,
                 Mode = XotMode.Both,
-                LocalPort = FreePort(),
+                LocalPort = 0, // the system picks the port; nothing dials it
                 RemoteIPAddress = "127.0.0.1",
                 RemotePort = farPort,
                 RemoteMachineId = FarAddress,
@@ -119,6 +129,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _runtime = new ProtocolRuntime(NullLogger.Instance, config);
             Assert.That(_runtime.StartTransportInterfaces(), Is.True, "both lines should start");
+            int portA = LinePort("A");
             if (!openClient)
             {
                 return portA;
@@ -499,7 +510,6 @@ namespace RetroIO.Protocols.X25.Tests
         /// </summary>
         private XotClientTransport StartWithXotClientRoute()
         {
-            int portA = FreePort();
             _farListener = new TcpListener(IPAddress.Loopback, 0);
             _farListener.Start();
             int farPort = ((IPEndPoint)_farListener.LocalEndpoint).Port;
@@ -512,12 +522,13 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "A",
                 Enabled = true,
                 Mode = XotMode.Server,
-                LocalPort = portA,
+                LocalPort = 0, // the system picks the port when the line binds it; read back after the start
                 RemoteMachineId = "23430001",
             });
 
             _runtime = new ProtocolRuntime(NullLogger.Instance, config);
             Assert.That(_runtime.StartTransportInterfaces(), Is.True, "line A should start");
+            int portA = LinePort("A");
             XotClientTransport dialler = new XotClientTransport(NullLogger.Instance, new XotClientConfig { Name = "xotc", ConnectTimeout = 2000 });
             Assert.That(dialler.Start(), Is.True);
             _runtime.Router.RegisterInterface(dialler);

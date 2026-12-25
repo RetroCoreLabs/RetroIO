@@ -131,7 +131,6 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ProgramLetterToFaServerOnD100_IsAnswered()
         {
             string root = Path.Combine(Path.GetTempPath(), "xmsg-node-live-d100-" + Guid.NewGuid().ToString("N"));
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
@@ -142,7 +141,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     HdlcTcpMode = XmsgNodeServiceOptions.HdlcTcpConnect,
                     HdlcHost = "127.0.0.1",
                     HdlcPort = D100Port,
-                    PluginPort = programPort,
+                    PluginPort = 0,
                     FrameLogEnabled = true,
                     FrameLogPath = Path.Combine(root, "frames.log"),
                     StateDirectory = Path.Combine(root, "node"),
@@ -151,6 +150,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             try
             {
                 await service.StartAsync(CancellationToken.None);
+
+                // Port 0: the system picks the program port when the node binds it, and the node says which.
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
                 using Grpc.Net.Client.GrpcChannel channel = Grpc.Net.Client.GrpcChannel.ForAddress("http://127.0.0.1:" + programPort);
                 await using PluginConnection plugin = await PluginConnection.ConnectAsync(channel, "fa-letter", "1");
 
@@ -238,7 +240,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     HdlcAnnounceRestart = announce,
                     FrameLogEnabled = true,
                     FrameLogPath = frames,
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = Path.Combine(root, "node"),
                     FileStore = new FaUserFolders(Path.Combine(root, "served")),
                 },

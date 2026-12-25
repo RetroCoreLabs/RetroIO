@@ -161,6 +161,19 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         private long _datagramsParked;
 
         /// <summary>
+        /// Completed with the bound port of each listener once it is open (see <see cref="ProgramPortOpened"/>,
+        /// <see cref="HdlcListenerPortOpened"/> and <see cref="ConsolePortOpened"/>).
+        /// </summary>
+        private readonly TaskCompletionSource<int> _programPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<int> _hdlcListenerPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<int> _consolePortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        /// The program port's endpoint settings, kept so the bound port can be read after start.
+        /// </summary>
+        private ListenOptions? _programEndpoint;
+
+        /// <summary>
         /// New network connections to the peer confirmed since start; each one sends the XMSG INIT.
         /// </summary>
         private long _connectionsOpened;
@@ -218,6 +231,46 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Gets the number of programs connected right now.
         /// </summary>
         public int ConnectedPrograms { get; private set; }
+
+        /// <summary>
+        /// Gets a task that gives the TCP port the program port is listening on, once it is open.
+        /// </summary>
+        /// <remarks>
+        /// With <see cref="XmsgNodeServiceOptions.PluginPort"/> set to 0 the system picks a free port when the node
+        /// binds it, and this is the only way to learn which one. Taking a "free" port beforehand and handing it to
+        /// the node does not work: another program can take it in between. The task never completes when the port
+        /// could not be opened.
+        /// </remarks>
+        public Task<int> ProgramPortOpened
+        {
+            get { return _programPortOpened.Task; }
+        }
+
+        /// <summary>
+        /// Gets a task that gives the TCP port the HDLC listener (dial-in lines) is listening on, once it is open.
+        /// </summary>
+        /// <remarks>
+        /// With <see cref="XmsgNodeServiceOptions.HdlcPort"/> set to 0 for a node that only listens, the system picks
+        /// a free port when the listener binds it, and this gives it. The task never completes when the node has no
+        /// HDLC listener.
+        /// </remarks>
+        public Task<int> HdlcListenerPortOpened
+        {
+            get { return _hdlcListenerPortOpened.Task; }
+        }
+
+        /// <summary>
+        /// Gets a task that gives the TCP port the login console is listening on, once it is open.
+        /// </summary>
+        /// <remarks>
+        /// The console is off when <see cref="XmsgNodeServiceOptions.ConsolePort"/> is 0, so a test that wants a
+        /// console on a port the system picks cannot use 0; it sets <see cref="XmsgNodeServiceOptions.ConsoleAnyPort"/>
+        /// and reads the port here. The task never completes when the console is not started.
+        /// </remarks>
+        public Task<int> ConsolePortOpened
+        {
+            get { return _consolePortOpened.Task; }
+        }
 
         /// <inheritdoc/>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -532,7 +585,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // Shown by Routes() from here until the node stops.
             _machines = machines;
             Telemetry.Log(LogLevel.Information,
-                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to {(_options.PluginTlsEnabled ? "https" : "http")}://{_options.PluginBindAddress}:{_options.PluginPort}.",
+                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to {(_options.PluginTlsEnabled ? "https" : "http")}://{_options.PluginBindAddress}:{_programEndpoint!.IPEndPoint!.Port}.",
                 new KeyValuePair<string, string>("system", self.ToString()),
                 new KeyValuePair<string, string>("peer", peer.ToString()));
 
@@ -652,7 +705,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </returns>
         private Task StartConsole(ushort self, XmsgTadGateway gateway, CancellationToken token)
         {
-            if (_options.ConsolePort == 0)
+            if (_options.ConsolePort == 0 && !_options.ConsoleAnyPort)
             {
                 return Task.CompletedTask;
             }
@@ -671,10 +724,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 RemoteNames = _remoteNames,
             };
             RetroIO.Protocols.Telnet.TelnetListener listener = new RetroIO.Protocols.Telnet.TelnetListener(
-                IPAddress.Parse(_options.ConsoleBindAddress), _options.ConsolePort, console.RunAsync, _options.ConsoleMaxUsers);
+                IPAddress.Parse(_options.ConsoleBindAddress), _options.ConsoleAnyPort ? 0 : _options.ConsolePort, console.RunAsync, _options.ConsoleMaxUsers);
             try
             {
                 listener.Start();
+                _consolePortOpened.TrySetResult(listener.LocalEndPoint.Port);
             }
             catch (InvalidOperationException ex)
             {
@@ -685,7 +739,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
 
             Telemetry.Log(LogLevel.Information,
-                $"XMSG node {self}: console on telnet {_options.ConsoleBindAddress}:{_options.ConsolePort}.");
+                $"XMSG node {self}: console on telnet {_options.ConsoleBindAddress}:{listener.LocalEndPoint.Port}.");
             return RunConsoleAsync(listener, token);
         }
 
@@ -906,6 +960,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     // The address was checked at start (CheckSecurity): anything but loopback only with TLS and a login.
                     listener = new System.Net.Sockets.TcpListener(IPAddress.Parse(_options.HdlcBindAddress), _options.HdlcPort);
                     listener.Start();
+                    _hdlcListenerPortOpened.TrySetResult(((IPEndPoint)listener.LocalEndpoint).Port);
                 }
                 catch (System.Net.Sockets.SocketException ex)
                 {
@@ -1762,10 +1817,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             if (_dialInMachines != null)
             {
-                // The list's dial-in lines use the listener, so its limits are checked as for tcp_server.
-                if (_options.HdlcPort < 1 || _options.HdlcPort > 65535)
+                // The list's dial-in lines use the listener, so its limits are checked as for tcp_server. Port 0 has
+                // the system pick a free port (HdlcListenerPortOpened gives it), but only when the older single line
+                // does not also use HdlcPort, which is checked below.
+                if (_options.HdlcPort < 0 || _options.HdlcPort > 65535)
                 {
-                    return "the HDLC TCP port must be 1 to 65535.";
+                    return "the HDLC TCP port must be 0 to 65535 (0: the system picks one).";
                 }
 
                 if (_options.HdlcMaxLines < 1 || _options.HdlcMaxLines > 256)
@@ -1790,9 +1847,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return "the way of the HDLC line over TCP is not understood (tcp_client or tcp_server).";
             }
 
-            if (_options.HdlcPort < 1 || _options.HdlcPort > 65535)
+            // tcp_client dials HdlcPort, so it must be a real port. tcp_server runs the listener, where 0 has the
+            // system pick a free port (HdlcListenerPortOpened gives it).
+            int lowestPort = mode == XmsgNodeServiceOptions.HdlcTcpWait ? 0 : 1;
+            if (_options.HdlcPort < lowestPort || _options.HdlcPort > 65535)
             {
-                return "the HDLC TCP port must be 1 to 65535.";
+                return lowestPort == 0
+                    ? "the HDLC TCP port must be 0 to 65535 (0: the system picks one)."
+                    : "the HDLC TCP port must be 1 to 65535.";
             }
 
             if (mode == XmsgNodeServiceOptions.HdlcTcpWait && (_options.HdlcMaxLines < 1 || _options.HdlcMaxLines > 256))
@@ -2126,6 +2188,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             WebApplication web = builder.Build();
             web.MapGrpcService<PluginConnectionService>();
             await web.StartAsync(token);
+
+            // Kestrel puts the bound address back into the endpoint's settings, so with port 0 this is the port the
+            // system picked.
+            _programPortOpened.TrySetResult(_programEndpoint!.IPEndPoint!.Port);
             return web;
         }
 
@@ -2138,6 +2204,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </param>
         private void ConfigureProgramEndpoint(ListenOptions listen)
         {
+            _programEndpoint = listen;
             listen.Protocols = HttpProtocols.Http2;
             if (_options.PluginTlsEnabled)
             {

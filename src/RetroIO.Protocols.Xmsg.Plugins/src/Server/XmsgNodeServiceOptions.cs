@@ -92,7 +92,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
         /// <summary>
         /// Gets or sets the TCP port dialled for <c>tcp_client</c>, or waited on (on 127.0.0.1) for
-        /// <c>tcp_server</c>. Default 10362.
+        /// <c>tcp_server</c>. Default 10362. For the listener of the list's dial-in lines (<see cref="HdlcLinks"/>)
+        /// 0 has the system pick a free port; <see cref="XmsgNodeService.HdlcListenerPortOpened"/> gives it.
         /// </summary>
         public int HdlcPort { get; set; } = 10362;
 
@@ -254,6 +255,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Gets or sets the TCP port of the login console (telnet); 0, the default, means no console.
         /// </summary>
         public int ConsolePort { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the login console listens on a port the system picks, whatever
+        /// <see cref="ConsolePort"/> says. Default false. The port it got is given by
+        /// <see cref="XmsgNodeService.ConsolePortOpened"/>.
+        /// </summary>
+        /// <remarks>
+        /// Needed because 0 in <see cref="ConsolePort"/> already means "no console". A port taken as free beforehand
+        /// can be taken by another program before the node binds it, so tests use this instead.
+        /// </remarks>
+        public bool ConsoleAnyPort { get; set; }
 
         /// <summary>
         /// Gets or sets the address the login console listens on; this machine only by default.

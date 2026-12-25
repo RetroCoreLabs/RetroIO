@@ -1,4 +1,4 @@
-﻿//
+//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -194,10 +194,12 @@ public class TnfsSessionFlagsAndNamesTests
     [Test]
     public async Task TcpTransport_AcceptedSocket_HasTheKeepAliveSettingsFromConfigH()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient client = await ConnectAsync(port);
 

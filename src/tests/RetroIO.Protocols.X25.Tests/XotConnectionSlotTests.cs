@@ -42,18 +42,18 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void ServerOwnSocket_FullSlots_NextConnectionWaits_AndIsTakenWhenACallEnds()
         {
-            int port = FreePort();
             XotServerTransport server = new XotServerTransport(NullLogger.Instance, new XotServerConfig
             {
                 Name = "slots",
                 ListenAddress = "127.0.0.1",
-                ListenPort = port,
+                ListenPort = 0, // the system picks the port when the server binds it; read back after Start
                 MaxConnections = 2,
             });
             List<TcpClient> clients = new List<TcpClient>();
             try
             {
                 Assert.That(server.Start(), Is.True);
+                int port = server.BoundPort;
                 CheckFullThenFreed(server, port, 2, clients);
             }
             finally
@@ -66,13 +66,12 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void ServerSharedSocket_FullSlots_NextConnectionWaits_AndIsTakenWhenACallEnds()
         {
-            int port = FreePort();
             using XotListenerRegistry registry = new XotListenerRegistry(NullLogger.Instance);
             XotServerTransport server = new XotServerTransport(NullLogger.Instance, new XotServerConfig
             {
                 Name = "slots-shared",
                 ListenAddress = "127.0.0.1",
-                ListenPort = port,
+                ListenPort = 0, // the system picks the port when the server binds it; read back after Start
                 MaxConnections = 2,
                 Listeners = registry,
             });
@@ -80,6 +79,7 @@ namespace RetroIO.Protocols.X25.Tests
             try
             {
                 Assert.That(server.Start(), Is.True);
+                int port = server.BoundPort;
                 CheckFullThenFreed(server, port, 2, clients);
                 Assert.That(server.WaitingConnections, Is.EqualTo(0), "the shared socket did not accept while the only entry was full");
             }
@@ -98,13 +98,12 @@ namespace RetroIO.Protocols.X25.Tests
         public void HundredCallsAndASpare_OnHundredChannels_EveryCallIsServed_TheSpareWaits()
         {
             const int channels = 100;
-            int port = FreePort();
             using XotListenerRegistry registry = new XotListenerRegistry(NullLogger.Instance);
             XotServerTransport server = new XotServerTransport(NullLogger.Instance, new XotServerConfig
             {
                 Name = "hundred",
                 ListenAddress = "127.0.0.1",
-                ListenPort = port,
+                ListenPort = 0, // the system picks the port when the server binds it; read back after Start
                 MaxConnections = channels,
                 Listeners = registry,
             });
@@ -115,6 +114,7 @@ namespace RetroIO.Protocols.X25.Tests
             try
             {
                 Assert.That(server.Start(), Is.True);
+                int port = server.BoundPort;
                 for (int i = 0; i < channels; i++)
                 {
                     TcpClient call = new TcpClient();

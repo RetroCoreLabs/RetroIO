@@ -144,7 +144,7 @@ namespace RetroIO.Protocols.X25.Tests
             {
                 Name = "XotNoPeer",
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; this test never dials it
                 UseLapbFraming = false
             };
             using XotLink link = new XotLink(_logger, config);
@@ -161,14 +161,17 @@ namespace RetroIO.Protocols.X25.Tests
             {
                 Name = "XotBadLength",
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+
+                // Port 0: the system picks the port when the link binds it, and the link says which. A port taken
+                // as free beforehand could be taken by another test process before the bind.
+                Port = 0,
                 UseLapbFraming = false
             };
             using XotLink link = new XotLink(_logger, config);
             Assert.That(link.Start(), Is.True);
 
             using TcpClient peer = new TcpClient();
-            peer.Connect(IPAddress.Loopback, config.Port);
+            peer.Connect(IPAddress.Loopback, link.BoundPort);
 
             // Wait until the link has accepted the peer: a legal packet then goes out and arrives.
             byte[] legal = new byte[] { 0x10, 0x01, 0x0B };

@@ -51,7 +51,8 @@ public sealed class UdpAunTransportTests
         // on the same machine) bound the same port without an error and answered some of this
         // run's requests: FsReply_UsesFreshServerSequence_NotEchoedRequestSeq_IncrementingByFour
         // then saw the other server's sequence. Two copies run at once failed 5 of 5 that way.
-        _testPort = FreeUdpPort();
+        // Until 2026-12-25 the port came from FreeUdpPort and was closed again before the transport bound it, so
+        // another process could take it in between. Now the transport binds port 0 and says which port it got.
         MockFileSystemBackend fileSystem = new MockFileSystemBackend();
         EconetSampleCatalogFixture.Seed(fileSystem);
 
@@ -69,7 +70,7 @@ public sealed class UdpAunTransportTests
         AunAddressMapper mapper = new AunAddressMapper(network: 1);
 
         UdpAunTransport transport = new UdpAunTransport(
-            _testPort,
+            0,
             mapper,
             NullLogger<UdpAunTransport>.Instance);
 
@@ -99,6 +100,7 @@ public sealed class UdpAunTransportTests
         // next receive then throws "An existing connection was forcibly closed"). With the bind
         // held back 300 ms every test here failed 5 of 5 that way. Started means listening.
         await transport.Listening.WaitAsync(TimeSpan.FromSeconds(10));
+        _testPort = transport.BoundPort;
 
         _client = new UdpClient();
         _client.Client.Bind(new IPEndPoint(IPAddress.Loopback, 0));

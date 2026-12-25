@@ -197,15 +197,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             string stateB = Path.Combine(Path.GetTempPath(), "xmsg-letter-b-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stateA);
             Directory.CreateDirectory(stateB);
-            int portA = FreePort();
-            int portB = FreePort();
             XmsgNodeService nodeA = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
                     SystemNumber = 19998,
                     PeerSystemNumber = 19997,
                     Ethernet = "tcp:127.0.0.1:" + hub.Port,
-                    PluginPort = portA,
+                    PluginPort = 0,
                     StateDirectory = stateA,
                 },
                 null);
@@ -215,7 +213,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     SystemNumber = 19997,
                     PeerSystemNumber = 19998,
                     Ethernet = "tcp:127.0.0.1:" + hub.Port,
-                    PluginPort = portB,
+                    PluginPort = 0,
                     StateDirectory = stateB,
                 },
                 null);
@@ -223,6 +221,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             {
                 await nodeA.StartAsync(CancellationToken.None);
                 await nodeB.StartAsync(CancellationToken.None);
+
+                // Port 0 above: the system picks each node's program port when the node binds it, and the node says
+                // which. A port taken as free beforehand could be taken by another test process before the bind.
+                int portA = await nodeA.ProgramPortOpened.WaitAsync(Patience);
+                int portB = await nodeB.ProgramPortOpened.WaitAsync(Patience);
                 using GrpcChannel channelA = GrpcChannel.ForAddress("http://127.0.0.1:" + portA);
                 using GrpcChannel channelB = GrpcChannel.ForAddress("http://127.0.0.1:" + portB);
 

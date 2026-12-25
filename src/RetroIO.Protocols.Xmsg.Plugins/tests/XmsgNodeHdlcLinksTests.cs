@@ -65,16 +65,19 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task TwoDialInLinesAndOneDialOutLine_AllCarryAtOnce()
         {
             string root = NewRoot();
-            int listenPort = FreePort();
-            int outPort = FreePort();
 
-            // The dialled machine waits on its port; the node finds it there.
-            Task<IFileSource> dialled = OpenMachineAsync(root, OutMachine, CosmosLinkSettings.HdlcTcpServer, outPort);
-            XmsgNodeService service = NewService(root, listenPort,
-                "in " + InFirst + ", in " + InSecond + ", out " + OutMachine + " 127.0.0.1:" + outPort);
+            // The node dials a crossover on a port the system picked for it, and the dialled machine dials the
+            // crossover's other side, which joins the two. The machine cannot wait on a port itself here: the
+            // COSMOS file source learns its listening port only from its settings, so it would need a port taken
+            // as free beforehand, and another test process can take that before the bind.
+            using Crossover crossover = new Crossover();
+            Task<IFileSource> dialled = OpenMachineAsync(root, OutMachine, CosmosLinkSettings.HdlcTcpClient, crossover.MachinePort);
+            XmsgNodeService service = NewService(root, 0,
+                "in " + InFirst + ", in " + InSecond + ", out " + OutMachine + " 127.0.0.1:" + crossover.NodePort);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
 
                 using IFileSource first = await OpenMachineAsync(root, InFirst, CosmosLinkSettings.HdlcTcpClient, listenPort);
                 using IFileSource second = await OpenMachineAsync(root, InSecond, CosmosLinkSettings.HdlcTcpClient, listenPort);
@@ -115,17 +118,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ADatagramFromADialInLine_IsRelayedToADialOutLine()
         {
             string root = NewRoot();
-            int listenPort = FreePort();
-            int outPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
-            // The machine the node dials: a bare LAPB station waiting on its port, recording what arrives.
+            // The machine the node dials: a bare LAPB station waiting on a port the system picked, recording what arrives.
             TaskCompletionSource<byte[]> arrived = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-            Task<TcpBridgeTransport> outLine = TcpBridgeTransport.ListenAsync(outPort, stop.Token);
-            XmsgNodeService service = NewService(root, listenPort, "in " + InFirst + ", out " + OutMachine + " 127.0.0.1:" + outPort);
+            TcpListener outListener = ListenOnAnyPort();
+            int outPort = PortOf(outListener);
+            Task<TcpBridgeTransport> outLine = AcceptOneAsync(outListener, stop.Token);
+            XmsgNodeService service = NewService(root, 0, "in " + InFirst + ", out " + OutMachine + " 127.0.0.1:" + outPort);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
                 Task farStation = RunStationAsync(await outLine, OutMachine, null, arrived, stop.Token);
 
                 // The machine that dials in: a bare LAPB station that sends one datagram for the far machine once up.
@@ -170,23 +174,24 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task OnStop_TheDiscWaitsUntilTheMachineHasAcknowledgedOurIFrames()
         {
             string root = NewRoot();
-            int listenPort = FreePort();
-            int outPort = FreePort();
-            int stationPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
-            // The dialled machine listens on stationPort; the node dials the held line on outPort, which passes
-            // everything on, but keeps back what the machine sends while it is told to.
+            // The dialled machine listens on stationPort; the node dials the held line on its port, which passes
+            // everything on, but keeps back what the machine sends while it is told to. Both ports are picked by the
+            // system when they are bound.
             TaskCompletionSource<byte[]> arrived = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
             List<string> frames = new List<string>();
-            Task<TcpBridgeTransport> stationLine = TcpBridgeTransport.ListenAsync(stationPort, stop.Token);
-            using HeldLine held = new HeldLine(outPort, stationPort);
-            XmsgNodeService service = NewService(root, listenPort, "in " + InFirst + ", out " + OutMachine + " 127.0.0.1:" + outPort);
+            TcpListener stationListener = ListenOnAnyPort();
+            int stationPort = PortOf(stationListener);
+            Task<TcpBridgeTransport> stationLine = AcceptOneAsync(stationListener, stop.Token);
+            using HeldLine held = new HeldLine(stationPort);
+            XmsgNodeService service = NewService(root, 0, "in " + InFirst + ", out " + OutMachine + " 127.0.0.1:" + held.Port);
             Task farStation = Task.CompletedTask;
             Task nearStation = Task.CompletedTask;
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
                 farStation = RunStationAsync(await stationLine, OutMachine, null, arrived, stop.Token, frames);
                 await WaitForLogAsync(service, "LAPB is up to " + OutMachine);
 
@@ -232,11 +237,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ACallerNotInTheList_IsClosed()
         {
             string root = NewRoot();
-            int listenPort = FreePort();
-            XmsgNodeService service = NewService(root, listenPort, "in " + InFirst);
+            XmsgNodeService service = NewService(root, 0, "in " + InFirst);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
                 using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 Task station = RunStationAsync(await ConnectWithRetryAsync(listenPort, stop.Token), InSecond, null, null, stop.Token);
                 await WaitForLogAsync(service, "machine " + InSecond + ", which is not a dial-in line in the list; the line is closed");
@@ -260,10 +265,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ADialledMachineThatIsNotTheOneNamed_IsClosed()
         {
             string root = NewRoot();
-            int outPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            Task<TcpBridgeTransport> outLine = TcpBridgeTransport.ListenAsync(outPort, stop.Token);
-            XmsgNodeService service = NewService(root, FreePort(), "out " + OutMachine + " 127.0.0.1:" + outPort);
+            TcpListener outListener = ListenOnAnyPort();
+            int outPort = PortOf(outListener);
+            Task<TcpBridgeTransport> outLine = AcceptOneAsync(outListener, stop.Token);
+            XmsgNodeService service = NewService(root, 0, "out " + OutMachine + " 127.0.0.1:" + outPort);
             try
             {
                 await service.StartAsync(CancellationToken.None);
@@ -288,7 +294,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ALinkSecurityThatIsNotBuilt_StopsTheNode()
         {
             string root = NewRoot();
-            XmsgNodeService service = NewService(root, FreePort(), "out " + OutMachine + " 127.0.0.1:1 ssh");
+            XmsgNodeService service = NewService(root, 0, "out " + OutMachine + " 127.0.0.1:1 ssh");
             try
             {
                 await service.StartAsync(CancellationToken.None);
@@ -318,10 +324,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task AnAnnouncementInTheSameWriteAsTheLinkStart_IsAnswered()
         {
             string root = NewRoot();
-            int outPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            Task<TcpBridgeTransport> outLine = TcpBridgeTransport.ListenAsync(outPort, stop.Token);
-            XmsgNodeService service = NewService(root, FreePort(), "out " + OutMachine + " 127.0.0.1:" + outPort);
+            TcpListener outListener = ListenOnAnyPort();
+            int outPort = PortOf(outListener);
+            Task<TcpBridgeTransport> outLine = AcceptOneAsync(outListener, stop.Token);
+            XmsgNodeService service = NewService(root, 0, "out " + OutMachine + " 127.0.0.1:" + outPort);
             try
             {
                 await service.StartAsync(CancellationToken.None);
@@ -398,7 +405,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     HdlcLinks = links,
                     HdlcPort = listenPort,
                     HdlcIdleSeconds = 30,
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = Path.Combine(root, "node"),
                     FileStore = new FaUserFolders(Path.Combine(root, "served")),
                 },
@@ -605,6 +612,47 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             return port;
         }
 
+        /// <summary>
+        /// Gives the port the node's HDLC listener got. The node is given port 0 and the system picks a free port when
+        /// the listener binds it; a port taken as free beforehand could be taken by another test process before the bind.
+        /// </summary>
+        private static Task<int> ListenerPortAsync(XmsgNodeService service)
+        {
+            return service.HdlcListenerPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        /// <summary>
+        /// Starts a listener on 127.0.0.1 on a port the system picks; the port is known and held from here on.
+        /// </summary>
+        private static TcpListener ListenOnAnyPort()
+        {
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return listener;
+        }
+
+        private static int PortOf(TcpListener listener)
+        {
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+
+        /// <summary>
+        /// Takes the first caller on a listener that is already listening and stops it, as
+        /// <see cref="TcpBridgeTransport.ListenAsync"/> does on a port it binds itself.
+        /// </summary>
+        private static async Task<TcpBridgeTransport> AcceptOneAsync(TcpListener listener, CancellationToken token)
+        {
+            try
+            {
+                TcpClient client = await listener.AcceptTcpClientAsync(token);
+                return new TcpBridgeTransport(client);
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
         private static bool Has(List<string> lines, string text)
         {
             lock (lines)
@@ -633,13 +681,21 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             private readonly Task _run;
             private volatile bool _hold;
 
-            public HeldLine(int port, int machinePort)
+            public HeldLine(int machinePort)
             {
                 _machinePort = machinePort;
-                _listener = new TcpListener(IPAddress.Loopback, port);
+
+                // Port 0: the system picks the port at bind time, so no other process can take it first.
+                _listener = new TcpListener(IPAddress.Loopback, 0);
                 _listener.Start();
+                Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
                 _run = RunAsync();
             }
+
+            /// <summary>
+            /// Gets the port the node dials.
+            /// </summary>
+            public int Port { get; }
 
             public bool Hold
             {
@@ -714,6 +770,74 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 catch (Exception ex) when (ex is OperationCanceledException || ex is IOException || ex is ObjectDisposedException)
                 {
                     // The line closed.
+                }
+            }
+        }
+
+        /// <summary>
+        /// Two listeners on ports the system picks: the node dials one, the machine dials the other, and the bytes
+        /// are passed on both ways once both have called. What either side sends before that waits in its socket.
+        /// </summary>
+        private sealed class Crossover : IDisposable
+        {
+            private readonly TcpListener _node;
+            private readonly TcpListener _machine;
+            private readonly CancellationTokenSource _stop = new CancellationTokenSource();
+            private readonly Task _run;
+
+            public Crossover()
+            {
+                _node = ListenOnAnyPort();
+                _machine = ListenOnAnyPort();
+                NodePort = PortOf(_node);
+                MachinePort = PortOf(_machine);
+                _run = RunAsync();
+            }
+
+            /// <summary>
+            /// Gets the port the node dials.
+            /// </summary>
+            public int NodePort { get; }
+
+            /// <summary>
+            /// Gets the port the machine dials.
+            /// </summary>
+            public int MachinePort { get; }
+
+            public void Dispose()
+            {
+                _stop.Cancel();
+                _node.Stop();
+                _machine.Stop();
+                try
+                {
+                    _run.Wait(TimeSpan.FromSeconds(5));
+                }
+                catch (AggregateException)
+                {
+                    // The copies end when the sockets close.
+                }
+
+                _stop.Dispose();
+            }
+
+            private async Task RunAsync()
+            {
+                try
+                {
+                    Task<TcpClient> nodeCall = _node.AcceptTcpClientAsync(_stop.Token).AsTask();
+                    Task<TcpClient> machineCall = _machine.AcceptTcpClientAsync(_stop.Token).AsTask();
+                    using TcpClient node = await nodeCall;
+                    using TcpClient machine = await machineCall;
+                    NetworkStream toNode = node.GetStream();
+                    NetworkStream toMachine = machine.GetStream();
+                    Task down = toNode.CopyToAsync(toMachine, _stop.Token);
+                    Task up = toMachine.CopyToAsync(toNode, _stop.Token);
+                    await Task.WhenAny(down, up);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException || ex is SocketException || ex is IOException || ex is ObjectDisposedException)
+                {
+                    // The test is over.
                 }
             }
         }

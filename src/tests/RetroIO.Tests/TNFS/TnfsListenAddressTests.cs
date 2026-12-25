@@ -172,11 +172,12 @@ public class TnfsListenAddressTests
         IPAddress? other = FirstNonLoopbackIPv4();
         if (other == null)
             Assert.Inconclusive("this machine has no IPv4 address besides 127.0.0.1");
-
-        int port = FreeTcpPort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance, bindAddress: IPAddress.Loopback);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance, bindAddress: IPAddress.Loopback);
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
         await Task.Delay(200);
 
         using (TcpClient local = new TcpClient())
@@ -210,9 +211,9 @@ public class TnfsListenAddressTests
         IPAddress? other = FirstNonLoopbackIPv4();
         if (other == null)
             Assert.Inconclusive("this machine has no IPv4 address besides 127.0.0.1");
-
-        int port = FreeUdpPort();
-        using UdpTransport transport = new UdpTransport(port, NullLogger<UdpTransport>.Instance, bindAddress: IPAddress.Loopback);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using UdpTransport transport = new UdpTransport(0, NullLogger<UdpTransport>.Instance, bindAddress: IPAddress.Loopback);
         int received = 0;
         transport.OnMessageReceived += _ =>
         {
@@ -221,6 +222,7 @@ public class TnfsListenAddressTests
         };
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
         await Task.Delay(200);
 
         // A MOUNT: header (session 0, sequence 0, command 0), version 1.2, path "/", empty user and password.

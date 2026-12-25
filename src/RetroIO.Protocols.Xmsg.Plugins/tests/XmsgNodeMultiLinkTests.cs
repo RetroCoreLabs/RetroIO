@@ -69,12 +69,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task TwoLinesOn_ClientReadsOverEach()
         {
             string root = NewRoot();
-            int tcpPort = FreePort();
             CrossedStreams serial = new CrossedStreams();
-            XmsgNodeService service = NewService(root, tcpPort, serial, null);
+            XmsgNodeService service = NewService(root, 0, serial, null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int tcpPort = await ListenerPortAsync(service);
 
                 using (IFileSource source = await OpenClientAsync(root, TcpSettings(tcpPort), null))
                 {
@@ -111,12 +111,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task OneLineDrops_TheOtherCarriesOn()
         {
             string root = NewRoot();
-            int tcpPort = FreePort();
             CrossedStreams cable = new CrossedStreams();
-            XmsgNodeService service = NewService(root, tcpPort, cable, null);
+            XmsgNodeService service = NewService(root, 0, cable, null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int tcpPort = await ListenerPortAsync(service);
                 using (IFileSource source = await OpenClientAsync(root, SerialSettings(), cable))
                 {
                     await ReadsTheFileAsync(source, "before the TCP line");
@@ -170,7 +170,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     EthernetEnabled = false,
                     HdlcTcpEnabled = false,
                     HdlcSerialEnabled = false,
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = state,
                 },
                 null);
@@ -209,7 +209,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     HdlcTcpMode = "modem",
                     HdlcSerialEnabled = true,
                     SerialPort = "COM9",
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = state,
                 },
                 null);
@@ -225,6 +225,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 service.Dispose();
                 Directory.Delete(state, true);
             }
+        }
+
+        /// <summary>
+        /// Gives the port the node's HDLC listener got. The node is given port 0 and the system picks a free port when
+        /// the listener binds it; a port taken as free beforehand could be taken by another test process before the bind.
+        /// </summary>
+        private static Task<int> ListenerPortAsync(XmsgNodeService service)
+        {
+            return service.HdlcListenerPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
         }
 
         private XmsgNodeService NewService(string root, int tcpPort, CrossedStreams first, CrossedStreams? second)
@@ -260,7 +269,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
 
                         throw new IOException("nothing on the port");
                     },
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = Path.Combine(root, "node"),
                     FileStore = new FaUserFolders(Path.Combine(root, "served")),
                 },

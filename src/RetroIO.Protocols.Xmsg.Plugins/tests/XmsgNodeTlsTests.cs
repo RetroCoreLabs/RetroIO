@@ -73,16 +73,19 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             using TestFolder root = new TestFolder();
             using X509Certificate2 farCertificate = MakeCertificate("far");
-            int listenPort = FreePort();
-            int outPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
-            Task<XmsgStreamLine> farLine = AcceptTlsAsync(outPort, farCertificate, stop.Token);
-            XmsgNodeService service = NewService(root, listenPort,
+            // Every port here is picked by the system when it is bound (port 0); a port taken as free beforehand
+            // could be taken by another test process before the bind.
+            TcpListener outListener = ListenOnAnyPort();
+            int outPort = PortOf(outListener);
+            Task<XmsgStreamLine> farLine = AcceptTlsAsync(outListener, farCertificate, stop.Token);
+            XmsgNodeService service = NewService(root, 0,
                 "in " + InMachine + " tls, out " + OutMachine + " 127.0.0.1:" + outPort + " tls:" + XmsgTls.Sha256Thumbprint(farCertificate));
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
                 TaskCompletionSource<byte[]> arrived = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
                 Task farStation = RunStationAsync(await farLine, OutMachine, null, arrived, stop.Token);
 
@@ -116,12 +119,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             using TestFolder root = new TestFolder();
             using X509Certificate2 farCertificate = MakeCertificate("far");
-            int outPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
-            // The far node: takes TLS, reads the login, answers 01 (refused) and hangs up, again and again.
-            TcpListener far = new TcpListener(IPAddress.Loopback, outPort);
-            far.Start();
+            // The far node: takes TLS, reads the login, answers 01 (refused) and hangs up, again and again. Its port is
+            // picked by the system when it is bound.
+            TcpListener far = ListenOnAnyPort();
+            int outPort = PortOf(far);
             Task refuser = Task.Run(async () =>
             {
                 while (!stop.IsCancellationRequested)
@@ -160,7 +163,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 }
             });
 
-            XmsgNodeServiceOptions options = NewOptions(root, FreePort(),
+            XmsgNodeServiceOptions options = NewOptions(root, 0,
                 "out " + OutMachine + " 127.0.0.1:" + outPort + " tls:" + XmsgTls.Sha256Thumbprint(farCertificate), "127.0.0.1");
             options.HdlcLoginUser = User;
             options.HdlcLoginPassword = "wrong";
@@ -209,12 +212,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ALineLoginIsAnsweredWithAReasonCodeAndItsWords(byte version, string password, byte code, string words)
         {
             using TestFolder root = new TestFolder();
-            int listenPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            XmsgNodeService service = NewService(root, listenPort, "in " + InMachine + " tls");
+            XmsgNodeService service = NewService(root, 0, "in " + InMachine + " tls");
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
                 using XmsgStreamLine line = await DialNodeAsync("127.0.0.1", listenPort, root.NodePin, stop.Token);
                 byte[] login = XmsgHdlcLogin.Encode(User, password);
                 login[3] = version;
@@ -265,11 +268,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             using TestFolder root = new TestFolder();
             using X509Certificate2 farCertificate = MakeCertificate("far");
             using X509Certificate2 otherCertificate = MakeCertificate("other");
-            int outPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            Task<XmsgStreamLine> farLine = AcceptTlsAsync(outPort, farCertificate, stop.Token);
+            TcpListener outListener = ListenOnAnyPort();
+            int outPort = PortOf(outListener);
+            Task<XmsgStreamLine> farLine = AcceptTlsAsync(outListener, farCertificate, stop.Token);
             string security = pinned ? "tls:" + XmsgTls.Sha256Thumbprint(otherCertificate) : "tls";
-            XmsgNodeService service = NewService(root, FreePort(), "out " + OutMachine + " 127.0.0.1:" + outPort + " " + security);
+            XmsgNodeService service = NewService(root, 0, "out " + OutMachine + " 127.0.0.1:" + outPort + " " + security);
             try
             {
                 await service.StartAsync(CancellationToken.None);
@@ -324,12 +328,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ALogin_IsChecked()
         {
             using TestFolder root = new TestFolder();
-            int listenPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            XmsgNodeService service = NewService(root, listenPort, "in " + InMachine + " tls");
+            XmsgNodeService service = NewService(root, 0, "in " + InMachine + " tls");
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
 
                 using (XmsgStreamLine wrong = await DialNodeAsync("127.0.0.1", listenPort, root.NodePin, stop.Token))
                 {
@@ -363,12 +367,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             IPAddress own = OwnNetworkAddress();
             using TestFolder root = new TestFolder();
-            int listenPort = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            XmsgNodeService service = NewService(root, listenPort, "in " + InMachine + " tls", own.ToString());
+            XmsgNodeService service = NewService(root, 0, "in " + InMachine + " tls", own.ToString());
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int listenPort = await ListenerPortAsync(service);
 
                 // No login: the station's first byte is the HDLC flag (7E), and the node closes the line.
                 XmsgStreamLine bare = await DialNodeAsync(own.ToString(), listenPort, root.NodePin, stop.Token);
@@ -416,7 +420,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task PlainOnAnotherAddress_StopsTheNode(string links, string hdlcBind, string programBind, string said)
         {
             using TestFolder root = new TestFolder();
-            XmsgNodeServiceOptions options = NewOptions(root, FreePort(), links, hdlcBind);
+            XmsgNodeServiceOptions options = NewOptions(root, 0, links, hdlcBind);
             options.PluginBindAddress = programBind;
             XmsgNodeService service = new XmsgNodeService(options, null, null);
             try
@@ -444,16 +448,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             IPAddress own = OwnNetworkAddress();
             using TestFolder root = new TestFolder();
-            int programPort = FreePort();
-            XmsgNodeServiceOptions options = NewOptions(root, FreePort(), "in " + InMachine + " tls", "127.0.0.1");
+            XmsgNodeServiceOptions options = NewOptions(root, 0, "in " + InMachine + " tls", "127.0.0.1");
             options.PluginBindAddress = own.ToString();
-            options.PluginPort = programPort;
+            options.PluginPort = 0;
             options.PluginTlsEnabled = true;
             XmsgNodeService service = new XmsgNodeService(options, null, null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
                 await WaitForLogAsync(service, "Programs connect to https://");
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
                 string address = "https://" + own + ":" + programPort;
 
                 using (GrpcChannel channel = PluginConnection.CreateChannel(address, root.NodePin))
@@ -494,16 +498,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             IPAddress own = OwnNetworkAddress();
             using TestFolder root = new TestFolder();
-            int programPort = FreePort();
-            XmsgNodeServiceOptions options = NewOptions(root, FreePort(), "in " + InMachine + " tls", "127.0.0.1");
+            XmsgNodeServiceOptions options = NewOptions(root, 0, "in " + InMachine + " tls", "127.0.0.1");
             options.PluginBindAddress = own.ToString();
-            options.PluginPort = programPort;
+            options.PluginPort = 0;
             options.PluginTlsEnabled = true;
             XmsgNodeService service = new XmsgNodeService(options, null, null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
                 await WaitForLogAsync(service, "Programs connect to https://");
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
                 string address = "https://" + own + ":" + programPort;
                 string noFile = Path.Combine(root.Path, "no-such-settings.json");
                 string[] args = new[] { "ping", "--count", "1", "--config", noFile, "--node", address, "--pin", root.NodePin, "--login", User };
@@ -538,15 +542,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             using TestFolder root = new TestFolder();
             using X509Certificate2 other = MakeCertificate("other");
-            int programPort = FreePort();
-            XmsgNodeServiceOptions options = NewOptions(root, FreePort(), "in " + InMachine + " tls", "127.0.0.1");
-            options.PluginPort = programPort;
+            XmsgNodeServiceOptions options = NewOptions(root, 0, "in " + InMachine + " tls", "127.0.0.1");
+            options.PluginPort = 0;
             options.PluginTlsEnabled = true;
             XmsgNodeService service = new XmsgNodeService(options, null, null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
                 await WaitForLogAsync(service, "Programs connect to https://");
+                int programPort = await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
                 using GrpcChannel channel = PluginConnection.CreateChannel("https://127.0.0.1:" + programPort, XmsgTls.Sha256Thumbprint(other));
                 await Assert.ThrowsAsync<Grpc.Core.RpcException>(() => PluginConnection.ConnectAsync(channel, "tls-probe", "1"));
             }
@@ -572,7 +576,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     HdlcPort = listenPort,
                     HdlcBindAddress = hdlcBind,
                     HdlcIdleSeconds = 30,
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = Path.Combine(root.Path, "node"),
                     TlsCertificatePath = root.NodeCertificateFile,
                     TlsCertificatePassword = TestFolder.CertificatePassword,
@@ -605,10 +609,32 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             return made.Export(X509ContentType.Pkcs12, password);
         }
 
-        private static async Task<XmsgStreamLine> AcceptTlsAsync(int port, X509Certificate2 certificate, CancellationToken token)
+        /// <summary>
+        /// Gives the port the node's HDLC listener got. The node is given port 0 and the system picks a free port when
+        /// the listener binds it; a port taken as free beforehand could be taken by another test process before the bind.
+        /// </summary>
+        private static Task<int> ListenerPortAsync(XmsgNodeService service)
         {
-            TcpListener listener = new TcpListener(IPAddress.Loopback, port);
+            return service.HdlcListenerPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        /// <summary>
+        /// Starts a listener on 127.0.0.1 on a port the system picks; the port is known and held from here on.
+        /// </summary>
+        private static TcpListener ListenOnAnyPort()
+        {
+            TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
+            return listener;
+        }
+
+        private static int PortOf(TcpListener listener)
+        {
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+
+        private static async Task<XmsgStreamLine> AcceptTlsAsync(TcpListener listener, X509Certificate2 certificate, CancellationToken token)
+        {
             TcpClient client;
             try
             {

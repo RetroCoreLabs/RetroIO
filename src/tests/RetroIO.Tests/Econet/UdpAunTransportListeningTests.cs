@@ -26,13 +26,14 @@ public sealed class UdpAunTransportListeningTests
     [Test]
     public async Task Listening_IsDoneOnlyOnceThePortIsBound()
     {
-        int port = FreeUdpPort();
-        using UdpAunTransport transport = new UdpAunTransport(port, new AunAddressMapper(network: 1), NullLogger<UdpAunTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which.
+        using UdpAunTransport transport = new UdpAunTransport(0, new AunAddressMapper(network: 1), NullLogger<UdpAunTransport>.Instance);
         Assert.That(transport.Listening.IsCompleted, Is.False, "nothing is bound before the transport runs");
 
         using CancellationTokenSource stop = new CancellationTokenSource();
         Task run = transport.RunAsync(stop.Token);
         await transport.Listening.WaitAsync(TimeSpan.FromSeconds(10));
+        int port = transport.BoundPort;
 
         // Bound: a second socket on the same port without address reuse is refused.
         using Socket probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);

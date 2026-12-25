@@ -364,19 +364,21 @@ namespace RetroIO.Tools.XmsgSync.Tests
                 Directory.CreateDirectory(Path.Combine(root, "served", "SYSTEM"));
                 HubServer hub = new HubServer(IPAddress.Loopback, 0);
                 hub.Start();
-                int portA = FreePort();
                 XmsgNodeServiceOptions optionsA = new XmsgNodeServiceOptions
                 {
                     SystemNumber = 19998,
                     PeerSystemNumber = 19997,
                     Ethernet = "tcp:127.0.0.1:" + hub.Port,
-                    PluginPort = portA,
+
+                    // Port 0: the system picks node A's program port when the node binds it; the node says which once it
+                    // is up, and the program's address is filled in then. A port taken as free beforehand could be taken by
+                    // another test process before the bind.
+                    PluginPort = 0,
                     StateDirectory = Path.Combine(root, "nodeA"),
                 };
 
                 SyncSettings settings = new SyncSettings
                 {
-                    Server = "http://127.0.0.1:" + portA,
                     Machine = Machine,
                     SintranUser = "SYSTEM",
                     TimeoutSeconds = 30,
@@ -396,7 +398,6 @@ namespace RetroIO.Tools.XmsgSync.Tests
                     optionsA.PluginTlsEnabled = true;
                     optionsA.PluginBindAddress = own.ToString();
                     optionsA.ConsoleLogin = CheckLogin;
-                    settings.Server = "https://" + own + ":" + portA;
                     settings.Pin = XmsgTls.Sha256Thumbprint(node);
                     settings.User = LoginUser;
                     settings.Password = LoginPassword;
@@ -410,18 +411,27 @@ namespace RetroIO.Tools.XmsgSync.Tests
                         SystemNumber = 19997,
                         PeerSystemNumber = 19998,
                         Ethernet = "tcp:127.0.0.1:" + hub.Port,
-                        PluginPort = FreePort(),
+                        PluginPort = 0,
                         StateDirectory = Path.Combine(root, "nodeB"),
                         FileStore = new FaUserFolders(Path.Combine(root, "served")),
                     },
                     null);
                 await a.StartAsync(CancellationToken.None);
                 await b.StartAsync(CancellationToken.None);
+                int portA = await a.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
+                settings.Server = (tls ? "https://" : "http://") + optionsA.PluginBindAddress + ":" + portA;
                 TwoNodes nodes = new TwoNodes(hub, a, b, root, settings);
                 await WaitForPortAsync(optionsA.PluginBindAddress, portA);
+
+                // Each node logs "the link is up" once it has heard from the other. A program that sends before both
+                // have is told the machine is not there (XERNA). Until 2026-12-25 this wait was missing and the tests
+                // passed only because the first port probe usually failed and slept 50 ms, which gave the link time;
+                // with the real port known at once the probe answered at once and the pushes went out too early.
+                await WaitForLogAsync(a, "heard from 19997; the link is up");
+                await WaitForLogAsync(b, "heard from 19998; the link is up");
                 if (waitFor != null)
                 {
-                    await nodes.WaitForLogAsync(waitFor);
+                    await WaitForLogAsync(a, waitFor);
                 }
 
                 return nodes;
@@ -493,13 +503,13 @@ namespace RetroIO.Tools.XmsgSync.Tests
                 }
             }
 
-            private async Task WaitForLogAsync(string text)
+            private static async Task WaitForLogAsync(XmsgNodeService node, string text)
             {
                 Stopwatch waited = Stopwatch.StartNew();
                 while (true)
                 {
                     List<TelemetryLogRecord> said = new List<TelemetryLogRecord>();
-                    _a.Telemetry.CollectLog(0, said);
+                    node.Telemetry.CollectLog(0, said);
                     for (int i = 0; i < said.Count; i++)
                     {
                         if (said[i].Message.Contains(text, StringComparison.Ordinal))

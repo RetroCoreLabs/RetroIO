@@ -66,11 +66,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task TwoMachines_EachReadsOverItsOwnLine()
         {
             string root = NewRoot();
-            int port = FreePort();
-            XmsgNodeService service = NewService(root, port, 16, 60, "300:" + SecondMachine);
+            XmsgNodeService service = NewService(root, 0, 16, 60, "300:" + SecondMachine);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int port = await ListenerPortAsync(service);
 
                 using IFileSource first = await OpenClientAsync(root, FirstMachine, port);
                 using IFileSource second = await OpenClientAsync(root, SecondMachine, port);
@@ -117,11 +117,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ASecondLineClaimingTheSameMachine_IsRefused()
         {
             string root = NewRoot();
-            int port = FreePort();
-            XmsgNodeService service = NewService(root, port, 16, 60);
+            XmsgNodeService service = NewService(root, 0, 16, 60);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int port = await ListenerPortAsync(service);
 
                 using IFileSource first = await OpenClientAsync(root, SecondMachine, port);
                 await WaitForLogAsync(service, "LAPB is up to " + SecondMachine);
@@ -152,11 +152,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ACallerOverTheLimit_IsRefused()
         {
             string root = NewRoot();
-            int port = FreePort();
-            XmsgNodeService service = NewService(root, port, 1, 60);
+            XmsgNodeService service = NewService(root, 0, 1, 60);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int port = await ListenerPortAsync(service);
 
                 using IFileSource first = await OpenClientAsync(root, FirstMachine, port);
                 await WaitForLogAsync(service, "LAPB is up to " + FirstMachine);
@@ -183,17 +183,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ACallerTheFirewallRefuses_IsClosed()
         {
             string root = NewRoot();
-            int port = FreePort();
             RetroIO.Security.Firewall.FirewallEngine firewall = new RetroIO.Security.Firewall.FirewallEngine(new RetroIO.Security.Firewall.FirewallConfiguration
             {
                 Enabled = true,
                 AllowLocalhost = false,
                 BlockedIpAddresses = { "127.0.0.1" },
             });
-            XmsgNodeService service = NewService(root, port, 16, 60, firewall: firewall);
+            XmsgNodeService service = NewService(root, 0, 16, 60, firewall: firewall);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int port = await ListenerPortAsync(service);
 
                 using TcpClient refused = await ConnectRawWithRetryAsync(port);
                 await WaitForLogAsync(service, "refused by the firewall");
@@ -219,11 +219,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         public async Task ACallerThatSaysNothing_IsClosed()
         {
             string root = NewRoot();
-            int port = FreePort();
-            XmsgNodeService service = NewService(root, port, 16, 1);
+            XmsgNodeService service = NewService(root, 0, 16, 1);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int port = await ListenerPortAsync(service);
 
                 using TcpClient silent = await ConnectRawWithRetryAsync(port);
                 await WaitForLogAsync(service, "did not bring LAPB up in 1 s; it is closed");
@@ -246,6 +246,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
         }
 
+        /// <summary>
+        /// Gives the port the node's HDLC listener got. The node is given port 0 and the system picks a free port when
+        /// the listener binds it; a port taken as free beforehand could be taken by another test process before the bind.
+        /// </summary>
+        private static Task<int> ListenerPortAsync(XmsgNodeService service)
+        {
+            return service.HdlcListenerPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
         private XmsgNodeService NewService(string root, int port, int maxLines, int idleSeconds, string reachedThrough = "", RetroIO.Security.Firewall.FirewallEngine? firewall = null)
         {
             return new XmsgNodeService(
@@ -260,7 +269,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     HdlcMaxLines = maxLines,
                     HdlcIdleSeconds = idleSeconds,
                     ReachedThrough = reachedThrough,
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = Path.Combine(root, "node"),
                     FileStore = new FaUserFolders(Path.Combine(root, "served")),
                 },

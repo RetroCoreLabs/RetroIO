@@ -72,8 +72,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void CallToAnAddressOutsideTheList_IsClearedWithAccessBarred()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, "^99999999$");
+            using ProtocolRuntime runtime = StartRuntime(0, "^99999999$");
+
+            // Port 0 above: the system picks the server's port when it binds it; a port taken as free beforehand
+            // could be taken by another test process before the bind.
+            int port = ((RetroIO.Protocols.X25.Transport.XotServerTransport)runtime.TransportInterfaces["XOT_Server"]).BoundPort;
 
             int cause = -1;
             int diag = -1;
@@ -108,8 +111,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void CallToAnAddressInTheList_Connects()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, "^23430200$");
+            using ProtocolRuntime runtime = StartRuntime(0, "^23430200$");
+
+            // Port 0 above: the system picks the server's port when it binds it; a port taken as free beforehand
+            // could be taken by another test process before the bind.
+            int port = ((RetroIO.Protocols.X25.Transport.XotServerTransport)runtime.TransportInterfaces["XOT_Server"]).BoundPort;
 
             using X25Client client = new X25Client { ServiceName = "allowed-caller" };
             client.Open(new X25ClientConfig

@@ -216,8 +216,9 @@ public class TnfsTcpFramingTests
     [Test]
     public async Task Server_TakesARequestSentOneByteAtATime_AndRepliesWithTheBareMessage()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         List<byte[]> seen = new List<byte[]>();
         transport.OnMessageReceived += async message =>
         {
@@ -227,6 +228,7 @@ public class TnfsTcpFramingTests
         };
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient client = await ConnectAsync(port);
         NetworkStream stream = client.GetStream();
@@ -260,8 +262,9 @@ public class TnfsTcpFramingTests
     [Test]
     public async Task Server_SplitsRequestsThatArriveJoined()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         List<byte> commands = new List<byte>();
         using SemaphoreSlim got = new SemaphoreSlim(0);
         transport.OnMessageReceived += message =>
@@ -273,6 +276,7 @@ public class TnfsTcpFramingTests
         };
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient client = await ConnectAsync(port);
         byte[] all = Join(Msg(0x00, 0x02, 0x01, "/", "", ""), Msg(0x10, "/"), Msg(0x22, 0x01, 0x02, 0x00, 0x00, 0x00));
@@ -302,8 +306,9 @@ public class TnfsTcpFramingTests
     [TestCaseSource(nameof(ShortRequests))]
     public async Task Server_TakesARequestThatLeavesOutItsLastStrings_AndTheNextOneAfterIt(byte[] request)
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         List<byte[]> seen = new List<byte[]>();
         using SemaphoreSlim got = new SemaphoreSlim(0);
         transport.OnMessageReceived += message =>
@@ -315,6 +320,7 @@ public class TnfsTcpFramingTests
         };
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient client = await ConnectAsync(port);
         NetworkStream stream = client.GetStream();
@@ -341,8 +347,9 @@ public class TnfsTcpFramingTests
     [Test]
     public async Task Server_AMountCutAfterItsPath_IsStillOneRequest_WhenTheRestFollows()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         List<byte[]> seen = new List<byte[]>();
         using SemaphoreSlim got = new SemaphoreSlim(0);
         transport.OnMessageReceived += message =>
@@ -354,6 +361,7 @@ public class TnfsTcpFramingTests
         };
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient client = await ConnectAsync(port);
         NetworkStream stream = client.GetStream();
@@ -380,8 +388,9 @@ public class TnfsTcpFramingTests
     [TestCase((byte)0x00, new byte[] { 0x02, 0x01, 0x2F, 0x67 }, TestName = "MOUNT with an unfinished path")]
     public async Task Server_DoesNotTakeARequestThatIsReallyCut(byte command, byte[] data)
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         int count = 0;
         transport.OnMessageReceived += _ =>
         {
@@ -390,6 +399,7 @@ public class TnfsTcpFramingTests
         };
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient client = await ConnectAsync(port);
         await client.GetStream().WriteAsync(Join(new byte[] { 0x34, 0x12, 0x01, command }, data));
@@ -407,8 +417,9 @@ public class TnfsTcpFramingTests
     [Test]
     public async Task Server_ClosesTheConnection_OnACommandItCannotMeasure()
     {
-        int port = GetFreePort();
-        using TcpTransport transport = new TcpTransport(port, NullLogger<TcpTransport>.Instance);
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port
+        // taken as free beforehand could be taken by another test process before the bind.
+        using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
         int count = 0;
         transport.OnMessageReceived += _ =>
         {
@@ -417,6 +428,7 @@ public class TnfsTcpFramingTests
         };
         using CancellationTokenSource cts = new CancellationTokenSource();
         Task run = transport.RunAsync(cts.Token);
+        int port = transport.BoundPort;
 
         using TcpClient client = await ConnectAsync(port);
         await client.GetStream().WriteAsync(Msg(0x20, 0x01, 0x00, "/x"));

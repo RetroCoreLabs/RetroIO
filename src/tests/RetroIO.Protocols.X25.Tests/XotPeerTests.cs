@@ -88,6 +88,18 @@ namespace RetroIO.Protocols.X25.Tests
             return port;
         }
 
+        /// <summary>
+        /// Gives the port an XOT server entry of a runtime got. The entries are given port 0 and the system picks a
+        /// free port when each binds it; a port taken as free beforehand could be taken by another test process before
+        /// the bind.
+        /// </summary>
+        private static int ServerPort(ProtocolRuntime runtime, string name)
+        {
+            int port = ((XotServerTransport)runtime.TransportInterfaces[name]).BoundPort;
+            Assert.That(port, Is.GreaterThan(0), "entry " + name + " is listening");
+            return port;
+        }
+
         private static bool WaitUntil(Func<bool> condition, int timeoutMs = 5000)
         {
             DateTime end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
@@ -174,11 +186,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void PeerEntry_DialsOut_WhenACallNeedsIt()
         {
-            int portB = FreePort();
-            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "FromA", Mode = XotMode.Server, LocalPort = portB, RemoteMachineId = "A" });
+            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "FromA", Mode = XotMode.Server, LocalPort = 0, RemoteMachineId = "A" });
+            int portB = ServerPort(b, "FromA");
             ProtocolRuntime a = Start(AddressA, "ToB", new XotInterfaceConfig
             {
-                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = portB, LocalPort = FreePort(), RemoteMachineId = "B",
+                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = portB, LocalPort = 0, RemoteMachineId = "B",
             });
 
             Assert.That(PeerOf(a, "ToB").GetPeerReport().DialedOpened, Is.EqualTo(0), "no connection before a call needs it");
@@ -202,11 +214,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void TwoCalls_AreTwoTcpConnections_AndAClearedCallsConnectionCloses()
         {
-            int portB = FreePort();
-            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "FromA", Mode = XotMode.Server, LocalPort = portB, RemoteMachineId = "A" });
+            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "FromA", Mode = XotMode.Server, LocalPort = 0, RemoteMachineId = "A" });
+            int portB = ServerPort(b, "FromA");
             ProtocolRuntime a = Start(AddressA, "ToB", new XotInterfaceConfig
             {
-                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = portB, LocalPort = FreePort(), RemoteMachineId = "B",
+                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = portB, LocalPort = 0, RemoteMachineId = "B",
             });
 
             PadClient pad1 = ConnectedPad(a, "pad1", AddressB, AddressA);
@@ -234,7 +246,7 @@ namespace RetroIO.Protocols.X25.Tests
             int deadPort = FreePort();
             ProtocolRuntime a = Start(AddressA, "ToB", new XotInterfaceConfig
             {
-                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = deadPort, LocalPort = FreePort(), RemoteMachineId = "B", ConnectTimeoutMs = 2000,
+                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = deadPort, LocalPort = 0, RemoteMachineId = "B", ConnectTimeoutMs = 2000,
             });
 
             PadClient pad = a.CreatePadClient("pad1");
@@ -273,11 +285,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void PeerEntry_AcceptsAnIncomingConnectionFromTheListedIp_AndRoutesItsCall()
         {
-            int listen = FreePort();
             ProtocolRuntime a = Start(AddressA, "Peer", new XotInterfaceConfig
             {
-                Name = "Peer", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = FreePort(), LocalPort = listen, RemoteMachineId = "B",
+                Name = "Peer", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = FreePort(), LocalPort = 0, RemoteMachineId = "B",
             });
+            int listen = PeerOf(a, "Peer").BoundPort;
 
             ClientVc? vc = CallInto(listen, AddressA, AddressB, out _);
             Assert.That(vc, Is.Not.Null, "the call from the listed peer should be answered");
@@ -335,11 +347,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void PeerEntry_ACallWithNoRoute_IsRefusedByTheRouter_WithNotObtainable()
         {
-            int listen = FreePort();
-            Start(AddressA, null, new XotInterfaceConfig
+            ProtocolRuntime a = Start(AddressA, null, new XotInterfaceConfig
             {
-                Name = "Peer", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = FreePort(), LocalPort = listen, RemoteMachineId = "B",
+                Name = "Peer", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = FreePort(), LocalPort = 0, RemoteMachineId = "B",
             });
+            int listen = PeerOf(a, "Peer").BoundPort;
 
             (int cause, int diagnostic, bool connected) = CallAndWaitForClear(listen, "99990000", AddressB);
 
@@ -356,16 +368,16 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void PeerEntry_ACallToTheLocalAddressWithNoRoute_IsRefusedByTheRouter()
         {
-            int listen = FreePort();
             RuntimeConfig config = new RuntimeConfig();
             config.X25.LocalMachineId = AddressA;
             config.Routing.XotInterfaces.Add(new XotInterfaceConfig
             {
-                Name = "Peer", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = FreePort(), LocalPort = listen, RemoteMachineId = "B",
+                Name = "Peer", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = FreePort(), LocalPort = 0, RemoteMachineId = "B",
             });
             ProtocolRuntime runtime = new ProtocolRuntime(NullLogger.Instance, config);
             _toDispose.Add(runtime);
             Assert.That(runtime.StartTransportInterfaces(), Is.True);
+            int listen = PeerOf(runtime, "Peer").BoundPort;
 
             (int cause, int diagnostic, bool connected) = CallAndWaitForClear(listen, AddressA, AddressB);
 
@@ -381,13 +393,13 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void OneEntry_DialsOutAndAcceptsAtTheSameTime()
         {
-            int portB = FreePort();
-            int listenA = FreePort();
-            Start(AddressB, null, new XotInterfaceConfig { Name = "FromA", Mode = XotMode.Server, LocalPort = portB, RemoteMachineId = "A" });
+            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "FromA", Mode = XotMode.Server, LocalPort = 0, RemoteMachineId = "A" });
+            int portB = ServerPort(b, "FromA");
             ProtocolRuntime a = Start(AddressA, "ToB", new XotInterfaceConfig
             {
-                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = portB, LocalPort = listenA, RemoteMachineId = "B",
+                Name = "ToB", Mode = XotMode.Both, RemoteIPAddress = "127.0.0.1", RemotePort = portB, LocalPort = 0, RemoteMachineId = "B",
             });
+            int listenA = PeerOf(a, "ToB").BoundPort;
 
             PadClient pad = ConnectedPad(a, "pad1", AddressB, AddressA);
             ClientVc? vc = CallInto(listenA, AddressA, AddressB, out _);
@@ -433,11 +445,13 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void SourceIp_PicksTheRightEntry_OnOneSharedSocket()
         {
-            int port = FreePort();
             ILogger logger = NullLogger.Instance;
             XotListenerRegistry registry = new XotListenerRegistry(logger);
             _toDispose.Add(registry);
-            XotPeerTransport p1 = StartPeer(logger, registry, "Peer1", "127.0.0.1", port);
+
+            // The first entry asks for port 0 and the system picks one; the second names that port and shares the socket.
+            XotPeerTransport p1 = StartPeer(logger, registry, "Peer1", "127.0.0.1", 0);
+            int port = p1.BoundPort;
             XotPeerTransport p2 = StartPeer(logger, registry, "Peer2", "127.0.0.2", port);
             _toDispose.Add(new StopOnDispose(p1));
             _toDispose.Add(new StopOnDispose(p2));
@@ -462,11 +476,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void UnlistedIp_IsAcceptedByDefault_AndShownAsAnUnlistedPeer()
         {
-            int port = FreePort();
             ListLogger logger = new ListLogger();
             XotListenerRegistry registry = new XotListenerRegistry(logger);
             _toDispose.Add(registry);
-            XotPeerTransport p1 = StartPeer(logger, registry, "Peer1", "127.0.0.1", port);
+            XotPeerTransport p1 = StartPeer(logger, registry, "Peer1", "127.0.0.1", 0);
+            int port = p1.BoundPort;
             _toDispose.Add(new StopOnDispose(p1));
 
             using TcpClient stranger = ConnectFrom("127.0.0.2", port);
@@ -485,11 +499,11 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void UnlistedIp_IsRefused_WithAllowOnlyListedPeers_AndTheWarningSaysWhy()
         {
-            int port = FreePort();
             ListLogger logger = new ListLogger();
             XotListenerRegistry registry = new XotListenerRegistry(logger);
             _toDispose.Add(registry);
-            XotPeerTransport p1 = StartPeer(logger, registry, "Peer1", "127.0.0.1", port, allowOnlyListed: true);
+            XotPeerTransport p1 = StartPeer(logger, registry, "Peer1", "127.0.0.1", 0, allowOnlyListed: true);
+            int port = p1.BoundPort;
             _toDispose.Add(new StopOnDispose(p1));
 
             using TcpClient stranger = ConnectFrom("127.0.0.2", port);
@@ -532,8 +546,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void OldStyle_ClientAndServerEntries_StillWork()
         {
-            int portB = FreePort();
-            Start(AddressB, null, new XotInterfaceConfig { Name = "Srv", Mode = XotMode.Server, LocalPort = portB, RemoteMachineId = "A" });
+            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "Srv", Mode = XotMode.Server, LocalPort = 0, RemoteMachineId = "A" });
+            int portB = ServerPort(b, "Srv");
             ProtocolRuntime a = Start(AddressA, "Cli", new XotInterfaceConfig
             {
                 Name = "Cli", Mode = XotMode.Client, RemoteIPAddress = "127.0.0.1", RemotePort = portB, RemoteMachineId = "B",
@@ -553,8 +567,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void ClientMode_OpensOneTcpConnectionForEachCall()
         {
-            int portB = FreePort();
-            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "Srv", Mode = XotMode.Server, LocalPort = portB, RemoteMachineId = "A" });
+            ProtocolRuntime b = Start(AddressB, null, new XotInterfaceConfig { Name = "Srv", Mode = XotMode.Server, LocalPort = 0, RemoteMachineId = "A" });
+            int portB = ServerPort(b, "Srv");
             ProtocolRuntime a = Start(AddressA, "Cli", new XotInterfaceConfig
             {
                 Name = "Cli", Mode = XotMode.Client, RemoteIPAddress = "127.0.0.1", RemotePort = portB, RemoteMachineId = "B",

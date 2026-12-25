@@ -92,20 +92,23 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             hub.Start();
             string state = Path.Combine(Path.GetTempPath(), "xmsg-echo-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(state);
-            int programPort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
                     SystemNumber = 19998,
                     PeerSystemNumber = 102,
                     Ethernet = "tcp:127.0.0.1:" + hub.Port,
-                    PluginPort = programPort,
+
+                    // Port 0: the system picks the program port when the node binds it; the node says which. A port
+                    // taken as free beforehand could be taken by another test process before the bind.
+                    PluginPort = 0,
                     StateDirectory = state,
                 },
                 null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
+                int programPort = await service.ProgramPortOpened.WaitAsync(Patience);
                 using GrpcChannel channel = GrpcChannel.ForAddress("http://127.0.0.1:" + programPort);
 
                 await using PluginConnection echoSide = await ConnectWhenOpenAsync(channel, "xecho");

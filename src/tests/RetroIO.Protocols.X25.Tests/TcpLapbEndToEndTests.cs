@@ -88,7 +88,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link1",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100"
             });
 
@@ -97,7 +97,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link2",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "101"
             });
 
@@ -135,7 +135,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link1",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100"
             });
 
@@ -144,7 +144,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link2",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "101"
             });
 
@@ -187,7 +187,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link100",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100"
             });
 
@@ -196,7 +196,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link101",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "101"
             });
 
@@ -275,7 +275,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "NewLink",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100"
             });
 
@@ -308,7 +308,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link1",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100"
             });
 
@@ -317,7 +317,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "Link2",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "101"
             });
 
@@ -355,7 +355,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "X25Link",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100",
                 ProtocolMode = ProtocolDetectionMode.X25Only
             });
@@ -385,7 +385,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "SintranLink",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100",
                 ProtocolMode = ProtocolDetectionMode.SintranOnly
             });
@@ -415,7 +415,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "AutoLink",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100",
                 ProtocolMode = ProtocolDetectionMode.AutoDetect
             });
@@ -449,7 +449,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "RestartLink",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100"
             });
 
@@ -487,7 +487,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "ResetLink",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = FreePort(),
+                Port = 0, // the system picks the port when the link binds it; these tests never dial it
                 RemoteMachineId = "100"
             });
 

@@ -116,25 +116,32 @@ namespace RetroIO.Protocols.X25.Transport
         /// <param name="address">The local address to listen on, for example 0.0.0.0.</param>
         /// <param name="port">The local TCP port.</param>
         /// <param name="client">The entry.</param>
+        /// <returns>
+        /// The TCP port the socket is listening on. With <paramref name="port"/> 0 the system picks a free port; such
+        /// an entry always gets a socket of its own, and this is the only way to learn its port.
+        /// </returns>
         /// <exception cref="SocketException">Thrown when the socket cannot be opened (for example the port is in use by another program).</exception>
-        public void Join(string address, int port, IXotListenerClient client)
+        public int Join(string address, int port, IXotListenerClient client)
         {
             if (client == null)
             {
                 throw new ArgumentNullException(nameof(client));
             }
 
-            string key = address + ":" + port;
             lock (_lock)
             {
-                if (!_listeners.TryGetValue(key, out SharedListener? listener))
+                SharedListener? listener = null;
+                if (port == 0 || !_listeners.TryGetValue(address + ":" + port, out listener))
                 {
                     listener = new SharedListener(_logger, IPAddress.Parse(address), port);
                     listener.Open();
-                    _listeners[key] = listener;
+
+                    // Kept under the port it got, so an entry that names that port later shares this socket.
+                    _listeners[address + ":" + listener.BoundPort] = listener;
                 }
 
                 listener.Add(client);
+                return listener.BoundPort;
             }
         }
 
@@ -259,13 +266,20 @@ namespace RetroIO.Protocols.X25.Transport
                 }
             }
 
+            /// <summary>
+            /// Gets the port the socket is listening on once <see cref="Open"/> has run; the one the system picked when
+            /// it was asked for port 0.
+            /// </summary>
+            public int BoundPort { get; private set; }
+
             public void Open()
             {
                 _tcp = new TcpListener(_address, _port);
                 _tcp.Start();
-                _logger.LogInformation("XOT listener opened on {Address}:{Port}", _address, _port);
+                BoundPort = ((IPEndPoint)_tcp.LocalEndpoint).Port;
+                _logger.LogInformation("XOT listener opened on {Address}:{Port}", _address, BoundPort);
                 TcpListener tcp = _tcp;
-                new Thread(() => AcceptLoop(tcp)) { IsBackground = true, Name = "XotListener:" + _port }.Start();
+                new Thread(() => AcceptLoop(tcp)) { IsBackground = true, Name = "XotListener:" + BoundPort }.Start();
             }
 
             public void Add(IXotListenerClient client)

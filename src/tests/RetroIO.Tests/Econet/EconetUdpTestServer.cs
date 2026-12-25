@@ -67,11 +67,10 @@ internal sealed class EconetUdpTestServer : IAsyncDisposable
         // default was 32666, the same in every test process, and the transport binds with ReuseAddress,
         // so a second RetroIO.Tests run at the same time (another build on the same machine) bound the
         // same port without an error and answered some of this run's requests. Two copies of the bulk
-        // save and login tests run at once failed 5 of 5 that way.
-        if (udpPort == 0)
-        {
-            udpPort = FreeUdpPort();
-        }
+        // save and login tests run at once failed 5 of 5 that way. Until 2026-12-25 the port was taken
+        // from FreeUdpPort and closed again before the transport bound it, so another process could take
+        // it in between; now 0 goes to the transport, the system picks the port when it binds, and the
+        // transport says which one.
 
         EconetActivityLog activityLog = new EconetActivityLog();
         MockFileSystemBackend fileSystem = new MockFileSystemBackend();
@@ -134,7 +133,7 @@ internal sealed class EconetUdpTestServer : IAsyncDisposable
         // The host's start can return before the transport has bound its port; a client that
         // sends first gets "port unreachable" back. Started means listening.
         await transport.Listening.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
-        return new EconetUdpTestServer(host, activityLog, identityProvider, udpPort, sessions);
+        return new EconetUdpTestServer(host, activityLog, identityProvider, transport.BoundPort, sessions);
     }
 
     /// <summary>

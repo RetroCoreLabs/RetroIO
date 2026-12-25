@@ -34,10 +34,16 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
     /// <remarks>
     /// <para><b>How the two nodes are joined</b></para>
     /// <para>
-    /// The client is the file source, set to wait for an HDLC line (the <c>tcp_server</c> mode) on a
-    /// free local port, as system 19999. The server is a RetroIO XMSG node, system 102, built by
-    /// <see cref="XmsgNodeBuilder"/> with a file server over a temporary folder, that dials that
-    /// port over the same TCP bridge and LAPB code a real HDLC line uses.
+    /// The client is the file source, set to dial an HDLC line (the <c>tcp_client</c> mode) on a
+    /// local port the test listens on, as system 19999. The server is a RetroIO XMSG node, system 102,
+    /// built by <see cref="XmsgNodeBuilder"/> with a file server over a temporary folder, that takes
+    /// that call over the same TCP bridge and LAPB code a real HDLC line uses.
+    /// </para>
+    /// <para>
+    /// Until 2026-12-25 the client waited (<c>tcp_server</c>) on a port taken as free beforehand and
+    /// closed again, and the served node dialled it. Under a full parallel test run another process
+    /// could take that port before the client bound it. The file source learns its listening port only
+    /// from its settings, so the test now holds the listening socket itself, on a port the system picked.
     /// </para>
     /// <para><b>What this shows and what it does not</b></para>
     /// <para>
@@ -203,7 +209,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             public IFileSource Source { get; private set; } = null!;
 
             /// <summary>
-            /// Starts the client waiting on a free port, then dials it from the served node.
+            /// Listens on a port the system picks, has the client dial it, and joins the served node to that call.
             /// </summary>
             /// <param name="servedRoot">
             /// The folder the file server serves, one folder per SINTRAN user.
@@ -235,9 +241,14 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
                 _parts.Add(clientState);
                 TempFolder serverState = new TempFolder();
                 _parts.Add(serverState);
-                int port = FreePort();
+                // The served node's end of the line: a port the system picks when it is bound, held from here on.
+                _stop = new CancellationTokenSource();
+                TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                Task<TcpClient> called = listener.AcceptTcpClientAsync(_stop.Token).AsTask();
 
-                // The client: the file source, waiting for the HDLC line on the free port.
+                // The client: the file source, dialling the HDLC line on that port.
                 CosmosFileSourceKind kind = new CosmosFileSourceKind
                 {
                     StateFolder = clientState.Path,
@@ -245,17 +256,25 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
                     {
                         [CosmosLinkSettings.SystemId] = ClientSystem.ToString(),
                         [CosmosLinkSettings.LinkId] = CosmosLinkSettings.LinkHdlc,
-                        [CosmosLinkSettings.HdlcModeId] = CosmosLinkSettings.HdlcTcpServer,
+                        [CosmosLinkSettings.HdlcModeId] = CosmosLinkSettings.HdlcTcpClient,
+                        [CosmosLinkSettings.HdlcHostId] = "127.0.0.1",
                         [CosmosLinkSettings.HdlcPortId] = port.ToString(),
                     },
                 };
                 kind.Log = line => log("[client] " + line);
                 Task<IFileSource> opening = kind.OpenAsync(new Dictionary<string, string>());
 
-                // The served node dials in. The client's listener opens on its own task, so the
-                // first tries may find nothing there yet; keep trying for a few seconds.
-                _stop = new CancellationTokenSource();
-                TcpBridgeTransport transport = await DialAsync(port, opening);
+                // The client dials in; the served node takes the call.
+                TcpBridgeTransport transport;
+                try
+                {
+                    transport = new TcpBridgeTransport(await AcceptAsync(called, opening));
+                }
+                finally
+                {
+                    listener.Stop();
+                }
+
                 _parts.Add(transport);
 
                 // The served node, built the way a RetroIO runner builds one: its own system row,
@@ -285,6 +304,21 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 
                 Source = await opening.WaitAsync(TimeSpan.FromSeconds(30));
                 _parts.Insert(0, Source);
+            }
+
+            /// <summary>
+            /// Waits for the client's call, or shows why the client failed first.
+            /// </summary>
+            private static async Task<TcpClient> AcceptAsync(Task<TcpClient> called, Task<IFileSource> opening)
+            {
+                Task first = await Task.WhenAny(called, opening).WaitAsync(TimeSpan.FromSeconds(30));
+                if (first == opening && opening.IsFaulted)
+                {
+                    // The client failed before it dialled; show why.
+                    await opening;
+                }
+
+                return await called.WaitAsync(TimeSpan.FromSeconds(30));
             }
 
             private async Task<TcpBridgeTransport> DialAsync(int port, Task<IFileSource> opening)

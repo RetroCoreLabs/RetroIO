@@ -85,6 +85,17 @@ namespace RetroIO.Protocols.X25.Tests
             return runtime;
         }
 
+        /// <summary>
+        /// Gives the port the runtime's XOT server got. It is given port 0 and the system picks a free port when it
+        /// binds it; a port taken as free beforehand could be taken by another test process before the bind.
+        /// </summary>
+        private static int ServerPort(ProtocolRuntime runtime)
+        {
+            int port = ((RetroIO.Protocols.X25.Transport.XotServerTransport)runtime.TransportInterfaces["XOT_Server"]).BoundPort;
+            Assert.That(port, Is.GreaterThan(0), "the XOT server is listening");
+            return port;
+        }
+
         private static X25Client OpenClient(int port, string name)
         {
             X25Client client = new X25Client { ServiceName = name };
@@ -109,8 +120,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void WaitMode_AcceptCall_ConnectsTheCaller()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: false);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
 
             List<X25CallRequest> offered = new List<X25CallRequest>();
@@ -139,8 +150,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void WaitMode_RejectCall_ClearsTheCallerWithTheGivenCause()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: false);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
 
             // A cause other than the router's own 0x0D, so the test can tell the program's refusal
@@ -168,8 +179,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void AutomaticMode_ConnectsWithoutAskingTheProgram()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: true);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: true);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
             int offered = 0;
             server.IncomingCall += (s, call) => offered++;
@@ -264,8 +275,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void WaitMode_NoRoute_IsRefusedWithNotObtainable_AndNotOfferedToTheProgram()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: false, withRoute: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: false, withRoute: false);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
             List<X25CallRequest> offered = CollectOffers(server);
 
@@ -282,8 +293,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void AutomaticMode_NoRoute_IsRefusedWithNotObtainable()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: true, withRoute: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: true, withRoute: false);
+            int port = ServerPort(runtime);
 
             using X25Client client = OpenClient(port, "noroute-auto");
             int cause = CallAndWaitForClear(client, ServiceAddress, out int diagnostic);
@@ -295,8 +306,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void WaitMode_NoAnswer_IsClearedWhenT11RunsOut()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: false);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
             List<X25CallRequest> offered = CollectOffers(server);
 
@@ -327,8 +338,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void AnswersForARefusedAnAnsweredOrAnUnknownCall_ReturnFalse()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: false);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
             List<X25CallRequest> offered = CollectOffers(server);
 
@@ -363,8 +374,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void TwoCallsAtOnce_OneRoutedOneNot_AreEachAnsweredOnTheirOwnConnection()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: false);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
             List<X25CallRequest> offered = CollectOffers(server);
 
@@ -403,8 +414,8 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void WaitMode_CallerClearsWhileTheProgramDecides_ALaterAcceptReturnsFalse()
         {
-            int port = FreePort();
-            using ProtocolRuntime runtime = StartRuntime(port, answerAutomatically: false);
+            using ProtocolRuntime runtime = StartRuntime(0, answerAutomatically: false);
+            int port = ServerPort(runtime);
             XotServerTransport server = (XotServerTransport)runtime.TransportInterfaces["XOT_Server"];
             List<X25CallRequest> offered = CollectOffers(server);
 

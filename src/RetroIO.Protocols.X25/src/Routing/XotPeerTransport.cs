@@ -524,6 +524,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// <inheritdoc />
         public string Name => _config.Name;
 
+        /// <summary>
+        /// Gets the TCP port the entry accepts on, or 0 before it has started and for an entry that only dials. With
+        /// <see cref="XotPeerConfig.ListenPort"/> 0 the system picks a free port and this says which one.
+        /// </summary>
+        public int BoundPort { get; private set; }
+
         /// <inheritdoc />
         public TransportType Type => TransportType.XOT_Peer;
 
@@ -595,7 +601,7 @@ namespace RetroIO.Protocols.X25.Transport
                         _registry = _privateRegistry;
                     }
 
-                    _registry.Join(_config.ListenAddress, _config.ListenPort, this);
+                    BoundPort = _registry.Join(_config.ListenAddress, _config.ListenPort, this);
                 }
 
                 _statistics.StartTime = DateTime.UtcNow;

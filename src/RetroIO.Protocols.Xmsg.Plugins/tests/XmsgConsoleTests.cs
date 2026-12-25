@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -17,6 +19,7 @@ using RetroIO.Protocols.Telnet;
 using RetroIO.Protocols.Xmsg.Fa;
 using RetroIO.Protocols.Xmsg.Hub;
 using RetroIO.Protocols.Xmsg.Plugins.Server;
+using RetroIO.Telemetry;
 
 using Xunit;
 
@@ -428,40 +431,70 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         [Fact]
         public async Task Node_WithoutALoginCheck_StartsNoConsole()
         {
-            await WithNodeAsync(null, async (int port) =>
+            await WithNodeAsync(null, async (XmsgNodeService service) =>
             {
-                // Give the node time to have started a console if it were going to.
-                await Task.Delay(1000);
-                using TcpClient tcp = new TcpClient();
-                await Assert.ThrowsAnyAsync<SocketException>(() => tcp.ConnectAsync(IPAddress.Loopback, port));
+                // The node decides about the console once, right after its program port opens, and logs why it did
+                // not start one. Wait for that line, then check no console port was ever reported.
+                await service.ProgramPortOpened.WaitAsync(Wait);
+                Stopwatch waited = Stopwatch.StartNew();
+                bool said = false;
+                while (!said)
+                {
+                    List<TelemetryLogRecord> log = new List<TelemetryLogRecord>();
+                    service.Telemetry.CollectLog(0, log);
+                    for (int i = 0; i < log.Count; i++)
+                    {
+                        said |= log[i].Message.Contains("the console is not started", StringComparison.Ordinal);
+                    }
+
+                    Assert.True(said || waited.Elapsed < Wait, "the node never said it left the console off");
+                    if (!said)
+                    {
+                        await Task.Delay(20);
+                    }
+                }
+
+                Assert.False(service.ConsolePortOpened.IsCompleted, "the node opened a console without a login check");
             });
         }
 
         private delegate Task PortScript(int port);
 
-        private static async Task WithNodeAsync(XmsgConsole.LoginCheck? login, PortScript script)
+        private delegate Task NodeScript(XmsgNodeService service);
+
+        private static Task WithNodeAsync(XmsgConsole.LoginCheck? login, PortScript script)
+        {
+            return WithNodeAsync(login, async (XmsgNodeService service) =>
+            {
+                // The console listens on a port the system picks when the node binds it (ConsoleAnyPort); a port
+                // taken as free beforehand could be taken by another test process before the bind.
+                int port = await service.ConsolePortOpened.WaitAsync(Wait);
+                await script(port);
+            });
+        }
+
+        private static async Task WithNodeAsync(XmsgConsole.LoginCheck? login, NodeScript script)
         {
             HubServer hub = new HubServer(IPAddress.Loopback, 0);
             hub.Start();
             string state = Path.Combine(Path.GetTempPath(), "xmsg-console-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(state);
-            int consolePort = FreePort();
             XmsgNodeService service = new XmsgNodeService(
                 new XmsgNodeServiceOptions
                 {
                     SystemNumber = 19998,
                     PeerSystemNumber = 102,
                     Ethernet = "tcp:127.0.0.1:" + hub.Port,
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = state,
-                    ConsolePort = consolePort,
+                    ConsoleAnyPort = true,
                     ConsoleLogin = login,
                 },
                 null);
             try
             {
                 await service.StartAsync(CancellationToken.None);
-                await script(consolePort);
+                await script(service);
             }
             finally
             {

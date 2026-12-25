@@ -476,6 +476,12 @@ namespace RetroIO.Link
 
         #region Server Mode
 
+        /// <summary>
+        /// Gets the TCP port a server-mode link is listening on, or 0 before it has started. With
+        /// <c>Port = 0</c> in the configuration the system picks a free port and this says which one.
+        /// </summary>
+        public int BoundPort => _listener?.LocalEndpoint is IPEndPoint ep ? ep.Port : 0;
+
         private void StartServer()
         {
             var endpoint = new IPEndPoint(IPAddress.Any, _config.Port);

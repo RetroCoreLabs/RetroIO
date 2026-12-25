@@ -34,9 +34,11 @@ public sealed class TnfsUdpClosedClientTests
     [Test]
     public async Task AClientThatClosesBeforeTheAnswer_GivesNoReceiveError_AndOthersAreAnswered()
     {
-        int port = FreeUdpPort();
         ErrorCountingLogger logger = new ErrorCountingLogger();
-        UdpTransport transport = new UdpTransport(port, logger);
+
+        // Port 0: the system picks the port when the transport binds it, and the transport says which. A port taken
+        // as free beforehand could be taken by another test process before the bind.
+        UdpTransport transport = new UdpTransport(0, logger);
         transport.OnMessageReceived += async message =>
         {
             // Answer a little later, so the first client has closed by then.
@@ -47,6 +49,7 @@ public sealed class TnfsUdpClosedClientTests
 
         using CancellationTokenSource stop = new CancellationTokenSource();
         Task run = transport.RunAsync(stop.Token);
+        int port = transport.BoundPort;
         try
         {
             IPEndPoint server = new IPEndPoint(IPAddress.Loopback, port);

@@ -87,22 +87,26 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 pin = XmsgTls.Sha256Thumbprint(loaded);
             }
 
-            int portA = FreePort();
-            int portB = FreePort();
             string security = tls ? " tls" : string.Empty;
             string dialSecurity = tls ? " tls:" + pin : string.Empty;
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(90));
 
             // A takes calls from B and from its own machine (all dial-in lines on one port share plain or TLS); B dials A
             // and takes a plain call from its own machine.
-            XmsgNodeService a = NewService(root, "a", NodeA, NodeB, portA,
+            // Both listeners get port 0: the system picks a free port when each node binds it, and the node says which.
+            // A port taken as free beforehand could be taken by another test process before the bind. B dials A, so B
+            // is made once A's port is known.
+            XmsgNodeService a = NewService(root, "a", NodeA, NodeB, 0,
                 "in " + NodeB + security + ", in " + StationOnA + security, StationOnB + ":" + NodeB, certificateFile);
-            XmsgNodeService b = NewService(root, "b", NodeB, NodeA, portB,
-                "out " + NodeA + " 127.0.0.1:" + portA + dialSecurity + ", in " + StationOnB, StationOnA + ":" + NodeA, certificateFile);
+            XmsgNodeService? b = null;
             try
             {
                 await a.StartAsync(CancellationToken.None);
+                int portA = await ListenerPortAsync(a);
+                b = NewService(root, "b", NodeB, NodeA, 0,
+                    "out " + NodeA + " 127.0.0.1:" + portA + dialSecurity + ", in " + StationOnB, StationOnA + ":" + NodeA, certificateFile);
                 await b.StartAsync(CancellationToken.None);
+                int portB = await ListenerPortAsync(b);
 
                 // THE POINT OF THE TEST: the line between the two nodes comes up on its own.
                 await WaitForLogAsync(a, "LAPB is up to " + NodeB);
@@ -129,7 +133,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
             finally
             {
-                await StopAsync(b, "b");
+                if (b != null)
+                {
+                    await StopAsync(b, "b");
+                }
+
                 await StopAsync(a, "a");
                 Directory.Delete(root, true);
             }
@@ -148,14 +156,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         {
             string root = Path.Combine(Path.GetTempPath(), "xmsg-node-to-node-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            int port = FreePort();
             using CancellationTokenSource stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             List<byte[]> heard = new List<byte[]>();
             TaskCompletionSource<bool> supervisoryHeard = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            XmsgNodeService a = NewService(root, "a", NodeA, StationOnA, port, "in " + StationOnA, string.Empty, null);
+            XmsgNodeService a = NewService(root, "a", NodeA, StationOnA, 0, "in " + StationOnA, string.Empty, null);
             try
             {
                 await a.StartAsync(CancellationToken.None);
+                int port = await ListenerPortAsync(a);
                 Task station = RunStationAsync(await ConnectWithRetryAsync(port, stop.Token), StationOnA, null, null,
                     delegate (string linkId, byte[] frame)
                     {
@@ -198,6 +206,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
         }
 
+        /// <summary>
+        /// Gives the port the node's HDLC listener got (the node is given port 0, so the system picks it at bind time).
+        /// </summary>
+        private static Task<int> ListenerPortAsync(XmsgNodeService service)
+        {
+            return service.HdlcListenerPortOpened.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
         private static XmsgNodeService NewService(string root, string name, ushort self, ushort peer, int listenPort, string links, string through, string? certificateFile)
         {
             return new XmsgNodeService(
@@ -210,7 +226,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     HdlcPort = listenPort,
                     HdlcIdleSeconds = 30,
                     ReachedThrough = through,
-                    PluginPort = FreePort(),
+                    PluginPort = 0,
                     StateDirectory = Path.Combine(root, name),
                     TlsCertificatePath = certificateFile,
                     TlsCertificatePassword = certificateFile != null ? CertificatePassword : null,

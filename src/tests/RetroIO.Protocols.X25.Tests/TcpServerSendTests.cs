@@ -36,9 +36,12 @@ namespace RetroIO.Protocols.X25.Tests
         {
             // Regression: SendByte returned true only when Socket.Send reported 0 bytes sent,
             // so a successful one-byte send (Send returns 1) came back as false.
-            int port = FreePort();
+            // Port 0: the system picks the port when the server binds it, and the server says which. A port taken as
+            // free beforehand could be taken by another test process before the bind.
             TCPServer server = new TCPServer(NullLogger.Instance);
-            Assert.That(server.StartServer("127.0.0.1", port), Is.True);
+            Assert.That(server.StartServer("127.0.0.1", 0), Is.True);
+            int port = server.BoundPort;
+            Assert.That(port, Is.GreaterThan(0), "the server is listening");
 
             using TcpClient client = new TcpClient();
             client.Connect(IPAddress.Loopback, port);
@@ -65,7 +68,7 @@ namespace RetroIO.Protocols.X25.Tests
         public void SendByte_WithNoClientConnected_ReturnsFalse()
         {
             TCPServer server = new TCPServer(NullLogger.Instance);
-            Assert.That(server.StartServer("127.0.0.1", FreePort()), Is.True);
+            Assert.That(server.StartServer("127.0.0.1", 0), Is.True);
 
             Assert.That(server.SendByte(0x42), Is.False);
         }

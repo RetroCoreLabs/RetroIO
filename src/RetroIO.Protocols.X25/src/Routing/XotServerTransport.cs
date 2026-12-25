@@ -71,6 +71,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// Gets the unique name of this transport interface, taken from the configuration.
         /// </summary>
         public string Name => _config.Name;
+
+        /// <summary>
+        /// Gets the TCP port the server is listening on, or 0 before it has started. With
+        /// <see cref="XotServerConfig.ListenPort"/> 0 the system picks a free port and this says which one.
+        /// </summary>
+        public int BoundPort { get; private set; }
         /// <summary>
         /// Gets the type of transport, always <see cref="TransportType.XOT_Server"/>.
         /// </summary>
@@ -233,7 +239,7 @@ namespace RetroIO.Protocols.X25.Transport
                 {
                     // Shared port: the registry keeps the one listening socket and hands this server
                     // every connection no peer entry claims (see XotListenerRegistry).
-                    _config.Listeners.Join(_config.ListenAddress, _config.ListenPort, this);
+                    BoundPort = _config.Listeners.Join(_config.ListenAddress, _config.ListenPort, this);
                 }
                 else
                 {
@@ -243,6 +249,7 @@ namespace RetroIO.Protocols.X25.Transport
 
                     // Start listening
                     _tcpListener.Start();
+                    BoundPort = ((IPEndPoint)_tcpListener.LocalEndpoint).Port;
 
                     // Start accepting connections in background
                     new Thread(() => AcceptConnectionsLoop(_cancellationTokenSource.Token)) { IsBackground = true }.Start();

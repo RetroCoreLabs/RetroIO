@@ -141,6 +141,12 @@ public sealed class UdpAunTransport : ITransport
     public Task Listening => _listening.Task;
 
     /// <summary>
+    /// Gets the UDP port the transport is bound to, once <see cref="Listening"/> is done; 0 before that. With port 0
+    /// given to the constructor the system picks a free port and this says which one.
+    /// </summary>
+    public int BoundPort { get; private set; }
+
+    /// <summary>
     /// Gets what the transport can do: many clients, no connection state, unreliable delivery, and the
     /// server acknowledges inbound data itself. A new object is made on every read.
     /// </summary>
@@ -183,6 +189,7 @@ public sealed class UdpAunTransport : ITransport
         }
 
         _socket = socket;
+        BoundPort = ((IPEndPoint)socket.LocalEndPoint!).Port;
         _listening.TrySetResult();
 
         _logger.LogInformation("Econet AUN UDP transport started");
