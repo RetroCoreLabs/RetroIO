@@ -116,8 +116,6 @@ CP/M machines (moved here from the RetroIO CP/M item, decided by Ronny 2026-11-2
 
 4. **Left over from the move into RetroIO (September 2026).** Listed in the migration record as "not
    this migration"; each checked still open on 2026-12-12. None is urgent.
-   - Two classes named `PartitionDetector`: `RetroIO.Storage.Core/src/PartitionDetector.cs` and
-     `RetroIO.Storage.Core/src/Partitions/PartitionDetector.cs`.
    - `RetroIO.Security` is referenced by no project in RetroIO, RetroServer, RetroCommander or
      RetroX25. Ronny, 2026-12-19: keep it.
    - Names: the namespace `RetroIO.Protocols.X25.Protocols` says "Protocols" twice; the package name
