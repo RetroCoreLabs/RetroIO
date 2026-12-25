@@ -47,13 +47,32 @@ public class X25SwitchControllerTests
         Assert.That(settings.RestartRequired, Is.False);
     }
 
+    /// <summary>
+    /// Switched on with no configuration file, the switch gets its own file in the data folder, a starter switch the
+    /// switch's own reader takes. This used to be refused, which made the switch impossible to switch on from RetroAdmin
+    /// (Ronny, 2026-12-25).
+    /// </summary>
     [Test]
-    public void SwitchingOnWithNoConfigurationFile_IsRefused()
+    public void SwitchingOnWithNoConfigurationFile_GivesTheSwitchItsOwnStarterFile()
     {
-        ActionResult<ApiResponse<X25SwitchSettingsDto>> result = new X25SwitchController(_data).PutSettings(
-            new X25SwitchSettingsDto { Enabled = true, ConfigFile = string.Empty, BindAddress = "127.0.0.1" });
+        X25SwitchSettingsDto saved = Data(new X25SwitchController(_data).PutSettings(
+            new X25SwitchSettingsDto { Enabled = true, ConfigFile = string.Empty, BindAddress = "127.0.0.1" }));
 
-        Assert.That(Error(result), Does.Contain("configuration file"));
+        Assert.That(saved.ConfigFile, Is.EqualTo(X25SwitchController.DefaultConfigFile));
+        string path = Path.Combine(_data, X25SwitchController.DefaultConfigFile);
+        Assert.That(File.Exists(path), Is.True);
+        Assert.That(RetroIO.Protocols.X25.Switch.SwitchConfigLoader.LoadFile(path).Ports, Is.Empty, "a switch with no ports yet");
+    }
+
+    [Test]
+    public void SwitchingOn_KeepsAFileThatIsThere()
+    {
+        string path = WriteSwitchFile(new[] { "# mine", "[switch]", "name = Mine" });
+
+        Data(new X25SwitchController(_data).PutSettings(
+            new X25SwitchSettingsDto { Enabled = true, ConfigFile = "switch.conf", BindAddress = "127.0.0.1" }));
+
+        Assert.That(File.ReadAllLines(path), Is.EqualTo(new[] { "# mine", "[switch]", "name = Mine" }));
     }
 
     [Test]

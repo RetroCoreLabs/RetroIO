@@ -31,7 +31,9 @@ public sealed class X25SwitchServerConfiguration
 
     /// <summary>
     /// Gets or sets the x25switch configuration file. A relative path is taken from the RetroFS data folder.
-    /// The default is empty: no switch to run, and the switch says so at start.
+    /// The default is empty: no switch to run, and the switch says so at start. When it is switched on through the
+    /// management API with no file set, the API sets x25switch.conf in the data folder and makes a starter switch there
+    /// if that file is missing (X25SwitchController, 2026-12-25).
     /// </summary>
     public string ConfigFile { get; set; } = string.Empty;
 

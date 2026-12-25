@@ -109,7 +109,12 @@ public class DialUpController : ControllerBase
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.DialUpConfigurationFileName, config);
         // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
-        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.DialUp, config.Enabled);
+        string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.DialUp, config.Enabled);
+        if (notStarted != null)
+        {
+            return BadRequest(ApiResponse<DialUpSettingsDto>.Fail(ProtocolServerSwitches.DidNotStart("The dial-up server", notStarted)));
+        }
+
         return Ok(ApiResponse<DialUpSettingsDto>.Ok(ToDto(config)));
     }
 

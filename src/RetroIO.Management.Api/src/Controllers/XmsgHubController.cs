@@ -340,7 +340,12 @@ public class XmsgHubController : ControllerBase
         PathHelper.EnsureDirectory(_retroFsPath);
         ProtocolConfigurationLoader.SaveXmsgHubConfiguration(_retroFsPath, config);
         // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
-        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.XmsgHub, config.Enabled);
+        string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.XmsgHub, config.Enabled);
+        if (notStarted != null)
+        {
+            return BadRequest(ApiResponse<XmsgHubSettingsDto>.Fail(ProtocolServerSwitches.DidNotStart("The XMSG hub", notStarted)));
+        }
+
         return Ok(ApiResponse<XmsgHubSettingsDto>.Ok(ToDto(config)));
     }
 

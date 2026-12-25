@@ -123,21 +123,59 @@ public sealed class ProtocolServerSwitches
     /// <param name="enabled">
     /// The Enabled value just saved.
     /// </param>
+    /// <returns>
+    /// Null when the server now runs or stops as saved (or this host does not run it); otherwise why the server could
+    /// not start, in plain words. The settings endpoint sends that back as its error.
+    /// </returns>
     /// <remarks>
     /// The settings endpoints are not async, so this waits for the start or stop. ASP.NET Core has no synchronisation
     /// context, so the wait cannot lock itself up; a start returns at once, and a stop waits for the server's sockets to
     /// close, which is what the caller wants to know before the answer goes back.
+    /// <para>
+    /// A start that fails used to escape from here as an exception, so the settings endpoint answered HTTP 500 with no
+    /// words and RetroAdmin showed the module as off with no reason (found 2026-12-25 with the X.25 switch and a
+    /// configuration file that did not exist). The switch has already kept and logged the reason
+    /// (<see cref="ProtocolServerSwitch.FailureReason"/>); it is returned here so the person who switched it on is told.
+    /// </para>
     /// </remarks>
-    public static void ApplySaved(HttpContext? context, string name, bool enabled)
+    public static string? ApplySaved(HttpContext? context, string name, bool enabled)
     {
         ProtocolServerSwitches? switches = context?.RequestServices?.GetService<ProtocolServerSwitches>();
         ProtocolServerSwitch? found = switches?.Find(name);
         if (found == null)
         {
-            return;
+            return null;
         }
 
-        found.ApplyAsync(enabled, CancellationToken.None).GetAwaiter().GetResult();
+        try
+        {
+            found.ApplyAsync(enabled, CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (enabled && ex is not OperationCanceledException)
+        {
+            // Only a start is turned into an answer; a stop that fails still escapes as before.
+            string reason = found.FailureReason;
+            return reason.Length > 0 ? reason : ex.Message;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Writes the error a settings endpoint sends back when the module was saved as on but did not start.
+    /// </summary>
+    /// <param name="module">
+    /// The module's name in words, such as "The X.25 switch".
+    /// </param>
+    /// <param name="reason">
+    /// Why it did not start, from <see cref="ApplySaved"/>.
+    /// </param>
+    /// <returns>
+    /// The message.
+    /// </returns>
+    public static string DidNotStart(string module, string reason)
+    {
+        return module + " is saved as on, but it did not start: " + reason;
     }
 
     private ProtocolServerSwitch? FindLocked(string name)

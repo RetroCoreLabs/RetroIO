@@ -33,8 +33,24 @@ namespace RetroIO.Management.Api.Controllers;
 [Route("api/v1/[controller]")]
 public class X25SwitchController : ControllerBase
 {
+    /// <summary>
+    /// The configuration file the switch is given when it is switched on with none set; taken from the data folder.
+    /// </summary>
+    public const string DefaultConfigFile = "x25switch.conf";
+
     // The same limit the switch's own reader uses (SwitchConfigLoader.LoadFile).
     private const int MaxIniSettings = 16384;
+
+    // The starter file: a switch with no ports yet. The keys are the switch's own defaults (SwitchConfigLoader), written
+    // out so the person sees where the console listens; ports, routes and users are added on the Settings page.
+    private static readonly string[] StarterFileLines =
+    {
+        "# X.25 switch configuration, made by RetroServer when the switch was first switched on.",
+        "# It has no ports yet: add ports, routes and users on the X.25 switch Settings page in RetroAdmin.",
+        "[switch]",
+        "name = RetroServer",
+        "mgmt_port = 9000",
+    };
 
     private readonly string _retroFsPath;
     private readonly IX25SwitchControl? _control;
@@ -91,11 +107,24 @@ public class X25SwitchController : ControllerBase
             return BadRequest(ApiResponse<X25SwitchSettingsDto>.Fail("'" + request.BindAddress + "' is not an IP address."));
         }
 
+        // Switched on with no configuration file: the switch gets its own file in the data folder, and a starter switch
+        // with no ports when that file is not there yet, so it starts at once like every other module. Before
+        // 2026-12-25 this was refused ("set one first"), but RetroAdmin shows the page where the file is set only
+        // while the switch is on, so from a fresh install the switch could never be switched on at all (Ronny,
+        // 2026-12-25). A file that is set but missing gets the same starter file.
         string file = (request.ConfigFile ?? string.Empty).Trim();
         if (request.Enabled && file.Length == 0)
         {
-            return BadRequest(ApiResponse<X25SwitchSettingsDto>.Fail(
-                "The switch cannot run without a configuration file: set one first."));
+            file = DefaultConfigFile;
+        }
+
+        if (request.Enabled)
+        {
+            string? notMade = MakeStarterFileIfMissing(Path.GetFullPath(file, _retroFsPath));
+            if (notMade != null)
+            {
+                return BadRequest(ApiResponse<X25SwitchSettingsDto>.Fail(notMade));
+            }
         }
 
         X25SwitchServerConfiguration config = new X25SwitchServerConfiguration
@@ -106,7 +135,12 @@ public class X25SwitchController : ControllerBase
         };
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.X25SwitchConfigurationFileName, config);
-        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.X25Switch, config.Enabled);
+        string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.X25Switch, config.Enabled);
+        if (notStarted != null)
+        {
+            return BadRequest(ApiResponse<X25SwitchSettingsDto>.Fail(ProtocolServerSwitches.DidNotStart("The X.25 switch", notStarted)));
+        }
+
         return Ok(ApiResponse<X25SwitchSettingsDto>.Ok(ToDto(config)));
     }
 
@@ -437,6 +471,41 @@ public class X25SwitchController : ControllerBase
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// Writes the starter configuration file when there is no file at the path yet; a file that is there is never
+    /// touched.
+    /// </summary>
+    /// <param name="path">
+    /// The full path of the switch's configuration file.
+    /// </param>
+    /// <returns>
+    /// Null when the file is there (already, or now); otherwise why it could not be written.
+    /// </returns>
+    private static string? MakeStarterFileIfMissing(string path)
+    {
+        if (System.IO.File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            string? folder = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+
+            System.IO.File.WriteAllLines(path, StarterFileLines);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            return "The switch has no configuration file at " + path + " and one cannot be made there: " + ex.Message;
+        }
+
+        return null;
     }
 
     private static List<string> ReadLines(string path)

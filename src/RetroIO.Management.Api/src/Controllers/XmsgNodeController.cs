@@ -339,7 +339,12 @@ public class XmsgNodeController : ControllerBase
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName, config);
         // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
-        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.XmsgNode, config.Enabled);
+        string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.XmsgNode, config.Enabled);
+        if (notStarted != null)
+        {
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail(ProtocolServerSwitches.DidNotStart("The XMSG node", notStarted)));
+        }
+
         return Ok(ApiResponse<XmsgNodeSettingsDto>.Ok(ToDto(config)));
     }
 

@@ -115,7 +115,12 @@ public class SettingsController : ControllerBase
 
             SaveTnfsSettings(settings);
             // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
-            ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.Tnfs, settings.Enabled);
+            string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.Tnfs, settings.Enabled);
+            if (notStarted != null)
+            {
+                return BadRequest(ApiResponse<TnfsSettingsDto>.Fail(ProtocolServerSwitches.DidNotStart("The TNFS server", notStarted)));
+            }
+
 
             return Ok(ApiResponse<TnfsSettingsDto>.Ok(settings, "TNFS settings updated successfully"));
         }
@@ -175,7 +180,12 @@ public class SettingsController : ControllerBase
 
             SaveEconetSettings(settings);
             // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
-            ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.Econet, settings.Enabled);
+            string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.Econet, settings.Enabled);
+            if (notStarted != null)
+            {
+                return BadRequest(ApiResponse<EconetSettingsDto>.Fail(ProtocolServerSwitches.DidNotStart("The Econet server", notStarted)));
+            }
+
             return Ok(ApiResponse<EconetSettingsDto>.Ok(settings, "Econet settings updated successfully"));
         }
         catch (Exception ex)

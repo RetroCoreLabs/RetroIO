@@ -211,7 +211,12 @@ public class DriveWireController : ControllerBase
 
         ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.DriveWireConfigurationFileName, config);
         // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
-        ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.DriveWire, config.Enabled);
+        string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.DriveWire, config.Enabled);
+        if (notStarted != null)
+        {
+            return BadRequest(ApiResponse<DriveWireSettingsDto>.Fail(ProtocolServerSwitches.DidNotStart("The DriveWire server", notStarted)));
+        }
+
         return Ok(ApiResponse<DriveWireSettingsDto>.Ok(ToDto(config)));
     }
 
