@@ -255,6 +255,30 @@ public class ProtocolSettingsControllerTests
     /// is kept while Ethernet is off.
     /// </summary>
     [Test]
+    public void XmsgNode_FreshInstall_HasItsOwnNumber_AndSwitchesOnWithNoPeerNumber()
+    {
+        // RetroServer BUGS B1 (2026-12-25): on a fresh install both numbers were 0 and the node could not be switched
+        // on. Ronny: the node needs its own number (a default will do); the machine it talks to is learned from its
+        // link.
+        XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
+        XmsgNodeSettingsDto settings = Data(controller.GetSettings());
+        Assert.That(settings.SystemNumber, Is.EqualTo(XmsgNodeServerConfiguration.DefaultSystemNumber), "a fresh install has the default own number");
+        Assert.That(settings.PeerSystemNumber, Is.EqualTo(0), "no peer number on a fresh install");
+
+        settings.Enabled = true;
+        ActionResult<ApiResponse<XmsgNodeSettingsDto>> result = controller.PutSettings(settings);
+        Assert.That(result.Result, Is.InstanceOf<OkObjectResult>(), "switching on with no peer number is taken");
+        XmsgNodeServerConfiguration loaded = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(_data, Empty());
+        Assert.That(loaded.Enabled, Is.True);
+        Assert.That(loaded.SystemNumber, Is.EqualTo(XmsgNodeServerConfiguration.DefaultSystemNumber));
+        Assert.That(loaded.PeerSystemNumber, Is.EqualTo(0));
+
+        // The own number is still needed: 0 is refused for a node that is switched on.
+        settings.SystemNumber = 0;
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>());
+    }
+
+    [Test]
     public void XmsgNode_LinkSwitches_RoundTrip_TwoOnAtOnce_AndASaveWithoutTheFieldsKeepsThem()
     {
         XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
@@ -462,6 +486,10 @@ public class ProtocolSettingsControllerTests
         XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.Enabled = true;
+
+        // Switched on with no own number (Ronny, 2026-12-25: only the node's own number is needed; a fresh install has
+        // a default, so it is set to 0 here on purpose).
+        settings.SystemNumber = 0;
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>());
 
         settings.SystemNumber = 19998;

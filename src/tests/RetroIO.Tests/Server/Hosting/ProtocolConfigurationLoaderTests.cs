@@ -237,7 +237,7 @@ public sealed class ProtocolConfigurationLoaderTests
     }
 
     [Test]
-    public void LoadXmsgNodeConfiguration_MissingFile_GivesTheNodeOff_WithNoNumbers_AndIsCreated()
+    public void LoadXmsgNodeConfiguration_MissingFile_GivesTheNodeOff_WithTheDefaultOwnNumber_AndIsCreated()
     {
         string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempPath);
@@ -251,7 +251,8 @@ public sealed class ProtocolConfigurationLoaderTests
             Console.SetOut(originalOut);
 
             Assert.That(result.Enabled, Is.False, "a new protocol starts switched off");
-            Assert.That(result.SystemNumber, Is.EqualTo(0), "no system number is made up");
+            // Ronny, 2026-12-25 (RetroServer BUGS B1): the node has an own number of its own on a fresh install; no peer number.
+            Assert.That(result.SystemNumber, Is.EqualTo(XmsgNodeServerConfiguration.DefaultSystemNumber));
             Assert.That(result.PeerSystemNumber, Is.EqualTo(0));
             Assert.That(result.Ethernet, Is.EqualTo("tcp:127.0.0.1:5010"), "RetroServer's own hub");
             Assert.That(result.ProgramBindAddress, Is.EqualTo("127.0.0.1"));

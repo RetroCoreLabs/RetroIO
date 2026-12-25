@@ -88,8 +88,9 @@ public class XmsgNodeController : ControllerBase
     }
 
     /// <summary>
-    /// Writes the node settings to xmsgnode-config.json. Enabled applies at once (the node is started or stopped); the
-    /// others apply after RetroServer restarts.
+    /// Writes the node settings to xmsgnode-config.json. Enabled applies at once (the node is started or stopped), and
+    /// FileServerEnabled too (a running node puts its file server on or takes it off within a second); the others apply
+    /// the next time the node starts (switch it off and on), since 2026-12-25 without a restart of RetroServer.
     /// </summary>
     /// <param name="request">
     /// The settings. <see cref="XmsgNodeSettingsDto.NewProgramToken"/> null keeps the stored token, empty removes it.
@@ -111,12 +112,14 @@ public class XmsgNodeController : ControllerBase
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("A system number is 0 to 65535."));
         }
 
-        if (request.Enabled && (request.SystemNumber == 0 || request.PeerSystemNumber == 0))
+        // Only the node's own number is needed (Ronny, 2026-12-25, RetroServer BUGS B1): a machine on an HDLC line says
+        // its own number in its link start, and one on the Ethernet hub is learned when it addresses the node.
+        if (request.Enabled && request.SystemNumber == 0)
         {
-            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The node needs its own system number and the peer's before it can be switched on."));
+            return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The node needs its own system number before it can be switched on."));
         }
 
-        if (request.Enabled && request.SystemNumber == request.PeerSystemNumber)
+        if (request.Enabled && request.PeerSystemNumber != 0 && request.SystemNumber == request.PeerSystemNumber)
         {
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("The node's system number and the peer's must differ."));
         }

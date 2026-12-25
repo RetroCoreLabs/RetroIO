@@ -61,7 +61,42 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         /// <summary>
         /// Gets the COSMOS file server (<c>*FA-SERVER</c>), or null when there is none.
         /// </summary>
-        public FaServer? FileServer { get; }
+        public FaServer? FileServer { get; private set; }
+
+        /// <summary>
+        /// Puts a COSMOS file server on the node in place of the one it has, or takes it off, while the node runs.
+        /// </summary>
+        /// <param name="fileServer">
+        /// The new file server, or null for none.
+        /// </param>
+        /// <remarks>
+        /// Call it on the node's own loop, the one thread that pumps <see cref="Host"/>. The old server's open
+        /// conversations end with it: a frame for one of its ports is no longer answered. The TAD server's "fa" command
+        /// reads the new server's counters, or says there is no file server.
+        /// </remarks>
+        public void SetFileServer(FaServer? fileServer)
+        {
+            if (ReferenceEquals(fileServer, FileServer))
+            {
+                return;
+            }
+
+            if (FileServer != null)
+            {
+                Host.ServerHost.Unregister(FileServer);
+            }
+
+            FileServer = fileServer;
+            if (fileServer != null)
+            {
+                Host.ServerHost.Register(fileServer);
+                TadServer.FileServerStatistics = fileServer.FormatStatisticsReport;
+            }
+            else
+            {
+                TadServer.FileServerStatistics = null;
+            }
+        }
 
         /// <summary>
         /// Gets the persisted outgoing datagram sequence.

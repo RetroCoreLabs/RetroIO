@@ -1182,7 +1182,7 @@ public sealed class ManagementApiClient : IDisposable
     /// on the first path that is up in the order Ethernet, HDLC over TCP, HDLC serial, stays on it until it goes down,
     /// takes frames from every path, and moves waiting frames to the next path that is up when the sending one goes
     /// down (RetroIO's own rule, not measured on a real ND machine). A node switched on with no link on is refused,
-    /// because it would not start. The node's own SystemNumber and the PeerSystemNumber are needed either way. The old
+    /// because it would not start. The node's own SystemNumber is needed either way; PeerSystemNumber is not (0 for none: the machines are learned from their links). The old
     /// fields Link and HdlcMode are gone; a client that still sends them changes no link. FrameLogEnabled switches the
     /// frame log on: every raw frame sent and received on every link is written to FrameLogPath (empty for
     /// xmsg-frames.log in the node's state folder), one line each with the time, link, direction and bytes in hex.

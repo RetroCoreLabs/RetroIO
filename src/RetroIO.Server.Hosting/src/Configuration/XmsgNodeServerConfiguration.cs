@@ -25,13 +25,36 @@ public sealed class XmsgNodeServerConfiguration
     public bool Enabled { get; set; }
 
     /// <summary>
-    /// Gets or sets RetroServer's own XMSG system number. Zero (the default) means not set, and the
-    /// node does not start. It must not be the number an <c>xmsgrunner</c> on this machine uses.
+    /// The node's own system number on a fresh install: 19998.
     /// </summary>
-    public int SystemNumber { get; set; }
+    /// <remarks>
+    /// <para>
+    /// Ronny, 2026-12-25: the node needs its own number, and a default will do (he suggested about 9999). 9999 itself
+    /// is refused by SINTRAN: <c>X-C:DEF-REMOTE,,D9999 9999</c> answered "Virtual system number not allowed" (noted in
+    /// RetroXmsg's topology-d19999.json; the message is in the SINTRAN K-version release notes, ND-60230-5, and COSMOS
+    /// gives network servers virtual numbers 9800 to 9803). The rule for which numbers are virtual is not known.
+    /// </para>
+    /// <para>
+    /// 19998 is the number RetroIO's guides already give this node (docfx xmsg, programs-guide), and it is not a number
+    /// any lab machine or another RetroIO program uses as its own: D100, D101, D102, D103 and D200 are 100 to 103 and
+    /// 200, the COSMOS file source, xmsg tools and RetroCommander use 19999, ENNS network servers 9800. NOT measured:
+    /// whether SINTRAN takes 19998 in DEF-REMOTE; 19999 is the only five-digit number seen taken.
+    /// </para>
+    /// </remarks>
+    public const int DefaultSystemNumber = 19998;
 
     /// <summary>
-    /// Gets or sets the system number of the one machine the node talks to. Zero means not set.
+    /// Gets or sets RetroServer's own XMSG system number. Zero means not set, and the node does not start. It must not
+    /// be the number an <c>xmsgrunner</c> or another RetroIO program on the same network uses. Default
+    /// <see cref="DefaultSystemNumber"/>; a file that names a number keeps it.
+    /// </summary>
+    public int SystemNumber { get; set; } = DefaultSystemNumber;
+
+    /// <summary>
+    /// Gets or sets the system number of a machine the node talks to, or zero (the default) for none. Not needed: a
+    /// machine on an HDLC line says its own number in its link start, and one on the Ethernet hub is learned when it
+    /// addresses the node. When set, the node makes that machine's links at start and opens its Ethernet connection
+    /// before it has spoken.
     /// </summary>
     public int PeerSystemNumber { get; set; }
 

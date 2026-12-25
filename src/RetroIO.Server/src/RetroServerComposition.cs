@@ -367,50 +367,53 @@ public static class RetroServerComposition
                 firstIndex = services.Count;
                 services.AddXmsgNode(o =>
                 {
+                    // Read again at every start of the node (AddXmsgNode calls this each time): settings saved in
+                    // RetroAdmin while RetroServer runs apply at the next switch-on, without a restart.
+                    XmsgNodeServerConfiguration saved = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration);
                     o.FilePacksSource = () => packSlot.Packs;
                     // A number outside 1..65535 is left at zero, which the node refuses with a log line.
-                    o.SystemNumber = nodeConfig.SystemNumber > 0 && nodeConfig.SystemNumber <= ushort.MaxValue
-                        ? (ushort)nodeConfig.SystemNumber : (ushort)0;
-                    o.PeerSystemNumber = nodeConfig.PeerSystemNumber > 0 && nodeConfig.PeerSystemNumber <= ushort.MaxValue
-                        ? (ushort)nodeConfig.PeerSystemNumber : (ushort)0;
-                    o.Ethernet = nodeConfig.Ethernet;
+                    o.SystemNumber = saved.SystemNumber > 0 && saved.SystemNumber <= ushort.MaxValue
+                        ? (ushort)saved.SystemNumber : (ushort)0;
+                    o.PeerSystemNumber = saved.PeerSystemNumber > 0 && saved.PeerSystemNumber <= ushort.MaxValue
+                        ? (ushort)saved.PeerSystemNumber : (ushort)0;
+                    o.Ethernet = saved.Ethernet;
                     // The three link switches, any number on: several paths to the one peer. The
                     // way over TCP is passed as written; the node refuses a value it does not know,
                     // with a log line, rather than picking one.
-                    o.EthernetEnabled = nodeConfig.EthernetEnabled == true;
-                    o.HdlcTcpEnabled = nodeConfig.HdlcTcpEnabled == true;
-                    o.HdlcTcpMode = nodeConfig.HdlcTcpMode;
-                    o.HdlcSerialEnabled = nodeConfig.HdlcSerialEnabled == true;
-                    o.HdlcHost = nodeConfig.HdlcHost;
-                    o.HdlcPort = nodeConfig.HdlcPort;
-                    o.HdlcMaxLines = nodeConfig.HdlcMaxLines;
-                    o.HdlcIdleSeconds = nodeConfig.HdlcIdleSeconds;
-                    o.HdlcAnnounceRestart = nodeConfig.HdlcAnnounceRestart;
-                    o.ReachedThrough = nodeConfig.ReachedThrough ?? string.Empty;
-                    o.RemoteNames = nodeConfig.RemoteNames ?? string.Empty;
-                    o.HdlcLinks = nodeConfig.HdlcLinks ?? string.Empty;
-                    o.HdlcBindAddress = nodeConfig.HdlcBindAddress;
-                    o.HdlcLoginUser = nodeConfig.HdlcLoginUser;
-                    o.HdlcLoginPassword = nodeConfig.HdlcLoginPassword;
-                    o.TlsCertificatePath = nodeConfig.TlsCertificatePath;
-                    o.TlsCertificatePassword = nodeConfig.TlsCertificatePassword;
-                    o.PluginTlsEnabled = nodeConfig.ProgramTlsEnabled;
-                    o.SerialPort = nodeConfig.SerialPort;
-                    o.SerialSpeed = nodeConfig.SerialSpeed;
+                    o.EthernetEnabled = saved.EthernetEnabled == true;
+                    o.HdlcTcpEnabled = saved.HdlcTcpEnabled == true;
+                    o.HdlcTcpMode = saved.HdlcTcpMode;
+                    o.HdlcSerialEnabled = saved.HdlcSerialEnabled == true;
+                    o.HdlcHost = saved.HdlcHost;
+                    o.HdlcPort = saved.HdlcPort;
+                    o.HdlcMaxLines = saved.HdlcMaxLines;
+                    o.HdlcIdleSeconds = saved.HdlcIdleSeconds;
+                    o.HdlcAnnounceRestart = saved.HdlcAnnounceRestart;
+                    o.ReachedThrough = saved.ReachedThrough ?? string.Empty;
+                    o.RemoteNames = saved.RemoteNames ?? string.Empty;
+                    o.HdlcLinks = saved.HdlcLinks ?? string.Empty;
+                    o.HdlcBindAddress = saved.HdlcBindAddress;
+                    o.HdlcLoginUser = saved.HdlcLoginUser;
+                    o.HdlcLoginPassword = saved.HdlcLoginPassword;
+                    o.TlsCertificatePath = saved.TlsCertificatePath;
+                    o.TlsCertificatePassword = saved.TlsCertificatePassword;
+                    o.PluginTlsEnabled = saved.ProgramTlsEnabled;
+                    o.SerialPort = saved.SerialPort;
+                    o.SerialSpeed = saved.SerialSpeed;
 
                     // The frame log: off unless asked for; a relative or empty path is in the state folder.
-                    o.FrameLogEnabled = nodeConfig.FrameLogEnabled;
-                    o.FrameLogPath = nodeConfig.FrameLogPath;
-                    o.FrameLogMaxBytes = nodeConfig.FrameLogMaxBytes;
-                    o.FrameLogFiles = nodeConfig.FrameLogFiles;
-                    o.PluginBindAddress = nodeConfig.ProgramBindAddress;
-                    o.PluginPort = nodeConfig.ProgramPort;
-                    o.ProgramToken = nodeConfig.ProgramToken;
+                    o.FrameLogEnabled = saved.FrameLogEnabled;
+                    o.FrameLogPath = saved.FrameLogPath;
+                    o.FrameLogMaxBytes = saved.FrameLogMaxBytes;
+                    o.FrameLogFiles = saved.FrameLogFiles;
+                    o.PluginBindAddress = saved.ProgramBindAddress;
+                    o.PluginPort = saved.ProgramPort;
+                    o.ProgramToken = saved.ProgramToken;
 
                     // The login console checks RetroServer's own users; with no user store it is not started.
-                    o.ConsolePort = nodeConfig.ConsolePort;
-                    o.ConsoleBindAddress = nodeConfig.ConsoleBindAddress;
-                    o.ConsoleMaxUsers = nodeConfig.ConsoleMaxUsers;
+                    o.ConsolePort = saved.ConsolePort;
+                    o.ConsoleBindAddress = saved.ConsoleBindAddress;
+                    o.ConsoleMaxUsers = saved.ConsoleMaxUsers;
                     RetroIO.Identity.IRetroIDP? consoleUsers = FindInstance<RetroIO.Identity.IRetroIDP>(services);
                     if (consoleUsers != null)
                     {
@@ -424,17 +427,17 @@ public static class RetroServerComposition
                     // A level name that is not one of RetroServer's own is reported and the default kept,
                     // never guessed at.
                     Microsoft.Extensions.Logging.LogLevel programLevel;
-                    if (Enum.TryParse(nodeConfig.ProgramLogMinimum, true, out programLevel)
+                    if (Enum.TryParse(saved.ProgramLogMinimum, true, out programLevel)
                         && Enum.IsDefined(programLevel))
                     {
                         o.ProgramLogMinimum = programLevel;
                     }
                     else
                     {
-                        Console.WriteLine($"XMSG node: ProgramLogMinimum '{nodeConfig.ProgramLogMinimum}' is not a log level "
+                        Console.WriteLine($"XMSG node: ProgramLogMinimum '{saved.ProgramLogMinimum}' is not a log level "
                             + "(Trace, Debug, Information, Warning, Error, Critical, None); Information is used.");
                     }
-                    o.Motd = nodeConfig.Motd;
+                    o.Motd = saved.Motd;
                     // The node's sequence and seed state lives under the data folder, never beside the exe.
                     o.StateDirectory = System.IO.Path.Combine(retroFsPath, "xmsg");
                 });

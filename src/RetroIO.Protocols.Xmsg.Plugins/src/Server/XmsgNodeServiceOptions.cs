@@ -24,14 +24,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public ushort SystemNumber { get; set; }
 
         /// <summary>
-        /// Gets or sets the system number of the one machine this node talks to. Required.
+        /// Gets or sets the system number of a machine this node talks to, or 0 for none (Ronny, 2026-12-25).
         /// </summary>
         /// <remarks>
         /// One peer only for now: the Ethernet link binds a single peer (RetroIO <c>EthernetLink</c>).
         /// Many peers on one node is Phase 2 of the RetroServer XMSG plan. Every link that is on
         /// reaches this one peer. On HDLC the line itself
         /// tells the peer's number when it comes up; a number other than this one is logged as a
-        /// warning, because the routes are built from this one.
+        /// warning, because the routes are built from this one. With 0 no machine is made at start: every machine,
+        /// on every link, gets its entry when its link says who it is (an HDLC line's SABM, UA or RR carries the
+        /// sender's number in its first two bytes), and on Ethernet nothing is sent to a machine before it has spoken.
         /// </remarks>
         public ushort PeerSystemNumber { get; set; }
 

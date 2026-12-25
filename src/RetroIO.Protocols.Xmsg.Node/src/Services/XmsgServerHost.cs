@@ -161,6 +161,33 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         }
 
         /// <summary>
+        /// Takes a registered server off the node, so its name and its ports are no longer answered here.
+        /// </summary>
+        /// <param name="server">
+        /// The server to take off.
+        /// </param>
+        /// <returns>
+        /// True when it was registered and is now taken off; false when it was not registered.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="server"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// Called on the node's own loop, as <see cref="Register"/> is: the list is read by every routed frame. Used when
+        /// the COSMOS file server is switched off while the node runs (2026-12-25). A letter to the name afterwards is
+        /// sent back XRUNN, as for any name nobody has here.
+        /// </remarks>
+        public bool Unregister(IXmsgServer server)
+        {
+            if (server == null)
+            {
+                throw new ArgumentNullException(nameof(server));
+            }
+
+            return _servers.Remove(server);
+        }
+
+        /// <summary>
         /// Routes an incoming datagram to the owning server and returns its reply frames. Returns an
         /// empty list when no server owns the datagram (for example an XSGSY list-route request, which
         /// the node answers itself).

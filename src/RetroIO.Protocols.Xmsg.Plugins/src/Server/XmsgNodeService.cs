@@ -91,8 +91,27 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </summary>
         private const int MaxEthernetMachines = 256;
 
+        /// <summary>
+        /// How often a running node asks whether the COSMOS file server is switched on (FollowFileServerSwitch). The
+        /// ask reads the settings file, so it is not done every 20 ms tick.
+        /// </summary>
+        private static readonly TimeSpan FileServerCheckEvery = TimeSpan.FromSeconds(1);
+
+        /// <summary>
+        /// Machines that have come up on the Ethernet hub since start (EthernetHubMachines.MachineAdded).
+        /// </summary>
+        private int _hubMachines;
+
         private readonly RetroIO.Security.Firewall.FirewallEngine? _firewall;
-        private readonly XmsgNodeServiceOptions _options;
+        /// <summary>
+        /// The node's settings, made again at each start when <see cref="_makeOptions"/> is set.
+        /// </summary>
+        private XmsgNodeServiceOptions _options;
+
+        /// <summary>
+        /// Makes the settings again at each start, or null when they were given once.
+        /// </summary>
+        private readonly Func<XmsgNodeServiceOptions>? _makeOptions;
 
         /// <summary>
         /// Machines that came up on an HDLC line, queued by the line's thread for the node's loop (AddNeighbours).
@@ -200,7 +219,37 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Thrown when <paramref name="options"/> is null.
         /// </exception>
         public XmsgNodeService(XmsgNodeServiceOptions options, ILoggerFactory? loggerFactory, RetroIO.Security.Firewall.FirewallEngine? firewall = null)
+            : this(options, null, loggerFactory, firewall)
         {
+        }
+
+        /// <summary>
+        /// Initialises the service with settings that are made again at every start.
+        /// </summary>
+        /// <param name="makeOptions">
+        /// Makes the node's settings; called once here and again each time the node starts.
+        /// </param>
+        /// <param name="loggerFactory">
+        /// Where log lines go, or null to discard them.
+        /// </param>
+        /// <param name="firewall">
+        /// RetroServer's firewall, or null for none.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="makeOptions"/> is null.
+        /// </exception>
+        /// <remarks>
+        /// RetroServer switches the node on and off while it runs (one service object, started again). Settings saved
+        /// while it was off apply at the next switch-on only when they are read again then.
+        /// </remarks>
+        public XmsgNodeService(Func<XmsgNodeServiceOptions> makeOptions, ILoggerFactory? loggerFactory, RetroIO.Security.Firewall.FirewallEngine? firewall = null)
+            : this((makeOptions ?? throw new ArgumentNullException(nameof(makeOptions)))(), makeOptions, loggerFactory, firewall)
+        {
+        }
+
+        private XmsgNodeService(XmsgNodeServiceOptions options, Func<XmsgNodeServiceOptions>? makeOptions, ILoggerFactory? loggerFactory, RetroIO.Security.Firewall.FirewallEngine? firewall)
+        {
+            _makeOptions = makeOptions;
             _firewall = firewall;
             _options = options ?? throw new ArgumentNullException(nameof(options));
             _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
@@ -275,9 +324,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <inheritdoc/>
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            if (_options.SystemNumber == 0 || _options.PeerSystemNumber == 0)
+            if (_makeOptions != null)
             {
-                Telemetry.Log(LogLevel.Error, "XMSG node: the system number and the peer's system number are both required; the node is not started.");
+                // The settings as saved now, not as they were when the host was built.
+                _options = _makeOptions() ?? throw new InvalidOperationException("The node's settings could not be made.");
+            }
+
+            // Only our own number is needed. The peer's is optional (Ronny, 2026-12-25): a machine on an HDLC line says
+            // its own number in its link start (SABM, UA and RR carry it in their first two bytes; measured in the
+            // D100-D102 recording of 2026-07-05), and a machine on the Ethernet hub is learned when it addresses us.
+            if (_options.SystemNumber == 0)
+            {
+                Telemetry.Log(LogLevel.Error, "XMSG node: the node's own system number is required; the node is not started.");
                 return;
             }
 
@@ -382,7 +440,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // SINTRAN header names (PeerLinkTable remarks); the configured peer's links are the first
             // entry, and every machine that calls the HDLC listener gets its own.
             using PeerLinkTable machines = new PeerLinkTable("node:" + self) { Log = Log, FrameLog = frameLog, LocalSystem = self };
-            MultiPathLink paths = machines.GetOrAddPeer(peer, PathsPerMachine);
+
+            // NO PEER NUMBER SET (0): no machine is made up front. Every machine gets its entry when its link says who it
+            // is: an HDLC line from its link start (RunCalledLineAsync), the Ethernet hub when the machine addresses us.
+            MultiPathLink? paths = peer != 0 ? machines.GetOrAddPeer(peer, PathsPerMachine) : null;
             for (int i = 0; i < reachedThrough.Count; i++)
             {
                 machines.SetRoute(reachedThrough[i].Key, reachedThrough[i].Value);
@@ -398,9 +459,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             XmsgTadGateway gateway = new XmsgTadGateway(self);
             // The routes are one list the node keeps reading (its name table holds it), refilled on the
             // node's own loop when a machine first comes up on a line (AddNeighbours).
-            List<ushort> neighbours = new List<ushort> { peer };
+            List<ushort> neighbours = new List<ushort>();
+            if (peer != 0)
+            {
+                neighbours.Add(peer);
+            }
+
             List<RoutingTableEntry> routes = BuildRoutes(self, neighbours, reachedThrough);
-            RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? fileServer = CreateFileServer();
+            RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? fileServer = CreateFileServer(out RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? servedPacks);
 
             // The paths in the order they are tried for sending: Ethernet, HDLC over TCP, HDLC on a
             // serial port. The order is our rule, not measured (MultiPathLink remarks).
@@ -411,7 +477,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 : new EthernetHubMachines(backend, self, machines, PathsPerMachine, MaxEthernetMachines, "Ethernet " + _options.Ethernet) { Log = Log };
             EthernetLink? ethernet = null;
             int ethernetPath = -1;
-            if (hub != null)
+            if (hub != null && paths != null)
             {
                 ethernet = hub.AddConfigured(peer);
                 EthernetLink carried = ethernet;
@@ -430,10 +496,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             {
                 string mode = _options.HdlcTcpMode.ToLowerInvariant();
                 tcpLine = new HdlcLine(mode, DescribeLine(mode));
-                tcpLine.Path = paths.AddPath("HDLC " + tcpLine.Where, XmsgLinkKind.HdlcTcp, true, null);
+                if (paths != null)
+                {
+                    tcpLine.Path = paths.AddPath("HDLC " + tcpLine.Where, XmsgLinkKind.HdlcTcp, true, null);
+                }
             }
 
-            if (hdlcListener)
+            if (hdlcListener && paths != null)
             {
                 // The configured peer's place for a line that calls the listener, kept in the sending order
                 // (Ethernet, HDLC over TCP, serial). A call from that peer takes this free path (ClaimPath);
@@ -445,7 +514,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             if (_options.HdlcSerialEnabled)
             {
                 serialLine = new HdlcLine(HdlcSerialWay, DescribeLine(HdlcSerialWay));
-                serialLine.Path = paths.AddPath("HDLC " + serialLine.Where, XmsgLinkKind.HdlcSerial, true, null);
+                if (paths != null)
+                {
+                    serialLine.Path = paths.AddPath("HDLC " + serialLine.Where, XmsgLinkKind.HdlcSerial, true, null);
+                }
             }
 
             XmsgHostedNode node = XmsgNodeBuilder.Build(machines, self, routes, new XmsgNodeOptions
@@ -520,7 +592,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     Interlocked.Exchange(ref connectionOpened, 1);
                 };
 
-                paths.Attach(ethernetPath, ethernet);
+                paths!.Attach(ethernetPath, ethernet);
                 hub!.Start();
                 if (!ethernet.Start())
                 {
@@ -529,7 +601,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                         new KeyValuePair<string, string>("ethernet", _options.Ethernet ?? string.Empty));
                     return;
                 }
+            }
+            else if (hub != null)
+            {
+                // No peer number: the hub connection only, and a link for each machine that addresses us (below).
+                // Nothing is sent to a machine until it has spoken first, because the node has no list of the
+                // machines on the segment yet (RetroIO PLAN, "Ethernet: the machines reachable on the segment").
+                hub.Start();
+            }
 
+            if (hub != null)
+            {
                 // Every other machine that addresses us gets its own link on the same hub. Its routes and
                 // its XMSG INIT are done on the node's loop, as for a machine on the HDLC listener.
                 hub.MachineAdded += delegate (ushort system, EthernetLink link)
@@ -539,6 +621,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                         Interlocked.Increment(ref _datagramsParked);
                         Log($"[link] {parkedOn.Name}: datagram of {byteCount} bytes held back, {queueDepth} waiting ({parkedOn.ParkedDetail})");
                     };
+                    Interlocked.Increment(ref _hubMachines);
                     _newMachines.Enqueue(system);
                 };
                 hub.ConnectionOpened += delegate (ushort system, EthernetLink link)
@@ -571,8 +654,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // The HDLC lines run on their own loops until the node stops; their own token, so they
             // stop only after the TAD users have been logged out over them.
             using CancellationTokenSource linesStop = new CancellationTokenSource();
-            Task tcpTask = tcpLine != null ? RunHdlcLineLoopAsync(tcpLine, paths, peer, linesStop.Token) : Task.CompletedTask;
-            Task serialTask = serialLine != null ? RunHdlcLineLoopAsync(serialLine, paths, peer, linesStop.Token) : Task.CompletedTask;
+            // With a peer number the line is a path of that peer (RunHdlcLineLoopAsync); without one the line learns its
+            // machine from the link start, as a line that calls the listener does (RunLearnedLineLoopAsync).
+            Task tcpTask = tcpLine == null ? Task.CompletedTask
+                : paths != null ? RunHdlcLineLoopAsync(tcpLine, paths, peer, linesStop.Token) : RunLearnedLineLoopAsync(tcpLine, machines, linesStop.Token);
+            Task serialTask = serialLine == null ? Task.CompletedTask
+                : paths != null ? RunHdlcLineLoopAsync(serialLine, paths, peer, linesStop.Token) : RunLearnedLineLoopAsync(serialLine, machines, linesStop.Token);
             Task listenerTask = hdlcListener ? RunHdlcListenerAsync(machines, linesStop.Token) : Task.CompletedTask;
 
             // One loop per dial-out line in the list, each dialling its machine again whenever its line closes.
@@ -585,7 +672,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // Shown by Routes() from here until the node stops.
             _machines = machines;
             Telemetry.Log(LogLevel.Information,
-                $"XMSG node {self} is up, peer {peer}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to {(_options.PluginTlsEnabled ? "https" : "http")}://{_options.PluginBindAddress}:{_programEndpoint!.IPEndPoint!.Port}.",
+                $"XMSG node {self} is up, {(peer != 0 ? "peer " + peer : "machines learned from their links")}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to {(_options.PluginTlsEnabled ? "https" : "http")}://{_options.PluginBindAddress}:{_programEndpoint!.IPEndPoint!.Port}.",
                 new KeyValuePair<string, string>("system", self.ToString()),
                 new KeyValuePair<string, string>("peer", peer.ToString()));
 
@@ -595,6 +682,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             // peer was held back (live test from D102, 2026-11-22: "NO ANSWER FROM REMOTE SYSTEM").
             // Checked every turn of the loop, so the HDLC lines are served meanwhile.
             bool reopened = ethernet == null;
+
+            // When the file server is next asked whether it is switched on (FollowFileServerSwitch).
+            DateTime nextFileServerCheck = DateTime.UtcNow + FileServerCheckEvery;
             try
             {
                 while (!stoppingToken.IsCancellationRequested)
@@ -632,16 +722,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                     }
 
                     AddNeighbours(node, self, neighbours, routes);
+                    FollowFileServerSwitch(node, ref servedPacks, ref nextFileServerCheck);
                     programs.Pump();
                     node.Host.Pump();
 
                     bool heard = (ethernet != null && ethernet.HasLearnedPeer)
                         || (tcpLine != null && tcpLine.Heard)
                         || (serialLine != null && serialLine.Heard)
-                        || Volatile.Read(ref _listenerLinesUp) > 0;
+                        || Volatile.Read(ref _listenerLinesUp) > 0
+                        || Volatile.Read(ref _hubMachines) > 0;
                     if (heard && !PeerHeard)
                     {
-                        Telemetry.Log(LogLevel.Information, $"XMSG node {self}: heard from {peer}; the link is up.",
+                        Telemetry.Log(LogLevel.Information, peer != 0 ? $"XMSG node {self}: heard from {peer}; the link is up." : $"XMSG node {self}: a machine has come up on a link.",
                             new KeyValuePair<string, string>("peer", peer.ToString()));
                     }
 
@@ -666,7 +758,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 // D100's XMSG holding half a session and killed it (2026-08-17). The goodbyes go
                 // on the path the node sends on; an HDLC line sends what is queued for it before
                 // its LAPB DISC (its Stopping handler).
-                if (XmsgNodeShutdown.LogOutTadSessions(node, Log) > 0 && ethernet != null
+                if (XmsgNodeShutdown.LogOutTadSessions(node, Log) > 0 && ethernet != null && paths != null
                     && string.Equals(paths.SendingPathName, "Ethernet " + _options.Ethernet, StringComparison.Ordinal))
                 {
                     await XmsgNodeShutdown.WaitForEthernetQueueAsync(ethernet, ShutdownGrace, Log);
@@ -815,6 +907,49 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 {
                     Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: the HDLC line {line.Where} closed; opening it again.",
                         new KeyValuePair<string, string>("peer", peer.ToString()));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs one of the node's own HDLC lines (over TCP dialled, or on a serial port) when no peer number is set:
+        /// opens it, learns the machine from its link start, and opens it again whenever it closes, until the node stops.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="machines">
+        /// The node's links to its machines.
+        /// </param>
+        /// <param name="stoppingToken">
+        /// Stops the line.
+        /// </param>
+        /// <returns>
+        /// A task that ends when the line has stopped.
+        /// </returns>
+        /// <remarks>
+        /// The machine is known by what it says, as for a line that calls the listener (RunCalledLineAsync): its SABM, UA
+        /// and RR carry its system number in their first two bytes. Measured on the wire in the D100-D102 recording
+        /// <c>2026-07-05-1629-tad-three-connect-sessions-with-d102-reboot-d100-d102.pcapng</c> (X25Emulator/pcap):
+        /// <c>01 3F 00 64</c> is D100's SABM, <c>01 3F 00 66</c> D102's, and their UA and RR carry the same numbers.
+        /// </remarks>
+        private async Task RunLearnedLineLoopAsync(HdlcLine line, PeerLinkTable machines, CancellationToken stoppingToken)
+        {
+            ushort self = _options.SystemNumber;
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                IByteDuplex? duplex = await OpenLineAsync(line.Mode, line.Where, stoppingToken);
+                if (duplex == null)
+                {
+                    break;
+                }
+
+                // RunCalledLineAsync disposes the line when it ends.
+                await RunCalledLineAsync(duplex, line.Where, 0, machines, stoppingToken, NothingToCount, true);
+                if (!stoppingToken.IsCancellationRequested)
+                {
+                    Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: the HDLC line {line.Where} closed; opening it again.",
+                        new KeyValuePair<string, string>("line", line.Where));
                 }
             }
         }
@@ -1211,6 +1346,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <param name="ended">
         /// Called once when the line has ended.
         /// </param>
+        /// <param name="ownLine">
+        /// True for the node's own single line over TCP or on a serial port when no peer number is set
+        /// (RunLearnedLineLoopAsync): the node starts LAPB, the list's dial-in rule does not apply, and the XMSG restart
+        /// announcement is sent when LAPB comes up if <see cref="XmsgNodeServiceOptions.HdlcAnnounceRestart"/> is on, as
+        /// on that line with a peer number (RunLineAsync).
+        /// </param>
         /// <returns>
         /// A task that ends when the line has ended.
         /// </returns>
@@ -1250,7 +1391,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             ushort dialledMachine,
             PeerLinkTable machines,
             CancellationToken stoppingToken,
-            Action ended)
+            Action ended,
+            bool ownLine = false)
         {
             await Task.Yield();
             ushort self = _options.SystemNumber;
@@ -1313,7 +1455,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                             }
 
                             List<ushort>? dialIn = _dialInMachines;
-                            if (dialledMachine == 0 && dialIn != null && !dialIn.Contains(named))
+                            if (dialledMachine == 0 && !ownLine && dialIn != null && !dialIn.Contains(named))
                             {
                                 Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: HDLC line {where} says it is machine {named}, which is not a dial-in line in the list; the line is closed.",
                                     new KeyValuePair<string, string>("peer", named.ToString()));
@@ -1349,6 +1491,12 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                             _newMachines.Enqueue(named);
                             Telemetry.Log(LogLevel.Information, $"XMSG node {self}: LAPB is up to {named} on {where}; the line is up.",
                                 new KeyValuePair<string, string>("peer", named.ToString()));
+                            if (ownLine && _options.HdlcAnnounceRestart)
+                            {
+                                // Queued for the node's loop, as RunLineAsync does; after _newMachines, so the
+                                // machine is on the routes when the announcement is built.
+                                _hdlcLinesUp.Enqueue(named);
+                            }
                         }
                         else if (DateTime.UtcNow >= giveUpAt)
                         {
@@ -1382,7 +1530,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 // both waited for ever. A SABM crossing the far end's own is handled by LapbLayer (measured on D100,
                 // 2026-11-09). The SABM that kills a SINTRAN machine's XMSG is a different one - bringing a dead link
                 // back after N2 - and LapbLayer never sends it.
-                if (dialledMachine != 0)
+                if (dialledMachine != 0 || ownLine)
                 {
                     adapter.Initiate();
                 }
@@ -2129,8 +2277,87 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
+        /// Follows the COSMOS file server's switch while the node runs: puts the file server on the node when
+        /// <see cref="XmsgNodeServiceOptions.FilePacksSource"/> starts giving packs, and takes it off when it gives none.
+        /// </summary>
+        /// <param name="node">
+        /// The running node.
+        /// </param>
+        /// <param name="servedPacks">
+        /// The packs the node's file server serves now, or null for none; updated.
+        /// </param>
+        /// <param name="nextCheck">
+        /// When to ask next; updated.
+        /// </param>
+        /// <remarks>
+        /// <para>
+        /// Found 2026-12-25 (RetroIO BUGS): the node asked for its packs only when it started, so a file server switched
+        /// on in RetroAdmin while the node ran was not answered until the node was switched off and on again, and one
+        /// switched off kept serving. Asked once a second, on the node's own loop, the one thread that touches the node.
+        /// </para>
+        /// <para>
+        /// Only a source that is asked each time can change; packs or a store given once (FilePacks, FileStore) are
+        /// kept as they are. Packs that are a different set from the ones served (the same object again means nothing
+        /// changed) get a new file server.
+        /// </para>
+        /// </remarks>
+        private void FollowFileServerSwitch(XmsgHostedNode node, ref RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? servedPacks, ref DateTime nextCheck)
+        {
+            Func<RetroIO.Protocols.Xmsg.Ndfs.FaPackSet?>? source = _options.FilePacksSource;
+            if (source == null)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if (now < nextCheck)
+            {
+                return;
+            }
+
+            nextCheck = now + FileServerCheckEvery;
+            RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? packs = source();
+            if (ReferenceEquals(packs, servedPacks))
+            {
+                return;
+            }
+
+            ushort self = _options.SystemNumber;
+            if (node.FileServer != null)
+            {
+                node.SetFileServer(null);
+                Telemetry.Log(LogLevel.Information, $"XMSG node {self}: the COSMOS file server is switched off; *FA-SERVER is no longer served.");
+            }
+
+            servedPacks = null;
+            if (packs == null)
+            {
+                return;
+            }
+
+            RetroIO.Protocols.Xmsg.Servers.Fa.FaServer server;
+            try
+            {
+                server = XmsgNodeBuilder.CreateFileServer(packs, 0, _options.StateDirectory!, Log);
+            }
+            catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+            {
+                // servedPacks stays null, so the next ask (a second later) tries again and says so again.
+                Telemetry.Log(LogLevel.Error, ex, "XMSG node: the file server's files could not be read; the file server is OFF.");
+                return;
+            }
+
+            node.SetFileServer(server);
+            servedPacks = packs;
+            Telemetry.Log(LogLevel.Information, $"XMSG node {self}: the COSMOS file server is switched on; *FA-SERVER is served.");
+        }
+
+        /// <summary>
         /// Makes the file server, when the host built a store for it.
         /// </summary>
+        /// <param name="packs">
+        /// The packs the server serves, or null when there is no file server.
+        /// </param>
         /// <returns>
         /// The file server, or null for none.
         /// </returns>
@@ -2138,9 +2365,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// A store that cannot be read is reported and the node runs without the file server rather
         /// than not at all.
         /// </remarks>
-        private RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? CreateFileServer()
+        private RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? CreateFileServer(out RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? packs)
         {
-            // Asked at every start, so a file server switched on while the host runs is served from the next start.
+            packs = null;
+
+            // Asked at start, and again while the node runs (FollowFileServerSwitch).
             RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? fromSource = null;
             if (_options.FilePacksSource != null)
             {
@@ -2158,9 +2387,11 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             try
             {
-                RetroIO.Protocols.Xmsg.Ndfs.FaPackSet packs = fromSource ?? _options.FilePacks
+                RetroIO.Protocols.Xmsg.Ndfs.FaPackSet served = fromSource ?? _options.FilePacks
                     ?? RetroIO.Protocols.Xmsg.Ndfs.FaPackSet.Single(_options.FileStore!);
-                return XmsgNodeBuilder.CreateFileServer(packs, 0, _options.StateDirectory!, Log);
+                RetroIO.Protocols.Xmsg.Servers.Fa.FaServer server = XmsgNodeBuilder.CreateFileServer(served, 0, _options.StateDirectory!, Log);
+                packs = served;
+                return server;
             }
             catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
             {
