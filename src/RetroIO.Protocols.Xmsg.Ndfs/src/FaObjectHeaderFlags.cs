@@ -46,7 +46,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </summary>
         /// <remarks>
         /// Named from the <c>RetroIO.Storage.Ndfs.Elements.ObjectEntry</c> model. It is set on no record in
-        /// the capture, so this name is UNVERIFIED here.
+        /// the capture. The meaning is confirmed by the SINTRAN III Monitor Calls manual (ND-860228),
+        /// appendix C, object entry bytes 0:1: "bit 14: set if currently opened for write".
         /// </remarks>
         OpenForWrite = 1 << 14,
 
@@ -54,8 +55,10 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// Reserved, wire bit <c>0x2000</c>.
         /// </summary>
         /// <remarks>
-        /// Set on exactly one captured record, <c>COSMOS-SPOOLING</c>. What distinguishes that file
-        /// is UNKNOWN.
+        /// Set on exactly one captured record, <c>COSMOS-SPOOLING</c>. The SINTRAN III Monitor Calls
+        /// manual (ND-860228), appendix C, says "bit 13: set if file is reserved", and the System
+        /// Supervisor manual (ND-30.003.007), appendix F.6, names the flag "Reserved peripheral file".
+        /// Whether <c>COSMOS-SPOOLING</c> is such a file has not been checked.
         /// </remarks>
         Reserved = 1 << 13,
 
@@ -67,7 +70,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// Over all 49 captured records this bit is set on the 40 that carry a real byte count and
         /// clear on the 9 whose max byte pointer is <c>0xFFFFFFFF</c>. No record mixes the two.
         /// <para><b>The ambiguity, stated plainly</b></para>
-        /// <c>ObjectEntry</c> calls this bit "file modified", and on this data the two readings cannot
+        /// <c>ObjectEntry</c> calls this bit "file modified", and so do the SINTRAN III Monitor Calls
+        /// manual (ND-860228, appendix C: "bit 12: set if the file is modified") and the System
+        /// Supervisor manual (ND-30.003.007, appendix F.6: "Modified since last backup"). On this data the two readings cannot
         /// be told apart: every file with a real length has also been written, and every peripheral
         /// file has neither. Both readings demand the same value for a file we serve, so the
         /// ambiguity costs nothing here. It would matter to anything that READ the bit for meaning.
