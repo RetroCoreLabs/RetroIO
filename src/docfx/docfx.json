@@ -10,6 +10,7 @@
         }
       ],
       "dest": "api",
+      "properties": { "TargetFramework": "net11.0" },
       "includePrivateMembers": false,
       "disableGitFeatures": false,
       "disableDefaultFilter": false,

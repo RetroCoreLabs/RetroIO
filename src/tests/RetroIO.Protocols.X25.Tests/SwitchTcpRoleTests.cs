@@ -91,8 +91,8 @@ namespace RetroIO.Protocols.X25.Tests
             using HdlcTcpSwitchPort dce = new HdlcTcpSwitchPort(dceConfig, dceLog);
             Assert.That(dce.Start(), Is.True, "DCE did not start: " + dceLog.All());
 
-            bool up = SpinWait.SpinUntil(() => dte.GetLinkSnapshot().LapbState == "DataTransfer"
-                && dce.GetLinkSnapshot().LapbState == "DataTransfer", 10000);
+            // LinkUp, not LapbState: the line is in DataTransfer before the port has taken the event that counts the link.
+            bool up = SpinWait.SpinUntil(() => dte.GetLinkSnapshot().LinkUp && dce.GetLinkSnapshot().LinkUp, 10000);
             Assert.That(up, Is.True, "the link did not come up. DTE log:\n" + dteLog.All() + "\nDCE log:\n" + dceLog.All());
             Assert.That(dte.GetLinkSnapshot().LinkUps, Is.EqualTo(1));
             Assert.That(dce.GetLinkSnapshot().LinkUps, Is.EqualTo(1));

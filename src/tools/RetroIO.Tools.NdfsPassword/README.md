@@ -237,7 +237,7 @@ Taken from `NdfsFileSystem.GetPasswordClearInstructions`, which builds the instr
 dotnet build -c Release -nodeReuse:false
 
 # Run
-.\bin\Release\net10.0\ndfs-password.exe list disk.img
+.\bin\Release\net11.0\ndfs-password.exe list disk.img
 ```
 
 Or from `src`:
