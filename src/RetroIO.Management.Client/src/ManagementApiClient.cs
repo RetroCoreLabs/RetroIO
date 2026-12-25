@@ -371,8 +371,32 @@ public sealed class ManagementApiClient : IDisposable
     /// <returns>
     /// The response envelope, or null on failure.
     /// </returns>
+    /// <remarks>
+    /// A refusal that carries the server's own envelope (a 404 "The COSMOS file server is not running ...") comes back as
+    /// that envelope, with Success false and the server's words, the same way POST and PUT read it. GetFromJsonAsync
+    /// threw on every status that was not a success, so the caller got null and showed a guess of its own (found
+    /// 2026-12-25 on RetroAdmin's "ND disk packs" page).
+    /// </remarks>
     private Task<ApiResponse<T>?> GetAsync<T>(string operation, string url) =>
-        SendAsync(operation, () => _httpClient.GetFromJsonAsync<ApiResponse<T>>(url));
+        SendAsync(operation, async () =>
+        {
+            HttpResponseMessage response = await _httpClient.GetAsync(url).ConfigureAwait(false);
+            ThrowIfRefused(response);
+
+            // A failure with no envelope (a route that does not exist, a crash page) is reported by its status, as
+            // GetFromJsonAsync did, and not as a body that is not JSON.
+            string? media = response.Content.Headers.ContentType?.MediaType;
+            bool envelope = media != null && media.IndexOf("json", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!response.IsSuccessStatusCode && !envelope)
+            {
+                throw new HttpRequestException(
+                    "Response status code does not indicate success: " + (int)response.StatusCode + " (" + response.ReasonPhrase + ").",
+                    null,
+                    response.StatusCode);
+            }
+
+            return await response.Content.ReadFromJsonAsync<ApiResponse<T>>().ConfigureAwait(false);
+        });
 
     /// <summary>
     /// POST a body and read back a JSON envelope.

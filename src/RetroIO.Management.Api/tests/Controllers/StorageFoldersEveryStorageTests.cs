@@ -260,7 +260,7 @@ public class StorageFoldersEveryStorageTests
         packs.Add(pack);
         List<CosmosPackOrigin> origins = new List<CosmosPackOrigin> { new CosmosPackOrigin(pack.Name, setting, owned) };
         using CosmosPackHost host = new CosmosPackHost(packs, origins, Path.Combine(_top, "fa-cache"), cache, null);
-        StorageFoldersController controller = new StorageFoldersController(null, null, null, _app, _data, null, host);
+        StorageFoldersController controller = new StorageFoldersController(null, null, null, _app, _data, null, CosmosPackHostSlot.Fixed(host));
 
         List<StorageFolderStorageDto> list = Data(controller.GetStorages());
         StorageFolderStorageDto? listed = null;

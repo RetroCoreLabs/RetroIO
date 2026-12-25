@@ -83,6 +83,8 @@ public class UserRenameController : ControllerBase
     /// </param>
     /// <param name="packs">
     /// The COSMOS file server's packs.
+    /// Asked for the packs as they are now each time a request makes the controller, so a file server switched on or off
+    /// while RetroServer runs is seen at once.
     /// </param>
     /// <param name="folder">
     /// Tests pass a temp folder for appsettings.json here; it wins over <paramref name="environment"/>.
@@ -98,12 +100,12 @@ public class UserRenameController : ControllerBase
         IFileSystemBackend? shared = null,
         StorageFolderRegistry? registry = null,
         ServedStorages? served = null,
-        CosmosPackHost? packs = null,
+        CosmosPackHostSlot? packs = null,
         string? folder = null,
         string? dataPath = null)
     {
         _idp = idp;
-        _packs = packs;
+        _packs = packs?.Current;
         _storages = new StorageFoldersController(environment, sharedSettings, shared, folder, dataPath, registry, packs);
         _rights = new RightsController(shared, sharedSettings, idp, dataPath, registry, served, packs);
     }

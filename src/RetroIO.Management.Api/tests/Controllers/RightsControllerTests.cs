@@ -673,7 +673,7 @@ public class RightsControllerTests
         packs.Add(pack);
         List<CosmosPackOrigin> origins = new List<CosmosPackOrigin> { new CosmosPackOrigin(pack.Name, setting, owned) };
         using CosmosPackHost host = new CosmosPackHost(packs, origins, Path.Combine(_top, "fa-cache"), cache, null);
-        RightsController controller = new RightsController(null, null, null, _data, null, null, host);
+        RightsController controller = new RightsController(null, null, null, _data, null, null, CosmosPackHostSlot.Fixed(host));
         controller.ControllerContext = Make(true).ControllerContext;
 
         // Before: the SINTRAN defaults, public R, and ALICE reads the file.

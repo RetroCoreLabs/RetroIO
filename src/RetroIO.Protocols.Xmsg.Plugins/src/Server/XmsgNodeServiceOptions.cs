@@ -315,5 +315,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// When set, it is used in place of <see cref="FileStore"/>; null uses <see cref="FileStore"/>.
         /// </summary>
         public RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? FilePacks { get; set; }
+
+        /// <summary>
+        /// Gets or sets where the node asks for its packs each time it starts, or null to use <see cref="FilePacks"/>.
+        /// </summary>
+        /// <remarks>
+        /// RetroServer sets it, so a file server switched on while RetroServer runs is served from the node's next
+        /// start (2026-12-25). A null answer means no file server for that run. When set, it is used in place of
+        /// <see cref="FilePacks"/> and <see cref="FileStore"/>.
+        /// </remarks>
+        public System.Func<RetroIO.Protocols.Xmsg.Ndfs.FaPackSet?>? FilePacksSource { get; set; }
     }
 }

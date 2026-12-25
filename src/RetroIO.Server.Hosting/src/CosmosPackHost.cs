@@ -216,6 +216,14 @@ public sealed class CosmosPackHost : IDisposable
     }
 
     /// <summary>
+    /// Gets the live pack list the file server serves.
+    /// </summary>
+    public FaPackSet Packs
+    {
+        get { return _packs; }
+    }
+
+    /// <summary>
     /// Gets the Norsk Data archive client, or null when the archive is not used.
     /// </summary>
     public NdArchiveClient? Archive

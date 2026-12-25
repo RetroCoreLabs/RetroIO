@@ -149,7 +149,7 @@ public class UserRenameControllerTests
         user.Metadata[EconetMetadataKeys.Lib] = ":RetroFS.$.Library.bobby";
         Guid bob = await _idp.CreateUserAsync(user);
 
-        UserRenameController controller = new UserRenameController(_idp, null, _settings, _shared, null, null, host, _data, _data);
+        UserRenameController controller = new UserRenameController(_idp, null, _settings, _shared, null, null, CosmosPackHostSlot.Fixed(host), _data, _data);
         ActionResult<ApiResponse<RenameUserResultDto>> answer = await controller.Rename(bob.ToString(), new RenameUserRequest { NewName = "robert" });
 
         Assert.That(answer.Result, Is.InstanceOf<OkObjectResult>());

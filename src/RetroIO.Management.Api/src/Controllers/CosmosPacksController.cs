@@ -43,14 +43,16 @@ public class CosmosPacksController : ControllerBase
     /// Creates the controller.
     /// </summary>
     /// <param name="host">
-    /// The live packs, or null when the file server is off.
+    /// The live packs; null, or no packs, when the file server is off.
+    /// Asked for the packs as they are now each time a request makes the controller, so a file server switched on or off
+    /// while RetroServer runs is seen at once.
     /// </param>
     /// <param name="dataPath">
     /// The data folder holding xmsgnode-config.json; null means the real one. Tests pass a temp folder.
     /// </param>
-    public CosmosPacksController(CosmosPackHost? host = null, string? dataPath = null)
+    public CosmosPacksController(CosmosPackHostSlot? host = null, string? dataPath = null)
     {
-        _host = host;
+        _host = host?.Current;
         _dataPath = dataPath ?? PathHelper.GetRetroFSPath();
     }
 

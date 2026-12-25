@@ -186,7 +186,7 @@ public class CosmosPacksControllerTests
         byte[] content = new byte[] { 1, 2, 3 };
         _fake.Add("img-1", "ND-COBOL", "cobol_disk", "COBOL-100", content);
         _fake.Add("img-2", "PASCAL", "pascal_disk", "", new byte[] { 4, 5 });
-        ArchiveController controller = new ArchiveController(_host, Data);
+        ArchiveController controller = new ArchiveController(CosmosPackHostSlot.Fixed(_host), Data);
 
         ActionResult<ApiResponse<List<ArchiveImageDto>>> result = controller.Search("cobol", CancellationToken.None).GetAwaiter().GetResult();
         List<ArchiveImageDto> found = ((ApiResponse<List<ArchiveImageDto>>)((OkObjectResult)result.Result!).Value!).Data!;
@@ -212,7 +212,7 @@ public class CosmosPacksControllerTests
         byte[] content = File.ReadAllBytes(Floppy!);
         string md5 = Md5(content);
         _fake.Add("img-1", "ARCHIVE-PACK", "floppy", "", content);
-        ArchiveController controller = new ArchiveController(_host, Data);
+        ArchiveController controller = new ArchiveController(CosmosPackHostSlot.Fixed(_host), Data);
         Assert.That(controller.Mount("00000000000000000000000000000000", null).Result, Is.InstanceOf<NotFoundObjectResult>());
 
         List<CosmosPackDto> list = Packs(controller.Mount(md5, new ArchiveMountRequest()));
@@ -237,7 +237,7 @@ public class CosmosPacksControllerTests
 
     private CosmosPacksController Controller()
     {
-        return new CosmosPacksController(_host, Data);
+        return new CosmosPacksController(CosmosPackHostSlot.Fixed(_host), Data);
     }
 
     private XmsgNodeServerConfiguration Saved()

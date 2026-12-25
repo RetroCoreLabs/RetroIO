@@ -83,6 +83,8 @@ public class RightsController : ControllerBase
     /// <param name="packs">
     /// The COSMOS file server's packs. A pack is named <c>cosmos-pack:</c> and its name, or by its bare
     /// name, and is used as the file server uses it, so a change is seen by the server at once.
+    /// Asked for the packs as they are now each time a request makes the controller, so a file server switched on or off
+    /// while RetroServer runs is seen at once.
     /// </param>
     public RightsController(
         IFileSystemBackend? shared = null,
@@ -91,10 +93,10 @@ public class RightsController : ControllerBase
         string? dataPath = null,
         StorageFolderRegistry? registry = null,
         ServedStorages? served = null,
-        CosmosPackHost? packs = null)
+        CosmosPackHostSlot? packs = null)
     {
         _served = served;
-        _packs = packs;
+        _packs = packs?.Current;
         _shared = shared;
         _sharedSettings = sharedSettings;
         _idp = idp;

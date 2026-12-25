@@ -74,6 +74,8 @@ public class StorageFoldersController : ControllerBase
     /// </param>
     /// <param name="packs">
     /// The packs the COSMOS file server serves, or null when it serves none.
+    /// Asked for the packs as they are now each time a request makes the controller, so a file server switched on or off
+    /// while RetroServer runs is seen at once.
     /// </param>
     public StorageFoldersController(
         IHostEnvironment? environment = null,
@@ -82,7 +84,7 @@ public class StorageFoldersController : ControllerBase
         string? folder = null,
         string? dataPath = null,
         StorageFolderRegistry? registry = null,
-        CosmosPackHost? packs = null)
+        CosmosPackHostSlot? packs = null)
     {
         string root = folder ?? environment?.ContentRootPath ?? AppContext.BaseDirectory;
         _filePath = Path.Combine(root, "appsettings.json");
@@ -90,7 +92,7 @@ public class StorageFoldersController : ControllerBase
         _live = live;
         _backend = backend;
         _registry = registry;
-        _packs = packs;
+        _packs = packs?.Current;
     }
 
     /// <summary>

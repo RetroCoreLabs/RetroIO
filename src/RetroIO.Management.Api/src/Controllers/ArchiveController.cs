@@ -34,14 +34,16 @@ public class ArchiveController : ControllerBase
     /// Creates the controller.
     /// </summary>
     /// <param name="host">
-    /// The live packs, which hold the archive client; null when the COSMOS file server is off.
+    /// The live packs, which hold the archive client; null, or no packs, when the COSMOS file server is off.
+    /// Asked for the packs as they are now each time a request makes the controller, so a file server switched on or off
+    /// while RetroServer runs is seen at once.
     /// </param>
     /// <param name="dataPath">
     /// The data folder holding xmsgnode-config.json; null means the real one. Tests pass a temp folder.
     /// </param>
-    public ArchiveController(CosmosPackHost? host = null, string? dataPath = null)
+    public ArchiveController(CosmosPackHostSlot? host = null, string? dataPath = null)
     {
-        _host = host;
+        _host = host?.Current;
         _dataPath = dataPath ?? PathHelper.GetRetroFSPath();
     }
 

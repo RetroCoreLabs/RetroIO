@@ -79,7 +79,7 @@ public class PackFilesControllerTests
             + "\"provenance\":{\"contributor\":\"paal\",\"dateImaged\":\"2023-10-20\"},"
             + "\"storage\":{\"git\":{\"imagePath\":\"images/" + md5 + "/cobol disk.img.gz\","
             + "\"diskPhotos\":[\"images/" + md5 + "/ND Keyboard & VKM.jpg\"],\"setPhotos\":[\"collections/nd-10152/DSC_0772.JPG\"]}}}");
-        ArchiveController controller = new ArchiveController(_host, Data);
+        ArchiveController controller = new ArchiveController(CosmosPackHostSlot.Fixed(_host), Data);
 
         ActionResult<ApiResponse<ArchiveRecordDto>> result = controller.GetRecord(md5, CancellationToken.None).GetAwaiter().GetResult();
         ArchiveRecordDto r = ((ApiResponse<ArchiveRecordDto>)((OkObjectResult)result.Result!).Value!).Data!;
@@ -153,7 +153,7 @@ public class PackFilesControllerTests
 
         Assert.That(files.Count, Is.GreaterThan(0), "the test image has files");
         CosmosPackFile wanted = files[0];
-        ArchiveController controller = new ArchiveController(_host, Data);
+        ArchiveController controller = new ArchiveController(CosmosPackHostSlot.Fixed(_host), Data);
 
         ActionResult<ApiResponse<FileContentDto>> result = controller.ReadFile(md5, wanted.User, wanted.Name, CancellationToken.None).GetAwaiter().GetResult();
         Assert.That(result.Result, Is.InstanceOf<OkObjectResult>(), () => Error(result));
@@ -181,7 +181,7 @@ public class PackFilesControllerTests
         byte[] small = new byte[] { (byte)'H', (byte)'I', 0, 255 };
         Write(store, "HELLO:SYMB", small);
         Write(store, "BIG:DATA", new byte[FileContentDto.MaxBytes + 1]);
-        CosmosPacksController controller = new CosmosPacksController(_host, Data);
+        CosmosPacksController controller = new CosmosPacksController(CosmosPackHostSlot.Fixed(_host), Data);
 
         ActionResult<ApiResponse<List<NdfsFileDto>>> listed = controller.ListFiles("pack-one");
         List<NdfsFileDto> list = ((ApiResponse<List<NdfsFileDto>>)((OkObjectResult)listed.Result!).Value!).Data!;

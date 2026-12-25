@@ -2140,14 +2140,25 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </remarks>
         private RetroIO.Protocols.Xmsg.Servers.Fa.FaServer? CreateFileServer()
         {
-            if (_options.FilePacks == null && _options.FileStore == null)
+            // Asked at every start, so a file server switched on while the host runs is served from the next start.
+            RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? fromSource = null;
+            if (_options.FilePacksSource != null)
+            {
+                fromSource = _options.FilePacksSource();
+                if (fromSource == null)
+                {
+                    return null;
+                }
+            }
+
+            if (fromSource == null && _options.FilePacks == null && _options.FileStore == null)
             {
                 return null;
             }
 
             try
             {
-                RetroIO.Protocols.Xmsg.Ndfs.FaPackSet packs = _options.FilePacks
+                RetroIO.Protocols.Xmsg.Ndfs.FaPackSet packs = fromSource ?? _options.FilePacks
                     ?? RetroIO.Protocols.Xmsg.Ndfs.FaPackSet.Single(_options.FileStore!);
                 return XmsgNodeBuilder.CreateFileServer(packs, 0, _options.StateDirectory!, Log);
             }

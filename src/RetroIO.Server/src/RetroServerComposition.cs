@@ -345,107 +345,29 @@ public static class RetroServerComposition
                 // TNFS, or a mounts.json volume - the same rules as the Econet discs). A setting that
                 // cannot be used is reported and the node starts WITHOUT the file server, never with a
                 // different folder than the one asked for.
-                RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? filePacks = null;
-                if (nodeConfig.FileServerEnabled)
-                {
-                    try
-                    {
-                        IReadOnlyList<RetroIO.Storage.Core.UnifiedMountEntry>? registry =
-                            string.IsNullOrEmpty(nodeConfig.FileServerMountRef)
-                                ? null
-                                : RetroIO.Storage.Core.UnifiedMountConfigStore.Load(null).Mounts;
-                        // A pack with security on asks the shared user store whether a user exists.
-                        RetroIO.Identity.IRetroIDP? idp = FindInstance<RetroIO.Identity.IRetroIDP>(services);
-                        Func<string, bool>? userExists = idp == null
-                            ? null
-                            : name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult() != null;
-                        // Packs taken from the Norsk Data archive by MD5 are downloaded into the image cache.
-                        // The client is always made, so the management tool can search the archive; it
-                        // reads nothing until it is asked.
-                        string faCache = Path.Combine(retroFsPath, "xmsg", "fa-cache");
-                        RetroIO.Server.Hosting.ImageCache imageCache = new RetroIO.Server.Hosting.ImageCache(
-                            XmsgFileServerStore.ImageCacheFolder(nodeConfig, faCache));
-                        RetroIO.Server.Hosting.NdArchiveClient archive = new RetroIO.Server.Hosting.NdArchiveClient(
-                            new System.Net.Http.HttpClient(), imageCache);
-
-                        List<RetroIO.Server.Hosting.CosmosPackOrigin> origins = new List<RetroIO.Server.Hosting.CosmosPackOrigin>();
-                        // A store made from a mounts.json volume has the rights check in front of it, reading
-                        // the volume's settings object that the management API saves into.
-                        RetroIO.Storage.Core.StorageFolderRegistry folderRegistry =
-                            RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredFolderRegistry(services);
-                        RetroIO.Storage.Core.IFileFriendDirectory? friends = idp == null
-                            ? null
-                            : new RetroIO.Server.Hosting.RetroIdpFileFriendDirectory(idp);
-                        // The single store made from a mounts.json volume is put in the served storages, so the
-                        // management API changes its rights through this opening and the running server sees them.
-                        filePacks = XmsgFileServerStore.BuildPacks(
-                            nodeConfig, faCache, registry, userExists, archive, origins, folderRegistry, friends,
-                            RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredServedStorages(services),
-                            layoutRoot == null ? null : FindInstance<RetroIO.Server.Core.FileSystem.FileSystemBackendSlot>(services),
-                            layoutRoot, out IDisposable? fileSource);
-                        if (filePacks != null && idp != null)
-                        {
-                            // A pack with security on checks the SINTRAN password word stored beside the hash.
-                            filePacks.PasswordWordOf = name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult()?.SintranPasswordWord;
-                            // ...and the file server right (Ronny 2026-12-08: secured packs only, off until granted).
-                            filePacks.MayUseFileServer = name =>
-                            {
-                                RetroIO.Identity.RetroUser? user = idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult();
-                                return user != null && RetroIO.Identity.RetroRights.Has(
-                                    user,
-                                    idp.GetUserGroupsAsync(user.UserId).AsTask().GetAwaiter().GetResult(),
-                                    RetroIO.Identity.RetroRight.XmsgFileServer);
-                            };
-                            // The rights check judges the logged-in user with its groups and administrator standing
-                            // from the shared user store, as the Econet server makes its caller.
-                            filePacks.CallerOf = name =>
-                            {
-                                RetroIO.Identity.RetroUser? user = idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult();
-                                if (user == null)
-                                {
-                                    return null;
-                                }
-
-                                string[] groups = new string[user.Groups.Count];
-                                for (int g = 0; g < groups.Length; g++)
-                                {
-                                    groups[g] = user.Groups[g].ToString("D");
-                                }
-
-                                return new RetroIO.Storage.Core.UserSecurityContext(user.UserId.ToString("D"), user.Username.Trim(), groups, user.IsAdmin);
-                            };
-                        }
-
-                        if (filePacks != null)
-                        {
-                            // The management tool changes the packs while the server runs.
-                            services.AddSingleton(filePacks);
-                            services.AddSingleton(archive);
-                            // Made by a factory so the container closes the packs added while the server runs.
-                            RetroIO.Server.Hosting.CosmosPackHost packHost = new RetroIO.Server.Hosting.CosmosPackHost(filePacks, origins, faCache, imageCache, archive, friends);
-                            services.AddSingleton(_ => packHost);
-                        }
-
-                        if (fileSource != null)
-                        {
-                            // DI owns the file source so it is disposed at shutdown. It is made by a
-                            // factory on purpose: the container disposes only what it creates, never an
-                            // instance handed to it ready-made.
-                            services.AddSingleton(_ => new OwnedFileSource(fileSource));
-                        }
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException || ex is NotSupportedException
-                        || ex is IOException || ex is UnauthorizedAccessException || ex is System.Net.Sockets.SocketException
-                        || ex is System.Net.Http.HttpRequestException || ex is InvalidDataException)
-                    {
-                        Console.WriteLine($"XMSG node: the file server is OFF - {ex.Message}");
-                    }
-                }
+                //
+                // The packs are made by a slot when first asked for while FileServerEnabled is on, not here: the file
+                // server can be switched on while RetroServer runs (2026-12-25, the "ND disk packs" page said it was
+                // off until a restart). The management API and the node ask the slot each time. What the make needs
+                // from the registrations is looked up here, once, while the registrations are still being added.
+                RetroIO.Identity.IRetroIDP? idp = FindInstance<RetroIO.Identity.IRetroIDP>(services);
+                RetroIO.Storage.Core.StorageFolderRegistry folderRegistry =
+                    RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredFolderRegistry(services);
+                RetroIO.Server.Hosting.ServedStorages servedStorages = RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredServedStorages(services);
+                RetroIO.Server.Core.FileSystem.FileSystemBackendSlot? backendSlot =
+                    layoutRoot == null ? null : FindInstance<RetroIO.Server.Core.FileSystem.FileSystemBackendSlot>(services);
+                RetroIO.Server.Hosting.CosmosPackHostSlot packSlot = new RetroIO.Server.Hosting.CosmosPackHostSlot(
+                    () => ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration).FileServerEnabled,
+                    (out IDisposable? extra) => BuildCosmosPacks(
+                        ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration),
+                        retroFsPath, idp, folderRegistry, servedStorages, backendSlot, layoutRoot, out extra));
+                // Made by a factory so the container closes the slot, and with it the packs, at shutdown.
+                services.AddSingleton(_ => packSlot);
 
                 firstIndex = services.Count;
                 services.AddXmsgNode(o =>
                 {
-                    o.FilePacks = filePacks;
+                    o.FilePacksSource = () => packSlot.Packs;
                     // A number outside 1..65535 is left at zero, which the node refuses with a log line.
                     o.SystemNumber = nodeConfig.SystemNumber > 0 && nodeConfig.SystemNumber <= ushort.MaxValue
                         ? (ushort)nodeConfig.SystemNumber : (ushort)0;
@@ -643,5 +565,139 @@ public static class RetroServerComposition
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Makes the COSMOS file server's packs and the host the management tool changes them through, from the XMSG node
+    /// settings as they are now. Called by <see cref="RetroIO.Server.Hosting.CosmosPackHostSlot"/> the first time the
+    /// packs are asked for while the file server is switched on.
+    /// </summary>
+    /// <param name="nodeConfig">
+    /// The XMSG node settings, read just now.
+    /// </param>
+    /// <param name="retroFsPath">
+    /// The data folder.
+    /// </param>
+    /// <param name="idp">
+    /// The shared user store, or null when there is none.
+    /// </param>
+    /// <param name="folderRegistry">
+    /// The settings objects of the storage folders, which the rights check reads.
+    /// </param>
+    /// <param name="servedStorages">
+    /// The storages being served, which a store made from a mounts.json volume is put in.
+    /// </param>
+    /// <param name="backendSlot">
+    /// The shared storage of the folder layout, or null when the layout is not used.
+    /// </param>
+    /// <param name="layoutRoot">
+    /// The root of the folder layout, or null when it is not used.
+    /// </param>
+    /// <param name="extra">
+    /// The file server's own file source, to close at shutdown, or null.
+    /// </param>
+    /// <returns>
+    /// The pack host, or null when the settings cannot be used; the reason is written to the console.
+    /// </returns>
+    /// <remarks>
+    /// A setting that cannot be used is reported and the file server stays off, never served from a different folder
+    /// than the one asked for.
+    /// </remarks>
+    private static RetroIO.Server.Hosting.CosmosPackHost? BuildCosmosPacks(
+        XmsgNodeServerConfiguration nodeConfig,
+        string retroFsPath,
+        RetroIO.Identity.IRetroIDP? idp,
+        RetroIO.Storage.Core.StorageFolderRegistry folderRegistry,
+        RetroIO.Server.Hosting.ServedStorages servedStorages,
+        RetroIO.Server.Core.FileSystem.FileSystemBackendSlot? backendSlot,
+        string? layoutRoot,
+        out IDisposable? extra)
+    {
+        extra = null;
+        if (!nodeConfig.FileServerEnabled)
+        {
+            return null;
+        }
+
+        try
+        {
+            IReadOnlyList<RetroIO.Storage.Core.UnifiedMountEntry>? registry =
+                string.IsNullOrEmpty(nodeConfig.FileServerMountRef)
+                    ? null
+                    : RetroIO.Storage.Core.UnifiedMountConfigStore.Load(null).Mounts;
+            // A pack with security on asks the shared user store whether a user exists.
+            Func<string, bool>? userExists = idp == null
+                ? null
+                : name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult() != null;
+            // Packs taken from the Norsk Data archive by MD5 are downloaded into the image cache.
+            // The client is always made, so the management tool can search the archive; it
+            // reads nothing until it is asked.
+            string faCache = Path.Combine(retroFsPath, "xmsg", "fa-cache");
+            RetroIO.Server.Hosting.ImageCache imageCache = new RetroIO.Server.Hosting.ImageCache(
+                XmsgFileServerStore.ImageCacheFolder(nodeConfig, faCache));
+            RetroIO.Server.Hosting.NdArchiveClient archive = new RetroIO.Server.Hosting.NdArchiveClient(
+                new System.Net.Http.HttpClient(), imageCache);
+
+            List<RetroIO.Server.Hosting.CosmosPackOrigin> origins = new List<RetroIO.Server.Hosting.CosmosPackOrigin>();
+            // A store made from a mounts.json volume has the rights check in front of it, reading
+            // the volume's settings object that the management API saves into.
+            RetroIO.Storage.Core.IFileFriendDirectory? friends = idp == null
+                ? null
+                : new RetroIO.Server.Hosting.RetroIdpFileFriendDirectory(idp);
+            // The single store made from a mounts.json volume is put in the served storages, so the
+            // management API changes its rights through this opening and the running server sees them.
+            RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? filePacks = XmsgFileServerStore.BuildPacks(
+                nodeConfig, faCache, registry, userExists, archive, origins, folderRegistry, friends,
+                servedStorages, backendSlot, layoutRoot, out IDisposable? fileSource);
+            // The file source is closed at shutdown, by the slot.
+            extra = fileSource;
+            if (filePacks == null)
+            {
+                return null;
+            }
+
+            if (idp != null)
+            {
+                // A pack with security on checks the SINTRAN password word stored beside the hash.
+                filePacks.PasswordWordOf = name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult()?.SintranPasswordWord;
+                // ...and the file server right (Ronny 2026-12-08: secured packs only, off until granted).
+                filePacks.MayUseFileServer = name =>
+                {
+                    RetroIO.Identity.RetroUser? user = idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult();
+                    return user != null && RetroIO.Identity.RetroRights.Has(
+                        user,
+                        idp.GetUserGroupsAsync(user.UserId).AsTask().GetAwaiter().GetResult(),
+                        RetroIO.Identity.RetroRight.XmsgFileServer);
+                };
+                // The rights check judges the logged-in user with its groups and administrator standing
+                // from the shared user store, as the Econet server makes its caller.
+                filePacks.CallerOf = name =>
+                {
+                    RetroIO.Identity.RetroUser? user = idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult();
+                    if (user == null)
+                    {
+                        return null;
+                    }
+
+                    string[] groups = new string[user.Groups.Count];
+                    for (int g = 0; g < groups.Length; g++)
+                    {
+                        groups[g] = user.Groups[g].ToString("D");
+                    }
+
+                    return new RetroIO.Storage.Core.UserSecurityContext(user.UserId.ToString("D"), user.Username.Trim(), groups, user.IsAdmin);
+                };
+            }
+
+            // The management tool changes the packs while the server runs, through this host.
+            return new RetroIO.Server.Hosting.CosmosPackHost(filePacks, origins, faCache, imageCache, archive, friends);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException || ex is NotSupportedException
+            || ex is IOException || ex is UnauthorizedAccessException || ex is System.Net.Sockets.SocketException
+            || ex is System.Net.Http.HttpRequestException || ex is InvalidDataException)
+        {
+            Console.WriteLine($"XMSG node: the file server is OFF - {ex.Message}");
+            return null;
+        }
     }
 }
