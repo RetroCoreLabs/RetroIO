@@ -76,13 +76,18 @@ namespace RetroIO.Link.Lines
 
         private readonly object _gate = new object();
         private readonly Queue<byte[]> _outbox = new Queue<byte[]>();
-        private readonly Queue<byte[]> _inbox = new Queue<byte[]>();
-        private readonly Queue<bool> _stateEvents = new Queue<bool>();
         private readonly LapbStatistics _statistics = new LapbStatistics();
         private readonly Queue<FrameNote> _frameEvents = new Queue<FrameNote>();
-        private readonly Queue<LapbStateChangedEventArgs> _lapbStateEvents = new Queue<LapbStateChangedEventArgs>();
+
+        // What the owner is told (packets, link up or down, LAPB state, link resets), in the order it happened.
+        // Until 2026-12-25 these were four queues and Flush took a link reset before any packet still waiting, so an
+        // I frame and a SABM in one read reached the owner as reset-then-packet (see NoteStateChange).
+        private readonly Queue<OwnerEvent> _ownerEvents = new Queue<OwnerEvent>();
+
+        // The packets and resets of the step now running (one Feed, one Tick, one send), in order. NoteStateChange
+        // moves them to _ownerEvents at the end of the step, placed against the step's link state change.
+        private readonly List<OwnerEvent> _stepEvents = new List<OwnerEvent>();
         private LapbState _lastMapped = LapbState.Disconnected;
-        private int _linkResetsToRaise;
         private bool _flushing;
         private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
         private bool _lastUp;
@@ -676,7 +681,7 @@ namespace RetroIO.Link.Lines
 
         private void OnLapbInformation(ReadOnlyMemory<byte> info)
         {
-            _inbox.Enqueue(info.ToArray());
+            _stepEvents.Add(OwnerEvent.ForPacket(info.ToArray()));
         }
 
         private void OnLapbLinkFailure(string reason)
@@ -687,7 +692,7 @@ namespace RetroIO.Link.Lines
         private void OnLapbLinkReset()
         {
             _logger.LogWarning("HdlcLapbLine[{Name}]: link reset (sequence numbers back to zero, frames in flight lost)", _name);
-            _linkResetsToRaise++;
+            _stepEvents.Add(OwnerEvent.ForReset());
         }
 
         private void CountFrame(byte control, bool received)
@@ -730,35 +735,79 @@ namespace RetroIO.Link.Lines
         /// Queues a link state event when <see cref="LapbLayer.IsUp"/> changed since the last look.
         /// Called with the lock held after every step that can change it.
         /// </summary>
+        /// <remarks>
+        /// Also moves the step's packets and resets to the owner's queue, in the order they happened. Where the link
+        /// state change of the step goes among them: a link that came UP is told first, so a packet is never
+        /// delivered for a link the packet layer has not been told is up (I frames are only taken in data transfer,
+        /// so every packet of the step came after the link was up); a link that went DOWN is told last, after the
+        /// packets that were received while it was still up.
+        /// </remarks>
         private void NoteStateChange()
         {
+            LapbStateChangedEventArgs? lapbState = null;
             LapbState mapped = MapState();
             if (mapped != _lastMapped)
             {
-                _lapbStateEvents.Enqueue(new LapbStateChangedEventArgs { OldState = _lastMapped, NewState = mapped });
+                lapbState = new LapbStateChangedEventArgs { OldState = _lastMapped, NewState = mapped };
                 _lastMapped = mapped;
             }
 
             bool up = _lapb.IsUp;
-            if (up != _lastUp)
-            {
-                _lastUp = up;
-                _stateEvents.Enqueue(up);
+            bool upChanged = up != _lastUp;
+            _lastUp = up;
 
+            if (upChanged && up)
+            {
+                QueueLinkState(lapbState, up);
+            }
+            else if (!upChanged && lapbState != null)
+            {
+                _ownerEvents.Enqueue(OwnerEvent.ForLapbState(lapbState));
+            }
+
+            for (int i = 0; i < _stepEvents.Count; i++)
+            {
                 // A reset counted in this same step is already said by the link going down or up: the
                 // owner starts its packet layer again on that, and raising the reset as well made it
                 // restart twice (2026-12-13, trunk test AOneSidedReset: FRMR_SENT seen as down, the
                 // peer's SABM as up, then the reset; the DCE ended in a restart with cause 01).
-                _linkResetsToRaise = 0;
+                if (upChanged && _stepEvents[i].Kind == OwnerEventKind.Reset)
+                {
+                    continue;
+                }
+
+                _ownerEvents.Enqueue(_stepEvents[i]);
             }
+
+            _stepEvents.Clear();
+
+            if (upChanged && !up)
+            {
+                QueueLinkState(lapbState, up);
+            }
+        }
+
+        /// <summary>
+        /// Queues the LAPB state change, when there is one, and then the link up or down. Called with the lock held.
+        /// </summary>
+        private void QueueLinkState(LapbStateChangedEventArgs? lapbState, bool up)
+        {
+            if (lapbState != null)
+            {
+                _ownerEvents.Enqueue(OwnerEvent.ForLapbState(lapbState));
+            }
+
+            _ownerEvents.Enqueue(OwnerEvent.ForLinkState(up));
         }
 
         // ------------------------------------------------------------------ outside the lock
 
         /// <summary>
-        /// Sends what the locked code queued: first the link state change (so a packet is never
-        /// delivered for a link the packet layer has not been told is up), then the packets, then
-        /// the frames. Runs with the lock free.
+        /// Sends what the locked code queued: the owner's events (link up or down, LAPB state, link
+        /// resets, packets) in the order they happened, the frame notes, then the frames for the wire.
+        /// A packet is never delivered for a link the packet layer has not been told is up, because
+        /// <see cref="NoteStateChange"/> queues a link that came up ahead of the packets of its step.
+        /// Runs with the lock free.
         /// </summary>
         /// <remarks>
         /// Only one thread flushes at a time, and a call made while a flush is running (from a
@@ -793,27 +842,34 @@ namespace RetroIO.Link.Lines
 
                     lock (_gate)
                     {
-                        if (_stateEvents.Count > 0)
+                        // The owner's events go strictly in the order they happened. A link change or a reset at
+                        // the front goes before the frame notes, as it always did; a packet at the front waits
+                        // until the frame notes queued so far are out, as it always did.
+                        bool ownerFirst = _ownerEvents.Count > 0
+                            && (_ownerEvents.Peek().Kind != OwnerEventKind.Packet || _frameEvents.Count == 0);
+                        if (ownerFirst)
                         {
-                            hasState = true;
-                            state = _stateEvents.Dequeue();
-                        }
-                        else if (_lapbStateEvents.Count > 0)
-                        {
-                            lapbState = _lapbStateEvents.Dequeue();
-                        }
-                        else if (_linkResetsToRaise > 0)
-                        {
-                            _linkResetsToRaise--;
-                            linkReset = true;
+                            OwnerEvent next = _ownerEvents.Dequeue();
+                            switch (next.Kind)
+                            {
+                                case OwnerEventKind.LinkState:
+                                    hasState = true;
+                                    state = next.Up;
+                                    break;
+                                case OwnerEventKind.LapbState:
+                                    lapbState = next.LapbState;
+                                    break;
+                                case OwnerEventKind.Reset:
+                                    linkReset = true;
+                                    break;
+                                default:
+                                    packet = next.Packet;
+                                    break;
+                            }
                         }
                         else if (_frameEvents.Count > 0)
                         {
                             frameNote = _frameEvents.Dequeue();
-                        }
-                        else if (_inbox.Count > 0)
-                        {
-                            packet = _inbox.Dequeue();
                         }
                         else if (_outbox.Count > 0)
                         {
@@ -914,6 +970,47 @@ namespace RetroIO.Link.Lines
         /// <summary>
         /// One frame waiting to be shown to the frame listeners.
         /// </summary>
+        /// <summary>
+        /// What kind of thing the owner is told.
+        /// </summary>
+        private enum OwnerEventKind
+        {
+            Packet,
+            LinkState,
+            LapbState,
+            Reset,
+        }
+
+        /// <summary>
+        /// One thing the owner is told: a packet, the link up or down, a LAPB state change, or a link reset.
+        /// </summary>
+        private readonly struct OwnerEvent
+        {
+            private OwnerEvent(OwnerEventKind kind, byte[]? packet, bool up, LapbStateChangedEventArgs? lapbState)
+            {
+                Kind = kind;
+                Packet = packet;
+                Up = up;
+                LapbState = lapbState;
+            }
+
+            public OwnerEventKind Kind { get; }
+
+            public byte[]? Packet { get; }
+
+            public bool Up { get; }
+
+            public LapbStateChangedEventArgs? LapbState { get; }
+
+            public static OwnerEvent ForPacket(byte[] packet) => new OwnerEvent(OwnerEventKind.Packet, packet, false, null);
+
+            public static OwnerEvent ForLinkState(bool up) => new OwnerEvent(OwnerEventKind.LinkState, null, up, null);
+
+            public static OwnerEvent ForLapbState(LapbStateChangedEventArgs lapbState) => new OwnerEvent(OwnerEventKind.LapbState, null, false, lapbState);
+
+            public static OwnerEvent ForReset() => new OwnerEvent(OwnerEventKind.Reset, null, false, null);
+        }
+
         private sealed class FrameNote
         {
             public FrameNote(byte[] body, bool received)

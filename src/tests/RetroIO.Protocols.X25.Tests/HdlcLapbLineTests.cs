@@ -254,6 +254,61 @@ namespace RetroIO.Protocols.X25.Tests
             line.Dispose();
         }
 
+        /// <summary>
+        /// An I frame and then a SABM that resets the link, in one read: the owner is given the packet first and the
+        /// reset after it, the order they came off the wire. The packet was received and acknowledged on the link
+        /// before the reset, so it belongs before it.
+        /// </summary>
+        /// <remarks>
+        /// Found 2026-12-25 in the X.25 trunk test ASabmOnAnUpLink, when 20 test runs went at once (frames read from
+        /// its fault proxy): the DCE sent a Restart Indication and then a SABM, both arrived in one read, and the line
+        /// raised the reset before the packet. The DTE's packet layer then began its restart for the reset and took
+        /// the OLD Restart Indication as the answer to it (a restart collision, X.25 4.1.2). It sent its next call
+        /// at once, confirmed the DCE's NEW Restart Indication, and the DCE, which had already finished its restart,
+        /// answered that confirmation with a restart cause 01 diagnostic 17 (Table C-2), which cleared the call.
+        /// </remarks>
+        /// <param name="oneRead">
+        /// True to give the line the I frame and the SABM in one read.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void APacketAndThenAReset_AreGivenToTheOwnerInThatOrder(bool oneRead)
+        {
+            HdlcLapbLine line = new HdlcLapbLine(NullLogger.Instance, "dte",
+                new HdlcLapbLineOptions(HdlcLapbLineRole.Dte, false) { EscapeControlOctets = false }, bytes => true);
+            List<string> seen = new List<string>();
+            line.PacketReceived += (s, p) => seen.Add("packet " + Convert.ToHexString(p));
+            line.LinkReset += (s, e) => seen.Add("reset");
+            line.LinkStateChanged += (s, up) => seen.Add(up ? "up" : "down");
+            line.Start();
+
+            // The DCE's SABM (command address A, 0x03): the line answers UA and the link is up.
+            byte[] sabm = Wire(new byte[] { 0x03, 0x3F });
+            line.Feed(sabm, sabm.Length);
+            Assert.That(line.IsUp, Is.True);
+            seen.Clear();
+
+            // I frame N(S)=0 N(R)=0 (control 0x00) carrying a Restart Indication, cause 07 (10 00 FB 07 00), then the
+            // DCE's SABM again: the same two frames, in the same order, as the failing trunk run.
+            byte[] info = Wire(new byte[] { 0x03, 0x00, 0x10, 0x00, 0xFB, 0x07, 0x00 });
+            if (oneRead)
+            {
+                byte[] both = new byte[info.Length + sabm.Length];
+                Array.Copy(info, both, info.Length);
+                Array.Copy(sabm, 0, both, info.Length, sabm.Length);
+                line.Feed(both, both.Length);
+            }
+            else
+            {
+                line.Feed(info, info.Length);
+                line.Feed(sabm, sabm.Length);
+            }
+
+            Assert.That(seen, Is.EqualTo(new List<string> { "packet 1000FB0700", "reset" }), string.Join(", ", seen));
+            Assert.That(line.IsUp, Is.True);
+            line.Dispose();
+        }
+
         // One frame between flags, its FCS added, 0x7E and 0x7D escaped.
         private static byte[] Wire(byte[] body)
         {

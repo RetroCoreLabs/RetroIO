@@ -461,8 +461,12 @@ namespace RetroIO.Protocols.X25.Tests
 
             for (int r = 0; r < Users; r++)
             {
+                // The message names the missing lines and keeps what the user got: the one failure seen so far
+                // (2026-12-25, under 20 test runs at once, see BUGS.md) said only "user 39 got 77 lines of 78".
+                int reader = r;
                 Assert.That(users[r].WaitForCount(" says: ", (Users - 1) * Lines, 20000), Is.True,
-                    "user " + r + " got " + Count(users[r].Text, " says: ") + " lines of " + ((Users - 1) * Lines));
+                    () => "user " + reader + " got " + Count(users[reader].Text, " says: ") + " lines of " + ((Users - 1) * Lines)
+                        + "; missing: " + MissingLines(users[reader].Text, reader, Users, Lines) + "\ntext:\n" + users[reader].Text);
             }
 
             for (int r = 0; r < Users; r++)
@@ -616,6 +620,32 @@ namespace RetroIO.Protocols.X25.Tests
             _disposables.Add(caller);
             Assert.That(caller.Call(), Is.True, () => "the call from " + calling + " to the chat was not connected: " + caller.ClearCause);
             return caller;
+        }
+
+        /// <summary>
+        /// The "uSS line N" lines of the other users that are not in <paramref name="text"/>, for a failure message.
+        /// </summary>
+        private static string MissingLines(string text, int reader, int users, int lines)
+        {
+            StringBuilder missing = new StringBuilder();
+            for (int s = 0; s < users; s++)
+            {
+                if (s == reader)
+                {
+                    continue;
+                }
+
+                for (int line = 0; line < lines; line++)
+                {
+                    string expected = "guest says: u" + s.ToString("D2") + " line " + line + "\r\n";
+                    if (text.IndexOf(expected, StringComparison.Ordinal) < 0)
+                    {
+                        missing.Append("u").Append(s.ToString("D2")).Append(" line ").Append(line).Append("; ");
+                    }
+                }
+            }
+
+            return missing.Length == 0 ? "none by name" : missing.ToString();
         }
 
         private static int Count(string text, string part)
