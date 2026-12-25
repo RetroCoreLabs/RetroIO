@@ -83,7 +83,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                         nodeSpeed = speed;
                         return cable.B;
                     },
-                    PluginPort = FreePort(),
+                    // Port 0: the system picks a free port when the node binds it. A port taken from
+                    // FreePort() was free only when it was asked for; under a full parallel run another
+                    // test process took it before the node bound it, the node stopped with "the port for
+                    // programs could not be opened" before it started its HDLC line, and the client's
+                    // SABMs were never answered (the TimeoutException at the open below, 2026-12-25).
+                    // This test never talks to the program port.
+                    PluginPort = 0,
                     StateDirectory = nodeState,
                     FileStore = new FaUserFolders(served),
                 },
