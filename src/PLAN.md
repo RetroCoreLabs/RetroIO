@@ -32,7 +32,8 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    links before). 2026-12-24: 40 rounds with breakpoints on every caller of the release had no early end;
    all releases came from operation 3 or routine 5744, 4741 never ran, the clean-up 21352 released nothing
    and keys on our port word (BUGS.md row). Next: keep the same breakpoints on for longer runs until an
-   early end is caught with its caller. Error 27 was not hit in those 70 rounds (160 since 2026-12-13).
+   early end is caught with its caller. 2026-12-25: 27 more rounds the same way, again no early end and the same two release callers. Error 27
+   was not hit in those 97 rounds (187 since 2026-12-13).
    A copy needs a few minutes after "START COSMOS" before *FA-SERVER is registered.
    New, 2026-12-14:
    - What starts the link kill is measured (BUGS.md row, 2026-12-13: the next connection's SABM or the
