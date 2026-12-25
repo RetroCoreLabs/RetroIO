@@ -24,6 +24,8 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    (2026-12-18, BUGS.md row); 60 runs here passed.
    The XMSG test `TwoDialInLinesAndOneDialOutLine_AllCarryAtOnce` hit its 30 s limit once in a
    full local run (2026-12-21, BUGS.md row); 5 runs alone passed. Read its exception text when it fails again.
+   2026-12-25: 50 more runs of each of the three, one after another, all passed (150 of 150), while a
+   D100 copy ran under breakpoints on the same PC.
 2. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
    the HDLC card's receive list and the last ZLKIL entry in the CPU trace ring. The early end of a
    COSMOS listing (status 002C) came back once on 2026-12-23 (round 11 of 30, on a port block last used six
