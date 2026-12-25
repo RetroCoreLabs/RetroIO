@@ -64,55 +64,49 @@ namespace RetroIO.Storage.Local.BSD.Partitions
             if (_diskLabel != null)
                 return _diskLabel;
 
-            try
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
+            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            int physicalSectorSize = _device.BlockSize;
+            System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Physical sector size: {physicalSectorSize}");
+
+            if (physicalSectorSize == 512)
             {
-                int physicalSectorSize = _device.BlockSize;
-                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Physical sector size: {physicalSectorSize}");
-
-                if (physicalSectorSize == 512)
-                {
-                    // Read sector 1 directly
-                    byte[] buffer = new byte[512];
-                    _device.ReadBlock(BlockAddress.FromLBA(1), buffer);
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Read sector 1 (512-byte mode)");
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] First 16 bytes: {BitConverter.ToString(buffer, 0, 16)}");
-                    _diskLabel = BsdDiskLabel.Parse(buffer);
-                }
-                else if (physicalSectorSize == 1024)
-                {
-                    // Label is in second half of block 0
-                    byte[] block = new byte[1024];
-                    _device.ReadBlock(BlockAddress.FromLBA(0), block);
-
-                    byte[] labelBytes = new byte[512];
-                    Array.Copy(block, 512, labelBytes, 0, 512);
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Read block 0 second half (1024-byte mode)");
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] First 16 bytes: {BitConverter.ToString(labelBytes, 0, 16)}");
-                    _diskLabel = BsdDiskLabel.Parse(labelBytes);
-                }
-                else
-                {
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Unsupported sector size: {physicalSectorSize}");
-                    return null;
-                }
-
-                if (_diskLabel != null && !_diskLabel.IsValid())
-                {
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Parsed label is invalid. Magic=0x{_diskLabel.Magic:X8}");
-                    _diskLabel = null;
-                }
-                else if (_diskLabel != null)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Valid label found! Magic=0x{_diskLabel.Magic:X8}, NumPartitions={_diskLabel.NumPartitions}");
-                }
-
-                return _diskLabel;
+                // Read sector 1 directly
+                byte[] buffer = new byte[512];
+                _device.ReadBlock(BlockAddress.FromLBA(1), buffer);
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Read sector 1 (512-byte mode)");
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] First 16 bytes: {BitConverter.ToString(buffer, 0, 16)}");
+                _diskLabel = BsdDiskLabel.Parse(buffer);
             }
-            catch (Exception ex)
+            else if (physicalSectorSize == 1024)
             {
-                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Exception: {ex.Message}");
+                // Label is in second half of block 0
+                byte[] block = new byte[1024];
+                _device.ReadBlock(BlockAddress.FromLBA(0), block);
+
+                byte[] labelBytes = new byte[512];
+                Array.Copy(block, 512, labelBytes, 0, 512);
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Read block 0 second half (1024-byte mode)");
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] First 16 bytes: {BitConverter.ToString(labelBytes, 0, 16)}");
+                _diskLabel = BsdDiskLabel.Parse(labelBytes);
+            }
+            else
+            {
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Unsupported sector size: {physicalSectorSize}");
                 return null;
             }
+
+            if (_diskLabel != null && !_diskLabel.IsValid())
+            {
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Parsed label is invalid. Magic=0x{_diskLabel.Magic:X8}");
+                _diskLabel = null;
+            }
+            else if (_diskLabel != null)
+            {
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Valid label found! Magic=0x{_diskLabel.Magic:X8}, NumPartitions={_diskLabel.NumPartitions}");
+            }
+
+            return _diskLabel;
         }
 
         /// <summary>
@@ -238,82 +232,82 @@ namespace RetroIO.Storage.Local.BSD.Partitions
         {
             var result = new List<PartitionMetadata>();
 
-            try
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
+            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Starting detection for: {imagePath}");
+
+            // Create block device descriptor
+            var fileInfo = new System.IO.FileInfo(imagePath);
+            if (!fileInfo.Exists)
             {
-                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Starting detection for: {imagePath}");
-
-                // Create block device descriptor
-                var fileInfo = new System.IO.FileInfo(imagePath);
-                if (!fileInfo.Exists)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] File does not exist");
-                    return result;
-                }
-
-                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] File size: {fileInfo.Length} bytes ({fileInfo.Length / 512} sectors)");
-
-                var descriptor = new BlockDeviceDescriptor
-                {
-                    Name = "BSD Partition Detection",
-                    BlockSize = 512,
-                    AddressMode = BlockAddressMode.LBA,
-                    TotalBlocks = (uint)(fileInfo.Length / 512)
-                };
-
-                // Create and mount block device
-                var device = new BlockDevices.GenericBlockDevice(descriptor);
-                using var stream = System.IO.File.OpenRead(imagePath);
-                device.Mount(stream, readOnly: true);
-
-                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Block device mounted successfully");
-
-                // Create partition manager and detect partitions
-                var partMgr = new BsdPartitionManager(device);
-                var diskLabel = partMgr.GetDiskLabel();
-
-                if (diskLabel == null)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] GetDiskLabel() returned null");
-                    return result;
-                }
-
-                if (!diskLabel.IsValid())
-                {
-                    System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Disk label is invalid. Magic=0x{diskLabel.Magic:X8}, expected=0x82564557");
-                    return result;
-                }
-
-                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Valid disk label found. Magic=0x{diskLabel.Magic:X8}, NumPartitions={diskLabel.NumPartitions}");
-
-
-                // Convert BSD partitions to unified PartitionMetadata
-                var bsdPartitions = partMgr.ListPartitions();
-                string normalizedPath = imagePath.Replace('\\', '/');
-
-                for (int i = 0; i < bsdPartitions.Count; i++)
-                {
-                    var (letter, part) = bsdPartitions[i];
-
-                    result.Add(new PartitionMetadata
-                    {
-                        Id = letter.ToString(),
-                        DisplayText = $"{letter} - {part.FileSystemTypeName} ({part.Size * 512.0 / (1024.0 * 1024.0):F1} MB)",
-                        OffsetSectors = part.Offset,
-                        SizeSectors = part.Size,
-                        FileSystemTypeCode = part.FsType,
-                        TableType = PartitionTableType.BsdDiskLabel,
-                        RecommendedUrn = $"bsd:///{normalizedPath}#{letter}",
-                        IsBootable = false // BSD partitions don't have bootable flag
-                    });
-                }
-
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] File does not exist");
                 return result;
             }
-            catch
+
+            System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] File size: {fileInfo.Length} bytes ({fileInfo.Length / 512} sectors)");
+
+            // The label is in sector 1, so a file shorter than two sectors holds none.
+            if (fileInfo.Length < 1024)
             {
-                // Detection failed - return empty list
                 return result;
             }
+
+            var descriptor = new BlockDeviceDescriptor
+            {
+                Name = "BSD Partition Detection",
+                BlockSize = 512,
+                AddressMode = BlockAddressMode.LBA,
+                TotalBlocks = (uint)(fileInfo.Length / 512)
+            };
+
+            // Create and mount block device
+            var device = new BlockDevices.GenericBlockDevice(descriptor);
+            using var stream = System.IO.File.OpenRead(imagePath);
+            device.Mount(stream, readOnly: true);
+
+            System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Block device mounted successfully");
+
+            // Create partition manager and detect partitions
+            var partMgr = new BsdPartitionManager(device);
+            var diskLabel = partMgr.GetDiskLabel();
+
+            if (diskLabel == null)
+            {
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] GetDiskLabel() returned null");
+                return result;
+            }
+
+            if (!diskLabel.IsValid())
+            {
+                System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Disk label is invalid. Magic=0x{diskLabel.Magic:X8}, expected=0x82564557");
+                return result;
+            }
+
+            System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.DetectFromFile] Valid disk label found. Magic=0x{diskLabel.Magic:X8}, NumPartitions={diskLabel.NumPartitions}");
+
+
+            // Convert BSD partitions to unified PartitionMetadata
+            var bsdPartitions = partMgr.ListPartitions();
+            string normalizedPath = imagePath.Replace('\\', '/');
+
+            for (int i = 0; i < bsdPartitions.Count; i++)
+            {
+                var (letter, part) = bsdPartitions[i];
+
+                result.Add(new PartitionMetadata
+                {
+                    Id = letter.ToString(),
+                    DisplayText = $"{letter} - {part.FileSystemTypeName} ({part.Size * 512.0 / (1024.0 * 1024.0):F1} MB)",
+                    OffsetSectors = part.Offset,
+                    SizeSectors = part.Size,
+                    FileSystemTypeCode = part.FsType,
+                    TableType = PartitionTableType.BsdDiskLabel,
+                    RecommendedUrn = $"bsd:///{normalizedPath}#{letter}",
+                    IsBootable = false // BSD partitions don't have bootable flag
+                });
+            }
+
+            return result;
         }
     }
 }

@@ -50,35 +50,29 @@ namespace RetroIO.Storage.Local.Sun.Partitions
             if (_diskLabel != null)
                 return _diskLabel;
 
-            try
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
+            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            // Sun disk label is at sector 0
+            byte[] buffer = new byte[512];
+            _device.ReadBlock(BlockAddress.FromLBA(0), buffer);
+
+            System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Read sector 0");
+            System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Magic at offset 508: 0x{BitConverter.ToUInt16(buffer, 508):X4}");
+
+            _diskLabel = SunDiskLabel.Parse(buffer);
+
+            if (_diskLabel != null && !_diskLabel.IsValid())
             {
-                // Sun disk label is at sector 0
-                byte[] buffer = new byte[512];
-                _device.ReadBlock(BlockAddress.FromLBA(0), buffer);
-
-                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Read sector 0");
-                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Magic at offset 508: 0x{BitConverter.ToUInt16(buffer, 508):X4}");
-
-                _diskLabel = SunDiskLabel.Parse(buffer);
-
-                if (_diskLabel != null && !_diskLabel.IsValid())
-                {
-                    System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Parsed label is invalid. Magic=0x{_diskLabel.Magic:X4}, expected=0x{SunDiskLabel.SUN_LABEL_MAGIC:X4}");
-                    _diskLabel = null;
-                }
-                else if (_diskLabel != null)
-                {
-                    System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Valid Sun label found! Magic=0x{_diskLabel.Magic:X4}");
-                    System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Geometry: {_diskLabel.GetGeometryString()}");
-                }
-
-                return _diskLabel;
+                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Parsed label is invalid. Magic=0x{_diskLabel.Magic:X4}, expected=0x{SunDiskLabel.SUN_LABEL_MAGIC:X4}");
+                _diskLabel = null;
             }
-            catch (Exception ex)
+            else if (_diskLabel != null)
             {
-                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Exception: {ex.Message}");
-                return null;
+                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Valid Sun label found! Magic=0x{_diskLabel.Magic:X4}");
+                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.GetDiskLabel] Geometry: {_diskLabel.GetGeometryString()}");
             }
+
+            return _diskLabel;
         }
 
         /// <summary>
@@ -194,6 +188,13 @@ namespace RetroIO.Storage.Local.Sun.Partitions
             var result = new List<PartitionMetadata>();
             long kept = image.Position;
 
+            // Too short to hold the label sector: no Sun label, not an error. A read that fails is
+            // passed on (no catch below; BUGS.md, partition finders hide read errors, 2026-12-24).
+            if (image.Length < 512)
+            {
+                return result;
+            }
+
             try
             {
                 var descriptor = new BlockDeviceDescriptor
@@ -251,11 +252,6 @@ namespace RetroIO.Storage.Local.Sun.Partitions
                     System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile]   {letter}: start={startSector}, size={part.NumSectors}, tag={part.GetDisplayName(letter)}");
                 }
 
-                return result;
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"[SunPartitionManager.DetectFromFile] Exception: {ex}");
                 return result;
             }
             finally

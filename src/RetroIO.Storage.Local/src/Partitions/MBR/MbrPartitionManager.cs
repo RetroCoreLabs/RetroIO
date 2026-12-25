@@ -42,25 +42,20 @@ namespace RetroIO.Storage.Local.MBR.Partitions
             if (_partitionTable != null)
                 return _partitionTable;
 
-            try
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
+            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            // Read MBR (sector 0)
+            byte[] mbrBytes = new byte[512];
+            _device.ReadBlock(BlockAddress.FromLBA(0), mbrBytes);
+
+            _partitionTable = MbrPartitionTable.Parse(mbrBytes);
+
+            if (!_partitionTable.IsValid())
             {
-                // Read MBR (sector 0)
-                byte[] mbrBytes = new byte[512];
-                _device.ReadBlock(BlockAddress.FromLBA(0), mbrBytes);
-
-                _partitionTable = MbrPartitionTable.Parse(mbrBytes);
-
-                if (!_partitionTable.IsValid())
-                {
-                    _partitionTable = null;
-                }
-
-                return _partitionTable;
+                _partitionTable = null;
             }
-            catch
-            {
-                return null;
-            }
+
+            return _partitionTable;
         }
 
         /// <summary>
@@ -134,61 +129,55 @@ namespace RetroIO.Storage.Local.MBR.Partitions
         {
             var result = new List<PartitionMetadata>();
 
-            try
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
+            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            // Check file exists and is at least 512 bytes
+            var fileInfo = new System.IO.FileInfo(imagePath);
+            if (!fileInfo.Exists || fileInfo.Length < 512)
+                return result;
+
+            // Read MBR directly from file (no need for block device for detection)
+            byte[] mbrBytes = new byte[512];
+            using (var stream = System.IO.File.OpenRead(imagePath))
             {
-                // Check file exists and is at least 512 bytes
-                var fileInfo = new System.IO.FileInfo(imagePath);
-                if (!fileInfo.Exists || fileInfo.Length < 512)
+                int bytesRead = stream.Read(mbrBytes, 0, 512);
+                if (bytesRead < 512)
                     return result;
+            }
 
-                // Read MBR directly from file (no need for block device for detection)
-                byte[] mbrBytes = new byte[512];
-                using (var stream = System.IO.File.OpenRead(imagePath))
+            // Parse MBR
+            var mbr = MbrPartitionTable.Parse(mbrBytes);
+
+            if (!mbr.IsValid())
+                return result;
+
+            // Convert MBR partitions to unified PartitionMetadata
+            string normalizedPath = imagePath.Replace('\\', '/');
+
+            for (int i = 0; i < 4; i++)
+            {
+                var partition = mbr.Partitions[i];
+
+                if (!partition.IsUnused)
                 {
-                    int bytesRead = stream.Read(mbrBytes, 0, 512);
-                    if (bytesRead < 512)
-                        return result;
-                }
+                    double sizeMB = (partition.NumSectors * 512.0) / (1024.0 * 1024.0);
+                    string bootableFlag = partition.IsBootable ? " [Bootable]" : "";
 
-                // Parse MBR
-                var mbr = MbrPartitionTable.Parse(mbrBytes);
-
-                if (!mbr.IsValid())
-                    return result;
-
-                // Convert MBR partitions to unified PartitionMetadata
-                string normalizedPath = imagePath.Replace('\\', '/');
-
-                for (int i = 0; i < 4; i++)
-                {
-                    var partition = mbr.Partitions[i];
-
-                    if (!partition.IsUnused)
+                    result.Add(new PartitionMetadata
                     {
-                        double sizeMB = (partition.NumSectors * 512.0) / (1024.0 * 1024.0);
-                        string bootableFlag = partition.IsBootable ? " [Bootable]" : "";
-
-                        result.Add(new PartitionMetadata
-                        {
-                            Id = i.ToString(),
-                            DisplayText = $"{i} - {partition.TypeName} ({sizeMB:F1} MB){bootableFlag}",
-                            OffsetSectors = partition.LbaStart,
-                            SizeSectors = partition.NumSectors,
-                            FileSystemTypeCode = partition.PartitionType,
-                            TableType = PartitionTableType.Mbr,
-                            RecommendedUrn = $"img:///{normalizedPath}#{i}",
-                            IsBootable = partition.IsBootable
-                        });
-                    }
+                        Id = i.ToString(),
+                        DisplayText = $"{i} - {partition.TypeName} ({sizeMB:F1} MB){bootableFlag}",
+                        OffsetSectors = partition.LbaStart,
+                        SizeSectors = partition.NumSectors,
+                        FileSystemTypeCode = partition.PartitionType,
+                        TableType = PartitionTableType.Mbr,
+                        RecommendedUrn = $"img:///{normalizedPath}#{i}",
+                        IsBootable = partition.IsBootable
+                    });
                 }
+            }
 
-                return result;
-            }
-            catch
-            {
-                // Detection failed - return empty list
-                return result;
-            }
+            return result;
         }
     }
 }
