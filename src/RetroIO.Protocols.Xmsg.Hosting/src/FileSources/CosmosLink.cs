@@ -355,6 +355,34 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
 
         internal XmsgNodeHost Host => _host ?? throw new InvalidOperationException("The link is not open.");
 
+        /// <summary>
+        /// Marks one more port as ours, so the node hands the answers to it to the running job.
+        /// </summary>
+        /// <remarks>
+        /// The link adds the running job's own <see cref="ICosmosJob.Port"/> by itself. This is for a
+        /// job that holds more than one conversation at a time, which only the live measurement of a
+        /// full file server does (<c>CosmosFileSourceLiveTests</c>). Call it on the link's thread,
+        /// from the job's <see cref="ICosmosJob.Tick"/>.
+        /// </remarks>
+        /// <param name="port">
+        /// The port; zero is ignored.
+        /// </param>
+        internal void OwnClientPort(ushort port)
+        {
+            _clientPorts.Add(port);
+        }
+
+        /// <summary>
+        /// Gives back a port marked with <see cref="OwnClientPort"/>.
+        /// </summary>
+        /// <param name="port">
+        /// The port.
+        /// </param>
+        internal void ReleaseClientPort(ushort port)
+        {
+            _clientPorts.Remove(port);
+        }
+
         internal void Write(string line)
         {
             lock (_log)

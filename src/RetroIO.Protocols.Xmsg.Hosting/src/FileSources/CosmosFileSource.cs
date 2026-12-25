@@ -495,7 +495,27 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
             return (node, machine, file);
         }
 
-        private async Task<ushort> NodeOfAsync(string machine, string p, CancellationToken cancellationToken)
+        /// <summary>
+        /// Gets the link this source runs its jobs on, for a live measurement that runs a job of its own.
+        /// </summary>
+        internal CosmosLink Link => _link;
+
+        /// <summary>
+        /// Finds a machine's system number in the name table, walking it the first time.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine name, such as <c>D100</c>.
+        /// </param>
+        /// <param name="p">
+        /// The path the caller asked for, for the error text.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the wait.
+        /// </param>
+        /// <returns>
+        /// The system number.
+        /// </returns>
+        internal async Task<ushort> NodeOfAsync(string machine, string p, CancellationToken cancellationToken)
         {
             lock (_machines)
             {

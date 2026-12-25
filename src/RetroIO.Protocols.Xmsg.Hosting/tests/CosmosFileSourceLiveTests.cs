@@ -13,6 +13,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using RetroIO.Protocols.Xmsg.Hosting.FileSources;
+using RetroIO.Protocols.Xmsg.Servers.Fa;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
 using Xunit;
@@ -385,6 +386,55 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             finally
             {
                 DumpLog(kind, nameof(WrongPassword_IsLoginRefused), source);
+            }
+        }
+
+        /// <summary>
+        /// A measurement: holds as many file-access conversations open at once as D100's file server
+        /// confirms, and records exactly what it sends to the first one it does not.
+        /// </summary>
+        /// <remarks>
+        /// Written 2026-12-25 for BUGS.md "FaServer full": our server answers nothing when its seats
+        /// are all taken, because what SINTRAN's *FA-SERVER sends then was never captured. Each held
+        /// conversation is a delete of a file that does not exist, ended at the end with its goodbye.
+        /// Run it on a PRIVATE copy only. The assertions are only that the measurement ended with an
+        /// answer or a silence, and that every held seat was given back.
+        /// </remarks>
+        [LiveD100Fact]
+        public async Task FileServer_WhenEverySeatIsHeld_RecordsTheAnswerToOneMore()
+        {
+            CosmosFileSourceKind kind = NewKind();
+            using IFileSource source = await kind.OpenAsync(new Dictionary<string, string>());
+            CosmosFileSource cosmos = (CosmosFileSource)source;
+            HoldManyFaConversationsJob? job = null;
+            try
+            {
+                ushort node = await cosmos.NodeOfAsync("D100", "/D100", default);
+                job = new HoldManyFaConversationsJob(
+                    () => new FaReadSource(node, "D100", "RIONOSUCH:TXT") { User = "SYSTEM", LocalUser = "SYSTEM" },
+                    most: 64);
+                using System.Threading.CancellationTokenSource stop = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(15));
+                await cosmos.Link.RunAsync(job, stop.Token);
+
+                _output.WriteLine("held at once: " + job.HeldCount);
+                _output.WriteLine("outcome: " + job.Outcome);
+                _output.WriteLine("returned status: " + (job.ReturnedStatus.HasValue ? job.ReturnedStatus.Value.ToString() : "none"));
+                for (int i = 0; i < job.RefusalFrames.Count; i++)
+                {
+                    _output.WriteLine("answer frame " + i + ": " + job.RefusalFrames[i]);
+                }
+
+                for (int i = 0; i < job.UncleanEnds.Count; i++)
+                {
+                    _output.WriteLine("unclean end: " + job.UncleanEnds[i]);
+                }
+
+                Assert.True(job.HeldCount > 0, "the server confirmed no conversation at all: " + job.Outcome);
+                Assert.Empty(job.UncleanEnds);
+            }
+            finally
+            {
+                DumpLog(kind, nameof(FileServer_WhenEverySeatIsHeld_RecordsTheAnswerToOneMore), source);
             }
         }
 

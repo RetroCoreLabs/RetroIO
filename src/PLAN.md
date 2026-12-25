@@ -24,9 +24,7 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    (2026-12-18, BUGS.md row); 60 runs here passed.
    The XMSG test `TwoDialInLinesAndOneDialOutLine_AllCarryAtOnce` hit its 30 s limit once in a
    full local run (2026-12-21, BUGS.md row); 5 runs alone passed. Read its exception text when it fails again.
-2. **Phase 2: server security, what is left (item 3 below).** Needs a machine: the answer a real
-   file server sends when all its conversation slots are in use (BUGS.md).
-3. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
+2. **Phase 3: D100 measurements.** XMSG error 27 (BUGS.md row): on the next stop at 141203, read
    the HDLC card's receive list and the last ZLKIL entry in the CPU trace ring. The early end of a
    COSMOS listing (status 002C) came back once on 2026-12-23 (round 11 of 30, on a port block last used six
    links before). 2026-12-24: 40 rounds with breakpoints on every caller of the release had no early end;
@@ -42,10 +40,10 @@ Proof level for all items: lean. One full suite run after a merge, a mutation ch
    Runs go on a PRIVATE copy of D100, never the real one: how to make a copy and the port block
    are in `D100-QUEUE.md` beside the repositories; point the tests at it with
    `RETROIO_D100_HDLC_PORT`.
-4. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
+3. **Phase 4: RetroCommander's open parts (item 2 below).** COSMOS over Ethernet into a real ND
    machine; the NDFS header bits and type codes (need a source); the Econet folder-or-file defect
    (needs a real Acorn server's reply).
-5. **Parked:** CP/M 3 passwords (item 1c), the open Dragon and DECB rows in BUGS.md.
+4. **Parked:** CP/M 3 passwords (item 1c), the open Dragon and DECB rows in BUGS.md.
 
 ## RetroCore (the sibling RetroCore repository)
 
