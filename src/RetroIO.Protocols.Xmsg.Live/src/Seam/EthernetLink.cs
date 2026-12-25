@@ -424,6 +424,10 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
                 return;
             }
 
+            // The peer keeps a connection for ever when nobody closes it, and answers the next
+            // program on it - see NdLinkLayer.CloseConnections.
+            _linkLayer.CloseConnections();
+
             // Both teardown transitions bypass the _stopRequested guard deliberately. That guard
             // exists to stop a LATE INBOUND FRAME resurrecting the link, and it must not suppress
             // the teardown's own transitions - setting the flag first and then calling SetStatus

@@ -225,6 +225,44 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         private ReopenStep _reopen = ReopenStep.None;
 
         /// <summary>
+        /// Our id of the connection we asked for, while the peer's own request has already given us
+        /// another one; 0 when no confirm is outstanding that way.
+        /// </summary>
+        private ushort _requestedLinkId;
+
+        /// <summary>
+        /// Our id of the second open connection, the one we receive on but do not send on; 0 when
+        /// there is none. See <see cref="TakeConfirmOfOurCrossedRequest"/>.
+        /// </summary>
+        private ushort _otherLocalLinkId;
+
+        /// <summary>
+        /// The peer's id of the second open connection.
+        /// </summary>
+        private ushort _otherPeerLinkId;
+
+        /// <summary>
+        /// The sequence we expect on the peer's next data frame on the second connection.
+        /// </summary>
+        private byte _otherNextExpectedFromPeer;
+
+        /// <summary>
+        /// Whether a data frame has arrived on the second connection yet.
+        /// </summary>
+        private bool _otherHaveSeenPeerData;
+
+        /// <summary>
+        /// The last link id handed out in this process, started from the clock.
+        /// </summary>
+        /// <remarks>
+        /// The card's program does the same: one counter for all connections, started from its clock
+        /// word when it is 0, stepped by one, 0 skipped (ENCOS-SER <c>0x8D90</c>). Starting every
+        /// program at the same id made D100 refuse the next program's request with reason 0105,
+        /// because it still held a connection with that id (<c>0x9F3E</c>).
+        /// </remarks>
+        private static int s_lastLinkId = Environment.TickCount;
+
+        /// <summary>
         /// How many times a connection request of a reopen may be refused and tried again.
         /// </summary>
         private int _reopenRetriesLeft;
@@ -581,6 +619,12 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <param name="sequence">
         /// The sequence the frame carried.
         /// </param>
+        /// <param name="haveSeenPeerData">
+        /// Whether data has arrived on this connection before; set here.
+        /// </param>
+        /// <param name="nextExpected">
+        /// The sequence expected next on this connection; moved on here.
+        /// </param>
         /// <returns>
         /// <c>true</c> when the frame sits BEHIND what we are waiting for.
         /// </returns>
@@ -602,23 +646,23 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// the gap is not reported over and over.
         /// </para>
         /// </remarks>
-        private bool IsRepeatOfAFrameWeAlreadyTook(byte sequence)
+        private bool IsRepeatOfAFrameWeAlreadyTook(byte sequence, ref bool haveSeenPeerData, ref byte nextExpected)
         {
-            if (!_haveSeenPeerData)
+            if (!haveSeenPeerData)
             {
-                _haveSeenPeerData = true;
-                _nextExpectedFromPeer = NdLinkHeader.NextSequence(sequence);
+                haveSeenPeerData = true;
+                nextExpected = NdLinkHeader.NextSequence(sequence);
                 return false;
             }
 
-            int ahead = (sequence - _nextExpectedFromPeer + NdLinkHeader.SequenceModulus)
+            int ahead = (sequence - nextExpected + NdLinkHeader.SequenceModulus)
                 % NdLinkHeader.SequenceModulus;
             if (ahead >= NdLinkHeader.SequenceModulus / 2)
             {
                 return true;
             }
 
-            _nextExpectedFromPeer = NdLinkHeader.NextSequence(sequence);
+            nextExpected = NdLinkHeader.NextSequence(sequence);
             return false;
         }
 
@@ -888,18 +932,77 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
             }
 
             _reopenRetriesLeft = 1;
+            CloseOtherConnection();
             if (PeerLinkId != UnknownPeerLinkId)
             {
                 _reopen = ReopenStep.WaitingForDisconnectConfirm;
-                SendControl(
-                    (byte)NdLinkFrameKind.DisconnectRequest60,
-                    ReopenDisconnectSequence,
-                    PeerLinkId,
-                    ReopenDisconnectTrailing);
+                SendDisconnectRequest(PeerLinkId, _localLinkId);
                 return;
             }
 
             OpenNewConnection();
+        }
+
+        /// <summary>
+        /// Closes every connection to the peer that is open, with a disconnect request on each.
+        /// </summary>
+        /// <remarks>
+        /// To be called when this node ends. MEASURED 2026-12-25 on a D100 copy: a connection whose
+        /// program had ended without closing it stayed open there, and D100 sent its answers to the
+        /// NEXT program on it.
+        /// </remarks>
+        public void CloseConnections()
+        {
+            CloseOtherConnection();
+            if (HasLearnedPeer && PeerLinkId != UnknownPeerLinkId)
+            {
+                SendDisconnectRequest(PeerLinkId, _localLinkId);
+                PeerLinkId = UnknownPeerLinkId;
+            }
+        }
+
+        /// <summary>
+        /// Closes the second connection, when there is one.
+        /// </summary>
+        private void CloseOtherConnection()
+        {
+            if (_otherLocalLinkId != 0)
+            {
+                SendDisconnectRequest(_otherPeerLinkId, _otherLocalLinkId);
+                _otherLocalLinkId = 0;
+            }
+        }
+
+        /// <summary>
+        /// Sends the disconnect request D102 was seen sending - see <see cref="Reopen"/>.
+        /// </summary>
+        /// <param name="peerLinkId">The peer's id of the connection.</param>
+        /// <param name="localLinkId">Our id of the connection.</param>
+        private void SendDisconnectRequest(ushort peerLinkId, ushort localLinkId)
+        {
+            SendControl(
+                (byte)NdLinkFrameKind.DisconnectRequest60,
+                ReopenDisconnectSequence,
+                peerLinkId,
+                localLinkId,
+                ReopenDisconnectTrailing);
+        }
+
+        /// <summary>
+        /// Hands out a link id no other connection of this process has: the next one up, never 0,
+        /// which means "no link yet".
+        /// </summary>
+        /// <returns>The id.</returns>
+        private static ushort NewLinkId()
+        {
+            ushort id;
+            do
+            {
+                id = (ushort)System.Threading.Interlocked.Increment(ref s_lastLinkId);
+            }
+            while (id == UnknownPeerLinkId);
+
+            return id;
         }
 
         /// <summary>
@@ -908,25 +1011,103 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// </summary>
         private void OpenNewConnection()
         {
-            // How a real machine picks its new id is NOT known - D102 went from 0x036B to 0x0387.
-            // Any id the peer has not seen from us will do, so the next one up is used, never 0,
-            // which means "no link yet".
-            _localLinkId = (ushort)(_localLinkId + 1);
-            if (_localLinkId == UnknownPeerLinkId)
-            {
-                _localLinkId = 1;
-            }
-
+            _localLinkId = NewLinkId();
+            _requestedLinkId = 0;
             PeerLinkId = UnknownPeerLinkId;
+            ResetSequences();
+
+            _reopen = ReopenStep.WaitingForConnectionConfirm;
+            SendConnectionRequest(PeerMac);
+        }
+
+        /// <summary>
+        /// Puts both directions of the connection we send on back to the start.
+        /// </summary>
+        private void ResetSequences()
+        {
             _nextSequence = InitialSequence;
             _peerNextExpected = InitialSequence;
             _havePeerPosition = false;
             _unpositioned = null;
             _haveSeenPeerData = false;
             _nextExpectedFromPeer = InitialSequence;
+        }
 
-            _reopen = ReopenStep.WaitingForConnectionConfirm;
-            SendConnectionRequest(PeerMac);
+        /// <summary>
+        /// The peer has confirmed the connection we asked for, after its own request had crossed
+        /// ours and given us another one. From here on we send on ours; the other stays open and is
+        /// received on.
+        /// </summary>
+        /// <param name="confirm">The confirm.</param>
+        /// <remarks>
+        /// <para>
+        /// MEASURED 2026-12-25 on a freshly started D100 copy. A reachability request sent on the
+        /// connection D100 had asked for was acknowledged and NOT answered; D100 kept repeating its
+        /// confirm of ours. The first data frame on ours, four seconds later, brought both answers
+        /// within 21 ms, on ours. So a program that never sends on the confirmed connection waits
+        /// for ever, which is what RetroCommander did on 2026-12-09.
+        /// </para>
+        /// <para>
+        /// Both connections stay open because the card's program keeps both (ENCOS-SER
+        /// <c>0x9F96</c> takes the request, <c>0x9A56</c> opens ours), and D100 sent its first data
+        /// on the one it had asked for.
+        /// </para>
+        /// <para>
+        /// <see cref="OnConnectionOpened"/> fires again: the layer above has to send its XMSG INIT
+        /// on this connection, and that first data frame is also what D100 is waiting for.
+        /// </para>
+        /// </remarks>
+        private void TakeConfirmOfOurCrossedRequest(NdLinkHeader confirm)
+        {
+            _otherLocalLinkId = _localLinkId;
+            _otherPeerLinkId = PeerLinkId;
+            _otherHaveSeenPeerData = _haveSeenPeerData;
+            _otherNextExpectedFromPeer = _nextExpectedFromPeer;
+
+            _localLinkId = _requestedLinkId;
+            _requestedLinkId = 0;
+            PeerLinkId = confirm.ReceiverLinkId;
+            ResetSequences();
+
+            ConnectionConfirmsReceived++;
+            OnConnectionOpened?.Invoke();
+            DrainWaiting();
+        }
+
+        /// <summary>
+        /// Handles a frame on the second connection. It never touches the one we send on.
+        /// </summary>
+        /// <param name="frame">The frame.</param>
+        /// <param name="payloadOffset">Where the link header starts.</param>
+        /// <param name="payloadLength">The length of link header and datagram.</param>
+        /// <param name="header">The link header.</param>
+        private void HandleOnOtherConnection(byte[] frame, int payloadOffset, int payloadLength, NdLinkHeader header)
+        {
+            if (header.IsData)
+            {
+                TakeData(frame, payloadOffset, payloadLength, header, _otherPeerLinkId, _otherLocalLinkId,
+                    ref _otherHaveSeenPeerData, ref _otherNextExpectedFromPeer);
+            }
+            else if (header.IsDisconnectRequest)
+            {
+                DisconnectRequestsReceived++;
+                if (header.Kind == (byte)NdLinkFrameKind.DisconnectRequest60)
+                {
+                    SendControl((byte)NdLinkFrameKind.DisconnectConfirm7F, header.Sequence, _otherPeerLinkId, _otherLocalLinkId, 0);
+                    DisconnectConfirmsSent++;
+                }
+
+                _otherLocalLinkId = 0;
+            }
+            else if (header.IsAcknowledge)
+            {
+                // Of a frame sent there before our own connection was confirmed; it waits for nothing.
+                AcknowledgementsReceived++;
+            }
+            else
+            {
+                OnUnknownFrameKindReceived?.Invoke(header.Kind);
+            }
         }
 
         /// <summary>
@@ -935,13 +1116,14 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <param name="kind">The frame kind.</param>
         /// <param name="sequence">The sequence byte.</param>
         /// <param name="peerLinkId">The peer's link id; goes in the first id field.</param>
+        /// <param name="localLinkId">Our link id; goes in the second id field.</param>
         /// <param name="trailing">The trailing field.</param>
-        private void SendControl(byte kind, byte sequence, ushort peerLinkId, ushort trailing)
+        private void SendControl(byte kind, byte sequence, ushort peerLinkId, ushort localLinkId, ushort trailing)
         {
             EnsureBuffer(Ieee8023Frame.MinimumFrameLength);
 
             // Destination's reference first, ours second - the order of every captured frame.
-            NdLinkHeader header = new NdLinkHeader(kind, sequence, peerLinkId, _localLinkId, trailing);
+            NdLinkHeader header = new NdLinkHeader(kind, sequence, peerLinkId, localLinkId, trailing);
             Span<byte> llcPayload = stackalloc byte[NdLinkHeader.Length];
             header.Write(llcPayload);
 
@@ -1021,6 +1203,44 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 return false;
             }
 
+            // Frames that belong to a connection other than the one we send on are taken first, by
+            // OUR id in the first field, so they cannot change where we send (below, every other
+            // frame teaches us the peer's id).
+            if (_requestedLinkId != 0 && header.SenderLinkId == _requestedLinkId)
+            {
+                if (header.IsConnectionConfirm)
+                {
+                    TakeConfirmOfOurCrossedRequest(header);
+                    return true;
+                }
+
+                if (header.IsDisconnectRequest)
+                {
+                    // The peer refused ours. A real card does that when its system number is the
+                    // higher one (reason 2, ENCOS-SER 0x9F9C): its own request is the connection,
+                    // and that one is open already.
+                    DisconnectRequestsReceived++;
+                    _requestedLinkId = 0;
+                    return true;
+                }
+            }
+
+            if (_otherLocalLinkId != 0
+                && header.SenderLinkId == _otherLocalLinkId
+                && header.ReceiverLinkId == _otherPeerLinkId)
+            {
+                HandleOnOtherConnection(frame, payloadOffset, payloadLength, header);
+                return true;
+            }
+
+            if (_otherLocalLinkId != 0 && header.IsConnectionRequest && header.ReceiverLinkId == _otherPeerLinkId)
+            {
+                // The same request again: our confirm of it was lost.
+                ConnectionRequestsReceived++;
+                SendConnectionConfirm(header, _otherLocalLinkId);
+                return true;
+            }
+
             // The peer's own reference is in bytes 7-8, which TryParse puts in ReceiverLinkId - the
             // property names are the wrong way round, see the note on SendConnectionConfirm. Reading
             // SenderLinkId here learned OUR OWN reference as the peer's, so every reply addressed
@@ -1075,7 +1295,15 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
             if (header.IsConnectionRequest)
             {
                 ConnectionRequestsReceived++;
-                SendConnectionConfirm(header);
+                if (_reopen == ReopenStep.WaitingForConnectionConfirm)
+                {
+                    // Its request crossed ours. This is a second connection, so it gets an id of its
+                    // own, and ours stays asked for - see TakeConfirmOfOurCrossedRequest.
+                    _requestedLinkId = _localLinkId;
+                    _localLinkId = NewLinkId();
+                }
+
+                SendConnectionConfirm(header, _localLinkId);
 
                 // A CONNECTION REQUEST ENDS THE OLD CONNECTION JUST AS SURELY AS A DISCONNECT DOES,
                 // so the send state dies with it - the same three lines as the disconnect path
@@ -1113,9 +1341,8 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 //
                 // That the confirmed request is a working connection is MEASURED on a real machine:
                 // on 2026-08-27 D100 sent a connection request, we confirmed it, and D100 sent its
-                // data on that connection (the trace above). What a real machine does with its OWN
-                // request still open at that moment is NOT known (BUGS.md, NdLinkLayer.Reopen row);
-                // the peer's confirm of it, if one comes later, is counted and changes nothing.
+                // data on that connection (the trace above). If the peer confirms our own request
+                // after all, we move to that connection: see TakeConfirmOfOurCrossedRequest.
                 if (_reopen == ReopenStep.WaitingForConnectionConfirm)
                 {
                     _reopen = ReopenStep.None;
@@ -1128,9 +1355,8 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
 
             if (header.IsConnectionConfirm)
             {
-                // A confirm of our request that arrives after the connection already stands - the
-                // peer's own request crossed ours and was confirmed first (see above). Counted, and
-                // nothing else: the connection it would open is open.
+                // A repeat of a confirm we have taken: the peer sends it until our first data frame
+                // arrives. Counted, and nothing else: the connection it would open is open.
                 ConnectionConfirmsReceived++;
                 return true;
             }
@@ -1144,7 +1370,7 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 // Only 0x60 is answered: whether a 0x6F is confirmed too has not been seen.
                 if (header.Kind == (byte)NdLinkFrameKind.DisconnectRequest60)
                 {
-                    SendControl((byte)NdLinkFrameKind.DisconnectConfirm7F, header.Sequence, header.ReceiverLinkId, 0);
+                    SendControl((byte)NdLinkFrameKind.DisconnectConfirm7F, header.Sequence, header.ReceiverLinkId, _localLinkId, 0);
                     DisconnectConfirmsSent++;
                 }
 
@@ -1155,7 +1381,7 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 {
                     if (header.Kind != (byte)NdLinkFrameKind.DisconnectRequest60)
                     {
-                        SendControl((byte)NdLinkFrameKind.DisconnectConfirm7F, header.Sequence, header.ReceiverLinkId, 0);
+                        SendControl((byte)NdLinkFrameKind.DisconnectConfirm7F, header.Sequence, header.ReceiverLinkId, _localLinkId, 0);
                         DisconnectConfirmsSent++;
                     }
 
@@ -1199,6 +1425,32 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 return true;
             }
 
+            TakeData(frame, payloadOffset, payloadLength, header, PeerLinkId, _localLinkId,
+                ref _haveSeenPeerData, ref _nextExpectedFromPeer);
+            return true;
+        }
+
+        /// <summary>
+        /// Acknowledges one data frame on the connection it came on and hands its datagram up.
+        /// </summary>
+        /// <param name="frame">The frame.</param>
+        /// <param name="payloadOffset">Where the link header starts.</param>
+        /// <param name="payloadLength">The length of link header and datagram.</param>
+        /// <param name="header">The link header.</param>
+        /// <param name="peerLinkId">The peer's id of the connection.</param>
+        /// <param name="localLinkId">Our id of the connection.</param>
+        /// <param name="haveSeenPeerData">Whether data has arrived on the connection before.</param>
+        /// <param name="nextExpected">The sequence expected next on the connection.</param>
+        private void TakeData(
+            byte[] frame,
+            int payloadOffset,
+            int payloadLength,
+            NdLinkHeader header,
+            ushort peerLinkId,
+            ushort localLinkId,
+            ref bool haveSeenPeerData,
+            ref byte nextExpected)
+        {
             DataFramesReceived++;
 
             int datagramOffset = payloadOffset + NdLinkHeader.Length;
@@ -1208,13 +1460,13 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
             // Acknowledge FIRST and unconditionally, including a repeat. A peer repeats precisely
             // because it did not see the acknowledgement, so withholding it here would keep it
             // repeating for ever.
-            if (IsRepeatOfAFrameWeAlreadyTook(header.Sequence))
+            if (IsRepeatOfAFrameWeAlreadyTook(header.Sequence, ref haveSeenPeerData, ref nextExpected))
             {
                 DuplicateDataFramesReceived++;
-                OnDuplicateDataFrameReceived?.Invoke(header.Sequence, _nextExpectedFromPeer);
+                OnDuplicateDataFrameReceived?.Invoke(header.Sequence, nextExpected);
             }
 
-            SendAcknowledgement(header.Sequence);
+            SendAcknowledgement(header.Sequence, peerLinkId, localLinkId);
 
             // A REPEAT IS STILL DELIVERED UPWARD, and that is not an oversight.
             //
@@ -1244,8 +1496,6 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 Array.Copy(frame, datagramOffset, datagram, 0, datagramLength);
                 PayloadReceived?.Invoke(datagram, datagramLength);
             }
-
-            return true;
         }
 
         /// <summary>
@@ -1275,7 +1525,13 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <param name="receivedSequence">
         /// The sequence number being acknowledged.
         /// </param>
-        private void SendAcknowledgement(byte receivedSequence)
+        /// <param name="peerLinkId">
+        /// The peer's id of the connection the frame came on.
+        /// </param>
+        /// <param name="localLinkId">
+        /// Our id of that connection.
+        /// </param>
+        private void SendAcknowledgement(byte receivedSequence, ushort peerLinkId, ushort localLinkId)
         {
             EnsureBuffer(Ieee8023Frame.MinimumFrameLength);
 
@@ -1285,7 +1541,7 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
             // AcknowledgeFor adds one to get the next expected value, and that addition has to wrap
             // in the SEVEN-bit space the wire uses, so 0x7F is acknowledged with 0x00 and never
             // 0x80. Stepping it here keeps the one wrapping rule in one place - see Advance.
-            NdLinkHeader.AcknowledgeFor(receivedSequence, PeerLinkId, _localLinkId).Write(llcPayload);
+            NdLinkHeader.AcknowledgeFor(receivedSequence, peerLinkId, localLinkId).Write(llcPayload);
 
             int written = BuildFrame(PeerMac, llcPayload, ReadOnlySpan<byte>.Empty);
             _sendFrame(_frameBuffer, written);
@@ -1429,6 +1685,9 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <param name="request">
         /// The connection request being answered.
         /// </param>
+        /// <param name="localLinkId">
+        /// Our id of the connection the request opens.
+        /// </param>
         /// <remarks>
         /// EVERY field here except the sender link id is UNVERIFIED, because no connection confirm
         /// has been captured. What the captured CR frames DO establish, from both the D100-to-D102
@@ -1443,7 +1702,7 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// We put our own link id in the sender field so the peer can learn it, which is the one
         /// part of this frame the protocol clearly needs.
         /// </remarks>
-        private void SendConnectionConfirm(NdLinkHeader request)
+        private void SendConnectionConfirm(NdLinkHeader request, ushort localLinkId)
         {
             EnsureBuffer(Ieee8023Frame.MinimumFrameLength);
 
@@ -1460,7 +1719,7 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
                 ConnectionConfirmKindUnverified,
                 request.Sequence,
                 request.ReceiverLinkId,
-                _localLinkId,
+                localLinkId,
                 LocalSystemNumber);
 
             Span<byte> llcPayload = stackalloc byte[NdLinkHeader.Length];
