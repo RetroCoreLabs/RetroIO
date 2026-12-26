@@ -28,9 +28,23 @@ public static class TnfsServerExtensions
     /// <summary>
     /// Adds TNFS protocol server to the service collection.
     /// </summary>
+    /// <param name="services">
+    /// The registrations.
+    /// </param>
+    /// <param name="configureOptions">
+    /// Sets the settings the singletons are made with.
+    /// </param>
+    /// <param name="readOptionsAtStart">
+    /// Reads the settings again at each start of the server, so changed ports, addresses and mount rules are used at
+    /// the next start; null keeps the settings of <paramref name="configureOptions"/> for every start.
+    /// </param>
+    /// <returns>
+    /// The same registrations, for chaining.
+    /// </returns>
     public static IServiceCollection AddTnfsServer(
         this IServiceCollection services,
-        Action<TnfsServerOptions> configureOptions)
+        Action<TnfsServerOptions> configureOptions,
+        Func<TnfsServerOptions>? readOptionsAtStart = null)
     {
         var options = new TnfsServerOptions();
         configureOptions(options);
@@ -111,8 +125,9 @@ public static class TnfsServerExtensions
             }
         }
 
-        // Register the TNFS server background service with authentication event wiring
-        services.AddHostedService(sp =>
+        // Register the TNFS server background service with authentication event wiring. It is registered as itself too,
+        // so the management API and tests can find it; the host still gets exactly one hosted service.
+        services.AddSingleton(sp =>
         {
             SessionCommandHandler sessionHandler = sp.GetRequiredService<SessionCommandHandler>();
             RetroIDPAuthenticationProvider? authProvider = sp.GetService<RetroIDPAuthenticationProvider>();
@@ -121,6 +136,22 @@ public static class TnfsServerExtensions
             if (authProvider != null)
             {
                 UseUserStore(sessionHandler, authProvider);
+            }
+
+            // With a reader, each start reads the settings now: new transports for the ports and addresses, and the
+            // mount rules on the handler. The root folder and the session limits still apply from RetroServer's start
+            // (BUGS.md).
+            Func<ITransport[]>? makeTransports = null;
+            if (readOptionsAtStart != null)
+            {
+                makeTransports = () =>
+                {
+                    TnfsServerOptions now = readOptionsAtStart() ?? throw new InvalidOperationException("The TNFS settings could not be read.");
+                    sessionHandler.AllowedAddresses = now.AllowedAddresses.ToArray();
+                    sessionHandler.AllowAnonymous = now.AllowAnonymous;
+                    sessionHandler.UseStorageLayout = now.UseStorageLayout;
+                    return MakeTransports(now, sp);
+                };
             }
 
             return new TnfsServerService(
@@ -132,10 +163,65 @@ public static class TnfsServerExtensions
                 sp.GetRequiredService<ILogger<TnfsServerService>>(),
                 sp.GetService<InMemoryRateLimiter>(),
                 sp.GetService<SecurityEventEmitter>(),
-                sp.GetRequiredService<TnfsServerStatistics>());
+                sp.GetRequiredService<TnfsServerStatistics>(),
+                makeTransports);
         });
+        services.AddHostedService(sp => sp.GetRequiredService<TnfsServerService>());
 
         return services;
+    }
+
+    /// <summary>
+    /// Makes the transports one run of the server listens on: one UDP socket and one TCP listener per listen address,
+    /// as the settings switch them on.
+    /// </summary>
+    /// <param name="options">
+    /// The settings, as read at this start.
+    /// </param>
+    /// <param name="sp">
+    /// The container, for the loggers, the firewall and the security events.
+    /// </param>
+    /// <returns>
+    /// The transports; none listens until it is run.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when a listen address is not an IP address.
+    /// </exception>
+    public static ITransport[] MakeTransports(TnfsServerOptions options, IServiceProvider sp)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(sp);
+        List<ITransport> made = new List<ITransport>();
+        if (options.EnableUdp)
+        {
+            IPAddress[] udpAddresses = ParseBindAddresses(options.UdpBindAddresses, "UdpBindAddresses");
+            for (int i = 0; i < udpAddresses.Length; i++)
+            {
+                made.Add(new UdpTransport(
+                    options.UdpPort,
+                    sp.GetRequiredService<ILogger<UdpTransport>>(),
+                    sp.GetService<FirewallEngine>(),
+                    sp.GetService<SecurityEventEmitter>(),
+                    udpAddresses[i]));
+            }
+        }
+
+        if (options.EnableTcp)
+        {
+            IPAddress[] tcpAddresses = ParseBindAddresses(options.TcpBindAddresses, "TcpBindAddresses");
+            for (int i = 0; i < tcpAddresses.Length; i++)
+            {
+                made.Add(new TcpTransport(
+                    options.TcpPort,
+                    sp.GetRequiredService<ILogger<TcpTransport>>(),
+                    sp.GetService<FirewallEngine>(),
+                    sp.GetService<SecurityEventEmitter>(),
+                    options.MaxTcpConnections,
+                    tcpAddresses[i]));
+            }
+        }
+
+        return made.ToArray();
     }
 
     /// <summary>

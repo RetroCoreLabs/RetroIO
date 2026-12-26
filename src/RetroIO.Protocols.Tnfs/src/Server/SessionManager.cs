@@ -246,6 +246,30 @@ public sealed class SessionManager : IDisposable
     }
 
     /// <summary>
+    /// Removes every session and closes the files and folders each holds open. The server's stop calls this, so a
+    /// stopped server holds no file open (the common module structure, 2026-12-26).
+    /// </summary>
+    /// <returns>
+    /// How many sessions were removed.
+    /// </returns>
+    public int RemoveAllSessions()
+    {
+        ICollection<ushort> keys = _sessions.Keys;
+        ushort[] ids = new ushort[keys.Count];
+        keys.CopyTo(ids, 0);
+        int removed = 0;
+        for (int i = 0; i < ids.Length; i++)
+        {
+            if (RemoveSession(ids[i]))
+            {
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
     /// Remove all sessions for a TCP connection that has closed.
     /// </summary>
     public void RemoveSessionsForTcpConnection(int tcpConnectionId)

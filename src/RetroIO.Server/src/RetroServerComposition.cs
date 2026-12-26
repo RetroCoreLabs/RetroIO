@@ -117,23 +117,16 @@ public static class RetroServerComposition
         if (opts.EnableTnfs)
         {
             firstIndex = services.Count;
-            services.AddTnfsServer(o =>
-            {
-                o.RootDirectory = tnfsConfig.RootDirectory;
-                o.UdpPort = tnfsConfig.UdpPort;
-                o.TcpPort = tnfsConfig.TcpPort;
-                o.EnableUdp = tnfsConfig.EnableUdp;
-                o.EnableTcp = tnfsConfig.EnableTcp;
-                o.UdpBindAddresses = tnfsConfig.UdpBindAddresses.ToArray();
-                o.TcpBindAddresses = tnfsConfig.TcpBindAddresses.ToArray();
-                o.MaxTcpConnections = tnfsConfig.MaxTcpConnections;
-                o.MaxSessions = tnfsConfig.MaxSessions;
-                o.MaxSessionsPerIP = tnfsConfig.MaxSessionsPerIP;
-                o.SessionTimeoutSeconds = tnfsConfig.SessionTimeoutSeconds;
-                o.AllowedAddresses = tnfsConfig.AllowedAddresses;
-                o.AllowAnonymous = tnfsConfig.AllowAnonymous;
-                o.UseStorageLayout = tnfsOnLayout;
-            });
+            // The module reads tnfs-config.json again at each start (with the command-line overrides of the loader),
+            // so changed ports, listen addresses and mount rules are used at the next start or Restart.
+            services.AddTnfsServer(
+                o => CopyTnfsOptions(tnfsConfig, tnfsOnLayout, o),
+                () =>
+                {
+                    TnfsServerOptions now = new TnfsServerOptions();
+                    CopyTnfsOptions(ProtocolConfigurationLoader.LoadTnfsConfiguration(retroFsPath, configuration), tnfsOnLayout, now);
+                    return now;
+                });
             ProtocolServerSwitchRegistration.Wrap(
                 services, switches, firstIndex, ProtocolServerSwitches.Tnfs, tnfsConfig.Enabled, retroFsPath,
                 ProtocolConfigurationLoader.TnfsConfigurationFileName, TnfsServerConfiguration.GetDefault,
@@ -561,6 +554,59 @@ public static class RetroServerComposition
     }
 
     /// <summary>
+    /// Copies the TNFS settings from its settings file into the server's settings.
+    /// </summary>
+    /// <param name="config">
+    /// The settings as loaded from tnfs-config.json, command-line overrides included.
+    /// </param>
+    /// <param name="onLayout">
+    /// True when TNFS serves the storage layout's folders (set once at RetroServer's start).
+    /// </param>
+    /// <param name="o">
+    /// The server's settings to fill.
+    /// </param>
+    private static void CopyTnfsOptions(TnfsServerConfiguration config, bool onLayout, TnfsServerOptions o)
+    {
+        o.RootDirectory = config.RootDirectory;
+        o.UdpPort = config.UdpPort;
+        o.TcpPort = config.TcpPort;
+        o.EnableUdp = config.EnableUdp;
+        o.EnableTcp = config.EnableTcp;
+        o.UdpBindAddresses = config.UdpBindAddresses.ToArray();
+        o.TcpBindAddresses = config.TcpBindAddresses.ToArray();
+        o.MaxTcpConnections = config.MaxTcpConnections;
+        o.MaxSessions = config.MaxSessions;
+        o.MaxSessionsPerIP = config.MaxSessionsPerIP;
+        o.SessionTimeoutSeconds = config.SessionTimeoutSeconds;
+        o.AllowedAddresses = config.AllowedAddresses;
+        o.AllowAnonymous = config.AllowAnonymous;
+        o.UseStorageLayout = onLayout;
+    }
+
+    /// <summary>
+    /// Copies the DriveWire settings from its settings file into the server's settings.
+    /// </summary>
+    /// <param name="config">
+    /// The settings as loaded from drivewire-config.json, command-line overrides included.
+    /// </param>
+    /// <param name="o">
+    /// The server's settings to fill.
+    /// </param>
+    private static void CopyDriveWireOptions(DriveWireServerConfiguration config, DriveWireServerOptions o)
+    {
+        o.Port = config.Port;
+        o.BindAddress = config.BindAddress;
+        o.TransactionTimeoutMilliseconds = config.TransactionTimeoutMilliseconds;
+        o.NamedObjectDirectory = config.NamedObjectDirectory;
+        o.PrintDirectory = config.PrintDirectory;
+        for (int i = 0; i < config.Drives.Count; i++)
+        {
+            DriveWireDriveConfiguration drive = config.Drives[i];
+            o.Drives.Add(new DriveWireDriveOptions { Drive = drive.Drive, Path = drive.Path, ReadOnly = drive.ReadOnly });
+        }
+    }
+
+    /// <summary>
     /// Finds a service that was registered as a ready-made object, before the container is built.
     /// </summary>
     /// <typeparam name="T">
@@ -586,29 +632,6 @@ public static class RetroServerComposition
         }
 
         return found;
-    }
-
-    /// <summary>
-    /// Copies the DriveWire settings from its settings file into the server's settings.
-    /// </summary>
-    /// <param name="config">
-    /// The settings as loaded from drivewire-config.json, command-line overrides included.
-    /// </param>
-    /// <param name="o">
-    /// The server's settings to fill.
-    /// </param>
-    private static void CopyDriveWireOptions(DriveWireServerConfiguration config, DriveWireServerOptions o)
-    {
-        o.Port = config.Port;
-        o.BindAddress = config.BindAddress;
-        o.TransactionTimeoutMilliseconds = config.TransactionTimeoutMilliseconds;
-        o.NamedObjectDirectory = config.NamedObjectDirectory;
-        o.PrintDirectory = config.PrintDirectory;
-        for (int i = 0; i < config.Drives.Count; i++)
-        {
-            DriveWireDriveConfiguration drive = config.Drives[i];
-            o.Drives.Add(new DriveWireDriveOptions { Drive = drive.Drive, Path = drive.Path, ReadOnly = drive.ReadOnly });
-        }
     }
 
     /// <summary>

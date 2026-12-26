@@ -26,6 +26,9 @@ public sealed class TcpTransport : ITransport
 {
     private readonly TcpListener _listener;
     private readonly ConcurrentDictionary<int, TcpConnection> _connections;
+
+    // The task of each open connection, so the end of the run waits for them all.
+    private readonly ConcurrentDictionary<int, Task> _connectionTasks = new ConcurrentDictionary<int, Task>();
     private readonly ILogger<TcpTransport> _logger;
     private readonly ArrayPool<byte> _bufferPool;
     private readonly int _port;
@@ -258,8 +261,8 @@ public sealed class TcpTransport : ITransport
                     _logger.LogInformation("TCP connection {Id} from {Remote}",
                         connectionId, tcpClient.Client.RemoteEndPoint);
 
-                    // Handle connection in background
-                    _ = HandleConnectionAsync(connection, cancellationToken);
+                    // Handle connection in background; kept, so the stop waits for it.
+                    _connectionTasks[connectionId] = HandleConnectionAsync(connection, cancellationToken);
                 }
                 catch (OperationCanceledException)
                 {
@@ -274,6 +277,20 @@ public sealed class TcpTransport : ITransport
         finally
         {
             _listener.Stop();
+
+            // The connections end on the same stop signal; closing them makes a read that waits return at once. The stop
+            // waits for them, so no connection task outlives the run (they were left running before 2026-12-26).
+            TcpConnection[] open = new TcpConnection[_connections.Count];
+            _connections.Values.CopyTo(open, 0);
+            for (int i = 0; i < open.Length; i++)
+            {
+                open[i].Dispose();
+            }
+
+            Task[] running = new Task[_connectionTasks.Count];
+            _connectionTasks.Values.CopyTo(running, 0);
+            await Task.WhenAll(running).ConfigureAwait(false);
+            _connectionTasks.Clear();
             _logger.LogInformation("TCP transport stopped");
         }
     }
@@ -355,6 +372,7 @@ public sealed class TcpTransport : ITransport
         finally
         {
             _connections.TryRemove(connection.Id, out _);
+            _connectionTasks.TryRemove(connection.Id, out _);
             connection.Dispose();
             _logger.LogInformation("TCP connection {Id} closed", connection.Id);
         }

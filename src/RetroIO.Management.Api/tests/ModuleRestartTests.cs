@@ -176,6 +176,26 @@ public sealed class ModuleRestartTests
     }
 
     [Test]
+    public async Task Tnfs_SavedPortChange_IsUsedAfterRestart_WithoutRestartingRetroServer()
+    {
+        int first = FreeTcpPort();
+        WriteTnfsConfig(first);
+        await using WebApplication app = await StartServerAsync(tnfs: true);
+        using ManagementApiClient client = MakeClient(app);
+        Assert.That(await WaitUntilAsync(first, true), Is.True, "TNFS listens on the first port");
+
+        int second = FreeTcpPort();
+        WriteTnfsConfig(second);
+        ApiResponse<ProtocolServerStateDto>? answer = await client.RestartProtocolAsync("tnfs");
+
+        Assert.That(answer, Is.Not.Null);
+        Assert.That(answer!.Success, Is.True, answer.Error?.Message);
+        Assert.That(answer.Data!.State, Is.EqualTo("Running"));
+        Assert.That(await CanConnectAsync(second), Is.True, "the restarted server listens on the saved port");
+        Assert.That(await CanConnectAsync(first), Is.False, "and no longer on the old one");
+    }
+
+    [Test]
     public async Task AnUnknownProtocol_IsNotRestarted()
     {
         WriteDriveWireConfig(enabled: false, FreeTcpPort());
@@ -224,15 +244,28 @@ public sealed class ModuleRestartTests
         ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.X25SwitchConfigurationFileName, config);
     }
 
-    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false)
+    private void WriteTnfsConfig(int tcpPort)
+    {
+        TnfsServerConfiguration config = TnfsServerConfiguration.GetDefault();
+        config.Enabled = true;
+        config.TcpPort = tcpPort;
+        config.EnableTcp = true;
+        config.EnableUdp = false;
+        config.TcpBindAddresses = new List<string> { "127.0.0.1" };
+        config.RootDirectory = Path.Combine(_data, "tnfs-root");
+        Directory.CreateDirectory(config.RootDirectory);
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.TnfsConfigurationFileName, config);
+    }
+
+    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false, bool tnfs = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         RetroServerOptions options = new RetroServerOptions
         {
-            EnableTnfs = false,
+            EnableTnfs = tnfs,
             EnableEconet = false,
-            EnableDriveWire = !dialUp && !x25,
+            EnableDriveWire = !dialUp && !x25 && !tnfs,
             EnableXmsgHub = false,
             EnableDialUp = dialUp,
             EnableXmsgNode = false,
