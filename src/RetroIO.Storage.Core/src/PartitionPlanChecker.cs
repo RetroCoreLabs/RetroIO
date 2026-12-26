@@ -74,6 +74,7 @@ namespace RetroIO.Storage.Core
 
                 if (CheckSettings(table, wanted, now, i, problems) || moved)
                 {
+                    CheckSize(table, wanted, now, i, problems);
                     mustBeFormatted.Add(i);
                     if (now != null)
                     {
@@ -93,7 +94,109 @@ namespace RetroIO.Storage.Core
             }
 
             losesFiles.Sort();
-            return new PartitionCheck { Problems = problems, LosesFiles = losesFiles, MustBeFormatted = mustBeFormatted };
+            long[] places = PlacesAfter(table, plan);
+            List<int> movesFiles = new List<int>();
+            for (int i = 0; i < places.Length; i++)
+            {
+                if (places[i] != plan.Partitions[i].Start && !mustBeFormatted.Contains(i))
+                {
+                    movesFiles.Add(plan.Partitions[i].Number);
+                }
+            }
+
+            return new PartitionCheck { Problems = problems, LosesFiles = losesFiles, MustBeFormatted = mustBeFormatted, Numbers = NumbersAfter(table, plan, kept), MovesFiles = movesFiles };
+        }
+
+        /// <summary>
+        /// Gives where each partition of a plan is after writing.
+        /// </summary>
+        /// <param name="table">
+        /// The table as it is now.
+        /// </param>
+        /// <param name="plan">
+        /// The plan.
+        /// </param>
+        /// <returns>
+        /// The first byte of each, by its place in the plan. They are those of the plan, except where
+        /// <see cref="PartitionTableDescription.ClosesGaps"/> is set and a place or a size changes. Then each partition starts where
+        /// the one before it ends, and none is higher than in the plan.
+        /// </returns>
+        public static long[] PlacesAfter(PartitionTableDescription table, PartitionPlan plan)
+        {
+            ArgumentNullException.ThrowIfNull(table);
+            ArgumentNullException.ThrowIfNull(plan);
+            long[] places = new long[plan.Partitions.Count];
+            int[] order = new int[places.Length];
+            int unchanged = 0;
+            for (int i = 0; i < places.Length; i++)
+            {
+                PartitionPiece? now = Find(table, plan.Partitions[i].Number);
+                places[i] = plan.Partitions[i].Start;
+                order[i] = i;
+                unchanged += now != null && now.Start == places[i] && now.Size == plan.Partitions[i].Size ? 1 : 0;
+            }
+
+            for (int i = 0; i < table.Pieces.Count; i++)
+            {
+                unchanged -= table.Pieces[i].Number != 0 ? 1 : 0;
+            }
+
+            if (!table.ClosesGaps || (unchanged == 0 && AllAreOnTheDisk(plan)))
+            {
+                return places;
+            }
+
+            Array.Sort(order, (a, b) => plan.Partitions[a].Start.CompareTo(plan.Partitions[b].Start));
+            long next = table.FirstByte;
+            for (int i = 0; i < order.Length; i++)
+            {
+                PlannedPartition partition = plan.Partitions[order[i]];
+                if (partition.Start >= table.FirstByte)
+                {
+                    places[order[i]] = Math.Min(next, partition.Start);
+                    next = places[order[i]] + partition.Size;
+                }
+            }
+
+            return places;
+        }
+
+        private static bool AllAreOnTheDisk(PartitionPlan plan)
+        {
+            for (int i = 0; i < plan.Partitions.Count; i++)
+            {
+                if (plan.Partitions[i].Number == 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int[] NumbersAfter(PartitionTableDescription table, PartitionPlan plan, HashSet<int> kept)
+        {
+            int[] numbers = new int[plan.Partitions.Count];
+            int free = 1;
+            for (int i = 0; i < numbers.Length; i++)
+            {
+                numbers[i] = i + 1;
+                if (table.NumbersStay)
+                {
+                    numbers[i] = plan.Partitions[i].Number;
+                    if (numbers[i] == 0)
+                    {
+                        while (kept.Contains(free))
+                        {
+                            free++;
+                        }
+
+                        numbers[i] = free++;
+                    }
+                }
+            }
+
+            return numbers;
         }
 
         /// <summary>
@@ -243,14 +346,42 @@ namespace RetroIO.Storage.Core
             {
                 Add(problems, index, PartitionProblem.SizeSetting, "The partition goes past the end of the disk");
             }
+        }
 
-            if (wanted.Size < table.MinimumSize)
+        private static void CheckSize(PartitionTableDescription table, PlannedPartition wanted, PartitionPiece? now, int index, List<PartitionProblem> problems)
+        {
+            long minimum = table.MinimumSize;
+            long maximum = long.MaxValue;
+            long step = table.Step;
+            for (int i = 0; i < table.SizeRules.Count; i++)
             {
-                Add(problems, index, PartitionProblem.SizeSetting, "A partition has at least " + table.MinimumSize + " bytes");
+                PartitionSizeRule rule = table.SizeRules[i];
+                for (int j = 0; j < table.Settings.Count; j++)
+                {
+                    if (table.Settings[j].Id == rule.Setting && ValueOf(table.Settings[j], wanted, now) == rule.Value)
+                    {
+                        minimum = rule.Minimum;
+                        maximum = rule.Maximum;
+                        step = rule.Step;
+                    }
+                }
             }
-            else if (wanted.Size % table.Step != 0)
+
+            if (minimum == maximum && wanted.Size != minimum)
             {
-                Add(problems, index, PartitionProblem.SizeSetting, "The size must be a multiple of " + table.Step + " bytes");
+                Add(problems, index, PartitionProblem.SizeSetting, "A partition of this kind has " + minimum + " bytes");
+            }
+            else if (wanted.Size < minimum)
+            {
+                Add(problems, index, PartitionProblem.SizeSetting, "A partition has at least " + minimum + " bytes");
+            }
+            else if (wanted.Size > maximum)
+            {
+                Add(problems, index, PartitionProblem.SizeSetting, "A partition has at most " + maximum + " bytes");
+            }
+            else if (wanted.Size % step != 0)
+            {
+                Add(problems, index, PartitionProblem.SizeSetting, "The size must be a multiple of " + step + " bytes");
             }
         }
 

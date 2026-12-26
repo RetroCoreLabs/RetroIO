@@ -236,7 +236,7 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <inheritdoc/>
-        public void WritePartitions(PartitionPlan plan)
+        public void WritePartitions(PartitionPlan plan, IProgress<double>? progress = null)
         {
             EnsureMounted();
             _filesystem!.WritePartitions(plan);

@@ -158,7 +158,7 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <inheritdoc/>
-        public void WritePartitions(PartitionPlan plan)
+        public void WritePartitions(PartitionPlan plan, IProgress<double>? progress = null)
         {
             ArgumentNullException.ThrowIfNull(plan);
             EnsureWritable();

@@ -55,13 +55,22 @@ namespace RetroIO.Storage.Core
         /// Writes a plan to the disk.
         /// </summary>
         /// <remarks>
-        /// The partition at place i of <see cref="PartitionPlan.Partitions"/> then has the number i + 1. The part of the table that
+        /// The partition at place i of <see cref="PartitionPlan.Partitions"/> then has the number at place i of
+        /// <see cref="PartitionCheck.Numbers"/>. The part of the table that
         /// makes the new partitions count is written last: when writing stops halfway, the disk has the old table or the new one.
         /// A 1581 disk has no such part when its directory is longer than one block. There a stop between two blocks can leave some
         /// of the changes undone, but every partition that keeps its place in the order is still on the disk.
+        /// Where files are moved (<see cref="PartitionCheck.MovesFiles"/>) the partitions are moved one after another. A stop then
+        /// damages the partition that is just being moved, when its old and its new place overlap; the others are whole.
+        /// <para>
+        /// Writing cannot be stopped by the caller, because of that.
+        /// </para>
         /// </remarks>
         /// <param name="plan">
         /// The plan.
+        /// </param>
+        /// <param name="progress">
+        /// Gets the part that is done, from 0 to 1, when files are moved, which can take long. It is not called otherwise.
         /// </param>
         /// <exception cref="ArgumentException">
         /// Thrown when <see cref="CheckPartitions"/> has a problem with the plan. Nothing was written.
@@ -69,7 +78,7 @@ namespace RetroIO.Storage.Core
         /// <exception cref="System.IO.IOException">
         /// Thrown when the table is no longer the one the plan was made from, or cannot be changed. Nothing was written.
         /// </exception>
-        void WritePartitions(PartitionPlan plan);
+        void WritePartitions(PartitionPlan plan, IProgress<double>? progress = null);
 
         /// <summary>
         /// Makes an empty file system in a partition. The files in it are lost.
@@ -162,6 +171,25 @@ namespace RetroIO.Storage.Core
         /// Gets the ids of the settings that cannot be changed without losing the files in the partition.
         /// </summary>
         public required IReadOnlyList<string> SettingsThatLoseFiles { get; init; }
+
+        /// <summary>
+        /// Gets the sizes that go with a value of a setting, such as the one size of a 1541 partition; empty when
+        /// <see cref="MinimumSize"/> and <see cref="Step"/> say it all. The size of a partition with such a value goes by its rule only.
+        /// </summary>
+        public IReadOnlyList<PartitionSizeRule> SizeRules { get; init; } = Array.Empty<PartitionSizeRule>();
+
+        /// <summary>
+        /// Gets a value indicating whether a partition keeps its number when others are deleted. A new one then gets the lowest free
+        /// number. Otherwise the partitions are numbered from 1 in the order of the plan.
+        /// </summary>
+        public bool NumbersStay { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether partitions are moved together, with their files, when places change. The plan is made with
+        /// the places as they are now, and the start of a partition can be lower afterwards. A new partition can therefore use only a
+        /// free piece as it is now; after writing, the free room is in one piece.
+        /// </summary>
+        public bool ClosesGaps { get; init; }
 
         /// <summary>
         /// Gets what is asked when a partition is formatted.
@@ -274,6 +302,49 @@ namespace RetroIO.Storage.Core
         /// <see cref="PartitionPlan.Partitions"/> from 0.
         /// </summary>
         public required IReadOnlyList<int> MustBeFormatted { get; init; }
+
+        /// <summary>
+        /// Gets the number each partition of the plan has after writing, by its place in the plan. It is only right when there are no
+        /// problems.
+        /// </summary>
+        public required IReadOnlyList<int> Numbers { get; init; }
+
+        /// <summary>
+        /// Gets the numbers of the partitions that are moved with their files to close a gap. See
+        /// <see cref="PartitionTableDescription.ClosesGaps"/> and <see cref="IPartitionEditor.WritePartitions"/>.
+        /// </summary>
+        public required IReadOnlyList<int> MovesFiles { get; init; }
+    }
+
+    /// <summary>
+    /// The sizes a partition can have when a setting has some value.
+    /// </summary>
+    public sealed class PartitionSizeRule
+    {
+        /// <summary>
+        /// Gets the id of the setting.
+        /// </summary>
+        public required string Setting { get; init; }
+
+        /// <summary>
+        /// Gets the value of the setting.
+        /// </summary>
+        public required string Value { get; init; }
+
+        /// <summary>
+        /// Gets the smallest size in bytes.
+        /// </summary>
+        public required long Minimum { get; init; }
+
+        /// <summary>
+        /// Gets the largest size in bytes; the same as <see cref="Minimum"/> when there is only one size.
+        /// </summary>
+        public required long Maximum { get; init; }
+
+        /// <summary>
+        /// Gets the number of bytes that the size must be a multiple of.
+        /// </summary>
+        public required long Step { get; init; }
     }
 
     /// <summary>
