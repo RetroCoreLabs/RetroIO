@@ -195,6 +195,170 @@ public static class EconetFileServerExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the Econet file server as a module whose every part is made at each start from the settings read at
+    /// that start: a Restart uses the settings saved since, discs included (the common module structure, 2026-12-26).
+    /// The parts of the running file server are found through <see cref="EconetFileServerRun"/>, and
+    /// <see cref="FileServerSessionManager"/> and <see cref="FileServerContext"/> give the running server's parts, or
+    /// null while it is stopped.
+    /// </summary>
+    /// <param name="services">
+    /// The service collection to add to.
+    /// </param>
+    /// <param name="readAtStart">
+    /// Reads the settings now and says how to open what the run serves; called at each start.
+    /// </param>
+    /// <returns>
+    /// The same service collection.
+    /// </returns>
+    public static IServiceCollection AddEconetFileServer(
+        this IServiceCollection services,
+        Func<IServiceProvider, EconetRunSettings> readAtStart)
+    {
+        ArgumentNullException.ThrowIfNull(readAtStart);
+        services.TryAddSingleton<EconetDiscStates>();
+        services.AddSingleton<EconetFileServerRun>();
+
+        // One counter object for the whole life of RetroServer, kept across runs.
+        services.AddSingleton<EconetServerStatistics>();
+        services.AddSingleton<IEconetStatisticsTracker>(sp => sp.GetRequiredService<EconetServerStatistics>());
+
+        // The running server's parts for whoever asks (the management API); null while it is stopped. Transient, so
+        // each ask gets the parts of the run going on now.
+        services.AddTransient(sp => sp.GetRequiredService<EconetFileServerRun>().Sessions!);
+        services.AddTransient(sp => sp.GetRequiredService<EconetFileServerRun>().Context!);
+
+        services.AddSingleton(sp =>
+        {
+            EconetFileServerService service = new EconetFileServerService(
+                () => BuildRun(sp, readAtStart(sp)),
+                sp.GetRequiredService<ILogger<EconetFileServerService>>(),
+                sp.GetService<InMemoryRateLimiter>(),
+                sp.GetService<SecurityEventEmitter>(),
+                sp.GetService<IEconetStatisticsTracker>(),
+                null);
+            service.Run = sp.GetRequiredService<EconetFileServerRun>();
+            return service;
+        });
+        services.AddHostedService(sp => sp.GetRequiredService<EconetFileServerService>());
+        return services;
+    }
+
+    /// <summary>
+    /// Makes every part of one run of the file server from the settings read at its start: opens what it serves,
+    /// checks the default disc, lays out the default disc's folders, and makes the sessions, the file server and its
+    /// transports. On an error everything made so far is closed again and the error is passed on.
+    /// </summary>
+    /// <param name="sp">
+    /// The host's services, for what every run shares (the user store, the loggers, the firewall).
+    /// </param>
+    /// <param name="settings">
+    /// The settings of this run.
+    /// </param>
+    /// <returns>
+    /// The parts; their <see cref="EconetFileServerParts.Release"/> closes the transports and what was opened.
+    /// </returns>
+    private static EconetFileServerParts BuildRun(IServiceProvider sp, EconetRunSettings settings)
+    {
+        EconetFileServerOptions options = settings.Options;
+        EconetFileServerBackend backend = settings.OpenBackend();
+        List<ITransport> transports = new List<ITransport>();
+        try
+        {
+            string problem = sp.GetRequiredService<EconetDiscStates>().Problem;
+            if (problem.Length != 0)
+            {
+                throw new InvalidOperationException(problem);
+            }
+
+            IFileSystemBackend fileSystem = backend.Backend;
+            DiscCatalog catalog = new DiscCatalog(fileSystem, options.RootDirectory, options.DiscName, options.RootIsOneDisc, layOutNow: false);
+
+            // The root and the default disc's folders, with the sample files, then the list of discs.
+            catalog.LayOut();
+            EconetUserDirectory users = new EconetUserDirectory(sp.GetRequiredService<IRetroIDP>());
+
+            // The shared storage's folder settings only when the file server serves the shared storage itself, as
+            // FoldersOfTheStorage does for the services made once.
+            StorageFolderSettings? folders = ReferenceEquals(sp.GetService<IFileSystemBackend>(), fileSystem)
+                ? sp.GetService<StorageFolderSettings>()
+                : null;
+            FileServerSessionManager sessions = new FileServerSessionManager(
+                fileSystem, users, catalog, options.RootDirectory, folders, backend.DiscFolders);
+            FileServerHandleManager handles = new FileServerHandleManager();
+            BulkTransferManager bulk = new BulkTransferManager();
+            FileServerConfiguration configuration = new FileServerConfiguration { RemoteManagement = options.RemoteManagement };
+            PathResolver paths = new PathResolver(fileSystem, catalog, options.RootDirectory);
+            FileServerContext context = new FileServerContext(
+                fileSystem,
+                users,
+                catalog,
+                sessions,
+                handles,
+                paths,
+                bulk,
+                configuration,
+                new FileServerClock(),
+                options.RootDirectory,
+                options.DiscName,
+                options.VersionString ?? FileServerCommandHandler.DefaultVersionString,
+                sp.GetService<IEconetActivityLog>(),
+                sp.GetService<SecurityEventEmitter>(),
+                options.BuildWireProfileResolver(),
+                options.Net,
+                options.Station);
+            FileServerCommandHandler commands = new FileServerCommandHandler(context, sp.GetRequiredService<ILogger<FileServerCommandHandler>>());
+            BulkTransferHandler bulkHandler = new BulkTransferHandler(context);
+            if (options.EnableUdp)
+            {
+                transports.Add(new UdpAunTransport(
+                    options.UdpPort,
+                    new AunAddressMapper(options.Net, options.AunStationOctetIndex),
+                    sp.GetRequiredService<ILogger<UdpAunTransport>>(),
+                    sp.GetService<FirewallEngine>(),
+                    sp.GetService<SecurityEventEmitter>()));
+            }
+
+            ITransport[] made = transports.ToArray();
+            return new EconetFileServerParts(made, commands, bulkHandler, sessions, context, new RunRelease(made, backend));
+        }
+        catch
+        {
+            for (int i = 0; i < transports.Count; i++)
+            {
+                transports[i].Dispose();
+            }
+
+            backend.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Closes one run: its transports, then what it opened.
+    /// </summary>
+    private sealed class RunRelease : IDisposable
+    {
+        private readonly ITransport[] _transports;
+        private readonly EconetFileServerBackend _backend;
+
+        public RunRelease(ITransport[] transports, EconetFileServerBackend backend)
+        {
+            _transports = transports;
+            _backend = backend;
+        }
+
+        public void Dispose()
+        {
+            for (int i = 0; i < _transports.Length; i++)
+            {
+                _transports[i].Dispose();
+            }
+
+            _backend.Dispose();
+        }
+    }
+
     private static ITransport[] ResolveTransports(IServiceProvider serviceProvider)
     {
         IEnumerable<ITransport> transports = serviceProvider.GetServices<ITransport>();

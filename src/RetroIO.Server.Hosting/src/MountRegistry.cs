@@ -159,6 +159,24 @@ public sealed class MountRegistry
     }
 
     /// <summary>
+    /// Takes a server's part made from volumes off the list, when that server stops; it is told of no more changes.
+    /// </summary>
+    /// <param name="user">
+    /// The part given to <see cref="AddUser"/>.
+    /// </param>
+    /// <returns>
+    /// True when it was on the list.
+    /// </returns>
+    public bool RemoveUser(IMountUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        lock (_gate)
+        {
+            return _users.Remove(user);
+        }
+    }
+
+    /// <summary>
     /// Reads the list as it is saved now.
     /// </summary>
     /// <returns>

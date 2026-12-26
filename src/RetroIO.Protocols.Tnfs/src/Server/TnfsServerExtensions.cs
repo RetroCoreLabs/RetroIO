@@ -1,4 +1,4 @@
-﻿//
+//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -139,8 +139,7 @@ public static class TnfsServerExtensions
             }
 
             // With a reader, each start reads the settings now: new transports for the ports and addresses, and the
-            // mount rules on the handler. The root folder and the session limits still apply from RetroServer's start
-            // (BUGS.md).
+            // mount rules, the root folder and the session limits. The stop before it closed every session.
             Func<ITransport[]>? makeTransports = null;
             if (readOptionsAtStart != null)
             {
@@ -150,6 +149,9 @@ public static class TnfsServerExtensions
                     sessionHandler.AllowedAddresses = now.AllowedAddresses.ToArray();
                     sessionHandler.AllowAnonymous = now.AllowAnonymous;
                     sessionHandler.UseStorageLayout = now.UseStorageLayout;
+                    sessionHandler.RootDirectory = now.RootDirectory;
+                    sp.GetRequiredService<SessionManager>().SetLimits(
+                        TimeSpan.FromSeconds(now.SessionTimeoutSeconds), now.MaxSessionsPerIP, now.MaxSessions);
                     return MakeTransports(now, sp);
                 };
             }

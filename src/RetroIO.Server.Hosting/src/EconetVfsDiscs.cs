@@ -116,6 +116,95 @@ public static class EconetVfsDiscs
     }
 
     /// <summary>
+    /// Opens the discs of econet-config.json <c>Discs</c> for one run of the Econet file server, from the settings as
+    /// read at that start: the volumes as saved now, each disc's state into <paramref name="states"/>, the openings put
+    /// on the served storages list and the run put on the volume list, so a volume change reaches it. Disposing the
+    /// result undoes all of that and closes the discs' storages (the common module structure, 2026-12-26).
+    /// </summary>
+    /// <param name="config">
+    /// The settings as read at this start; must list discs.
+    /// </param>
+    /// <param name="tempCacheDir">
+    /// Directory for the adapters' materialized temp files.
+    /// </param>
+    /// <param name="mountRegistry">
+    /// The list of mounted volumes.
+    /// </param>
+    /// <param name="folderRegistry">
+    /// The registry of the folder settings objects the running servers hold.
+    /// </param>
+    /// <param name="served">
+    /// The list of storages the running servers have open.
+    /// </param>
+    /// <param name="friends">
+    /// The friend lists for the rights check, or null.
+    /// </param>
+    /// <param name="states">
+    /// Receives how each disc fared.
+    /// </param>
+    /// <param name="logger">
+    /// Where each disc problem is logged.
+    /// </param>
+    /// <returns>
+    /// What the run serves.
+    /// </returns>
+    public static EconetFileServerBackend OpenForRun(
+        EconetServerConfiguration config,
+        string tempCacheDir,
+        MountRegistry mountRegistry,
+        StorageFolderRegistry folderRegistry,
+        ServedStorages served,
+        IFileFriendDirectory? friends,
+        EconetDiscStates states,
+        ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(mountRegistry);
+        ArgumentNullException.ThrowIfNull(states);
+        ArgumentNullException.ThrowIfNull(logger);
+        IReadOnlyList<UnifiedMountEntry>? mountsNow = AnyDiscUsesMountRef(config.Discs!) ? mountRegistry.Load().Mounts : null;
+        EconetDiscFolders discFolders = BuildDiscFolders(config, mountsNow, folderRegistry);
+        List<OpenedDisc> opened = new List<OpenedDisc>();
+        (CompositeVfsFileSystemBackend composite, ServedSources sources) = BuildComposite(
+            config, tempCacheDir, mountsNow, folderRegistry, friends, served, opened, states);
+        LogProblems(states, logger);
+        EconetDiscMountUser user = new EconetDiscMountUser(composite, sources, opened, discFolders, served, friends, tempCacheDir);
+        mountRegistry.AddUser(user);
+        return new EconetFileServerBackend(composite, discFolders, () =>
+        {
+            mountRegistry.RemoveUser(user);
+            for (int i = 0; i < opened.Count; i++)
+            {
+                served.Remove(StorageFolderRegistry.EconetDiscId(opened[i].Disc.Index), opened[i].Rights);
+                if (!string.IsNullOrEmpty(opened[i].Disc.MountRef))
+                {
+                    served.Remove(StorageFolderRegistry.MountId(opened[i].Disc.MountRef!), opened[i].Rights);
+                }
+            }
+
+            sources.Dispose();
+        });
+    }
+
+    // Every disc problem in plain words, and the problem of the set as a whole.
+    private static void LogProblems(EconetDiscStates states, ILogger logger)
+    {
+        EconetDiscState[] stateList = states.Discs();
+        for (int i = 0; i < stateList.Length; i++)
+        {
+            if (stateList[i].Problem.Length != 0)
+            {
+                logger.LogError("Econet disc {Disc} ({Source}) cannot be opened: {Problem}", stateList[i].Name, stateList[i].Source, stateList[i].Problem);
+            }
+        }
+
+        if (states.Problem.Length != 0)
+        {
+            logger.LogError("Econet does not start: {Problem}", states.Problem);
+        }
+    }
+
+    /// <summary>
     /// Gets the list of storages the running servers have open, already added to the services, or adds
     /// one now. One list for the whole host: the Econet discs and the XMSG file server both put their
     /// openings in it, and the management API changes rights through them, so a change reaches the

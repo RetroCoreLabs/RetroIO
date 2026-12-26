@@ -1,4 +1,4 @@
-﻿//
+//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -22,7 +22,7 @@ public sealed class SessionCommandHandler
 {
     private readonly SessionManager _sessionManager;
     private readonly ILogger<SessionCommandHandler> _logger;
-    private readonly string _rootDirectory;
+    private string _rootDirectory;
     private readonly IFileSystemBackend _fileSystem;
 
     // The folders and the default user of the storage, or null when it has none set.
@@ -56,6 +56,16 @@ public sealed class SessionCommandHandler
     /// <c>shared</c>, <c>public</c> and the mapped folders. The default is false: as before.
     /// </summary>
     public bool UseStorageLayout { get; set; }
+
+    /// <summary>
+    /// Gets or sets the folder TNFS serves. Set at each TNFS start from the settings read then (2026-12-26), while no
+    /// session is open; a session keeps the folder it mounted under.
+    /// </summary>
+    public string RootDirectory
+    {
+        get => _rootDirectory;
+        set => _rootDirectory = value ?? throw new ArgumentNullException(nameof(value));
+    }
 
     /// <summary>
     /// Creates the handler.

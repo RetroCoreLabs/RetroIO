@@ -99,7 +99,21 @@ public sealed class DiscCatalog
             return;
         }
 
-        FileServerBootstrap.EnsureLayout(_fileSystem, _rootDirectory, _defaultDiscName);
+        // The default disc's folder is "<number><name>"; it is only "0<name>" when no such disc is there yet. A default
+        // disc at another number (the discs of econet-config.json, "1GAMES") was laid out as "0GAMES" before, which a
+        // disc list refuses ("Cannot create a directory at the disc-root level") and so stopped Econet starting.
+        Scan();
+        string folder = "0" + _defaultDiscName;
+        for (int i = 0; i < _discs.Length; i++)
+        {
+            if (_discs[i] != null && string.Equals(_discs[i]!.AcornName, _defaultDiscName, StringComparison.OrdinalIgnoreCase))
+            {
+                folder = _discs[i]!.DirectoryName;
+                break;
+            }
+        }
+
+        FileServerBootstrap.EnsureLayoutIn(_fileSystem, _rootDirectory, folder);
         Scan();
     }
 

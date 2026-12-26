@@ -261,6 +261,61 @@ public sealed class ModuleRestartTests
     }
 
     [Test]
+    public async Task Econet_DiscsChanged_AreServedAfterRestart_WithoutRestartingRetroServer()
+    {
+        string work = Path.Combine(_data, "work-disc");
+        string games = Path.Combine(_data, "games-disc");
+        Directory.CreateDirectory(work);
+        Directory.CreateDirectory(games);
+        WriteEconetConfig("WORK", new EconetDiscConfiguration { Index = 0, AcornName = "WORK", Provider = "native", Uri = work });
+        await using WebApplication app = await StartServerAsync(econet: true);
+        using ManagementApiClient client = MakeClient(app);
+        Assert.That((await client.GetEconetSettingsAsync())!.Data!.Discs[0].State, Is.EqualTo("Open"));
+
+        WriteEconetConfig(
+            "GAMES",
+            new EconetDiscConfiguration { Index = 0, AcornName = "WORK", Provider = "native", Uri = work },
+            new EconetDiscConfiguration { Index = 1, AcornName = "GAMES", Provider = "native", Uri = games });
+        ApiResponse<ProtocolServerStateDto>? answer = await client.RestartProtocolAsync("econet");
+
+        Assert.That(answer!.Success, Is.True, answer.Error?.Message);
+        Assert.That(answer.Data!.State, Is.EqualTo("Running"));
+        EconetSettingsDto now = (await client.GetEconetSettingsAsync())!.Data!;
+        Assert.That(now.Discs.Count, Is.EqualTo(2));
+        Assert.That(now.Discs[1].State, Is.EqualTo("Open"), "the disc added before the restart is served after it");
+        Assert.That(now.DiscName, Is.EqualTo("GAMES"));
+    }
+
+    [Test]
+    public async Task Econet_BadDefaultDiscCorrected_RestartBringsEconetUp()
+    {
+        string work = Path.Combine(_data, "work-disc");
+        Directory.CreateDirectory(work);
+        WriteEconetConfig("RetroSrv", new EconetDiscConfiguration { Index = 0, AcornName = "WORK", Provider = "native", Uri = work });
+        await using WebApplication app = await StartServerAsync(econet: true);
+        using ManagementApiClient client = MakeClient(app);
+        Assert.That(Find((await client.GetProtocolServersAsync())!.Data!, RetroIO.Management.Api.Services.ProtocolServerSwitches.Econet).State, Is.EqualTo("Failed"));
+
+        WriteEconetConfig("WORK", new EconetDiscConfiguration { Index = 0, AcornName = "WORK", Provider = "native", Uri = work });
+        ApiResponse<ProtocolServerStateDto>? answer = await client.RestartProtocolAsync("econet");
+
+        Assert.That(answer!.Success, Is.True, answer.Error?.Message);
+        Assert.That(answer.Data!.State, Is.EqualTo("Running"), "the corrected settings are used at the restart");
+    }
+
+    private void WriteEconetConfig(string defaultDisc, params EconetDiscConfiguration[] discs)
+    {
+        EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
+        econet.Enabled = true;
+        econet.EnableUdp = true;
+        econet.UdpPort = 0;
+        econet.RootDirectory = Path.Combine(_data, "econet-root");
+        econet.DiscName = defaultDisc;
+        econet.Discs = new List<EconetDiscConfiguration>(discs);
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.EconetConfigurationFileName, econet);
+    }
+
+    [Test]
     public async Task Econet_SavingADefaultDiscThatIsNotADisc_IsRefusedWithTheReason()
     {
         await using WebApplication app = await StartServerAsync();

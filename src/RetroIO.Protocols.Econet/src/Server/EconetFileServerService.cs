@@ -38,6 +38,7 @@ public sealed class EconetFileServerService : RetroIO.Telemetry.RetroModule
     private readonly ILogger<EconetFileServerService> _logger;
 
     // What one run holds.
+    private EconetFileServerParts? _runParts;
     private Task[] _runTasks = Array.Empty<Task>();
     private CancellationTokenSource? _runStop;
     private readonly InMemoryRateLimiter? _rateLimiter;
@@ -134,6 +135,11 @@ public sealed class EconetFileServerService : RetroIO.Telemetry.RetroModule
     {
     }
 
+    /// <summary>
+    /// Gets or sets where the parts of the running file server are published for the management API, or null.
+    /// </summary>
+    public EconetFileServerRun? Run { get; set; }
+
     private EconetFileServerService(
         ILogger<EconetFileServerService> logger,
         InMemoryRateLimiter? rateLimiter,
@@ -173,6 +179,7 @@ public sealed class EconetFileServerService : RetroIO.Telemetry.RetroModule
             // The disc settings are checked and the discs laid out here; a mistake fails this start, with its reason,
             // and nothing else.
             EconetFileServerParts parts = _makeParts();
+            _runParts = parts;
             _transports = parts.Transports;
             _commandHandler = parts.CommandHandler;
             _bulkHandler = parts.BulkHandler;
@@ -224,6 +231,10 @@ public sealed class EconetFileServerService : RetroIO.Telemetry.RetroModule
                 TaskScheduler.Default);
         }
 
+        // The management API now sees this run's parts.
+        if (_runParts != null)
+            Run?.Set(_runParts);
+
         return Task.CompletedTask;
     }
 
@@ -267,6 +278,18 @@ public sealed class EconetFileServerService : RetroIO.Telemetry.RetroModule
             _transports[i].OnMessageReceived -= OnMessageReceived;
 
         runStop?.Dispose();
+
+        // A run made at its start is let go whole: the API no longer sees it, and what it opened (the discs' storages,
+        // its transports) is closed, so the next start reads the settings and opens them again.
+        EconetFileServerParts? parts = _runParts;
+        _runParts = null;
+        if (parts != null)
+        {
+            Run?.Set(null);
+            parts.Release?.Dispose();
+            _transports = Array.Empty<ITransport>();
+        }
+
         _logger.LogInformation("Econet file server stopped");
     }
 

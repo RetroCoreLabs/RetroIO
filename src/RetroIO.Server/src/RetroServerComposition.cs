@@ -148,26 +148,45 @@ public static class RetroServerComposition
         // The host switch (code) puts Econet in the process; Enabled in econet-config.json (the admin page) makes it run.
         if (opts.EnableEconet)
         {
-            // When econet-config declares Discs[], serve each as its own VFS mount (composite
-            // backend). No-op otherwise, which leaves the shared single-root backend in place.
-            // MUST run before AddEconetFileServer so its default EconetFileSystem does not win.
-            services.AddEconetVfsDiscs(econetConfig, Path.Combine(retroFsPath, "econet-vfs-cache"), mountRegistry.Path);
-
+            // Every part of the Econet file server is made at each start from econet-config.json as read then (with the
+            // command-line overrides of the loader), so a Restart uses the settings saved since, discs included. When
+            // the settings list Discs[], each is served as its own VFS mount (composite backend), opened for that run
+            // and closed at its stop; otherwise the run serves the shared single-root backend.
+            RetroIO.Storage.Core.StorageFolderRegistry econetFolderRegistry = EconetVfsDiscs.RegisteredFolderRegistry(services);
+            RetroIO.Server.Hosting.ServedStorages econetServed = EconetVfsDiscs.RegisteredServedStorages(services);
+            string econetCache = Path.Combine(retroFsPath, "econet-vfs-cache");
             firstIndex = services.Count;
-            services.AddEconetFileServer(o =>
+            services.AddEconetFileServer(sp =>
             {
-                o.RootDirectory = econetConfig.RootDirectory;
-                o.DiscName = econetConfig.DiscName;
-                o.RootIsOneDisc = econetOnLayout;
-                o.VersionString = econetConfig.VersionString;
-                o.UdpPort = econetConfig.UdpPort;
-                o.Net = econetConfig.Net;
-                o.Station = econetConfig.Station;
-                o.AunStationOctetIndex = econetConfig.AunStationOctetIndex;
-                o.EnableUdp = econetConfig.EnableUdp;
-                o.DefaultWireProfile = econetConfig.WireProfile;
-                o.RemoteManagement = econetConfig.RemoteManagement;
-                o.WireProfileOverrides = econetConfig.ToWireProfileOverrides();
+                EconetServerConfiguration now = ProtocolConfigurationLoader.LoadEconetConfiguration(retroFsPath, configuration);
+                bool onLayout = layoutRoot != null && string.IsNullOrEmpty(configuration["Econet:RootDirectory"])
+                    && (now.Discs == null || now.Discs.Count == 0);
+                if (onLayout)
+                {
+                    now.RootDirectory = layoutRoot!;
+                }
+
+                EconetFileServerOptions o = new EconetFileServerOptions();
+                CopyEconetOptions(now, onLayout, o);
+                EconetDiscStates states = sp.GetRequiredService<EconetDiscStates>();
+                return new EconetRunSettings(o, () =>
+                {
+                    if (now.Discs != null && now.Discs.Count != 0)
+                    {
+                        return EconetVfsDiscs.OpenForRun(
+                            now, econetCache, mountRegistry, econetFolderRegistry, econetServed,
+                            RetroServerHostingExtensions.FriendsOf(sp), states,
+                            sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("RetroIO.Protocols.Econet.Discs"));
+                    }
+
+                    // One root: no disc list, nothing to report on a disc row.
+                    states.Set(Array.Empty<EconetDiscState>(), string.Empty);
+                    RetroIO.Server.Core.FileSystem.IFileSystemBackend shared = sp.GetRequiredService<RetroIO.Server.Core.FileSystem.IFileSystemBackend>();
+                    RetroIO.Server.Core.FileSystem.IFileSystemBackend backend = onLayout
+                        ? new RetroIO.Server.Core.FileSystem.SharedAreaFileSystemBackend(shared, o.RootDirectory, EconetFileServerExtensions.SharedFolderName, RetroIO.Server.Core.FileSystem.StorageLayout.SharedArea)
+                        : shared;
+                    return new EconetFileServerBackend(backend, null, null);
+                });
             });
             ProtocolServerSwitchRegistration.Wrap(
                 services, switches, firstIndex, ProtocolServerSwitches.Econet, econetConfig.Enabled, retroFsPath,
@@ -551,6 +570,34 @@ public static class RetroServerComposition
             RetroIO.Identity.RetroLoginVerdict.NotAllowed => RetroIO.Protocols.Xmsg.Hub.HubLogin.NotAllowed,
             _ => RetroIO.Protocols.Xmsg.Hub.HubLogin.WrongNameOrPassword,
         };
+    }
+
+    /// <summary>
+    /// Copies the Econet settings from its settings file into the server's settings.
+    /// </summary>
+    /// <param name="config">
+    /// The settings as loaded from econet-config.json, command-line overrides included.
+    /// </param>
+    /// <param name="onLayout">
+    /// True when the root is the storage's shared layout, served as one disc.
+    /// </param>
+    /// <param name="o">
+    /// The server's settings to fill.
+    /// </param>
+    private static void CopyEconetOptions(EconetServerConfiguration config, bool onLayout, EconetFileServerOptions o)
+    {
+        o.RootDirectory = config.RootDirectory;
+        o.DiscName = config.DiscName;
+        o.RootIsOneDisc = onLayout;
+        o.VersionString = config.VersionString;
+        o.UdpPort = config.UdpPort;
+        o.Net = config.Net;
+        o.Station = config.Station;
+        o.AunStationOctetIndex = config.AunStationOctetIndex;
+        o.EnableUdp = config.EnableUdp;
+        o.DefaultWireProfile = config.WireProfile;
+        o.RemoteManagement = config.RemoteManagement;
+        o.WireProfileOverrides = config.ToWireProfileOverrides();
     }
 
     /// <summary>

@@ -16,6 +16,7 @@ using NUnit.Framework;
 using RetroIO.Protocols.Tnfs.Client;
 using RetroIO.Protocols.Tnfs.Protocol;
 using RetroIO.Protocols.Tnfs.Server;
+using RetroIO.Protocols.Tnfs.Server.Handlers;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Telemetry;
 
@@ -166,6 +167,43 @@ public sealed class TnfsModuleTests
         Assert.That(reads, Is.EqualTo(2), "the settings are read again at each start");
         Assert.That(CanConnect(second), Is.True, "the new port is used");
         Assert.That(CanConnect(first), Is.False, "the old port is not");
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Test]
+    public async Task RootFolderAndSessionLimits_Changed_AreUsedAtTheNextStart()
+    {
+        int port = FreeTcpPort();
+        string otherRoot = Path.Combine(_root, "other");
+        Directory.CreateDirectory(otherRoot);
+        int reads = 0;
+        TnfsServerOptions ReadNow()
+        {
+            reads++;
+            TnfsServerOptions now = new TnfsServerOptions();
+            TcpOnly(now, port);
+            if (reads > 1)
+            {
+                now.RootDirectory = otherRoot;
+                now.MaxSessions = 7;
+                now.MaxSessionsPerIP = 3;
+                now.SessionTimeoutSeconds = 99;
+            }
+
+            return now;
+        }
+
+        using ServiceProvider provider = Build(o => TcpOnly(o, port), ReadNow);
+        TnfsServerService service = provider.GetRequiredService<TnfsServerService>();
+        await service.StartAsync(CancellationToken.None);
+        await service.StopAsync(CancellationToken.None);
+
+        await service.StartAsync(CancellationToken.None);
+        SessionManager sessions = provider.GetRequiredService<SessionManager>();
+        Assert.That(provider.GetRequiredService<SessionCommandHandler>().RootDirectory, Is.EqualTo(otherRoot), "the new root folder is served");
+        Assert.That(sessions.MaxSessions, Is.EqualTo(7));
+        Assert.That(sessions.MaxSessionsPerIP, Is.EqualTo(3));
+        Assert.That(sessions.SessionTimeout, Is.EqualTo(TimeSpan.FromSeconds(99)));
         await service.StopAsync(CancellationToken.None);
     }
 

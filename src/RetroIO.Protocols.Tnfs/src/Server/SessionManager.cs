@@ -1,4 +1,4 @@
-﻿//
+//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -23,9 +23,9 @@ public sealed class SessionManager : IDisposable
     private readonly ConcurrentDictionary<ushort, TnfsSession> _sessions = new();
     private readonly object _createGate = new object();
     private readonly ILogger<SessionManager> _logger;
-    private readonly TimeSpan _sessionTimeout;
-    private readonly int _maxSessionsPerIP;
-    private readonly int _maxSessions;
+    private TimeSpan _sessionTimeout;
+    private int _maxSessionsPerIP;
+    private int _maxSessions;
     private readonly Timer _cleanupTimer;
     private bool _disposed;
 
@@ -65,6 +65,32 @@ public sealed class SessionManager : IDisposable
     /// Gets the most sessions one IP address may hold.
     /// </summary>
     public int MaxSessionsPerIP => _maxSessionsPerIP;
+
+    /// <summary>
+    /// Gets how long a UDP session may be idle before the cleanup closes it.
+    /// </summary>
+    public TimeSpan SessionTimeout => _sessionTimeout;
+
+    /// <summary>
+    /// Sets the limits and the timeout from the settings read at a TNFS start (2026-12-26: a Restart uses the saved
+    /// settings). Called while TNFS is stopped, when the stop has closed every session, so no open session is judged
+    /// by a limit it was not made under.
+    /// </summary>
+    /// <param name="sessionTimeout">
+    /// The idle time for a UDP session.
+    /// </param>
+    /// <param name="maxSessionsPerIP">
+    /// The most sessions one address may hold.
+    /// </param>
+    /// <param name="maxSessions">
+    /// The most sessions in all.
+    /// </param>
+    public void SetLimits(TimeSpan sessionTimeout, int maxSessionsPerIP, int maxSessions)
+    {
+        _sessionTimeout = sessionTimeout;
+        _maxSessionsPerIP = maxSessionsPerIP;
+        _maxSessions = maxSessions;
+    }
 
     /// <summary>
     /// Get current session count.
