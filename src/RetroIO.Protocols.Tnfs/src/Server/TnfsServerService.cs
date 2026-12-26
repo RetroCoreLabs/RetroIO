@@ -12,6 +12,7 @@ using RetroIO.Protocols.Tnfs.Server.Handlers;
 using RetroIO.Protocols.Tnfs.Server.Transport;
 using RetroIO.Security.Implementation.Auditing;
 using RetroIO.Security.Implementation.RateLimiting;
+using RetroIO.Telemetry;
 
 namespace RetroIO.Protocols.Tnfs.Server;
 
@@ -25,9 +26,16 @@ namespace RetroIO.Protocols.Tnfs.Server;
 /// served with the bytes the host holds. Only the COSMOS file server, whose clients are SINTRAN,
 /// puts the even-parity bit back (see FolderFileStore in RetroIO.Protocols.Xmsg.Ndfs).
 /// </remarks>
-public sealed class TnfsServerService : BackgroundService
+public sealed class TnfsServerService : RetroModule
 {
     private readonly IEnumerable<ITransport> _transports;
+    private readonly Func<ITransport[]>? _makeTransports;
+
+    // What one run holds; made by the start and let go by the stop.
+    private ITransport[] _runTransports = Array.Empty<ITransport>();
+    private Task[] _runTasks = Array.Empty<Task>();
+    private CancellationTokenSource? _runStop;
+    private bool _runTransportsAreOwned;
     private readonly SessionCommandHandler _sessionHandler;
     private readonly DirectoryCommandHandler _directoryHandler;
     private readonly FileCommandHandler _fileHandler;
@@ -65,7 +73,13 @@ public sealed class TnfsServerService : BackgroundService
     /// The emitter for security events, or null for none.
     /// </param>
     /// <param name="statistics">
-    /// The statistics collector, or null for none.
+    /// The statistics collector, or null for none. Its telemetry is the module's telemetry; with none the module makes
+    /// its own.
+    /// </param>
+    /// <param name="makeTransports">
+    /// Reads the settings now and makes the transports for one run; called at each start, so a changed port or
+    /// address is used at the next start. The transports it makes are disposed at the stop. Null runs
+    /// <paramref name="transports"/> at every start.
     /// </param>
     public TnfsServerService(
         IEnumerable<ITransport> transports,
@@ -76,8 +90,11 @@ public sealed class TnfsServerService : BackgroundService
         ILogger<TnfsServerService> logger,
         InMemoryRateLimiter? rateLimiter = null,
         SecurityEventEmitter? securityEvents = null,
-        TnfsServerStatistics? statistics = null)
+        TnfsServerStatistics? statistics = null,
+        Func<ITransport[]>? makeTransports = null)
+        : base("TNFS", statistics?.Telemetry ?? new RetroIO.Telemetry.RetroTelemetry(TnfsServerStatistics.TelemetryName))
     {
+        _makeTransports = makeTransports;
         _transports = transports;
         _sessionHandler = sessionHandler;
         _directoryHandler = directoryHandler;
@@ -90,64 +107,147 @@ public sealed class TnfsServerService : BackgroundService
     }
 
     /// <summary>
-    /// Hooks the message handler to every transport and runs all transports at the same time.
+    /// Makes this run's transports (reading the settings now when a maker was given), hooks the message handler to each
+    /// and starts them. Returns once every transport has bound its port; a port that cannot be bound fails the start.
     /// </summary>
-    /// <param name="stoppingToken">
-    /// Signals that the service is stopping.
+    /// <param name="cancellationToken">
+    /// Stops the start.
     /// </param>
     /// <returns>
-    /// A task that completes when all transports have ended. It completes at once, after logging an error, when there are no transports.
+    /// A task that completes when every transport listens.
     /// </returns>
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when no transport is configured.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// Thrown when a transport cannot bind its port; the message names the port.
+    /// </exception>
+    protected override Task StartModuleAsync(CancellationToken cancellationToken)
     {
-        var transportList = _transports.ToList();
-        _logger.LogInformation("TNFS Server starting with {Count} transport(s)...", transportList.Count);
-
-        if (transportList.Count == 0)
+        ITransport[] transportList;
+        if (_makeTransports != null)
         {
-            _logger.LogError("No transports configured! Server cannot start.");
-            return;
+            transportList = _makeTransports();
+            _runTransportsAreOwned = true;
+        }
+        else
+        {
+            List<ITransport> given = new List<ITransport>(_transports);
+            transportList = given.ToArray();
+            _runTransportsAreOwned = false;
+        }
+
+        _runTransports = transportList;
+        _logger.LogInformation("TNFS Server starting with {Count} transport(s)...", transportList.Length);
+        if (transportList.Length == 0)
+        {
+            // It used to log this and end its run at once, so the switch showed TNFS running while nothing listened.
+            throw new InvalidOperationException("TNFS has no transport switched on (EnableUdp and EnableTcp are both off).");
         }
 
         // Hook up message handler to ALL transports
-        foreach (var transport in transportList)
+        for (int i = 0; i < transportList.Length; i++)
         {
-            transport.OnMessageReceived += HandleMessageAsync;
-            _logger.LogInformation("  - {Type} transport registered", transport.TransportType);
+            transportList[i].OnMessageReceived += HandleMessageAsync;
+            _logger.LogInformation("  - {Type} transport registered", transportList[i].TransportType);
         }
 
-        // Run ALL transports concurrently
-        var transportTasks = transportList.Select(t => t.RunAsync(stoppingToken));
+        // Run ALL transports concurrently. Each binds its port before its first wait, so a port that cannot be bound
+        // shows as a task that has already failed when RunAsync returns.
+        _runStop = new CancellationTokenSource();
+        Task[] tasks = new Task[transportList.Length];
+        _runTasks = tasks;
+        for (int i = 0; i < transportList.Length; i++)
+        {
+            tasks[i] = transportList[i].RunAsync(_runStop.Token);
+        }
 
-        try
+        for (int i = 0; i < tasks.Length; i++)
         {
-            await Task.WhenAll(transportTasks);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-            // A normal stop, not a failure. It must NOT be rethrown: a BackgroundService whose
-            // ExecuteAsync faults takes the whole host down with it (the default
-            // BackgroundServiceExceptionBehavior is StopHost). That used to be invisible because
-            // cancellation only ever happened while the process was shutting down anyway. Now that
-            // the management API can stop the protocol servers on their own, rethrowing here would
-            // kill the process -- and with it the API you would use to start them again.
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "TNFS Server error");
-            throw;
-        }
-        finally
-        {
-            // Unhooked again, so a stop and a new start (the admin tool switching TNFS off and on) hooks the handler once,
-            // not once per start: hooked twice, every request was handled and answered twice.
-            for (int i = 0; i < transportList.Count; i++)
+            if (tasks[i].IsFaulted)
             {
-                transportList[i].OnMessageReceived -= HandleMessageAsync;
+                // The base stops this run (the other transports too) and marks the module failed with this reason.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(tasks[i].Exception!.InnerException!).Throw();
             }
-
-            _logger.LogInformation("TNFS Server stopped");
         }
+
+        // A transport that ends with an error after the start marks the module failed.
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            tasks[i].ContinueWith(
+                ended =>
+                {
+                    if (ended.IsFaulted && ended.Exception != null)
+                    {
+                        _logger.LogError(ended.Exception, "TNFS Server error");
+                        ReportRunFailed(ended.Exception);
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Stops every transport and waits for them, unhooks the handler, and closes every session with the files and
+    /// folders it holds open.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Not used: the transports end as soon as they are told to stop.
+    /// </param>
+    /// <returns>
+    /// A task that completes when nothing of the run is left.
+    /// </returns>
+    protected override async Task StopModuleAsync(CancellationToken cancellationToken)
+    {
+        CancellationTokenSource? runStop = _runStop;
+        _runStop = null;
+        runStop?.Cancel();
+
+        Task[] tasks = _runTasks;
+        _runTasks = Array.Empty<Task>();
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            try
+            {
+                await tasks[i].ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // A normal stop, not a failure. It must NOT be rethrown: a BackgroundService whose
+                // ExecuteAsync faults takes the whole host down with it (the default
+                // BackgroundServiceExceptionBehavior is StopHost). That used to be invisible because
+                // cancellation only ever happened while the process was shutting down anyway. Now that
+                // the management API can stop the protocol servers on their own, rethrowing here would
+                // kill the process -- and with it the API you would use to start them again.
+            }
+            catch (Exception ex)
+            {
+                // Already reported as the run's failure (or the start's); the stop goes on with the rest.
+                _logger.LogError(ex, "TNFS Server error");
+            }
+        }
+
+        // Unhooked again, so a stop and a new start (the admin tool switching TNFS off and on) hooks the handler once,
+        // not once per start: hooked twice, every request was handled and answered twice.
+        ITransport[] transportList = _runTransports;
+        _runTransports = Array.Empty<ITransport>();
+        for (int i = 0; i < transportList.Length; i++)
+        {
+            transportList[i].OnMessageReceived -= HandleMessageAsync;
+            if (_runTransportsAreOwned)
+            {
+                transportList[i].Dispose();
+            }
+        }
+
+        // The sessions of this run, with their open files and folders: a stopped server holds nothing open.
+        _sessionManager.RemoveAllSessions();
+        runStop?.Dispose();
+        _logger.LogInformation("TNFS Server stopped");
     }
 
     private async ValueTask HandleMessageAsync(TnfsMessage request)

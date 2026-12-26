@@ -283,6 +283,25 @@ public static class XmsgFileServerStore
     }
 
     /// <summary>
+    /// Says whether the settings give the file server no storage of any kind: no mount, no kind or place, and no packs.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <returns>
+    /// True when nothing is set, so the file server uses its default folder
+    /// (<see cref="XmsgNodeServerConfiguration.DefaultFileServerFolder"/>) unless the shared folder layout is used.
+    /// </returns>
+    public static bool HasNoStorage(XmsgNodeServerConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return string.IsNullOrWhiteSpace(config.FileServerMountRef)
+            && string.IsNullOrWhiteSpace(config.FileServerProvider)
+            && string.IsNullOrWhiteSpace(config.FileServerUri)
+            && (config.Packs == null || config.Packs.Count == 0);
+    }
+
+    /// <summary>
     /// Builds every pack the file server offers: the single store above as PACK-ONE (when it is set),
     /// then each entry of <see cref="XmsgNodeServerConfiguration.Packs"/>. Returns null when the file
     /// server is switched off.
@@ -604,9 +623,13 @@ public static class XmsgFileServerStore
             else if (single || config.Packs.Count == 0)
             {
                 FaUserFolders? first = Build(config, tempCacheDir, registryMounts, folderRegistry, friends, served, out IDisposable? firstOpen);
-                owned.Add(firstOpen);
+                // Its own list of things to close, so the store can be moved to a volume's new storage while the
+                // server runs and the old one closed alone (CosmosPackHost.ReplaceSingleStore).
+                DisposeAll firstOwn = new DisposeAll();
+                firstOwn.Add(firstOpen);
+                owned.Add(firstOwn);
                 packs.Add(new FaPack(FaPackSet.DefaultPackName, first!, false, false));
-                origins?.Add(new CosmosPackOrigin(FaPackSet.DefaultPackName, null, null));
+                origins?.Add(new CosmosPackOrigin(FaPackSet.DefaultPackName, null, firstOwn));
             }
 
             for (int i = 0; i < config.Packs.Count; i++)

@@ -143,7 +143,8 @@ public class DriveWireController : ControllerBase
 
     /// <summary>
     /// Writes the DriveWire settings to drivewire-config.json. Enabled applies at once (the server is started or stopped);
-    /// the others apply after RetroServer restarts.
+    /// the others apply at the next start of the server, for example with the restart call
+    /// (api/v1/server/protocols/drivewire/restart), since the server reads its settings at each start.
     /// </summary>
     /// <param name="request">
     /// The settings; every field is written.

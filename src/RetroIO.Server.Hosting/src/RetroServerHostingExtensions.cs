@@ -231,7 +231,7 @@ public static class RetroServerHostingExtensions
     /// <returns>
     /// The friend lists, or null when no user store is registered.
     /// </returns>
-    internal static IFileFriendDirectory? FriendsOf(IServiceProvider sp)
+    public static IFileFriendDirectory? FriendsOf(IServiceProvider sp)
     {
         IRetroIDP? idp = sp.GetService<IRetroIDP>();
         return idp == null ? null : new RetroIdpFileFriendDirectory(idp);

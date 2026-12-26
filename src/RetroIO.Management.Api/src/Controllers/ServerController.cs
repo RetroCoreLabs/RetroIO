@@ -102,6 +102,47 @@ public class ServerController : ControllerBase
     }
 
     /// <summary>
+    /// Stops one protocol server and starts it again, so it uses the settings saved since its last start. The same call
+    /// for every module; administrators only, like every call here (the fallback policy in ManagementApiExtensions).
+    /// RetroServer and its other servers keep running.
+    /// </summary>
+    /// <param name="name">
+    /// The protocol's short name: tnfs, econet, drivewire, xmsghub, xmsgnode, dialup or x25switch.
+    /// </param>
+    /// <returns>
+    /// The protocol's state after the restart; 404 when that protocol is not hosted here; 409 when it is switched off;
+    /// 400 with the reason when it did not start again.
+    /// </returns>
+    [HttpPost("protocols/{name}/restart")]
+    public async Task<ActionResult<ApiResponse<ProtocolServerStateDto>>> RestartProtocol(string name)
+    {
+        ProtocolServerSwitch? found = _switches?.Find(name);
+        if (found == null)
+        {
+            return NotFound(ApiResponse<ProtocolServerStateDto>.Fail($"No protocol server called '{name}' is hosted here."));
+        }
+
+        if (!found.IsEnabled)
+        {
+            return Conflict(ApiResponse<ProtocolServerStateDto>.Fail(
+                $"{found.Name} is switched off, so it is not restarted; switch it on instead."));
+        }
+
+        try
+        {
+            await found.RestartAsync(HttpContext?.RequestAborted ?? CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The switch and the module have logged it; the person who pressed Restart is told why.
+            string reason = found.FailureReason.Length > 0 ? found.FailureReason : ex.Message;
+            return BadRequest(ApiResponse<ProtocolServerStateDto>.Fail($"{found.Name} did not start again: {reason}"));
+        }
+
+        return Ok(ApiResponse<ProtocolServerStateDto>.Ok(ToDto(found), $"{found.Name} restarted"));
+    }
+
+    /// <summary>
     /// Builds the state of one protocol server.
     /// </summary>
     /// <param name="protocolSwitch">
@@ -118,6 +159,7 @@ public class ServerController : ControllerBase
             Enabled = protocolSwitch.IsEnabled,
             Running = protocolSwitch.IsRunning,
             FailureReason = protocolSwitch.FailureReason,
+            State = protocolSwitch.State.ToString(),
         };
     }
 

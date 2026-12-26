@@ -559,6 +559,22 @@ public sealed class ManagementApiClient : IDisposable
             "/api/v1/server/protocols/" + Uri.EscapeDataString(name) + "/enabled",
             new SetProtocolEnabledRequest { Enabled = enabled });
 
+    /// <summary>
+    /// Stops one protocol server and starts it again, so it uses the settings saved since its last start. For
+    /// administrators; RetroServer and its other servers keep running.
+    /// </summary>
+    /// <param name="name">
+    /// The protocol's short name: tnfs, econet, drivewire, xmsghub, xmsgnode, dialup or x25switch.
+    /// </param>
+    /// <returns>
+    /// The protocol's state after the restart, or null on failure. A server that is switched off, or that did not start
+    /// again, gives a failed envelope with the reason.
+    /// </returns>
+    public Task<ApiResponse<ProtocolServerStateDto>?> RestartProtocolAsync(string name) =>
+        PostAsync<ProtocolServerStateDto>(
+            "restart protocol",
+            "/api/v1/server/protocols/" + Uri.EscapeDataString(name) + "/restart");
+
     // ============================ users ============================
 
     /// <summary>
@@ -1182,7 +1198,7 @@ public sealed class ManagementApiClient : IDisposable
     /// on the first path that is up in the order Ethernet, HDLC over TCP, HDLC serial, stays on it until it goes down,
     /// takes frames from every path, and moves waiting frames to the next path that is up when the sending one goes
     /// down (RetroIO's own rule, not measured on a real ND machine). A node switched on with no link on is refused,
-    /// because it would not start. The node's own SystemNumber and the PeerSystemNumber are needed either way. The old
+    /// because it would not start. The node's own SystemNumber is needed either way; PeerSystemNumber is not (0 for none: the machines are learned from their links). The old
     /// fields Link and HdlcMode are gone; a client that still sends them changes no link. FrameLogEnabled switches the
     /// frame log on: every raw frame sent and received on every link is written to FrameLogPath (empty for
     /// xmsg-frames.log in the node's state folder), one line each with the time, link, direction and bytes in hex.

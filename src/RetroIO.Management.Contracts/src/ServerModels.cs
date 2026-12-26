@@ -70,6 +70,12 @@ public class ProtocolServerStateDto
     /// error (for example a port another program holds). Empty when the server runs, is switched off, or has not failed.
     /// </summary>
     public string FailureReason { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets where the server is in its life: Stopped, Starting, Running or Failed. The module's own state, as the
+    /// switch reads it (the common module structure, 2026-12-26).
+    /// </summary>
+    public string State { get; set; } = string.Empty;
 }
 
 /// <summary>

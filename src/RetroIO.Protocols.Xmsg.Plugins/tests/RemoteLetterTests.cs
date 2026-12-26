@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -21,6 +22,7 @@ using RetroIO.Protocols.Xmsg.Api.Node;
 using RetroIO.Protocols.Xmsg.Hub;
 using RetroIO.Protocols.Xmsg.Plugins.Client;
 using RetroIO.Protocols.Xmsg.Plugins.Server;
+using RetroIO.Telemetry;
 using RetroIO.Tools.XmsgEcho;
 
 using Xunit;
@@ -243,6 +245,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 Assert.Equal(XroutError.XRSOK, sender.Names.SendLetter("XECHO", "D19997", 0x1B, me, Encoding.ASCII.GetBytes("PING 5")));
 
                 string? answer = null;
+                string answerKind = "nothing";
                 byte[] got = new byte[300];
                 Stopwatch waited = Stopwatch.StartNew();
                 while (answer == null && waited.Elapsed < Patience)
@@ -255,6 +258,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                         sender.Kernel.Read(arrived.Message, got, 0, out read);
                         sender.Kernel.ReleaseBuffer(arrived.Message);
                         answer = Encoding.ASCII.GetString(got, 0, read);
+                        answerKind = arrived.MessageType + " from 0x" + arrived.RemotePort.Value.ToString("X4")
+                            + (arrived.MessageType == XmsgMessageType.XMTRE ? ", returned with " + arrived.ReturnReason : string.Empty);
                     }
                     else
                     {
@@ -262,8 +267,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                     }
                 }
 
-                Assert.Equal("XECHO READY\r\nXECHO GOT PING 5\r\n", echoLines.ToString());
-                Assert.Equal("PONG 5", answer);
+                // On a failure the message says what the sender read and what both nodes logged, in order: this test
+                // failed now and then in CI with nothing else to go on (BUGS.md).
+                bool echoed = echoLines.ToString() == "XECHO READY\r\nXECHO GOT PING 5\r\n";
+                if (!echoed || answer != "PONG 5")
+                {
+                    StringWriter why = new StringWriter();
+                    why.WriteLine("XECHO wrote: " + echoLines.ToString().Replace("\r\n", " | "));
+                    why.WriteLine("the sender read: " + answerKind + ": " + (answer ?? "(nothing)"));
+                    AppendLog(why, "[node A] ", nodeA);
+                    AppendLog(why, "[node B] ", nodeB);
+                    Assert.Fail(why.ToString());
+                }
             }
             finally
             {
@@ -274,6 +289,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 hub.Stop();
                 Directory.Delete(stateA, true);
                 Directory.Delete(stateB, true);
+            }
+        }
+
+        private static void AppendLog(StringWriter output, string tag, XmsgNodeService node)
+        {
+            List<TelemetryLogRecord> said = new List<TelemetryLogRecord>();
+            node.Telemetry.CollectLog(0, said);
+            for (int i = 0; i < said.Count; i++)
+            {
+                output.WriteLine(tag + said[i].Message);
             }
         }
 

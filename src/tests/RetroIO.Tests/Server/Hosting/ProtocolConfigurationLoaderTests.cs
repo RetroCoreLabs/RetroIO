@@ -62,13 +62,15 @@ public sealed class ProtocolConfigurationLoaderTests
 
             StringWriter captured = new StringWriter();
             Console.SetOut(captured);
+            List<string> notices = new List<string>();
             TnfsServerConfiguration result = ProtocolConfigurationLoader.LoadTnfsConfiguration(
-                tempPath, new ConfigurationBuilder().Build());
+                tempPath, new ConfigurationBuilder().Build(), Collect(notices));
             Console.SetOut(originalOut);
 
             Assert.That(result.UdpPort, Is.EqualTo(12345));
             Assert.That(File.ReadAllText(configPath), Is.EqualTo(original), "an existing file was rewritten");
-            Assert.That(captured.ToString(), Does.Not.Contain("Created default"));
+            Assert.That(notices, Is.Empty, "an existing file is not reported as written");
+            Assert.That(captured.ToString(), Is.Empty, "nothing goes to the console");
         }
         finally
         {
@@ -91,11 +93,14 @@ public sealed class ProtocolConfigurationLoaderTests
 
             StringWriter captured = new StringWriter();
             Console.SetOut(captured);
-            ProtocolConfigurationLoader.LoadEconetConfiguration(tempPath, new ConfigurationBuilder().Build());
+            List<string> notices = new List<string>();
+            ProtocolConfigurationLoader.LoadEconetConfiguration(tempPath, new ConfigurationBuilder().Build(), Collect(notices));
             Console.SetOut(originalOut);
 
             Assert.That(File.Exists(configPath), Is.True);
-            Assert.That(captured.ToString(), Does.Contain("Created default Econet configuration"));
+            Assert.That(notices.Count, Is.EqualTo(1));
+            Assert.That(notices[0], Does.Contain("default settings were written"));
+            Assert.That(captured.ToString(), Is.Empty, "nothing goes to the console");
         }
         finally
         {
@@ -103,6 +108,67 @@ public sealed class ProtocolConfigurationLoaderTests
             if (Directory.Exists(tempPath))
                 Directory.Delete(tempPath, true);
         }
+    }
+
+    [Test]
+    public void ThePageRead_AndTheStartRead_AgreeOnTheFile_AndOnlyTheStartUsesTheOverrides()
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+        try
+        {
+            // An old file with no on/off switch: it was on before, and both reads must say so.
+            File.WriteAllText(Path.Combine(tempPath, ProtocolConfigurationLoader.TnfsConfigurationFileName), "{ \"UdpPort\": 12345, \"TcpPort\": 12346 }");
+            IConfiguration overrides = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Tnfs:UdpPort"] = "23456" })
+                .Build();
+
+            TnfsServerConfiguration page = ProtocolConfigurationLoader.ReadSettingsFile(
+                tempPath, ProtocolConfigurationLoader.TnfsConfigurationFileName, TnfsServerConfiguration.GetDefault);
+            TnfsServerConfiguration start = ProtocolConfigurationLoader.LoadTnfsConfiguration(tempPath, overrides);
+
+            Assert.That(page.Enabled, Is.True, "the page shows the old file as on");
+            Assert.That(start.Enabled, Is.True);
+            Assert.That(page.UdpPort, Is.EqualTo(12345), "the page shows what is on disk");
+            Assert.That(start.UdpPort, Is.EqualTo(23456), "the start uses the disk and the override");
+            Assert.That(page.TcpPort, Is.EqualTo(start.TcpPort));
+        }
+        finally
+        {
+            Directory.Delete(tempPath, true);
+        }
+    }
+
+    [TestCase("{ this is not json")]
+    [TestCase("null")]
+    public void AnUnreadableFile_FailsBothReads_WithTheFileNamed_AndIsLeftAsItIs(string text)
+    {
+        string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempPath);
+        try
+        {
+            string path = Path.Combine(tempPath, ProtocolConfigurationLoader.EconetConfigurationFileName);
+            File.WriteAllText(path, text);
+
+            SettingsFileException? start = Assert.Throws<SettingsFileException>(
+                () => ProtocolConfigurationLoader.LoadEconetConfiguration(tempPath, new ConfigurationBuilder().Build()));
+            SettingsFileException? page = Assert.Throws<SettingsFileException>(
+                () => ProtocolConfigurationLoader.ReadSettingsFile(tempPath, ProtocolConfigurationLoader.EconetConfigurationFileName, EconetServerConfiguration.GetDefault));
+            Assert.That(start!.Message, Does.Contain(ProtocolConfigurationLoader.EconetConfigurationFileName));
+            Assert.That(page!.Message, Does.Contain(ProtocolConfigurationLoader.EconetConfigurationFileName));
+            Assert.That(File.ReadAllText(path), Is.EqualTo(text));
+        }
+        finally
+        {
+            Directory.Delete(tempPath, true);
+        }
+    }
+
+    private static SettingsNotices Collect(List<string> into)
+    {
+        SettingsNotices notices = new SettingsNotices();
+        notices.Attach((level, message) => into.Add(message));
+        return notices;
     }
 
     [Test]
@@ -237,7 +303,7 @@ public sealed class ProtocolConfigurationLoaderTests
     }
 
     [Test]
-    public void LoadXmsgNodeConfiguration_MissingFile_GivesTheNodeOff_WithNoNumbers_AndIsCreated()
+    public void LoadXmsgNodeConfiguration_MissingFile_GivesTheNodeOff_WithTheDefaultOwnNumber_AndIsCreated()
     {
         string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempPath);
@@ -251,7 +317,8 @@ public sealed class ProtocolConfigurationLoaderTests
             Console.SetOut(originalOut);
 
             Assert.That(result.Enabled, Is.False, "a new protocol starts switched off");
-            Assert.That(result.SystemNumber, Is.EqualTo(0), "no system number is made up");
+            // Ronny, 2026-12-25 (RetroServer BUGS B1): the node has an own number of its own on a fresh install; no peer number.
+            Assert.That(result.SystemNumber, Is.EqualTo(XmsgNodeServerConfiguration.DefaultSystemNumber));
             Assert.That(result.PeerSystemNumber, Is.EqualTo(0));
             Assert.That(result.Ethernet, Is.EqualTo("tcp:127.0.0.1:5010"), "RetroServer's own hub");
             Assert.That(result.ProgramBindAddress, Is.EqualTo("127.0.0.1"));

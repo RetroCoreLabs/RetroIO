@@ -87,8 +87,38 @@ public sealed class ServedSources : IDisposable
             throw e.ToIoException();
         }
 
-        _sources.Add(source);
+        lock (_sources)
+        {
+            _sources.Add(source);
+        }
+
         return source;
+    }
+
+    /// <summary>
+    /// Closes one source and stops keeping it, when a server stops serving it while it runs (a mounts.json
+    /// volume moved to other storage).
+    /// </summary>
+    /// <param name="source">
+    /// A source this set opened.
+    /// </param>
+    /// <returns>
+    /// True when the source was in this set and is closed now.
+    /// </returns>
+    public bool Close(IFileSource source)
+    {
+        bool found;
+        lock (_sources)
+        {
+            found = _sources.Remove(source);
+        }
+
+        if (found)
+        {
+            source.Dispose();
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -96,11 +126,16 @@ public sealed class ServedSources : IDisposable
     /// </summary>
     public void Dispose()
     {
-        for (int i = 0; i < _sources.Count; i++)
+        IFileSource[] all;
+        lock (_sources)
         {
-            _sources[i].Dispose();
+            all = _sources.ToArray();
+            _sources.Clear();
         }
 
-        _sources.Clear();
+        for (int i = 0; i < all.Length; i++)
+        {
+            all[i].Dispose();
+        }
     }
 }

@@ -209,6 +209,93 @@ public sealed class X25SwitchHostedServiceTests
     }
 
     /// <summary>
+    /// The common module structure (2026-12-26): the switch shows its state, keeps one telemetry across restarts, and
+    /// a start that fails is marked failed with the reason.
+    /// </summary>
+    [Test]
+    public void AsAModule_TheStateFollows_AndTheTelemetryIsKeptAcrossRestarts()
+    {
+        int mgmt = FreePort();
+        File.WriteAllLines(Path.Combine(_folder, "switch.conf"), SwitchFile(FreePort(), mgmt, 0));
+        X25SwitchServerConfiguration config = new X25SwitchServerConfiguration { Enabled = true, ConfigFile = "switch.conf" };
+        using X25SwitchHostedService service = new X25SwitchHostedService(config, _folder, NullLogger<X25SwitchHostedService>.Instance);
+        RetroIO.Telemetry.IRetroModule module = service;
+        RetroIO.Telemetry.RetroTelemetry telemetry = module.Telemetry;
+        Assert.That(module.State, Is.EqualTo(RetroIO.Telemetry.RetroModuleState.Stopped));
+
+        for (int round = 0; round < 3; round++)
+        {
+            module.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Assert.That(module.State, Is.EqualTo(RetroIO.Telemetry.RetroModuleState.Running), $"round {round}");
+            Assert.That(CanConnect(mgmt), Is.True, $"round {round}");
+            module.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+            Assert.That(module.State, Is.EqualTo(RetroIO.Telemetry.RetroModuleState.Stopped), $"round {round}");
+            Assert.That(CanConnect(mgmt), Is.False, $"round {round}");
+        }
+
+        Assert.That(module.Telemetry, Is.SameAs(telemetry));
+        Assert.That(module.TelemetryName, Is.EqualTo(X25SwitchHostedService.TelemetryName));
+    }
+
+    [Test]
+    public void AsAModule_NoConfigurationFile_IsFailedWithTheReason()
+    {
+        X25SwitchServerConfiguration config = new X25SwitchServerConfiguration { Enabled = true };
+        using X25SwitchHostedService service = new X25SwitchHostedService(config, _folder, NullLogger<X25SwitchHostedService>.Instance);
+
+        Assert.Throws<InvalidOperationException>(() => service.StartAsync(CancellationToken.None).GetAwaiter().GetResult());
+        Assert.That(service.State, Is.EqualTo(RetroIO.Telemetry.RetroModuleState.Failed));
+        Assert.That(service.FailureReason, Does.Contain("no configuration file is set"));
+    }
+
+    /// <summary>
+    /// A switch whose second port cannot listen (another program holds its TCP port) does not start, and leaves
+    /// nothing open: the first port is closed again and the call record file can be deleted.
+    /// </summary>
+    [Test]
+    public void AsAModule_APortThatCannotListen_FailsTheStart_AndLeavesNothingOpen()
+    {
+        TcpListener holder = new TcpListener(IPAddress.Any, 0);
+        holder.Start();
+        try
+        {
+            int taken = ((IPEndPoint)holder.LocalEndpoint).Port;
+            int first = FreePort();
+            int mgmt = FreePort();
+            string cdr = Path.Combine(_folder, "calls.cdr");
+            List<string> lines = new List<string>(SwitchFile(first, mgmt, 0));
+            lines.Insert(2, "cdr_file = " + cdr);
+            lines.Add("[port.1]");
+            lines.Add("type = access");
+            lines.Add("transport = xot");
+            lines.Add("mode = dce");
+            lines.Add("port = " + taken);
+            lines.Add("lci_count = 32");
+            File.WriteAllLines(Path.Combine(_folder, "switch.conf"), lines);
+            X25SwitchServerConfiguration config = new X25SwitchServerConfiguration { Enabled = true, ConfigFile = "switch.conf" };
+            using X25SwitchHostedService service = new X25SwitchHostedService(config, _folder, NullLogger<X25SwitchHostedService>.Instance);
+
+            Assert.Throws<InvalidOperationException>(() => service.StartAsync(CancellationToken.None).GetAwaiter().GetResult());
+
+            Assert.That(service.State, Is.EqualTo(RetroIO.Telemetry.RetroModuleState.Failed));
+            Assert.That(service.FailureReason, Does.Contain("did not start"));
+            Assert.That(service.Runner, Is.Null);
+            Assert.That(CanConnect(first), Is.False, "the port that did start is closed again");
+            Assert.That(CanConnect(mgmt), Is.False, "the management console never opened");
+            if (File.Exists(cdr))
+            {
+                File.Delete(cdr);
+            }
+
+            Assert.That(File.Exists(cdr), Is.False, "the call record file is closed, so it can be deleted");
+        }
+        finally
+        {
+            holder.Stop();
+        }
+    }
+
+    /// <summary>
     /// A one-port x25switch configuration file.
     /// </summary>
     /// <param name="xotPort">

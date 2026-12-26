@@ -60,6 +60,12 @@ internal static class ProtocolServerSwitchRegistration
     /// <param name="setEnabled">
     /// Sets Enabled in the settings.
     /// </param>
+    /// <param name="notices">
+    /// The settings loader's notices for this module; sent to its log once it is made.
+    /// </param>
+    /// <param name="telemetry">
+    /// Finds the module's log.
+    /// </param>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the protocol's registration did not add exactly one hosted service.
     /// </exception>
@@ -73,7 +79,9 @@ internal static class ProtocolServerSwitchRegistration
         string fileName,
         Func<TConfig> defaults,
         Func<TConfig, bool> getEnabled,
-        Action<TConfig, bool> setEnabled)
+        Action<TConfig, bool> setEnabled,
+        SettingsNotices? notices = null,
+        Func<IServiceProvider, RetroIO.Telemetry.RetroTelemetry>? telemetry = null)
         where TConfig : class
     {
         int found = -1;
@@ -100,7 +108,7 @@ internal static class ProtocolServerSwitchRegistration
         ProtocolServerSwitch protocolSwitch = new ProtocolServerSwitch(
             name,
             enabledAtStart,
-            () => getEnabled(ProtocolConfigurationLoader.ReadSettingsFile(retroFsPath, fileName, defaults)),
+            () => ReadEnabled(retroFsPath, fileName, defaults, getEnabled),
             enabled =>
             {
                 TConfig config = ProtocolConfigurationLoader.ReadSettingsFile(retroFsPath, fileName, defaults);
@@ -114,8 +122,29 @@ internal static class ProtocolServerSwitchRegistration
         services.Insert(found, ServiceDescriptor.Singleton<IHostedService>(sp =>
         {
             protocolSwitch.Attach(sp);
+            if (notices != null && telemetry != null)
+            {
+                RetroIO.Telemetry.RetroTelemetry log = telemetry(sp);
+                notices.Attach((level, message) => log.Log(level, message));
+            }
+
             return protocolSwitch;
         }));
+    }
+
+    // A file that is there but cannot be read counts as on: the module's start then runs, reads it, and fails with the
+    // reason, so the list shows Failed with the file named instead of failing as a whole. It never runs on defaults.
+    private static bool ReadEnabled<TConfig>(string retroFsPath, string fileName, Func<TConfig> defaults, Func<TConfig, bool> getEnabled)
+        where TConfig : class
+    {
+        try
+        {
+            return getEnabled(ProtocolConfigurationLoader.ReadSettingsFile(retroFsPath, fileName, defaults));
+        }
+        catch (SettingsFileException)
+        {
+            return true;
+        }
     }
 
     /// <summary>

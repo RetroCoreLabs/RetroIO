@@ -297,8 +297,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             XmsgNodeService service = NewService(root, 0, "out " + OutMachine + " 127.0.0.1:1 ssh");
             try
             {
-                await service.StartAsync(CancellationToken.None);
-                await WaitForLogAsync(service, "SSH as the carrier of an HDLC line is not built");
+                InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
+                Assert.Contains("SSH as the carrier of an HDLC line is not built", refused.Message, StringComparison.Ordinal);
                 Assert.True(HasLog(service, "The node is not started."));
             }
             finally

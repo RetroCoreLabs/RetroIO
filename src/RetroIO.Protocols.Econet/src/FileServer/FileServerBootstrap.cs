@@ -46,7 +46,23 @@ public static class FileServerBootstrap
     /// </param>
     public static void EnsureLayout(IFileSystemBackend fileSystem, string rootDirectory, string discName)
     {
-        string discDirectoryName = "0" + discName;
+        EnsureLayoutIn(fileSystem, rootDirectory, "0" + discName);
+    }
+
+    /// <summary>
+    /// Makes the root, the default disc's folder with that name, its USER folder and the sample files, when missing.
+    /// </summary>
+    /// <param name="fileSystem">
+    /// The backend to make them through.
+    /// </param>
+    /// <param name="rootDirectory">
+    /// The Econet root.
+    /// </param>
+    /// <param name="discDirectoryName">
+    /// The disc's folder under the root, number and name ("1GAMES").
+    /// </param>
+    public static void EnsureLayoutIn(IFileSystemBackend fileSystem, string rootDirectory, string discDirectoryName)
+    {
         string discPath = fileSystem.CombinePath(rootDirectory, discDirectoryName);
         string userPath = fileSystem.CombinePath(discPath, "USER");
 

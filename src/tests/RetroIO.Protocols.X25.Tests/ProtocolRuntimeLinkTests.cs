@@ -498,7 +498,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "TcpLapb0",
                 Enabled = true,
                 Mode = TcpMode.Server,
-                Port = 54413,
+                Port = 0, // the system picks a free port: a fixed one was taken by a second test run at once, and StartLink failed
                 RemoteMachineId = "100"
             });
 
@@ -507,7 +507,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Name = "XOT0",
                 Enabled = true,
                 Mode = XotMode.Server,
-                LocalPort = 54414,
+                LocalPort = 0, // as above
                 RemoteMachineId = "200"
             });
 

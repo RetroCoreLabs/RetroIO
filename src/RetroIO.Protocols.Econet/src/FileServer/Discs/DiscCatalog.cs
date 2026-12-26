@@ -21,6 +21,8 @@ public sealed class DiscCatalog
     private readonly IFileSystemBackend _fileSystem;
     private readonly string _rootDirectory;
     private readonly DiscEntry[] _discs = new DiscEntry[16];
+    private readonly string _defaultDiscName;
+    private readonly bool _rootIsOneDisc;
 
     /// <summary>
     /// Creates the catalogue, makes sure the default directory layout exists and scans the root directory for discs.
@@ -58,19 +60,60 @@ public sealed class DiscCatalog
     /// True when the root is the storage's shared layout (<c>users</c>, <c>public</c>): it is disc 0, and
     /// no disc directories are looked for. Each user's home is then <c>$.users.&lt;USER&gt;.econet</c>.
     /// </param>
-    public DiscCatalog(IFileSystemBackend fileSystem, string rootDirectory, string defaultDiscName, bool rootIsOneDisc)
+    /// <param name="layOutNow">
+    /// True (the default) makes the folders now; false leaves that to <see cref="LayOut"/>, which the Econet module
+    /// calls at its start, so a mistake in the disc settings fails only that start (Ronny, 2026-12-26).
+    /// </param>
+    public DiscCatalog(IFileSystemBackend fileSystem, string rootDirectory, string defaultDiscName, bool rootIsOneDisc, bool layOutNow = true)
     {
         _fileSystem = fileSystem;
         _rootDirectory = rootDirectory;
+        _defaultDiscName = defaultDiscName;
+        _rootIsOneDisc = rootIsOneDisc;
         if (rootIsOneDisc)
         {
             // The disc directory name is empty: the disc's path is the root itself (root + "" is the root).
-            FileServerBootstrap.EnsureSharedLayout(fileSystem, rootDirectory);
+            if (layOutNow)
+                FileServerBootstrap.EnsureSharedLayout(fileSystem, rootDirectory);
             _discs[0] = new DiscEntry(0, defaultDiscName, string.Empty);
             return;
         }
 
-        FileServerBootstrap.EnsureLayout(fileSystem, rootDirectory, defaultDiscName);
+        if (layOutNow)
+            FileServerBootstrap.EnsureLayout(fileSystem, rootDirectory, defaultDiscName);
+        Scan();
+    }
+
+    /// <summary>
+    /// Makes the root and the default disc's folders when they are missing, and reads the list of discs again.
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">
+    /// Thrown when the default disc's folder cannot be made, for example when it is not one of the discs of a disc
+    /// set.
+    /// </exception>
+    public void LayOut()
+    {
+        if (_rootIsOneDisc)
+        {
+            FileServerBootstrap.EnsureSharedLayout(_fileSystem, _rootDirectory);
+            return;
+        }
+
+        // The default disc's folder is "<number><name>"; it is only "0<name>" when no such disc is there yet. A default
+        // disc at another number (the discs of econet-config.json, "1GAMES") was laid out as "0GAMES" before, which a
+        // disc list refuses ("Cannot create a directory at the disc-root level") and so stopped Econet starting.
+        Scan();
+        string folder = "0" + _defaultDiscName;
+        for (int i = 0; i < _discs.Length; i++)
+        {
+            if (_discs[i] != null && string.Equals(_discs[i]!.AcornName, _defaultDiscName, StringComparison.OrdinalIgnoreCase))
+            {
+                folder = _discs[i]!.DirectoryName;
+                break;
+            }
+        }
+
+        FileServerBootstrap.EnsureLayoutIn(_fileSystem, _rootDirectory, folder);
         Scan();
     }
 

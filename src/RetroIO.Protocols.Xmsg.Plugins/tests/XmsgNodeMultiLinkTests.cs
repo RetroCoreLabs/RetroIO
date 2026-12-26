@@ -176,8 +176,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 null);
             try
             {
-                await service.StartAsync(CancellationToken.None);
-                await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+                // A start that cannot be used throws with the reason (the common module structure, 2026-12-26).
+                InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
+                Assert.Contains("no link is switched on", thrown.Message, StringComparison.Ordinal);
                 Assert.True(HasLog(service, "no link is switched on"));
                 Assert.False(HasLog(service, "is up, peer"));
             }
@@ -215,9 +216,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 null);
             try
             {
-                await service.StartAsync(CancellationToken.None);
-                await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
-                Assert.True(HasLog(service, "over TCP is not understood"));
+                InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
+                Assert.Contains("over TCP is not understood", thrown.Message, StringComparison.Ordinal);
             }
             finally
             {

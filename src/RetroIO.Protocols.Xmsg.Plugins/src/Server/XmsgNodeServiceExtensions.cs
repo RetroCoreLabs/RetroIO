@@ -36,12 +36,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         {
             ArgumentNullException.ThrowIfNull(configureOptions);
 
-            XmsgNodeServiceOptions options = new XmsgNodeServiceOptions();
-            configureOptions(options);
+            // The settings are filled in again at every start of the node, not once here: RetroServer switches the node
+            // on and off while it runs, and settings saved in between must apply at the next switch-on (2026-12-25, a
+            // node switched on after its numbers were saved still ran with the numbers read when RetroServer started).
+            Func<XmsgNodeServiceOptions> makeOptions = () =>
+            {
+                XmsgNodeServiceOptions options = new XmsgNodeServiceOptions();
+                configureOptions(options);
+                return options;
+            };
 
-            services.AddSingleton(options);
             services.AddSingleton(sp => new XmsgNodeService(
-                sp.GetRequiredService<XmsgNodeServiceOptions>(),
+                makeOptions,
                 sp.GetService<ILoggerFactory>(),
                 sp.GetService<RetroIO.Security.Firewall.FirewallEngine>()));
             services.AddHostedService(sp => sp.GetRequiredService<XmsgNodeService>());

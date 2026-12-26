@@ -132,15 +132,15 @@ public class XmsgNodeSettingsDto
     public bool Enabled { get; set; }
 
     /// <summary>
-    /// Gets or sets RetroServer's own XMSG system number; 0 means not set.
+    /// Gets or sets RetroServer's own XMSG system number; 19998 on a fresh install, 0 means not set.
     /// </summary>
-    [System.ComponentModel.Description("RetroServer's own COSMOS system number, 1 to 65535, for example 19998. 0 means not set. The peer machine must know it: on an HDLC line, its XMSG must route this number to that line.")]
+    [System.ComponentModel.Description("RetroServer's own COSMOS system number, 1 to 65535; 19998 on a fresh install. 0 means not set, and the node cannot be switched on. The peer machine must know it: on an HDLC line, its XMSG must route this number to that line.")]
     public int SystemNumber { get; set; }
 
     /// <summary>
-    /// Gets or sets the one machine the node talks to; 0 means not set.
+    /// Gets or sets a machine the node talks to, or 0 (the default) for none: the machines are learned from their links.
     /// </summary>
-    [System.ComponentModel.Description("The system number of the one machine the node talks to, for example 100. 0 means not set. Every link that is on reaches this same machine. On an HDLC line the machine also says its number when the line comes up; a different number is logged as a warning.")]
+    [System.ComponentModel.Description("Not needed; 0 (the default) means none. A machine on an HDLC line says its own number when the line comes up, and a machine on the Ethernet hub is learned when it addresses the node. When set, for example 100, every link that is on reaches this machine, its Ethernet connection is opened before it has spoken, and on an HDLC line a machine saying a different number is logged as a warning.")]
     public int PeerSystemNumber { get; set; }
 
     /// <summary>
@@ -489,6 +489,24 @@ public class MountDto
     /// Gets or sets, when SAVING only, a new password: null keeps the stored one, empty removes it.
     /// </summary>
     public string? NewPassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when SAVING only, the id the volume had before when it is being renamed, so its stored password
+    /// and folder settings go with it; null when the id is not changed.
+    /// </summary>
+    public string? PreviousVolumeId { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when READING only, every module whose settings name this volume, in plain words (for example
+    /// "Econet disc 0 (Games)" or "COSMOS file server"). Such a volume cannot be removed. Ignored on a save.
+    /// </summary>
+    public List<string> UsedBy { get; set; } = new List<string>();
+
+    /// <summary>
+    /// Gets or sets, when READING only, what serves the volume right now, in plain words: "Served now by ..." or "Not
+    /// served now". Ignored on a save.
+    /// </summary>
+    public string State { get; set; } = string.Empty;
 }
 
 /// <summary>

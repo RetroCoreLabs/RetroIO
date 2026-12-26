@@ -140,6 +140,12 @@ namespace RetroIO.Protocols.X25.Switch.Hosting
                 }
                 catch (Exception ex)
                 {
+                    // The ports made before this one are let go too, so a failed start leaves nothing behind.
+                    for (int k = 0; k < node.Ports.Count; k++)
+                    {
+                        node.Ports[k].Stop();
+                    }
+
                     throw new InvalidOperationException(
                         $"cannot run port {config.Ports[i].Id} (transport {SwitchPortFactory.Describe(config.Ports[i].Transport)}): {ex.Message}", ex);
                 }

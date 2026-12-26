@@ -40,6 +40,7 @@ public sealed class CosmosPackHostSlot : IDisposable
     private CosmosPackHost? _host;
     private IDisposable? _extra;
     private bool _disposed;
+    private string _problem = string.Empty;
 
     /// <summary>
     /// Creates a slot that makes the packs itself.
@@ -100,6 +101,7 @@ public sealed class CosmosPackHostSlot : IDisposable
                     }
                     else
                     {
+                        SetProblem(string.Empty);
                         _extra = extra;
                     }
                 }
@@ -109,6 +111,37 @@ public sealed class CosmosPackHostSlot : IDisposable
         }
     }
 
+    /// <summary>
+    /// Gets the pack host if it was made already, whether the file server is switched on now or not; never makes it.
+    /// </summary>
+    public CosmosPackHost? Existing
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _host;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets why the last make of the packs failed, or empty. Set by the make (<see cref="SetProblem"/>); cleared when a
+    /// make succeeds. The XMSG node logs it into its telemetry once each time it changes, so a make retried every
+    /// second does not write the same line every second.
+    /// </summary>
+    public string Problem => Volatile.Read(ref _problem);
+
+    /// <summary>
+    /// Records why the make of the packs failed.
+    /// </summary>
+    /// <param name="problem">
+    /// The reason in plain words.
+    /// </param>
+    public void SetProblem(string problem)
+    {
+        Volatile.Write(ref _problem, problem ?? string.Empty);
+    }
     /// <summary>
     /// Gets the packs the file server serves while it is switched on, for the XMSG node at its start; null otherwise.
     /// </summary>

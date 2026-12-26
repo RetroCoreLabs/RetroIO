@@ -22,6 +22,17 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
     public interface IXmsgExchangeAware
     {
         /// <summary>
+        /// Called when our own reachability request (19h, Flags 1 <c>FFFF</c>) has gone to a remote
+        /// node and its answer is not in yet. A datagram to that node sent from now on waits until
+        /// <see cref="NotifyExchangeEnded"/> (lane 2, section 3: the datagram after its own 19h went
+        /// out after the 13h).
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The node the request went to.
+        /// </param>
+        void NotifyExchangeStarted(ushort remoteNode);
+
+        /// <summary>
         /// Called when a reachability exchange with a remote node has ended.
         /// </summary>
         /// <param name="remoteNode">

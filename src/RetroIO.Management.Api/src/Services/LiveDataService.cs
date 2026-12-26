@@ -28,6 +28,7 @@ public class LiveDataService : BackgroundService
     private readonly TnfsServerStatistics? _tnfsStatistics;
     // Both are null when no Econet server runs in this process (the same rule EconetController follows).
     private readonly FileServerSessionManager? _econetSessions;
+    private readonly RetroIO.Protocols.Econet.Server.EconetFileServerRun? _econetRun;
     private readonly EconetServerStatistics? _econetStatistics;
     // How many log entries have been pushed so far. This is a running total, not a position in the
     // buffer: the buffer drops its oldest entries once it is full, so a position would stop moving.
@@ -60,6 +61,10 @@ public class LiveDataService : BackgroundService
     /// <param name="econetStatistics">
     /// The Econet server statistics, or null when no Econet server runs in this process.
     /// </param>
+    /// <param name="econetRun">
+    /// The running Econet file server's parts, or null. When given, the sessions are those of the run going on now
+    /// (its parts are made at each start since 2026-12-26), not of the run at RetroServer's start.
+    /// </param>
     public LiveDataService(
         IHubContext<ServerHub, IServerHubClient> hubContext,
         InMemoryLogProvider logProvider,
@@ -68,8 +73,10 @@ public class LiveDataService : BackgroundService
         SessionManager? tnfsSessions = null,
         TnfsServerStatistics? tnfsStatistics = null,
         FileServerSessionManager? econetSessions = null,
-        EconetServerStatistics? econetStatistics = null)
+        EconetServerStatistics? econetStatistics = null,
+        RetroIO.Protocols.Econet.Server.EconetFileServerRun? econetRun = null)
     {
+        _econetRun = econetRun;
         _hubContext = hubContext;
         _logProvider = logProvider;
         _serverManager = serverManager;
@@ -184,7 +191,7 @@ public class LiveDataService : BackgroundService
         // Same sources and same zero-when-absent rule as EconetController.GetStatistics.
         EconetStatsUpdate stats = new EconetStatsUpdate
         {
-            ActiveSessions = _econetSessions?.GetActiveSessionCount() ?? 0,
+            ActiveSessions = (_econetRun != null ? _econetRun.Sessions : _econetSessions)?.GetActiveSessionCount() ?? 0,
             TotalRequests = _econetStatistics?.TotalRequests ?? 0L,
             TotalBytesTransferred = _econetStatistics?.BytesTransferred ?? 0L
         };

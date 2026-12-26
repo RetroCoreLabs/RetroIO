@@ -53,7 +53,8 @@ public sealed class DialUpServer : IDisposable
     private const int LineBufferSize = 4096;
     private const int MaxPacket = 65535;
 
-    private readonly DialUpServerConfiguration _config;
+    // The settings of the run going on now; each Start(config) replaces them (the common module structure, 2026-12-26).
+    private DialUpServerConfiguration _config;
     private readonly IRetroIDP _idp;
     private readonly RetroTelemetry _telemetry;
     private readonly ConcurrentQueue<Socket> _incoming = new ConcurrentQueue<Socket>();
@@ -61,8 +62,11 @@ public sealed class DialUpServer : IDisposable
     private readonly byte[] _receive = new byte[LineBufferSize];
     private readonly byte[] _send = new byte[LineBufferSize];
     private readonly byte[] _upstream = new byte[MaxPacket];
+
+    // The login checks running on workers; a stop waits for them, so none outlives the run it belongs to.
+    private readonly List<Task> _logins = new List<Task>();
     /// <summary>
-    /// Ends the current run. A new one is made by every <see cref="Start"/>, so a stopped server can be started again
+    /// Ends the current run. A new one is made by every <see cref="Start()"/>, so a stopped server can be started again
     /// (the admin tool switching dial-up off and on); it used to be made once, and a stopped server could never run again.
     /// </summary>
     private CancellationTokenSource _stop = new CancellationTokenSource();
@@ -84,7 +88,7 @@ public sealed class DialUpServer : IDisposable
     private int _callsActive;
 
     /// <summary>
-    /// Initialises the server. Nothing listens until <see cref="Start"/>.
+    /// Initialises the server. Nothing listens until <see cref="Start()"/>.
     /// </summary>
     /// <param name="config">
     /// The settings.
@@ -159,13 +163,44 @@ public sealed class DialUpServer : IDisposable
     public long BytesToCallers => Interlocked.Read(ref _bytesToCallers);
 
     /// <summary>
-    /// Builds the subnet, the router and the NAT, and starts listening.
+    /// Takes new settings, then builds the subnet, the router and the NAT, and starts listening.
+    /// </summary>
+    /// <param name="config">
+    /// The settings for this run; they replace the ones the server was made with.
+    /// </param>
+    /// <exception cref="ObjectDisposedException">
+    /// Thrown when the server was disposed.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the server is already running.
+    /// </exception>
+    /// <remarks>
+    /// The other exceptions are those of <see cref="Start()"/>.
+    /// </remarks>
+    public void Start(DialUpServerConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_running)
+        {
+            throw new InvalidOperationException("The dial-up server is already running.");
+        }
+
+        _config = config;
+        Start();
+    }
+
+    /// <summary>
+    /// Builds the subnet, the router and the NAT, and starts listening, with the settings it was last given.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when the prefix length is outside 8 to 27.
     /// </exception>
     /// <exception cref="FormatException">
     /// Thrown when the configured network is not a dotted IPv4 address.
+    /// </exception>
+    /// <exception cref="IOException">
+    /// Thrown when the port cannot be opened; the message names the address and port.
     /// </exception>
     /// <exception cref="ObjectDisposedException">
     /// Thrown when the server was disposed.
@@ -230,6 +265,16 @@ public sealed class DialUpServer : IDisposable
             _listener = new TcpListener(IPAddress.Parse(_config.BindAddress), _config.Port);
             _listener.Start();
         }
+        catch (SocketException ex)
+        {
+            Stop();
+
+            // C7: the reason names the address and port, so a user can tell which setting to change or which program to
+            // close. The switch shows it as the module's failure reason.
+            throw new IOException(
+                $"Dial-up cannot listen on TCP {_config.BindAddress}:{_config.Port}: {ex.Message}. Another program may hold the port.",
+                ex);
+        }
         catch
         {
             Stop();
@@ -248,7 +293,7 @@ public sealed class DialUpServer : IDisposable
     }
 
     /// <summary>
-    /// Hangs up every call and stops listening. The server can be started again with <see cref="Start"/>.
+    /// Hangs up every call and stops listening. The server can be started again with <see cref="Start()"/>.
     /// </summary>
     public void Stop()
     {
@@ -293,6 +338,28 @@ public sealed class DialUpServer : IDisposable
         while (_incoming.TryDequeue(out Socket? waiting))
         {
             waiting.Dispose();
+        }
+
+        // The login checks of this run: their sessions are gone, so their answers go nowhere, but they must not outlive
+        // the run. A check that takes longer than the limit is logged, not left silently.
+        Task[] logins;
+        lock (_logins)
+        {
+            logins = _logins.ToArray();
+            _logins.Clear();
+        }
+
+        try
+        {
+            if (logins.Length > 0 && !Task.WaitAll(logins, TimeSpan.FromSeconds(5)))
+            {
+                _telemetry.Log(LogLevel.Warning, $"{logins.Length} login checks were still running 5 seconds after the stop");
+            }
+        }
+        catch (AggregateException ex)
+        {
+            // The checks catch their own errors; anything else is kept in the log.
+            _telemetry.Log(LogLevel.Warning, ex, "a login check ended with an error at the stop");
         }
 
         _listener = null;
@@ -658,7 +725,20 @@ public sealed class DialUpServer : IDisposable
 
         public void StartLogin(string name, string password, DialUpLoginAnswer answer)
         {
-            _ = Task.Run(() => _server.CheckUserAsync(this, name, password, answer));
+            Task check = Task.Run(() => _server.CheckUserAsync(this, name, password, answer));
+            lock (_server._logins)
+            {
+                // Finished checks are let go here, so the list holds only the ones still running.
+                for (int i = _server._logins.Count - 1; i >= 0; i--)
+                {
+                    if (_server._logins[i].IsCompleted)
+                    {
+                        _server._logins.RemoveAt(i);
+                    }
+                }
+
+                _server._logins.Add(check);
+            }
         }
 
         public uint LookUpAddress(string userName) => FixedAddress;

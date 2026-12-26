@@ -83,6 +83,33 @@ public sealed class EconetDiscFolders
     }
 
     /// <summary>
+    /// Changes whether a known disc is a disk image, when its storage was moved to another kind while the server
+    /// runs. Its folder settings stay as they are.
+    /// </summary>
+    /// <param name="directoryName">
+    /// The disc's folder name under the Econet root.
+    /// </param>
+    /// <param name="isImage">
+    /// True when the disc is a disk image now.
+    /// </param>
+    /// <returns>
+    /// True when the disc is known.
+    /// </returns>
+    public bool SetIsImage(string directoryName, bool isImage)
+    {
+        lock (_sync)
+        {
+            if (!_byFolder.TryGetValue(directoryName, out Entry? entry))
+            {
+                return false;
+            }
+
+            _byFolder[directoryName] = entry with { IsImage = isImage };
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Gives the settings a disc uses now.
     /// </summary>
     /// <param name="directoryName">
