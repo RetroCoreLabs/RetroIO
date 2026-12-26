@@ -7,6 +7,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using RetroIO.Telemetry;
 
 namespace RetroIO.Management.Api.Services;
 
@@ -23,7 +24,9 @@ namespace RetroIO.Management.Api.Services;
 /// the protocol's config file and then starts or stops the server to match.
 ///
 /// A server that is switched on live is started with the settings it was built with when RetroServer started. Its other
-/// settings (ports, folders) still need a restart of RetroServer, as before.
+/// settings (ports, folders) still need a restart of RetroServer, as before. A server built as a RetroServer module
+/// (<see cref="IRetroModule"/>, from 2026-12-26) is the exception: it reads its settings at each start, so
+/// <see cref="RestartAsync"/> is enough, and the switch shows the module's own state and failure reason.
 ///
 /// A server the host started itself used to stop the whole host when its run failed (for example a port in use). A server
 /// started by this switch does not: the failure is written to the log and the switch reports the server as not running,
@@ -89,7 +92,32 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
     /// <remarks>
     /// Goes back to false by itself when the server's run ends with an error.
     /// </remarks>
-    public bool IsRunning => Volatile.Read(ref _running);
+    public bool IsRunning => _server is IRetroModule module ? module.State == RetroModuleState.Running : Volatile.Read(ref _running);
+
+    /// <summary>
+    /// Gets where the server is in its life: stopped, starting, running or failed.
+    /// </summary>
+    /// <remarks>
+    /// For a server built as a RetroServer module (<see cref="IRetroModule"/>) this is the module's own state, and the
+    /// switch keeps no second copy. For the others it is worked out from whether it runs and its failure reason.
+    /// </remarks>
+    public RetroModuleState State
+    {
+        get
+        {
+            if (_server is IRetroModule module)
+            {
+                return module.State;
+            }
+
+            if (Volatile.Read(ref _running))
+            {
+                return RetroModuleState.Running;
+            }
+
+            return Volatile.Read(ref _failureReason).Length > 0 ? RetroModuleState.Failed : RetroModuleState.Stopped;
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether the protocol's config file has it switched on.
@@ -100,7 +128,7 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
     /// Gets why the server is not running although it was switched on: the error its last start or run ended with, for
     /// example a port another program holds. Empty when it runs, is switched off, or has not failed.
     /// </summary>
-    public string FailureReason => Volatile.Read(ref _failureReason);
+    public string FailureReason => _server is IRetroModule module ? module.FailureReason : Volatile.Read(ref _failureReason);
 
     /// <summary>
     /// Gets the protocol server, or null before the container has made it.
@@ -220,7 +248,11 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (run && !_running)
+            if (_server is IRetroModule module)
+            {
+                await ApplyToModuleAsync(module, run, cancellationToken).ConfigureAwait(false);
+            }
+            else if (run && !_running)
             {
                 IHostedService server = _server ?? throw new InvalidOperationException(
                     $"The {Name} server has not been made yet, so it cannot be started.");
@@ -257,6 +289,73 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Stops the server and starts it again, so it uses the settings saved since its last start. For an administrator
+    /// who wants to force a restart, for example while debugging. RetroServer and its other servers keep running.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Stops the wait.
+    /// </param>
+    /// <returns>
+    /// A task that completes when the server runs again.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when the server is switched off in its config: it is switched on instead, not restarted.
+    /// </exception>
+    /// <remarks>
+    /// A server that failed is started again too. A start that fails throws; <see cref="FailureReason"/> says why.
+    /// </remarks>
+    public async Task RestartAsync(CancellationToken cancellationToken)
+    {
+        if (!_readEnabled())
+        {
+            throw new InvalidOperationException($"{Name} is switched off, so it is not restarted; switch it on instead.");
+        }
+
+        await ApplyAsync(false, cancellationToken).ConfigureAwait(false);
+        await ApplyAsync(true, cancellationToken).ConfigureAwait(false);
+        _logger?.LogInformation("{Name} restarted", Name);
+    }
+
+    /// <summary>
+    /// Starts or stops a server built as a RetroServer module. The module keeps its own state and failure reason; a
+    /// failed start has already been cleaned up and logged by the module.
+    /// </summary>
+    /// <param name="module">
+    /// The module.
+    /// </param>
+    /// <param name="run">
+    /// True when it should run.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Stops the wait.
+    /// </param>
+    /// <returns>
+    /// A task that completes when the module is in the asked state.
+    /// </returns>
+    private async Task ApplyToModuleAsync(IRetroModule module, bool run, CancellationToken cancellationToken)
+    {
+        if (run && module.State != RetroModuleState.Running)
+        {
+            try
+            {
+                await module.StartAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger?.LogError("{Name} could not start: {Reason}", Name, module.FailureReason);
+                throw;
+            }
+
+            _logger?.LogInformation("{Name} started", Name);
+        }
+        else if (!run && module.State != RetroModuleState.Stopped)
+        {
+            await module.StopAsync(cancellationToken).ConfigureAwait(false);
+            _logger?.LogInformation("{Name} stopped", Name);
         }
     }
 
@@ -306,34 +405,9 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
     /// </returns>
     public static string DescribeFailure(Exception ex)
     {
-        ArgumentNullException.ThrowIfNull(ex);
-        Exception? current = ex;
-        if (current is AggregateException aggregate && aggregate.InnerExceptions.Count == 1)
-        {
-            current = aggregate.InnerExceptions[0];
-        }
-
-        System.Text.StringBuilder text = new System.Text.StringBuilder();
-        while (current != null)
-        {
-            string message = current.Message;
-
-            // An outer message that already holds the inner one (the bind sites write "...: " + inner message) is not
-            // repeated.
-            if (text.Length == 0 || text.ToString().IndexOf(message, StringComparison.Ordinal) < 0)
-            {
-                if (text.Length > 0)
-                {
-                    text.Append(": ");
-                }
-
-                text.Append(message);
-            }
-
-            current = current.InnerException;
-        }
-
-        return text.ToString();
+        // The wording moved to RetroModule.DescribeFailure (2026-12-26), with its comments, so every module and this
+        // switch make their reasons the same way.
+        return RetroModule.DescribeFailure(ex);
     }
 
     /// <summary>

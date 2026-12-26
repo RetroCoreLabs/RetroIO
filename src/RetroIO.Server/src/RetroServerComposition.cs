@@ -197,19 +197,16 @@ public static class RetroServerComposition
             // Always registered; Enabled in drivewire-config.json makes it run (see the switches above).
             {
                 firstIndex = services.Count;
-                services.AddDriveWireServer(o =>
-                {
-                    o.Port = driveWireConfig.Port;
-                    o.BindAddress = driveWireConfig.BindAddress;
-                    o.TransactionTimeoutMilliseconds = driveWireConfig.TransactionTimeoutMilliseconds;
-                    o.NamedObjectDirectory = driveWireConfig.NamedObjectDirectory;
-                    o.PrintDirectory = driveWireConfig.PrintDirectory;
-                    for (int i = 0; i < driveWireConfig.Drives.Count; i++)
+                // The module reads drivewire-config.json again at each start (with the command-line overrides and the
+                // old-file move of the loader), so a saved change is used at the next start or Restart.
+                services.AddDriveWireServer(
+                    o => CopyDriveWireOptions(driveWireConfig, o),
+                    () =>
                     {
-                        DriveWireDriveConfiguration drive = driveWireConfig.Drives[i];
-                        o.Drives.Add(new DriveWireDriveOptions { Drive = drive.Drive, Path = drive.Path, ReadOnly = drive.ReadOnly });
-                    }
-                });
+                        DriveWireServerOptions now = new DriveWireServerOptions();
+                        CopyDriveWireOptions(ProtocolConfigurationLoader.LoadDriveWireConfiguration(retroFsPath, configuration), now);
+                        return now;
+                    });
                 ProtocolServerSwitchRegistration.Wrap(
                     services, switches, firstIndex, ProtocolServerSwitches.DriveWire, driveWireConfig.Enabled, retroFsPath,
                     ProtocolConfigurationLoader.DriveWireConfigurationFileName, DriveWireServerConfiguration.GetDefault,
@@ -568,6 +565,29 @@ public static class RetroServerComposition
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Copies the DriveWire settings from its settings file into the server's settings.
+    /// </summary>
+    /// <param name="config">
+    /// The settings as loaded from drivewire-config.json, command-line overrides included.
+    /// </param>
+    /// <param name="o">
+    /// The server's settings to fill.
+    /// </param>
+    private static void CopyDriveWireOptions(DriveWireServerConfiguration config, DriveWireServerOptions o)
+    {
+        o.Port = config.Port;
+        o.BindAddress = config.BindAddress;
+        o.TransactionTimeoutMilliseconds = config.TransactionTimeoutMilliseconds;
+        o.NamedObjectDirectory = config.NamedObjectDirectory;
+        o.PrintDirectory = config.PrintDirectory;
+        for (int i = 0; i < config.Drives.Count; i++)
+        {
+            DriveWireDriveConfiguration drive = config.Drives[i];
+            o.Drives.Add(new DriveWireDriveOptions { Drive = drive.Drive, Path = drive.Path, ReadOnly = drive.ReadOnly });
+        }
     }
 
     /// <summary>

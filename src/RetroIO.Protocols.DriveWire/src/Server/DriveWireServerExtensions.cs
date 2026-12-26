@@ -26,6 +26,10 @@ public static class DriveWireServerExtensions
     /// <param name="configureOptions">
     /// Sets the server settings.
     /// </param>
+    /// <param name="readOptionsAtStart">
+    /// Reads the settings again at each start of the server, so a saved change is used at the next start; null uses the
+    /// settings set by <paramref name="configureOptions"/> at every start.
+    /// </param>
     /// <returns>
     /// The same collection, for chaining.
     /// </returns>
@@ -35,7 +39,8 @@ public static class DriveWireServerExtensions
     /// </remarks>
     public static IServiceCollection AddDriveWireServer(
         this IServiceCollection services,
-        Action<DriveWireServerOptions> configureOptions)
+        Action<DriveWireServerOptions> configureOptions,
+        Func<DriveWireServerOptions>? readOptionsAtStart = null)
     {
         ArgumentNullException.ThrowIfNull(configureOptions);
 
@@ -46,7 +51,7 @@ public static class DriveWireServerExtensions
         services.AddSingleton<DriveWireDriveTable>();
         services.AddSingleton<DriveWireServerStatistics>();
         services.AddSingleton(sp => new DriveWireServerService(
-            sp.GetRequiredService<DriveWireServerOptions>(),
+            readOptionsAtStart ?? (() => sp.GetRequiredService<DriveWireServerOptions>()),
             sp.GetRequiredService<DriveWireDriveTable>(),
             sp.GetRequiredService<DriveWireServerStatistics>(),
             sp.GetService<ILoggerFactory>(),

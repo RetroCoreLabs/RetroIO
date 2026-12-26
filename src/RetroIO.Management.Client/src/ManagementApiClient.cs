@@ -559,6 +559,22 @@ public sealed class ManagementApiClient : IDisposable
             "/api/v1/server/protocols/" + Uri.EscapeDataString(name) + "/enabled",
             new SetProtocolEnabledRequest { Enabled = enabled });
 
+    /// <summary>
+    /// Stops one protocol server and starts it again, so it uses the settings saved since its last start. For
+    /// administrators; RetroServer and its other servers keep running.
+    /// </summary>
+    /// <param name="name">
+    /// The protocol's short name: tnfs, econet, drivewire, xmsghub, xmsgnode, dialup or x25switch.
+    /// </param>
+    /// <returns>
+    /// The protocol's state after the restart, or null on failure. A server that is switched off, or that did not start
+    /// again, gives a failed envelope with the reason.
+    /// </returns>
+    public Task<ApiResponse<ProtocolServerStateDto>?> RestartProtocolAsync(string name) =>
+        PostAsync<ProtocolServerStateDto>(
+            "restart protocol",
+            "/api/v1/server/protocols/" + Uri.EscapeDataString(name) + "/restart");
+
     // ============================ users ============================
 
     /// <summary>

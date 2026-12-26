@@ -30,20 +30,25 @@ namespace RetroIO.Protocols.DriveWire.Server;
 /// mounts the configured drives again, so a host can stop the service, change an image file and start it.
 /// </para>
 /// </remarks>
-public sealed class DriveWireServerService : BackgroundService
+public sealed class DriveWireServerService : RetroModule
 {
-    private readonly DriveWireServerOptions _options;
+    private readonly Func<DriveWireServerOptions> _readOptions;
     private readonly DriveWireDriveTable _drives;
     private readonly DriveWireServerStatistics _statistics;
     private readonly ILoggerFactory _loggerFactory;
-    private readonly ILogger _logger;
     private readonly TimeProvider? _timeProvider;
     private readonly ConcurrentDictionary<long, DriveWireSession> _sessions = new ConcurrentDictionary<long, DriveWireSession>();
+    private DriveWireServerOptions _options;
     private TaskCompletionSource<IPEndPoint> _listeningNow =
         new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    // What one run holds; made by the start and let go by the stop.
+    private CancellationTokenSource? _runStop;
+    private TcpListener? _listener;
+    private Task? _acceptLoop;
+
     /// <summary>
-    /// Creates the service.
+    /// Creates the service with fixed settings, used at every start.
     /// </summary>
     /// <param name="options">
     /// The server settings.
@@ -66,17 +71,48 @@ public sealed class DriveWireServerService : BackgroundService
         DriveWireServerStatistics statistics,
         ILoggerFactory? loggerFactory = null,
         TimeProvider? timeProvider = null)
+        : this(FixedOptions(options), drives, statistics, loggerFactory, timeProvider)
     {
-        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _options = options;
+    }
+
+    /// <summary>
+    /// Creates the service with settings read again at each start, so a saved change is used at the next start.
+    /// </summary>
+    /// <param name="readOptions">
+    /// Reads the server settings now; called once at each start.
+    /// </param>
+    /// <param name="drives">
+    /// The drive table to mount the configured drives in.
+    /// </param>
+    /// <param name="statistics">
+    /// The counters to update.
+    /// </param>
+    /// <param name="loggerFactory">
+    /// Makes the loggers, or null for no logging.
+    /// </param>
+    /// <param name="timeProvider">
+    /// The clock OP_TIME reads, or null for the system clock.
+    /// </param>
+    public DriveWireServerService(
+        Func<DriveWireServerOptions> readOptions,
+        DriveWireDriveTable drives,
+        DriveWireServerStatistics statistics,
+        ILoggerFactory? loggerFactory = null,
+        TimeProvider? timeProvider = null)
+        : base("DriveWire", MakeTelemetry(loggerFactory))
+    {
+        _readOptions = readOptions ?? throw new ArgumentNullException(nameof(readOptions));
         _drives = drives ?? throw new ArgumentNullException(nameof(drives));
         _statistics = statistics ?? throw new ArgumentNullException(nameof(statistics));
         _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
-        _logger = _loggerFactory.CreateLogger<DriveWireServerService>();
         _timeProvider = timeProvider;
+
+        // Until the first start there are no read settings yet; the defaults stand in for Options.
+        _options = new DriveWireServerOptions();
 
         // The shared RetroServer metrics and log (RetroIO.Telemetry); each metric reads a counter of
         // DriveWireServerStatistics.
-        Telemetry = new RetroTelemetry(TelemetryName, _logger);
         DriveWireServerStatistics st = _statistics;
         Telemetry.AddCounter("retroio.drivewire.connections", "{connection}", "Client connections since start.", () => st.Connections);
         Telemetry.AddUpDownCounter("retroio.drivewire.connections.active", "{connection}", "Clients connected now.", () => st.ActiveConnections);
@@ -98,13 +134,42 @@ public sealed class DriveWireServerService : BackgroundService
     /// <summary>
     /// The name of the DriveWire server in metrics and logs, and its meter name for OpenTelemetry.
     /// </summary>
-    public const string TelemetryName = "RetroIO.DriveWire";
+    /// <remarks>
+    /// The same text the module's <see cref="RetroModule.TelemetryName"/> gives; kept as a constant for the places that
+    /// need it before a service exists.
+    /// </remarks>
+    public new const string TelemetryName = "RetroIO.DriveWire";
 
     /// <summary>
-    /// Gets the metrics and the log of the server, in the shape every RetroServer part uses. The log
-    /// lines of each client session still go only to the session logger (see the plan).
+    /// Makes the server's metrics and log, in the shape every RetroServer part uses. The log lines of each client session
+    /// still go only to the session logger (see the plan).
     /// </summary>
-    public RetroTelemetry Telemetry { get; }
+    /// <param name="loggerFactory">
+    /// Makes the logger the log lines are written to as well, or null for none.
+    /// </param>
+    /// <returns>
+    /// The telemetry, owned by the module for its whole life.
+    /// </returns>
+    private static RetroTelemetry MakeTelemetry(ILoggerFactory? loggerFactory)
+    {
+        ILogger logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<DriveWireServerService>();
+        return new RetroTelemetry(TelemetryName, logger);
+    }
+
+    /// <summary>
+    /// Turns fixed settings into a reader that gives them at every start.
+    /// </summary>
+    /// <param name="options">
+    /// The settings.
+    /// </param>
+    /// <returns>
+    /// The reader.
+    /// </returns>
+    private static Func<DriveWireServerOptions> FixedOptions(DriveWireServerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return () => options;
+    }
 
     /// <summary>
     /// Raised when a client finishes a print job. The arguments are the session and the job's bytes.
@@ -194,52 +259,115 @@ public sealed class DriveWireServerService : BackgroundService
     }
 
     /// <summary>
-    /// Starts the service. A service that was stopped can be started again.
+    /// Reads the settings now, mounts the configured drives and starts listening. Returns once the port is open; the
+    /// connections are accepted in the background until the stop.
     /// </summary>
     /// <param name="cancellationToken">
     /// Stops the start.
     /// </param>
     /// <returns>
-    /// A task that completes when the service has started.
+    /// A task that completes when the server listens.
     /// </returns>
-    public override Task StartAsync(CancellationToken cancellationToken)
+    /// <exception cref="IOException">
+    /// Thrown when the port cannot be opened; the message names the address and port.
+    /// </exception>
+    protected override Task StartModuleAsync(CancellationToken cancellationToken)
     {
         if (_listeningNow.Task.IsCompleted)
         {
             _listeningNow = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        return base.StartAsync(cancellationToken);
-    }
-
-    /// <summary>
-    /// Mounts the configured drives, listens and accepts connections until the service is stopped.
-    /// </summary>
-    /// <param name="stoppingToken">
-    /// Signals that the service is stopping.
-    /// </param>
-    /// <returns>
-    /// A task that completes when the listener and every session have ended.
-    /// </returns>
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
+        _options = _readOptions() ?? throw new InvalidOperationException("The DriveWire settings could not be read.");
         MountConfiguredDrives();
 
         IPAddress address = ParseBindAddress(_options.BindAddress);
         TcpListener listener = new TcpListener(address, _options.Port);
-        List<Task> sessionTasks = new List<Task>();
+        _listener = listener;
         try
         {
             listener.Start();
-            LocalEndPoint = (IPEndPoint)listener.LocalEndpoint;
-            Telemetry.Log(LogLevel.Information, $"listening on {LocalEndPoint}");
-            _listeningNow.TrySetResult(LocalEndPoint);
+        }
+        catch (SocketException ex)
+        {
+            _listeningNow.TrySetException(ex);
 
+            // C7: the reason names the address and port, so a user can tell which setting to change or which program to
+            // close. The switch shows it as the server's failure reason.
+            throw new IOException(
+                $"DriveWire cannot listen on TCP {address}:{_options.Port}: {ex.Message}. Another program may hold the port.",
+                ex);
+        }
+
+        LocalEndPoint = (IPEndPoint)listener.LocalEndpoint;
+        Telemetry.Log(LogLevel.Information, $"listening on {LocalEndPoint}");
+        _listeningNow.TrySetResult(LocalEndPoint);
+
+        _runStop = new CancellationTokenSource();
+        _acceptLoop = AcceptLoopAsync(listener, _runStop.Token);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Closes the listener and every connection, waits for the sessions to end, and ejects every drive, which closes the
+    /// image files.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Not used: the sessions end as soon as their connections are closed.
+    /// </param>
+    /// <returns>
+    /// A task that completes when nothing of the run is left.
+    /// </returns>
+    protected override async Task StopModuleAsync(CancellationToken cancellationToken)
+    {
+        CancellationTokenSource? runStop = _runStop;
+        _runStop = null;
+        runStop?.Cancel();
+        _listener?.Stop();
+        _listener = null;
+
+        Task? acceptLoop = _acceptLoop;
+        _acceptLoop = null;
+        if (acceptLoop != null)
+        {
+            // The loop waits for its sessions; it never throws (a run error is reported, not thrown).
+            await acceptLoop.ConfigureAwait(false);
+        }
+
+        runStop?.Dispose();
+        LocalEndPoint = null;
+        _drives.EjectAll();
+    }
+
+    /// <summary>
+    /// Accepts connections until the stop, one session each, and waits for every session before it ends.
+    /// </summary>
+    /// <param name="listener">
+    /// The listener of this run.
+    /// </param>
+    /// <param name="stoppingToken">
+    /// Signals the stop.
+    /// </param>
+    /// <returns>
+    /// A task that completes when the listener and every session have ended. It does not fault: an error is reported as
+    /// the module's failure.
+    /// </returns>
+    private async Task AcceptLoopAsync(TcpListener listener, CancellationToken stoppingToken)
+    {
+        List<Task> sessionTasks = new List<Task>();
+        try
+        {
             while (!stoppingToken.IsCancellationRequested)
             {
                 TcpClient client = await listener.AcceptTcpClientAsync(stoppingToken).ConfigureAwait(false);
                 sessionTasks.Add(RunClientAsync(client, stoppingToken));
-                sessionTasks.RemoveAll(t => t.IsCompleted);
+                for (int i = sessionTasks.Count - 1; i >= 0; i--)
+                {
+                    if (sessionTasks[i].IsCompleted)
+                    {
+                        sessionTasks.RemoveAt(i);
+                    }
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -247,30 +375,25 @@ public sealed class DriveWireServerService : BackgroundService
             // A normal stop. It must not be thrown on: a hosted service that faults stops the whole host, and the management
             // API can stop this service on its own while the host keeps running.
         }
-        catch (SocketException ex)
+        catch (Exception ex) when (stoppingToken.IsCancellationRequested && (ex is SocketException || ex is ObjectDisposedException))
         {
-            _listeningNow.TrySetException(ex);
-            Telemetry.Log(LogLevel.Error, ex, $"could not listen on {address}:{_options.Port}");
-
-            // C7: the reason names the address and port, so a user can tell which setting to change or which program to
-            // close. The switch shows it as the server's failure reason. An error after the listener was up is not a
-            // listen failure and goes on unchanged.
-            if (LocalEndPoint != null)
-            {
-                throw;
-            }
-
-            throw new IOException(
-                $"DriveWire cannot listen on TCP {address}:{_options.Port}: {ex.Message}. Another program may hold the port.",
-                ex);
+            // The stop closed the listener under the accept: also a normal stop.
+        }
+        catch (Exception ex)
+        {
+            // An error after the listener was up: the module is shown as failed with the reason.
+            ReportRunFailed(ex);
         }
         finally
         {
-            listener.Stop();
-            LocalEndPoint = null;
-            await Task.WhenAll(sessionTasks).ConfigureAwait(false);
-            _drives.EjectAll();
-            Telemetry.Log(LogLevel.Information, "stopped");
+            try
+            {
+                await Task.WhenAll(sessionTasks).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Telemetry.Log(LogLevel.Error, ex, "a client session ended with an error");
+            }
         }
     }
 
