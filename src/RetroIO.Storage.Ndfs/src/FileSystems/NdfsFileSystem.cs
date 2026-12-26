@@ -580,7 +580,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             requiredPages += StructuralPagesFor(filePagesForQuota);
 
             // Check if file already exists
-            var existingObj = _objectFile.FindObject(objectName, user.UserName);
+            ObjectEntry? existingObj = FindByNameAndType(JoinNameAndType(objectName, fileType), user.UserName, null);
 
             // Calculate how many additional pages are needed
             uint additionalPagesNeeded = requiredPages;
@@ -679,28 +679,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             if (string.IsNullOrEmpty(fileName))
                 throw new ArgumentException("Invalid path: filename required", nameof(path));
 
-            // Parse filename
-            var (objectName, fileType) = ParseFileName(fileName);
-
-            // Find file - NO LINQ
-            ObjectEntry? obj = null;
-            if (!string.IsNullOrEmpty(userName))
-            {
-                obj = _objectFile.FindObject(objectName, userName);
-            }
-            else
-            {
-                // Search all users - NO LINQ
-                var objects = _objectFile.GetObjects();
-                for (int i = 0; i < objects.Count; i++)
-                {
-                    if (string.Equals(objects[i].ObjectName, objectName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        obj = objects[i];
-                        break;
-                    }
-                }
-            }
+            ObjectEntry? obj = FindByNameAndType(fileName, userName, null);
 
             // IBlockFileSystem.DeleteFile documents FileNotFoundException, as ReadFile and RenameFile already throw.
             if (obj == null)
@@ -1058,7 +1037,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 throw new NotSupportedException($"{oldPath} is kept in several versions, and such a file cannot be renamed here");
 
             var (newObjectName, newFileType) = ParseFileName(newFileName);
-            string shortened = newFileType.Length == 0 ? newObjectName : newObjectName + ExtensionSeparator + newFileType;
+            string shortened = JoinNameAndType(newObjectName, newFileType);
             if (!string.Equals(shortened, NormalizeFileNameForLookup(newFileName), StringComparison.Ordinal))
                 throw new ArgumentException($"A name has at most 16 characters and a type at most 4: {newFileName}", nameof(newPath));
 
@@ -1081,8 +1060,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             for (int i = 0; i < objects.Count; i++)
             {
                 ObjectEntry o = objects[i];
-                string type = o.Type.TrimEnd('\x27', ' ');
-                string name = type.Length == 0 ? o.ObjectName : o.ObjectName + ExtensionSeparator + type;
+                string name = JoinNameAndType(o.ObjectName, o.Type.TrimEnd('\x27', ' '));
                 if (o != notThis && string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase)
                     && (string.IsNullOrEmpty(userName) || string.Equals(o.UserName, userName, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -1091,6 +1069,12 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             }
 
             return null;
+        }
+
+        // The name as SINTRAN shows it; a file without a type is the name alone.
+        private string JoinNameAndType(string objectName, string fileType)
+        {
+            return fileType.Length == 0 ? objectName : objectName + ExtensionSeparator + fileType;
         }
 
         // ==================== INdfsFileSystem Implementation ====================
@@ -3550,7 +3534,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             UserEntry user = ResolveUserForWrite(userName);
             (string objectName, string fileType) = ParseFileName(fileName);
 
-            if (_objectFile.FindObject(objectName, user.UserName) != null)
+            if (FindByNameAndType(JoinNameAndType(objectName, fileType), user.UserName, null) != null)
                 throw new InvalidOperationException($"File already exists: {path}");
 
             // Every page of a contiguous file is real disk, so the whole run is charged to the

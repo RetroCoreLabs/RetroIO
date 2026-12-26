@@ -109,6 +109,34 @@ namespace RetroIO.Tests
         }
 
         [Test]
+        public void Ndfs_FilesWithTheSameNameAndAnotherType_AreLeftAlone()
+        {
+            NdfsDriverProvider provider = new NdfsDriverProvider();
+            string layout = provider.BlankLayouts[0].Id;
+            MemoryStream stream = new MemoryStream();
+            stream.Write(provider.CreateBlank(layout, new Dictionary<string, string>()));
+            stream.Position = 0;
+            using IFileSystemDriver driver = provider.Mount(stream, false, layout);
+            string user = "/" + driver.ListDirectory("/")[0].Name + "/";
+
+            driver.WriteFile(user + "A:TEXT", new byte[] { 1 });
+            driver.WriteFile(user + "A:SYMB", new byte[] { 2 });
+            driver.WriteFile(user + "A", new byte[] { 3 });
+            driver.WriteFile(user + "A:SYMB", new byte[] { 4 });
+            Assert.That(driver.ListDirectory(user), Has.Length.EqualTo(3));
+            Assert.That(driver.ReadFile(user + "A:TEXT"), Is.EqualTo(new byte[] { 1 }));
+            Assert.That(driver.ReadFile(user + "A:SYMB"), Is.EqualTo(new byte[] { 4 }));
+            Assert.That(driver.ReadFile(user + "A"), Is.EqualTo(new byte[] { 3 }));
+
+            driver.DeleteFile(user + "A:SYMB");
+            driver.DeleteFile(user + "A");
+            Assert.Throws<FileNotFoundException>(() => driver.DeleteFile(user + "A"), "A:TEXT is another file");
+            Assert.Throws<FileNotFoundException>(() => driver.DeleteFile(user + "A:PROG"));
+            Assert.That(driver.ListDirectory(user), Has.Length.EqualTo(1));
+            Assert.That(driver.ReadFile(user + "A:TEXT"), Is.EqualTo(new byte[] { 1 }));
+        }
+
+        [Test]
         public void Ndfs_ShowsDatesAsDates_AndChangesAccessInSintranLetters()
         {
             NdfsDriverProvider provider = new NdfsDriverProvider();

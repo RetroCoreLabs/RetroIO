@@ -321,6 +321,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **Norsk Data disks: same name, different type**: writing `A:SYMB` replaced the contents of `A:TEXT`, and
+  deleting `A:PROG` deleted `A:TEXT`. Writing, deleting and making a contiguous file now look at the name
+  and the type together. A name without a type is a file of its own.
 - PC partitions are **shown from 1**, as PC systems count them; two of the three lists showed them
   from 0. The id that opens one (`#0`) still counts from 0. PC and BSD partitions are now found by
   one piece of code each, so `PartitionDetectionService` also reports a read error instead of giving
