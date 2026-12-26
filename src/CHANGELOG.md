@@ -5,6 +5,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Partitions of a 1581 floppy (.d81) can be changed**: made, deleted, moved, resized, renamed and formatted, beside the
+  files on the disk. Same `IPartitionEditor`; new `PartitionPiece.IsTaken` for room that files use, and
+  `PartitionTableDescription.NamesInUse`. Only partitions that a 1581 can open are made. Checked with c1541, which finds
+  nothing to correct and formats to the same bytes. Tests: `CbmPartitionEditorTests`.
 - **Partitions of an Amiga hard disk can be changed**: made, deleted, moved, resized, renamed and formatted, and made
   bootable or not. New interface `IPartitionEditor` for any kind of partition table: the table is described with its free
   room and its limits, a plan is checked without writing, and written in one step. What RetroIO does not know in the

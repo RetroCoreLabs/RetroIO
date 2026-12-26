@@ -69,6 +69,7 @@ namespace RetroIO.Storage.Core
                 if (moved)
                 {
                     CheckPlace(table, wanted, i, problems);
+                    CheckTakenRoom(table, wanted, i, problems);
                 }
 
                 if (CheckSettings(table, wanted, now, i, problems) || moved)
@@ -93,6 +94,36 @@ namespace RetroIO.Storage.Core
 
             losesFiles.Sort();
             return new PartitionCheck { Problems = problems, LosesFiles = losesFiles, MustBeFormatted = mustBeFormatted };
+        }
+
+        /// <summary>
+        /// Checks a plan that is about to be written.
+        /// </summary>
+        /// <param name="table">
+        /// The table as it is now.
+        /// </param>
+        /// <param name="plan">
+        /// The plan.
+        /// </param>
+        /// <returns>
+        /// What the plan costs. It has no problems.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the plan is wrong.
+        /// </exception>
+        /// <exception cref="System.IO.IOException">
+        /// Thrown when the disk stands in the way: its table cannot be changed, or is not the one the plan was made from.
+        /// </exception>
+        public static PartitionCheck Require(PartitionTableDescription table, PartitionPlan plan)
+        {
+            PartitionCheck check = Check(table, plan);
+            if (check.Problems.Count > 0)
+            {
+                string message = check.Problems[0].Message;
+                throw table.WhyNotChangeable.Length != 0 || plan.Version != table.Version ? new System.IO.IOException(message) : new ArgumentException(message, nameof(plan));
+            }
+
+            return check;
         }
 
         /// <summary>
@@ -149,7 +180,7 @@ namespace RetroIO.Storage.Core
         }
 
         /// <summary>
-        /// Lists partitions with the free room between them, in the order they have on the disk.
+        /// Lists partitions and taken pieces with the free room between them, in the order they have on the disk.
         /// </summary>
         /// <param name="partitions">
         /// The partitions, in any order.
@@ -237,6 +268,11 @@ namespace RetroIO.Storage.Core
                 }
 
                 string? problem = setting.Check(value);
+                if (problem == null && setting.Id == table.NameSetting)
+                {
+                    problem = ProblemOfName(table, value);
+                }
+
                 if (problem != null)
                 {
                     Add(problems, index, setting.Id, problem);
@@ -264,6 +300,33 @@ namespace RetroIO.Storage.Core
             }
 
             return loses;
+        }
+
+        private static string? ProblemOfName(PartitionTableDescription table, string name)
+        {
+            for (int i = 0; i < table.NamesInUse.Count; i++)
+            {
+                if (string.Equals(table.NamesInUse[i], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return "There is a file with the name " + name;
+                }
+            }
+
+            // A path is trimmed before it is looked up, so such a partition could not be opened.
+            return name != name.Trim() ? "The name starts or ends with a space" : null;
+        }
+
+        private static void CheckTakenRoom(PartitionTableDescription table, PlannedPartition wanted, int index, List<PartitionProblem> problems)
+        {
+            for (int i = 0; i < table.Pieces.Count; i++)
+            {
+                PartitionPiece piece = table.Pieces[i];
+                if (piece.IsTaken && wanted.Start < piece.Start + piece.Size && piece.Start < wanted.Start + wanted.Size)
+                {
+                    Add(problems, index, PartitionProblem.StartSetting, "The room is in use by files that are in no partition, or by the directory of the disk");
+                    return;
+                }
+            }
         }
 
         // Two partitions may not share room or a name, unless the disk already has them so and neither is changed in that.

@@ -11,6 +11,7 @@ using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.Drivers;
+using static RetroIO.Storage.Local.Tests.PartitionPlans;
 
 namespace RetroIO.Storage.Local.Tests
 {
@@ -359,61 +360,6 @@ namespace RetroIO.Storage.Local.Tests
             AmigaHardDiskTests.FixSum(disk, number);
         }
 
-        private static PartitionPlan Plan(PartitionTableDescription table, params PlannedPartition[] partitions) => new PartitionPlan { Version = table.Version, Partitions = partitions };
-
-        private static PlannedPartition New(long start, long size, string name, string type)
-        {
-            return new PlannedPartition { Start = start, Size = size, Settings = new Dictionary<string, string> { { "deviceName", name }, { "fileSystem", type } } };
-        }
-
-        // The partition as it is, with some settings changed: an id and a value in turn.
-        private static PlannedPartition Same(PartitionTableDescription table, int number, params string[] changes)
-        {
-            PartitionPiece piece = PartitionPlanChecker.Find(table, number)!;
-            Dictionary<string, string> settings = new Dictionary<string, string>();
-            for (int i = 0; i < changes.Length; i += 2)
-            {
-                settings.Add(changes[i], changes[i + 1]);
-            }
-
-            return new PlannedPartition { Number = number, Start = piece.Start, Size = piece.Size, Settings = settings };
-        }
-
-        private static void Refuse(AmigaHardDiskDriver driver, PartitionTableDescription table, PlannedPartition[] kept, PlannedPartition wrong, string setting)
-        {
-            PlannedPartition[] all = new PlannedPartition[kept.Length + 1];
-            kept.CopyTo(all, 0);
-            all[kept.Length] = wrong;
-            PartitionPlan plan = Plan(table, all);
-            IReadOnlyList<PartitionProblem> problems = driver.CheckPartitions(plan).Problems;
-            Assert.That(problems, Is.Not.Empty, setting);
-            Assert.That(problems[0].Index, Is.EqualTo(kept.Length), problems[0].Message);
-            Assert.That(problems[0].Setting, Is.EqualTo(setting), problems[0].Message);
-            Assert.Throws<ArgumentException>(() => driver.WritePartitions(plan));
-        }
-
-        /// <summary>
-        /// A disk that takes a number of writes and then no more.
-        /// </summary>
-        private sealed class StoppingStream : MemoryStream
-        {
-            private int _left;
-
-            public StoppingStream(byte[] disk, int writes)
-                : base(disk)
-            {
-                _left = writes;
-            }
-
-            public override void Write(byte[] buffer, int offset, int count)
-            {
-                if (_left-- <= 0)
-                {
-                    throw new EndOfStreamException("no power");
-                }
-
-                base.Write(buffer, offset, count);
-            }
-        }
+        private static PlannedPartition New(long start, long size, string name, string type) => PartitionPlans.New(start, size, "deviceName", name, "fileSystem", type);
     }
 }

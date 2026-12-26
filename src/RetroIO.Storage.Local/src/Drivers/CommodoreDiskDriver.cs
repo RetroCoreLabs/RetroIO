@@ -19,7 +19,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// Thin wrapper that composes GenericBlockDevice + CbmDosFileSystem.
     /// Replaces separate D64Driver, D71Driver, and D81Driver classes.
     /// </summary>
-    public sealed class CommodoreDiskDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IRawDirectoryNames
+    public sealed class CommodoreDiskDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IRawDirectoryNames, IPartitionEditor
     {
         private GenericBlockDevice? _blockDevice;
         private CbmDosFileSystem? _filesystem;
@@ -79,10 +79,17 @@ namespace RetroIO.Storage.Local.Drivers
                                           DriverCapabilities.BlockRead |
                                           DriverCapabilities.BlockAllocationMap;
 
-                // A partition on a D81 that is formatted is a directory; it cannot be made here yet.
-                if (_descriptor != null && _descriptor.Name == BlockDeviceDescriptor.D81.Name)
+                // A partition on a D81 that is formatted is a directory. It is made with WritePartitions, not CreateDirectory.
+                PartitionTableDescription? table = _filesystem?.ReadPartitionTable();
+                if (table != null)
                 {
                     caps |= DriverCapabilities.Subdirectories;
+                    for (int i = 0; i < table.Pieces.Count && CanWrite; i++)
+                    {
+                        caps |= table.Pieces[i].CanFormat ? DriverCapabilities.Format : DriverCapabilities.None;
+                    }
+
+                    caps |= CanWrite && table.WhyNotChangeable.Length == 0 ? DriverCapabilities.ChangePartitions : DriverCapabilities.None;
                 }
 
                 // Write is available for the implemented formats (D64/D81) on a read-write mount.
@@ -184,6 +191,62 @@ namespace RetroIO.Storage.Local.Drivers
                     $"Unknown Commodore disk image size: {imageSize} bytes. " +
                     "Supported formats: D64 (35/40/42 tracks), D71 (70 tracks), D81 (80 tracks).")
             };
+        }
+
+        // ===================================================================
+        // PARTITIONS of a 1581 disk
+        // ===================================================================
+
+        /// <inheritdoc/>
+        public DriverCapabilities CapabilitiesAt(string path)
+        {
+            EnsureMounted();
+            DriverCapabilities files = Capabilities & ~(DriverCapabilities.ChangePartitions | DriverCapabilities.Format);
+            string name = (path ?? string.Empty).Trim('/');
+            PartitionTableDescription? table = _filesystem!.ReadPartitionTable();
+            if (table == null || name.Length == 0)
+            {
+                return Capabilities & ~DriverCapabilities.Format;
+            }
+
+            for (int i = 0; i < table.Pieces.Count; i++)
+            {
+                PartitionPiece piece = table.Pieces[i];
+                if (piece.Number != 0 && string.Equals(piece.Settings[table.NameSetting], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Without a file system there is no folder to do anything in.
+                    return (piece.HasFileSystem ? files : DriverCapabilities.None) | (CanWrite && piece.CanFormat ? DriverCapabilities.Format : DriverCapabilities.None);
+                }
+            }
+
+            return files;
+        }
+
+        /// <inheritdoc/>
+        public PartitionTableDescription? ReadPartitionTable()
+        {
+            EnsureMounted();
+            return _filesystem!.ReadPartitionTable();
+        }
+
+        /// <inheritdoc/>
+        public PartitionCheck CheckPartitions(PartitionPlan plan)
+        {
+            return PartitionPlanChecker.Check(ReadPartitionTable() ?? throw new IOException("This disk cannot have partitions"), plan);
+        }
+
+        /// <inheritdoc/>
+        public void WritePartitions(PartitionPlan plan)
+        {
+            EnsureMounted();
+            _filesystem!.WritePartitions(plan);
+        }
+
+        /// <inheritdoc/>
+        public void FormatPartition(int number, IReadOnlyDictionary<string, string> options)
+        {
+            EnsureMounted();
+            _filesystem!.FormatPartition(number, options);
         }
 
         // ===================================================================

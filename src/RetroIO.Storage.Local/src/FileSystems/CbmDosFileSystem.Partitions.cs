@@ -105,8 +105,22 @@ namespace RetroIO.Storage.Local.FileSystems
                 return (entry[0] & 0x07) == NativeDirectoryType;
             }
 
+            if (!CanHoldFiles(entry))
+            {
+                return false;
+            }
+
             int track = entry[1];
-            int blocks = entry[GeosConvertFile.EntryBlocksOffset] | entry[GeosConvertFile.EntryBlocksOffset + 1] << 8;
+            byte[] header = new byte[_disk!.BlockSize];
+            _disk.ReadBlock(BlockAddress.FromTrackSector((byte)track, 0), header);
+            return header[0] == track && header[1] == 3 && header[2] == 0x44; // 'D', the 1581 format
+        }
+
+        // Whether an entry is a 1581 partition that is a folder once it is formatted.
+        private bool CanHoldFiles(ReadOnlySpan<byte> entry)
+        {
+            int track = entry[1];
+            int blocks = BlocksOf(entry);
             if (!IsD81 || (entry[0] & 0x07) != PartitionType || entry[2] != 0
                 || blocks % SectorsPerTrackD81 != 0 || blocks < SmallestSubdirectory * SectorsPerTrackD81)
             {
@@ -114,20 +128,11 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             int last = LastTrack(entry);
-            if (track < _firstTrack || last > _lastTrack || (track <= _directoryTrack && last >= _directoryTrack))
-            {
-                return false;
-            }
-
-            byte[] header = new byte[_disk!.BlockSize];
-            _disk.ReadBlock(BlockAddress.FromTrackSector((byte)track, 0), header);
-            return header[0] == track && header[1] == 3 && header[2] == 0x44; // 'D', the 1581 format
+            return track >= _firstTrack && last <= _lastTrack && (track > _directoryTrack || last < _directoryTrack);
         }
 
-        private static int LastTrack(ReadOnlySpan<byte> entry)
-        {
-            int blocks = entry[GeosConvertFile.EntryBlocksOffset] | entry[GeosConvertFile.EntryBlocksOffset + 1] << 8;
-            return entry[1] + blocks / SectorsPerTrackD81 - 1;
-        }
+        private static int BlocksOf(ReadOnlySpan<byte> entry) => entry[GeosConvertFile.EntryBlocksOffset] | entry[GeosConvertFile.EntryBlocksOffset + 1] << 8;
+
+        private static int LastTrack(ReadOnlySpan<byte> entry) => entry[1] + BlocksOf(entry) / SectorsPerTrackD81 - 1;
     }
 }

@@ -194,7 +194,7 @@ namespace RetroIO.Storage.Local.Tests
             }
         }
 
-        private static string Run(string c1541, string folder, params string[] commands)
+        internal static string Run(string c1541, string folder, params string[] commands)
         {
             ProcessStartInfo start = new ProcessStartInfo(c1541)
             {
@@ -213,7 +213,7 @@ namespace RetroIO.Storage.Local.Tests
             return text;
         }
 
-        private static string Names(CommodoreDiskDriver driver, string path)
+        internal static string Names(CommodoreDiskDriver driver, string path)
         {
             DirectoryEntry[] entries = driver.ListDirectory(path);
             string[] names = new string[entries.Length];
@@ -225,7 +225,7 @@ namespace RetroIO.Storage.Local.Tests
             return string.Join(" ", names);
         }
 
-        private static MemoryStream DiskWithPartition(int start, int tracks)
+        internal static MemoryStream DiskWithPartition(int start, int tracks)
         {
             byte[] image = CbmImageFactory.CreateBlank(CbmDiskType.D81, "TESTDISK", "01");
             AddPartition(image, 40, "SUB", start, tracks);
@@ -233,7 +233,7 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         // Puts a formatted partition first in the empty directory on dirTrack.
-        private static void AddPartition(byte[] image, int dirTrack, string name, int start, int tracks)
+        internal static void AddPartition(byte[] image, int dirTrack, string name, int start, int tracks)
         {
             int entry = Offset(dirTrack, 3) + 2;
             image[entry] = 0x85;
@@ -274,6 +274,6 @@ namespace RetroIO.Storage.Local.Tests
             }
         }
 
-        private static int Offset(int track, int sector) => ((track - 1) * 40 + sector) * BlockSize;
+        internal static int Offset(int track, int sector) => ((track - 1) * 40 + sector) * BlockSize;
     }
 }

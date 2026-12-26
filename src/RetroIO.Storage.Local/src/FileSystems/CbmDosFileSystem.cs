@@ -562,7 +562,7 @@ namespace RetroIO.Storage.Local.FileSystems
             }
             string name = diskName ?? string.Empty;
             string id = diskId ?? string.Empty;
-            if (_bamTrack == 40)
+            if (IsD81)
             {
                 FormatD81(name, id);
             }
@@ -753,93 +753,61 @@ namespace RetroIO.Storage.Local.FileSystems
         // Blank D81 (1581): header at 40/0, split BAM at 40/1 (tracks 1-40) and 40/2 (tracks 41-80,
         // 6-byte entries from 0x10), empty directory at 40/3. Track 40 is not counted as free (3160 free).
         // Layout (incl. the 0x44/0xBB/id/0xC0 BAM headers) verified by hexdumping a c1541 image.
+        // A partition has the same on its first track, and only its own tracks are free (1581 DOS source, mapit.src).
         private void FormatD81(string diskName, string diskId)
         {
             byte[] zero = new byte[_disk!.BlockSize];
-            for (int t = 1; t <= 80; t++)
+            for (int t = _firstTrack; t <= _lastTrack; t++)
             {
-                for (int s = 0; s < 40; s++)
+                for (int s = 0; s < SectorsPerTrackD81; s++)
                 {
                     _disk!.WriteBlock(BlockAddress.FromTrackSector((byte)t, (byte)s), zero);
                 }
             }
 
+            byte directory = (byte)_directoryTrack;
             byte id0 = diskId.Length > 0 ? AsciiToPetscii(diskId[0]) : (byte)0xA0;
             byte id1 = diskId.Length > 1 ? AsciiToPetscii(diskId[1]) : (byte)0xA0;
-
-            // Header (40,0).
-            byte[] hdr = new byte[_disk!.BlockSize];
-            hdr[0] = 0x28; // 40 (first dir track)
-            hdr[1] = 0x03; // first dir sector
-            hdr[2] = 0x44; // 'D'
-            hdr[3] = 0x00;
-            WriteDiskName(hdr, 0x04, diskName);
-            hdr[0x14] = 0xA0;
-            hdr[0x15] = 0xA0;
-            hdr[0x16] = id0;
-            hdr[0x17] = id1;
-            hdr[0x18] = 0xA0;
-            hdr[0x19] = 0x33; // '3'
-            hdr[0x1A] = 0x44; // 'D'
-            hdr[0x1B] = 0xA0;
-            hdr[0x1C] = 0xA0;
-            _disk!.WriteBlock(BlockAddress.FromTrackSector(40, 0), hdr);
-
-            // BAM sector 1 (tracks 1-40); links to BAM sector 2.
-            byte[] bam1 = new byte[_disk!.BlockSize];
-            bam1[0] = 0x28;
-            bam1[1] = 0x02;
-            bam1[2] = 0x44;
-            bam1[3] = 0xBB;
-            bam1[4] = id0;
-            bam1[5] = id1;
-            bam1[6] = 0xC0;
-            FillD81BamEntries(bam1, 1, 40);
-            _disk!.WriteBlock(BlockAddress.FromTrackSector(40, 1), bam1);
-
-            // BAM sector 2 (tracks 41-80); end of chain.
-            byte[] bam2 = new byte[_disk!.BlockSize];
-            bam2[0] = 0x00;
-            bam2[1] = 0xFF;
-            bam2[2] = 0x44;
-            bam2[3] = 0xBB;
-            bam2[4] = id0;
-            bam2[5] = id1;
-            bam2[6] = 0xC0;
-            FillD81BamEntries(bam2, 41, 80);
-            _disk!.WriteBlock(BlockAddress.FromTrackSector(40, 2), bam2);
+            for (int half = 0; half < 2; half++)
+            {
+                // The first BAM sector links to the second, which is the end of the chain.
+                byte[] bam = new byte[_disk!.BlockSize];
+                byte[] start = { half == 0 ? directory : (byte)0, half == 0 ? (byte)2 : (byte)0xFF, 0x44, 0xBB, id0, id1, 0xC0 };
+                start.CopyTo(bam, 0);
+                FillD81BamEntries(bam, 40 * half + 1);
+                _disk!.WriteBlock(BlockAddress.FromTrackSector(directory, (byte)(half + 1)), bam);
+            }
 
             byte[] dir = new byte[_disk!.BlockSize];
-            dir[0] = 0;
             dir[1] = 0xFF;
-            _disk!.WriteBlock(BlockAddress.FromTrackSector(40, 3), dir);
+            _disk!.WriteBlock(BlockAddress.FromTrackSector(directory, 3), dir);
+
+            // The header is last: without it a partition counts as not formatted.
+            byte[] hdr = new byte[_disk!.BlockSize];
+            hdr[0] = directory;
+            hdr[1] = 3; // first directory sector
+            hdr[2] = 0x44; // 'D'
+            WriteDiskName(hdr, 0x04, diskName);
+            byte[] end = { 0xA0, 0xA0, id0, id1, 0xA0, 0x33, 0x44, 0xA0, 0xA0 }; // "3D"
+            end.CopyTo(hdr, 0x14);
+            _disk!.WriteBlock(BlockAddress.FromTrackSector(directory, 0), hdr);
         }
 
-        // Fills the 6-byte-per-track D81 BAM entries (from offset 0x10) for the given track range.
-        // All sectors are free (40 each), except sectors 0-3 of directory track 40: header, two BAM
-        // sectors and the first directory sector. The other 36 stay free in the BAM so the directory can
-        // grow past 8 files. c1541 (VICE 3.9) writes the same six bytes for track 40: 24 F0 FF FF FF FF.
-        private static void FillD81BamEntries(byte[] bam, int firstTrack, int lastTrack)
+        // Fills the 6 bytes of each of 40 tracks, from offset 0x10. The tracks of this disk or partition are free, 40 sectors
+        // each, except sectors 0-3 of the directory track: header, two BAM sectors and the first directory sector. The other 36
+        // stay free in the BAM so the directory can grow past 8 files. c1541 (VICE 3.9) writes the same six bytes for track 40:
+        // 24 F0 FF FF FF FF.
+        private void FillD81BamEntries(byte[] bam, int firstTrack)
         {
-            for (int t = firstTrack; t <= lastTrack; t++)
+            for (int i = 0; i < 40; i++)
             {
-                int entry = 0x10 + (t - firstTrack) * 6;
-                if (t == 40)
+                int track = firstTrack + i;
+                if (track >= _firstTrack && track <= _lastTrack)
                 {
-                    bam[entry] = 36;
-                    bam[entry + 1] = 0xF0; // sectors 0-3 used, 4-7 free
-                    for (int k = 2; k <= 5; k++)
-                    {
-                        bam[entry + k] = 0xFF;
-                    }
-                }
-                else
-                {
-                    bam[entry] = 40; // all 40 sectors free
-                    for (int k = 1; k <= 5; k++)
-                    {
-                        bam[entry + k] = 0xFF;
-                    }
+                    int entry = 0x10 + i * 6;
+                    bam.AsSpan(entry + 1, 5).Fill(0xFF);
+                    bam[entry] = track == _directoryTrack ? (byte)36 : (byte)40;
+                    bam[entry + 1] = track == _directoryTrack ? (byte)0xF0 : (byte)0xFF;
                 }
             }
         }

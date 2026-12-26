@@ -164,14 +164,7 @@ namespace RetroIO.Storage.Local.Drivers
             EnsureWritable();
             AmigaTableEditor editor = AmigaTableEditor.Read(Image) ?? throw NoTable();
             PartitionTableDescription table = editor.Describe(_withFiles.Contains);
-            PartitionCheck check = PartitionPlanChecker.Check(table, plan);
-            if (check.Problems.Count > 0)
-            {
-                // The disk itself stands in the way in the first case, and the plan in the second.
-                string message = check.Problems[0].Message;
-                throw table.WhyNotChangeable.Length != 0 || plan.Version != table.Version ? new IOException(message) : new ArgumentException(message, nameof(plan));
-            }
-
+            PartitionCheck check = PartitionPlanChecker.Require(table, plan);
             editor.Write(plan, table, check.MustBeFormatted);
             ReloadVolumes();
         }

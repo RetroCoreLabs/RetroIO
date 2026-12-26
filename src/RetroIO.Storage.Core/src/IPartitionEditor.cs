@@ -57,6 +57,8 @@ namespace RetroIO.Storage.Core
         /// <remarks>
         /// The partition at place i of <see cref="PartitionPlan.Partitions"/> then has the number i + 1. The part of the table that
         /// makes the new partitions count is written last: when writing stops halfway, the disk has the old table or the new one.
+        /// A 1581 disk has no such part when its directory is longer than one block. There a stop between two blocks can leave some
+        /// of the changes undone, but every partition that keeps its place in the order is still on the disk.
         /// </remarks>
         /// <param name="plan">
         /// The plan.
@@ -111,7 +113,7 @@ namespace RetroIO.Storage.Core
         public string WhyNotChangeable { get; init; } = string.Empty;
 
         /// <summary>
-        /// Gets the partitions and the free room between them, in the order they have on the disk. The start and the size of a free
+        /// Gets the partitions, the free room between them and the room that is taken by something else, in the order they have on the disk. The start and the size of a free
         /// piece are multiples of <see cref="Step"/>, so a new partition can take a whole piece as it is.
         /// </summary>
         public required IReadOnlyList<PartitionPiece> Pieces { get; init; }
@@ -152,6 +154,11 @@ namespace RetroIO.Storage.Core
         public required string NameSetting { get; init; }
 
         /// <summary>
+        /// Gets the names a partition cannot be given because a file on the same level has them.
+        /// </summary>
+        public IReadOnlyList<string> NamesInUse { get; init; } = Array.Empty<string>();
+
+        /// <summary>
         /// Gets the ids of the settings that cannot be changed without losing the files in the partition.
         /// </summary>
         public required IReadOnlyList<string> SettingsThatLoseFiles { get; init; }
@@ -163,14 +170,20 @@ namespace RetroIO.Storage.Core
     }
 
     /// <summary>
-    /// A partition, or a free piece of the disk.
+    /// A partition, a free piece of the disk, or a piece that is taken by something else.
     /// </summary>
     public sealed class PartitionPiece
     {
         /// <summary>
-        /// Gets the place in the table, from 1; 0 for free room.
+        /// Gets the place in the table, from 1; 0 for a piece that is no partition.
         /// </summary>
         public int Number { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether a piece that is no partition is in use, such as by the files and the directory of a
+        /// 1581 disk, which lie beside its partitions. No partition can be made there.
+        /// </summary>
+        public bool IsTaken { get; init; }
 
         /// <summary>
         /// Gets the first byte.
