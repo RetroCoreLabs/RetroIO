@@ -35,6 +35,12 @@ namespace RetroIO.Protocols.X25.Modules
         private ushort _currentLCN = 0;
         private DateTime _callStartUtc;
 
+        // A reset the PAD itself asked for (the RESET command, SendX25Reset) and the channel it is on, until the packet
+        // layer reports it complete. Every transport reports that completion through the same reset event as a reset from
+        // the far end (X25Layer.OnResetConfirmation), and X.28 shows no reset service signal for it (4.9.2.3, 4.7.2).
+        private bool _ownResetOutstanding;
+        private ushort _ownResetLcn;
+
         /// <summary>Which network's PAD texts to use. PSS: the clear line carries the call time and packet counts.</summary>
         public Protocols.PadStyle Style { get; set; } = Protocols.PadStyle.X28;
         private PadState _state = PadState.Disconnected;
@@ -167,6 +173,7 @@ namespace RetroIO.Protocols.X25.Modules
         public void OnBound(ushort lcn)
         {
             _currentLCN = lcn;
+            _ownResetOutstanding = false;
             _logger.LogDebug("PAD Client bound to LCN {LCN}", lcn);
         }
 
@@ -360,6 +367,9 @@ namespace RetroIO.Protocols.X25.Modules
                 OnDataReceived("ERR\r\n");
                 return;
             }
+
+            _ownResetOutstanding = true;
+            _ownResetLcn = _currentLCN;
 
             if (_x3Protocol.GetParameter(X3.ParameterNumber.CONTROL_PAD_SERVICE_SIGNALS) != 0)
             {
@@ -589,6 +599,7 @@ namespace RetroIO.Protocols.X25.Modules
         public void NotifyCallAccepted(ushort lcn)
         {
             _currentLCN = lcn;
+            _ownResetOutstanding = false;
             _state = PadState.DataTransfer;
             _callStartUtc = DateTime.UtcNow;   // the call time on a PSS clear line
 
@@ -707,6 +718,17 @@ namespace RetroIO.Protocols.X25.Modules
         /// <param name="diagnostic">The diagnostic octet.</param>
         public void DeliverReset(ushort lcn, byte cause, byte diagnostic)
         {
+            // The PAD's own reset is complete: X.28 4.9.2.3 has already acknowledged the command, and 4.7.2 sends the reset
+            // signal only for a reset by the packet mode DTE, the remote DTE or the network. A reset collision (X.25
+            // 4.4.3.3) is reported once, with our cause, and ends here too: whether a PAD shows the far end's reset in a
+            // collision is NOT CHECKED against a real PAD.
+            if (_ownResetOutstanding && lcn == _ownResetLcn && lcn == _currentLCN)
+            {
+                _ownResetOutstanding = false;
+                _logger.LogInformation("PAD's own reset on LCN {LCN} is complete", lcn);
+                return;
+            }
+
             bool extended = X28.IsExtendedDialogue(_x3Protocol.GetParameter(X3.ParameterNumber.CONTROL_PAD_SERVICE_SIGNALS));
             string signal = X28.ResetSignal(cause, diagnostic, extended);
             _logger.LogInformation("PAD call reset on LCN {LCN}: {Signal}", lcn, signal);
@@ -1298,10 +1320,19 @@ namespace RetroIO.Protocols.X25.Modules
         /// </summary>
         public void SendX25Reset(ushort lcn, byte cause, byte diagnostic)
         {
-            if (_currentLCN == lcn && !_transport.ResetCall(lcn, cause, diagnostic))
+            if (_currentLCN != lcn)
+            {
+                return;
+            }
+
+            if (!_transport.ResetCall(lcn, cause, diagnostic))
             {
                 _logger.LogWarning("PAD could not send a reset on LCN {LCN}", lcn);
+                return;
             }
+
+            _ownResetOutstanding = true;
+            _ownResetLcn = lcn;
         }
 
         /// <summary>

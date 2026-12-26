@@ -225,6 +225,38 @@ namespace RetroIO.Protocols.X25.Tests
             }
         }
 
+        /// <summary>
+        /// The PAD's OWN reset, when the packet layer reports it complete, prints no reset service signal: X.28 4.9.2.3
+        /// answers the RESET command with the acknowledgement only, and 4.7.2 sends the reset signal when the call is
+        /// reset by the packet mode DTE, the remote DTE or the network. A reset from the far end after that is shown.
+        /// </summary>
+        /// <remarks>
+        /// Every transport reports the end of the PAD's own reset through the same reset event as a reset from the far end
+        /// (X25Layer.OnResetConfirmation raises it; RetroX25's x25pad wires it to DeliverReset), so before this the
+        /// terminal saw "RESET DTE 0" for a reset the person had asked for.
+        /// </remarks>
+        [Test]
+        public void OwnResetCompleted_PrintsNoResetSignal_ButTheFarEndsResetDoes()
+        {
+            var transport = new ResetTransport { CanReset = true };
+            PadClient pad = new PadClient(NullLogger.Instance, transport);
+            pad.NotifyCallAccepted(5);
+            StringBuilder seen = new StringBuilder();
+            pad.DataReceived += (s, e) => seen.Append(e.Data);
+
+            foreach (char ch in "\u0010RESET\r")
+            {
+                pad.ProcessCharacter((byte)ch);
+            }
+
+            // The confirmation is in: the layer reports the reset the PAD asked for, with its own cause.
+            pad.DeliverReset(5, 0, 0);
+            Assert.That(seen.ToString(), Does.Not.Contain("RESET DTE"));
+
+            pad.DeliverReset(5, 0, 0);
+            Assert.That(seen.ToString(), Does.Contain("RESET DTE 0"));
+        }
+
         /// <summary>Types a line at the prompt (no call) and returns what the PAD answered.</summary>
         private static string Type(X28 pad, string line)
         {
