@@ -68,6 +68,40 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         [Test]
+        public void AllThree_ImageNotAWholeNumberOfSectors_FindNothing()
+        {
+            // The size of a .d64: 683 blocks of 256 bytes.
+            WithImage(new byte[174848], path =>
+            {
+                Assert.That(BsdPartitionManager.DetectFromFile(path), Is.Empty);
+                Assert.That(MbrPartitionManager.DetectFromFile(path), Is.Empty);
+                Assert.That(SunPartitionManager.DetectFromFile(path), Is.Empty);
+                Assert.That(RetroIO.Storage.Core.PartitionDetector.DetectFromFile(path).HasPartitions, Is.False);
+            });
+        }
+
+        [Test]
+        public void PcPartitions_AreShownFrom1_AndOpenedFrom0_ByBothSearches()
+        {
+            byte[] image = new byte[64 * 512];
+            RetroIO.Storage.Local.MBR.Structures.MbrPartitionTable.CreateWithSinglePartition(64, 0x01).CopyTo(image, 0);
+            WithImage(image, path =>
+            {
+                RetroIO.Storage.Core.PartitionMetadata[] found =
+                {
+                    RetroIO.Storage.Core.PartitionDetector.DetectFromFile(path).Partitions[0],
+                    RetroIO.Storage.Local.Partitions.PartitionDetectionService.DetectPartitions(path)[0],
+                };
+                for (int i = 0; i < found.Length; i++)
+                {
+                    Assert.That(found[i].DisplayText, Does.StartWith("1 - FAT12"));
+                    Assert.That(found[i].Id, Is.EqualTo("0"));
+                    Assert.That(found[i].RecommendedUrn, Does.EndWith("#0"));
+                }
+            });
+        }
+
+        [Test]
         public void AllThree_MissingFile_FindNothing()
         {
             string path = Path.Combine(Path.GetTempPath(), "retroio-no-such-" + Guid.NewGuid().ToString("N") + ".img");

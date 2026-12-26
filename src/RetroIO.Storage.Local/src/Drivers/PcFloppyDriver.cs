@@ -760,38 +760,12 @@ namespace RetroIO.Storage.Local.Drivers
         /// </returns>
         public IReadOnlyList<PartitionMetadata> ListPartitions()
         {
-            var result = new List<PartitionMetadata>();
-
-            if (_rawStream == null || !TryReadMbrTable(_rawStream, out MbrPartitionTable? table) || !table!.IsValid())
+            if (_rawStream == null || !TryReadMbrTable(_rawStream, out MbrPartitionTable? table))
             {
-                return result;
+                return new List<PartitionMetadata>();
             }
 
-            for (int i = 0; i < table.Partitions.Length; i++)
-            {
-                MbrPartitionEntry entry = table.Partitions[i];
-                if (entry.IsUnused)
-                {
-                    continue;
-                }
-
-                double sizeMB = (entry.NumSectors * 512.0) / (1024.0 * 1024.0);
-                string bootableFlag = entry.IsBootable ? " [Bootable]" : "";
-
-                result.Add(new PartitionMetadata
-                {
-                    Id = i.ToString(),
-                    DisplayText = $"{i} - {entry.TypeName} ({sizeMB:F1} MB){bootableFlag}",
-                    OffsetSectors = entry.LbaStart,
-                    SizeSectors = entry.NumSectors,
-                    FileSystemTypeCode = entry.PartitionType,
-                    RecommendedUrn = string.Empty, // path unknown at this layer; caller fills it in
-                    IsBootable = entry.IsBootable,
-                    TableType = PartitionTableType.Mbr
-                });
-            }
-
-            return result;
+            return MBR.Partitions.MbrPartitionManager.ToMetadata(table!, string.Empty); // the image path is not known here
         }
 
         /// <summary>

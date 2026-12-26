@@ -8,8 +8,8 @@
 using System;
 using System.Collections.Generic;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
 using RetroIO.Storage.Local.BSD.Partitions;
+using RetroIO.Storage.Local.MBR.Partitions;
 using RetroIO.Storage.Local.Sun.Partitions;
 
 namespace RetroIO.Storage.Local.Partitions
@@ -117,58 +117,7 @@ namespace RetroIO.Storage.Local.Partitions
         /// </returns>
         public static List<PartitionMetadata> DetectBsdPartitions(System.IO.Stream image, string imageName)
         {
-            long kept = image.Position;
-            var partitions = new List<PartitionMetadata>();
-
-            try
-            {
-                var descriptor = new BlockDeviceDescriptor
-                {
-                    Name = "BSD Partition Detection",
-                    BlockSize = 512,
-                    AddressMode = BlockAddressMode.LBA,
-                    TotalBlocks = (uint)(image.Length / 512)
-                };
-
-                var device = new GenericBlockDevice(descriptor);
-                device.Mount(image, readOnly: true);
-
-                var partMgr = new BsdPartitionManager(device);
-                var diskLabel = partMgr.GetDiskLabel();
-
-                if (diskLabel != null && diskLabel.IsValid())
-                {
-                    var bsdPartitions = partMgr.ListPartitions();
-                    for (int i = 0; i < bsdPartitions.Count; i++)
-                    {
-                        var (letter, part) = bsdPartitions[i];
-                        double sizeMB = (part.Size * 512.0) / (1024.0 * 1024.0);
-                        string normalizedPath = imageName.Replace('\\', '/');
-
-                        partitions.Add(new PartitionMetadata
-                        {
-                            Id = letter.ToString(),
-                            DisplayText = $"{letter} - {part.FileSystemTypeName} ({sizeMB:F1} MB)",
-                            OffsetSectors = part.Offset,
-                            SizeSectors = part.Size,
-                            FileSystemTypeCode = part.FsType,
-                            TableType = PartitionTableType.BsdDiskLabel,
-                            RecommendedUrn = $"bsd:///{normalizedPath}#{letter}",
-                            IsBootable = false // BSD partitions don't have bootable flag
-                        });
-                    }
-                }
-            }
-            catch
-            {
-                // Failed to detect BSD partitions
-            }
-            finally
-            {
-                image.Position = kept;
-            }
-
-            return partitions;
+            return BsdPartitionManager.Detect(image, imageName);
         }
 
         /// <summary>
@@ -194,104 +143,7 @@ namespace RetroIO.Storage.Local.Partitions
         /// </returns>
         public static List<PartitionMetadata> DetectMbrPartitions(System.IO.Stream image, string imageName)
         {
-            long kept = image.Position;
-            var partitions = new List<PartitionMetadata>();
-
-            try
-            {
-                System.IO.Stream fs = image;
-
-                // MBR is at sector 0
-                if (fs.Length < 512)
-                    return partitions;
-
-                fs.Seek(0, System.IO.SeekOrigin.Begin);
-                byte[] mbrBytes = new byte[512];
-                fs.ReadExactly(mbrBytes, 0, 512);
-
-                // Check for MBR signature (0x55AA at offset 510)
-                if (mbrBytes[510] != 0x55 || mbrBytes[511] != 0xAA)
-                    return partitions;
-
-                // Read 4 partition entries starting at offset 446
-                for (int i = 0; i < 4; i++)
-                {
-                    int offset = 446 + (i * 16);
-
-                    byte status = mbrBytes[offset + 0];          // Boot indicator
-                    byte partType = mbrBytes[offset + 4];        // Partition type
-                    uint lbaStart = BitConverter.ToUInt32(mbrBytes, offset + 8);
-                    uint numSectors = BitConverter.ToUInt32(mbrBytes, offset + 12);
-
-                    if (partType != 0 && numSectors > 0)
-                    {
-                        string fsType = GetMbrPartitionTypeName(partType);
-                        double sizeMB = (numSectors * 512.0) / (1024.0 * 1024.0);
-                        bool bootable = (status & 0x80) != 0;
-                        string normalizedPath = imageName.Replace('\\', '/');
-
-                        partitions.Add(new PartitionMetadata
-                        {
-                            Id = i.ToString(),
-                            DisplayText = $"{i + 1} - {fsType} ({sizeMB:F1} MB){(bootable ? " [Bootable]" : "")}",
-                            OffsetSectors = lbaStart,
-                            SizeSectors = numSectors,
-                            FileSystemTypeCode = partType,
-                            TableType = PartitionTableType.Mbr,
-                            RecommendedUrn = $"img:///{normalizedPath}#{i}",
-                            IsBootable = bootable
-                        });
-                    }
-                }
-            }
-            catch
-            {
-                // Failed to detect MBR partitions
-            }
-            finally
-            {
-                image.Position = kept;
-            }
-
-            return partitions;
-        }
-
-        /// <summary>
-        /// Gets friendly name for MBR partition type code.
-        /// </summary>
-        public static string GetMbrPartitionTypeName(byte type)
-        {
-            return type switch
-            {
-                0x00 => "Empty",
-                0x01 => "FAT12",
-                0x04 => "FAT16 <32M",
-                0x05 => "Extended",
-                0x06 => "FAT16",
-                0x07 => "NTFS/exFAT",
-                0x0B => "FAT32",
-                0x0C => "FAT32 LBA",
-                0x0E => "FAT16 LBA",
-                0x0F => "Extended LBA",
-                0x11 => "Hidden FAT12",
-                0x14 => "Hidden FAT16 <32M",
-                0x16 => "Hidden FAT16",
-                0x1B => "Hidden FAT32",
-                0x1C => "Hidden FAT32 LBA",
-                0x1E => "Hidden FAT16 LBA",
-                0x82 => "Linux Swap",
-                0x83 => "Linux",
-                0x85 => "Linux Extended",
-                0x8E => "Linux LVM",
-                0xA5 => "FreeBSD",
-                0xA6 => "OpenBSD",
-                0xA8 => "macOS UFS",
-                0xA9 => "NetBSD",
-                0xAB => "macOS Boot",
-                0xEE => "GPT Protective",
-                0xEF => "EFI System",
-                _ => $"0x{type:X2}"
-            };
+            return MbrPartitionManager.Detect(image, imageName);
         }
     }
 }

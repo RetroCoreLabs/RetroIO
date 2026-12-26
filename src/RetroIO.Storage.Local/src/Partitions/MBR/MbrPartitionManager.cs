@@ -116,65 +116,108 @@ namespace RetroIO.Storage.Local.MBR.Partitions
         }
 
         /// <summary>
-        /// Static helper: Detects MBR partitions from a disk image file.
-        /// Creates necessary block device infrastructure and returns partition metadata.
+        /// Finds the partitions of a PC partition table in a disk image file.
         /// </summary>
+        /// <remarks>
+        /// Core's partition detector calls this by name through reflection; keep the name.
+        /// </remarks>
         /// <param name="imagePath">
         /// Path to disk image file
         /// </param>
         /// <returns>
-        /// List of detected MBR partitions, or empty list if no valid MBR found
+        /// The partitions, or an empty list when there is no file or no valid table.
         /// </returns>
         public static List<PartitionMetadata> DetectFromFile(string imagePath)
         {
-            var result = new List<PartitionMetadata>();
-
-            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
-            // (BUGS.md, partition finders hide read errors, 2026-12-24).
-            // Check file exists and is at least 512 bytes
-            var fileInfo = new System.IO.FileInfo(imagePath);
-            if (!fileInfo.Exists || fileInfo.Length < 512)
-                return result;
-
-            // Read MBR directly from file (no need for block device for detection)
-            byte[] mbrBytes = new byte[512];
-            using (var stream = System.IO.File.OpenRead(imagePath))
+            if (!System.IO.File.Exists(imagePath))
             {
-                int bytesRead = stream.Read(mbrBytes, 0, 512);
-                if (bytesRead < 512)
-                    return result;
+                return new List<PartitionMetadata>();
             }
 
-            // Parse MBR
-            var mbr = MbrPartitionTable.Parse(mbrBytes);
+            using System.IO.FileStream file = System.IO.File.OpenRead(imagePath);
+            return Detect(file, imagePath);
+        }
 
-            if (!mbr.IsValid())
-                return result;
-
-            // Convert MBR partitions to unified PartitionMetadata
-            string normalizedPath = imagePath.Replace('\\', '/');
-
-            for (int i = 0; i < 4; i++)
+        /// <summary>
+        /// Finds the partitions of a PC partition table in a disk image stream.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk image; its position is kept.
+        /// </param>
+        /// <param name="imageName">
+        /// The image path or name, used only in the partition URNs.
+        /// </param>
+        /// <returns>
+        /// The primary partitions, or an empty list when sector 0 has no 55h AAh signature. A read that fails
+        /// is passed on, so a disk that cannot be read does not look like one without partitions.
+        /// </returns>
+        public static List<PartitionMetadata> Detect(System.IO.Stream image, string imageName)
+        {
+            if (image.Length < 512)
             {
-                var partition = mbr.Partitions[i];
+                return new List<PartitionMetadata>();
+            }
 
-                if (!partition.IsUnused)
+            long kept = image.Position;
+            byte[] sector = new byte[512];
+            try
+            {
+                image.Position = 0;
+                image.ReadExactly(sector, 0, sector.Length);
+            }
+            finally
+            {
+                image.Position = kept;
+            }
+
+            return ToMetadata(MbrPartitionTable.Parse(sector), $"img:///{imageName.Replace('\\', '/')}");
+        }
+
+        /// <summary>
+        /// Describes the used entries of a partition table.
+        /// </summary>
+        /// <remarks>
+        /// The text counts from 1, as PC systems do (Microsoft PARTITION_INFORMATION: "1-based"; Linux hd(4):
+        /// partitions 1 to 4 are the four entries, used or not). The id, which opens the partition, is the
+        /// entry's place in the table and counts from 0; it is in saved image addresses, so it stays.
+        /// </remarks>
+        /// <param name="table">
+        /// The table; one that is not valid gives an empty list.
+        /// </param>
+        /// <param name="imageUrn">
+        /// The image's URN without a partition, or empty when it is not known.
+        /// </param>
+        /// <returns>
+        /// One item for each used entry.
+        /// </returns>
+        internal static List<PartitionMetadata> ToMetadata(MbrPartitionTable table, string imageUrn)
+        {
+            List<PartitionMetadata> result = new List<PartitionMetadata>();
+            if (!table.IsValid())
+            {
+                return result;
+            }
+
+            for (int i = 0; i < table.Partitions.Length; i++)
+            {
+                MbrPartitionEntry entry = table.Partitions[i];
+                if (entry.IsUnused)
                 {
-                    double sizeMB = (partition.NumSectors * 512.0) / (1024.0 * 1024.0);
-                    string bootableFlag = partition.IsBootable ? " [Bootable]" : "";
-
-                    result.Add(new PartitionMetadata
-                    {
-                        Id = i.ToString(),
-                        DisplayText = $"{i} - {partition.TypeName} ({sizeMB:F1} MB){bootableFlag}",
-                        OffsetSectors = partition.LbaStart,
-                        SizeSectors = partition.NumSectors,
-                        FileSystemTypeCode = partition.PartitionType,
-                        TableType = PartitionTableType.Mbr,
-                        RecommendedUrn = $"img:///{normalizedPath}#{i}",
-                        IsBootable = partition.IsBootable
-                    });
+                    continue;
                 }
+
+                double sizeMB = (entry.NumSectors * 512.0) / (1024.0 * 1024.0);
+                result.Add(new PartitionMetadata
+                {
+                    Id = i.ToString(),
+                    DisplayText = $"{i + 1} - {entry.TypeName} ({sizeMB:F1} MB){(entry.IsBootable ? " [Bootable]" : "")}",
+                    OffsetSectors = entry.LbaStart,
+                    SizeSectors = entry.NumSectors,
+                    FileSystemTypeCode = entry.PartitionType,
+                    TableType = PartitionTableType.Mbr,
+                    RecommendedUrn = imageUrn.Length == 0 ? string.Empty : $"{imageUrn}#{i}",
+                    IsBootable = entry.IsBootable
+                });
             }
 
             return result;

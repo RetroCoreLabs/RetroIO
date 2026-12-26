@@ -73,9 +73,7 @@ namespace RetroIO.Storage.Local.MBR.Structures
         /// which reads bytes 510-511 as little-endian — for the standard MBR boot signature bytes
         /// (0x55 at 510, 0xAA at 511), that produces the ushort value 0xAA55, NOT 0x55AA. This
         /// method used to compare against 0x55AA and would therefore reject every genuinely valid
-        /// MBR. A separate, independent MBR parser elsewhere in this codebase
-        /// (PartitionDetectionService.DetectMbrPartitions) checks the two bytes directly rather
-        /// than through a little-endian ushort, which is why it never had this bug.
+        /// MBR.
         /// </remarks>
         public bool IsValid()
         {

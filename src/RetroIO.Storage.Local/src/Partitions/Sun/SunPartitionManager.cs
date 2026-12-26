@@ -202,7 +202,8 @@ namespace RetroIO.Storage.Local.Sun.Partitions
                     Name = "Sun Partition Detection",
                     BlockSize = 512,
                     AddressMode = BlockAddressMode.LBA,
-                    TotalBlocks = (uint)(image.Length / 512)
+                    TotalBlocks = (uint)(image.Length / 512),
+                    ExpectedImageSize = image.Length // any size: a .d64 is not a whole number of sectors
                 };
 
                 var device = new BlockDevices.GenericBlockDevice(descriptor);
