@@ -9,7 +9,6 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Local;
-using PartitionTableType = RetroIO.Storage.Core.PartitionTableType;
 
 namespace RetroIO.Tests
 {

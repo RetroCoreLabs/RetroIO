@@ -83,7 +83,7 @@ namespace RetroIO.Storage.Local
                     ?? throw new FileSourceException(FileSourceError.NotSupported, "/", "No driver knows the format of " + imagePath + ". Name the format to open it as.");
             }
 
-            PartitionInfo? mbrPartition = null;
+            PartitionMetadata? mbrPartition = null;
             try
             {
                 mbrPartition = SelectPartition(driver, imagePath, partition);
@@ -132,7 +132,7 @@ namespace RetroIO.Storage.Local
             return new DriverFileSource(driver, Path.GetFileName(imagePath), imagePath, readOnly, new Streams(imageStream, baseStream));
         }
 
-        private static PartitionInfo? SelectPartition(IFileSystemDriver driver, string imagePath, string? partition)
+        private static PartitionMetadata? SelectPartition(IFileSystemDriver driver, string imagePath, string? partition)
         {
             if (string.IsNullOrEmpty(partition) || partition.Equals("raw", StringComparison.OrdinalIgnoreCase))
             {
@@ -162,7 +162,7 @@ namespace RetroIO.Storage.Local
 
             if (int.TryParse(partition, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number <= 3)
             {
-                List<PartitionInfo> entries = PartitionDetectionService.DetectMbrPartitions(imagePath);
+                List<PartitionMetadata> entries = PartitionDetectionService.DetectMbrPartitions(imagePath);
                 string id = number.ToString(CultureInfo.InvariantCulture);
                 for (int i = 0; i < entries.Count; i++)
                 {

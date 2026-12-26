@@ -106,16 +106,16 @@ namespace RetroIO.Storage.Local
         /// <returns>
         /// True if partition is swap, false otherwise
         /// </returns>
-        private static bool IsSwapPartitionInfo(RetroIO.Storage.Local.Partitions.PartitionInfo partition)
+        private static bool IsSwapPartitionInfo(PartitionMetadata partition)
         {
             // BSD/V7: FS_SWAP = 1
             // Sun: Type 3 = swap
             // MBR: 0x82 = Linux Swap
             return partition.TableType switch
             {
-                RetroIO.Storage.Local.Partitions.PartitionTableType.BsdDiskLabel => partition.FileSystemTypeCode == 1,
-                RetroIO.Storage.Local.Partitions.PartitionTableType.SunLabel => partition.FileSystemTypeCode == 3,
-                RetroIO.Storage.Local.Partitions.PartitionTableType.Mbr => partition.FileSystemTypeCode == 0x82,
+                PartitionTableType.BsdDiskLabel => partition.FileSystemTypeCode == 1,
+                PartitionTableType.SunLabel => partition.FileSystemTypeCode == 3,
+                PartitionTableType.Mbr => partition.FileSystemTypeCode == 0x82,
                 _ => false
             };
         }
@@ -181,7 +181,7 @@ namespace RetroIO.Storage.Local
         /// </returns>
         private IFileSystemDriver? DetectInPartition(string imagePath)
         {
-            System.Collections.Generic.List<RetroIO.Storage.Local.Partitions.PartitionInfo>? partitions = null;
+            System.Collections.Generic.List<PartitionMetadata>? partitions = null;
 
             try
             {
@@ -198,7 +198,7 @@ namespace RetroIO.Storage.Local
 
         // The first mountable (non-swap) partition whose file system is detected, from a file or from
         // a stream (exactly one of the two is given).
-        private IFileSystemDriver? DetectInPartitions(System.Collections.Generic.List<RetroIO.Storage.Local.Partitions.PartitionInfo>? partitions, string? imagePath, Stream? imageStream)
+        private IFileSystemDriver? DetectInPartitions(System.Collections.Generic.List<PartitionMetadata>? partitions, string? imagePath, Stream? imageStream)
         {
             if (partitions == null || partitions.Count == 0)
             {
@@ -207,7 +207,7 @@ namespace RetroIO.Storage.Local
 
             for (int i = 0; i < partitions.Count; i++)
             {
-                RetroIO.Storage.Local.Partitions.PartitionInfo partition = partitions[i];
+                PartitionMetadata partition = partitions[i];
 
                 // Skip swap partitions
                 if (IsSwapPartitionInfo(partition))

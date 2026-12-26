@@ -335,7 +335,7 @@ namespace RetroIO.Tests
 
         private static bool HasPartitionTable(string path)
         {
-            List<RetroIO.Storage.Local.Partitions.PartitionInfo>? partitions = RetroIO.Storage.Local.Partitions.PartitionDetectionService.DetectPartitions(path);
+            List<PartitionMetadata>? partitions = RetroIO.Storage.Local.Partitions.PartitionDetectionService.DetectPartitions(path);
             return partitions != null && partitions.Count > 0;
         }
 

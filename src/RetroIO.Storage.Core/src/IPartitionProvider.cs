@@ -80,9 +80,14 @@ public class PartitionMetadata
     public required uint SizeSectors { get; init; }
 
     /// <summary>
-    /// Filesystem type code (BSD type or MBR type code).
+    /// File system type code as the partition table has it; what a number means depends on
+    /// <see cref="TableType"/>.
     /// </summary>
-    public required byte FileSystemTypeCode { get; init; }
+    /// <remarks>
+    /// BSD, Sun and MBR codes fit in one byte. The code is four bytes wide for tables that need it, such
+    /// as the Amiga rigid disk block, whose type is four characters (444F5300h, "DOS" and 0).
+    /// </remarks>
+    public required uint FileSystemTypeCode { get; init; }
 
     /// <summary>
     /// Recommended URN for mounting this partition (e.g., "bsd:///images/disk.img#a").
