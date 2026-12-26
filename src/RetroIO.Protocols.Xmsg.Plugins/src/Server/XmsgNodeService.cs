@@ -58,7 +58,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// the bridge's ports come from a second port allocator beside the TAD server's.
     /// </para>
     /// </remarks>
-    public sealed class XmsgNodeService : BackgroundService
+    public sealed class XmsgNodeService : RetroModule
     {
         /// <summary>
         /// How often the node is pumped, in milliseconds.
@@ -183,9 +183,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Completed with the bound port of each listener once it is open (see <see cref="ProgramPortOpened"/>,
         /// <see cref="HdlcListenerPortOpened"/> and <see cref="ConsolePortOpened"/>).
         /// </summary>
-        private readonly TaskCompletionSource<int> _programPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource<int> _hdlcListenerPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource<int> _consolePortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private TaskCompletionSource<int> _programPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private TaskCompletionSource<int> _hdlcListenerPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private TaskCompletionSource<int> _consolePortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>
         /// The program port's endpoint settings, kept so the bound port can be read after start.
@@ -197,10 +197,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </summary>
         private long _connectionsOpened;
 
+        // What one run holds, ended by the stop.
+        private CancellationTokenSource? _runStop;
+        private Task _runTask = Task.CompletedTask;
+
+        // The last reason the file server's packs could not be made that was logged, so it is said once, not each second.
+        private string _lastPacksProblem = string.Empty;
+
         /// <summary>
         /// The name of the node's metrics and log: the .NET meter name and the source in the API.
         /// </summary>
-        public const string TelemetryName = "RetroIO.XmsgNode";
+        public new const string TelemetryName = "RetroIO.XmsgNode";
 
         /// <summary>
         /// Initialises the service.
@@ -248,6 +255,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         private XmsgNodeService(XmsgNodeServiceOptions options, Func<XmsgNodeServiceOptions>? makeOptions, ILoggerFactory? loggerFactory, RetroIO.Security.Firewall.FirewallEngine? firewall)
+            : base("XMSG node", MakeTelemetry(loggerFactory))
         {
             _makeOptions = makeOptions;
             _firewall = firewall;
@@ -255,7 +263,6 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
             _logger = _loggerFactory.CreateLogger<XmsgNodeService>();
 
-            Telemetry = new RetroTelemetry(TelemetryName, _logger);
             Telemetry.AddGauge("retroio.xmsgnode.link.up", "1", "1 once the link has heard from the peer, else 0.",
                 () => PeerHeard ? 1 : 0);
             Telemetry.AddUpDownCounter("retroio.xmsgnode.programs", "{program}", "Client and server programs connected now.",
@@ -267,9 +274,10 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         }
 
         /// <summary>
-        /// Gets the node's metrics and log, in the shape every RetroServer part uses.
+        /// Gets the TLS certificate the current run loaded (TLS lines or the program port), or null. Each run loads its
+        /// own and closes it when it ends.
         /// </summary>
-        public RetroTelemetry Telemetry { get; }
+        public System.Security.Cryptography.X509Certificates.X509Certificate2? TlsCertificate => _certificate;
 
         /// <summary>
         /// Gets a value indicating whether the link has heard from the peer.
@@ -321,13 +329,32 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             get { return _consolePortOpened.Task; }
         }
 
-        /// <inheritdoc/>
-        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        /// <summary>
+        /// Runs one start of the node: from the settings read now up to the end of its pump loop. Completes
+        /// <paramref name="started"/> once the node is up, or ends early (logging why) when it cannot start.
+        /// </summary>
+        /// <param name="stoppingToken">
+        /// Ends the run (the stop).
+        /// </param>
+        /// <param name="started">
+        /// Completed when the node is up.
+        /// </param>
+        /// <returns>
+        /// Completes when the run has ended and closed what it opened.
+        /// </returns>
+        private async Task RunAsync(CancellationToken stoppingToken, TaskCompletionSource started)
         {
             if (_makeOptions != null)
             {
                 // The settings as saved now, not as they were when the host was built.
                 _options = _makeOptions() ?? throw new InvalidOperationException("The node's settings could not be made.");
+            }
+
+            // What could not be used while the settings were made, and was left at its default (RetroServer used to
+            // write these on the console, where nobody running it as a service sees them).
+            for (int i = 0; i < _options.SettingsWarnings.Count; i++)
+            {
+                Telemetry.Log(LogLevel.Warning, "XMSG node: " + _options.SettingsWarnings[i]);
             }
 
             // Only our own number is needed. The peer's is optional (Ronny, 2026-12-25): a machine on an HDLC line says
@@ -675,6 +702,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 $"XMSG node {self} is up, {(peer != 0 ? "peer " + peer : "machines learned from their links")}, on {DescribeLinks(tcpLine, serialLine, hdlcListener, dialOut)}. Programs connect to {(_options.PluginTlsEnabled ? "https" : "http")}://{_options.PluginBindAddress}:{_programEndpoint!.IPEndPoint!.Port}.",
                 new KeyValuePair<string, string>("system", self.ToString()),
                 new KeyValuePair<string, string>("peer", peer.ToString()));
+            started.TrySetResult();
 
             // WAIT FOR THE HUB CONNECTION BEFORE THE REOPEN. The TCP backend connects on its own
             // thread and drops every frame sent before that, so a reopen sent at once was lost, the
@@ -1914,6 +1942,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 }
             }
 
+            // The certificate of the run before is closed at its stop (StopModuleAsync); this start loads its own.
+            _certificate?.Dispose();
             _certificate = null;
             if (listenerTls || _options.PluginTlsEnabled)
             {
@@ -1933,6 +1963,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
                 if (!_certificate.HasPrivateKey)
                 {
+                    _certificate.Dispose();
+                    _certificate = null;
                     return $"the certificate '{_options.TlsCertificatePath}' has no private key; a .pfx file with the key is needed.";
                 }
 
@@ -2317,6 +2349,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             nextCheck = now + FileServerCheckEvery;
             RetroIO.Protocols.Xmsg.Ndfs.FaPackSet? packs = source();
+            if (packs == null)
+            {
+                // Still none, or none any more: a reason that is new (a make that failed after the file server was
+                // switched on during the run) is logged once.
+                ReportPacksProblem();
+            }
+
             if (ReferenceEquals(packs, servedPacks))
             {
                 return;
@@ -2376,6 +2415,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 fromSource = _options.FilePacksSource();
                 if (fromSource == null)
                 {
+                    ReportPacksProblem();
                     return null;
                 }
             }
@@ -2429,7 +2469,16 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             WebApplication web = builder.Build();
             web.MapGrpcService<PluginConnectionService>();
-            await web.StartAsync(token);
+            try
+            {
+                await web.StartAsync(token);
+            }
+            catch
+            {
+                // A host that could not start is still a host: close it, or its server and its services stay.
+                await web.DisposeAsync();
+                throw;
+            }
 
             // Kestrel puts the bound address back into the endpoint's settings, so with port 0 this is the port the
             // system picked.
@@ -2509,24 +2558,207 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
         }
 
-        /// <inheritdoc/>
-        public override void Dispose()
+        /// <summary>
+        /// Starts the node: resets what one run holds, reads the settings now and runs the node until it is up. Throws
+        /// when it cannot start, with the reason the node logged; the run has then closed what it opened.
+        /// </summary>
+        /// <param name="cancellationToken">
+        /// Cancels the wait for the node to come up.
+        /// </param>
+        /// <returns>
+        /// A task that completes when the node is up.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the node cannot start (a setting it cannot use, a port it cannot open).
+        /// </exception>
+        protected override async Task StartModuleAsync(CancellationToken cancellationToken)
         {
-            // The meter goes with the service, so a stopped node leaves no instruments behind.
-            Telemetry.Dispose();
+            // What one run holds starts empty: a restart must not see the machines, lines or ports of the run before.
+            // The counters of the telemetry are kept: they count since RetroServer started.
+            while (_newMachines.TryDequeue(out _))
+            {
+            }
 
-            // On Windows a certificate loaded from a .pfx keeps its key in the user's key store until it is disposed.
-            _certificate?.Dispose();
-            _certificate = null;
-            base.Dispose();
+            while (_hubConnectionsOpened.TryDequeue(out _))
+            {
+            }
+
+            while (_hdlcLinesUp.TryDequeue(out _))
+            {
+            }
+
+            lock (_listenerMachines)
+            {
+                _listenerMachines.Clear();
+            }
+
+            Volatile.Write(ref _listenerLinesUp, 0);
+            Volatile.Write(ref _hubMachines, 0);
+            _dialInMachines = null;
+            _machines = null;
+            _programEndpoint = null;
+            _remoteNames = XmsgRemoteNames.Empty;
+            _reachedThrough = new List<KeyValuePair<ushort, ushort>>();
+            _lastPacksProblem = string.Empty;
+            PeerHeard = false;
+            ConnectedPrograms = 0;
+
+            // Each start gives the ports it opens; a signal the run before already gave is made anew.
+            if (_programPortOpened.Task.IsCompleted)
+            {
+                _programPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+
+            if (_hdlcListenerPortOpened.Task.IsCompleted)
+            {
+                _hdlcListenerPortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+
+            if (_consolePortOpened.Task.IsCompleted)
+            {
+                _consolePortOpened = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+
+            TaskCompletionSource started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            CancellationTokenSource runStop = new CancellationTokenSource();
+            long logMark = Telemetry.LastLogSequence;
+            _runStop = runStop;
+            _runTask = Task.Run(() => RunGuardedAsync(runStop.Token, started, logMark), CancellationToken.None);
+            await started.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            // A run that ends with an error after it was up moves the node to Failed.
+            _ = _runTask.ContinueWith(
+                (Task ended) =>
+                {
+                    if (ended.IsFaulted && ended.Exception != null)
+                    {
+                        ReportRunFailed(ended.Exception);
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
 
         /// <summary>
-        /// Sends one of the node's own lines to the log.
+        /// Stops the node: the run logs the TAD users out first, while the lines can still send, then stops the
+        /// console, the lines, the hub connection and the program port. Also runs after a failed start.
         /// </summary>
-        /// <param name="message">
-        /// The line.
+        /// <param name="cancellationToken">
+        /// Not used: the run's own teardown decides how long the goodbyes may take.
         /// </param>
+        /// <returns>
+        /// A task that completes when the run has ended.
+        /// </returns>
+        protected override async Task StopModuleAsync(CancellationToken cancellationToken)
+        {
+            CancellationTokenSource? runStop = _runStop;
+            _runStop = null;
+            Task run = _runTask;
+            _runTask = Task.CompletedTask;
+            if (runStop != null)
+            {
+                runStop.Cancel();
+                try
+                {
+                    await run.ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // Already reported by the run's continuation; the stop still finishes.
+                    Telemetry.Log(LogLevel.Warning, ex, "XMSG node: the run ended with an error while stopping.");
+                }
+
+                runStop.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Runs <see cref="RunAsync"/> and makes sure the start hears how it went: a run that ends before the node is up
+        /// fails the start with the last error it logged, and the run's certificate is closed when it ends.
+        /// </summary>
+        private async Task RunGuardedAsync(CancellationToken stoppingToken, TaskCompletionSource started, long logMark)
+        {
+            try
+            {
+                await RunAsync(stoppingToken, started).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!started.Task.IsCompleted)
+            {
+                started.TrySetException(ex);
+                return;
+            }
+            finally
+            {
+                // On Windows a certificate loaded from a .pfx keeps its key in the user's key store until it is closed.
+                _certificate?.Dispose();
+                _certificate = null;
+                _machines = null;
+            }
+
+            if (!started.Task.IsCompleted)
+            {
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    started.TrySetCanceled(stoppingToken);
+                }
+                else
+                {
+                    started.TrySetException(new InvalidOperationException(LastErrorSince(logMark)));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gives the last error the node logged after a point, without the "XMSG node: " in front: the reason a start
+        /// that ended early is shown with.
+        /// </summary>
+        private string LastErrorSince(long logMark)
+        {
+            List<TelemetryLogRecord> said = new List<TelemetryLogRecord>();
+            Telemetry.CollectLog(logMark, said);
+            for (int i = said.Count - 1; i >= 0; i--)
+            {
+                if (said[i].Level >= LogLevel.Error)
+                {
+                    string message = said[i].Message;
+                    return message.StartsWith("XMSG node: ", StringComparison.Ordinal) ? message.Substring(11) : message;
+                }
+            }
+
+            return "the node ended before it was up, and logged no reason.";
+        }
+
+        private static RetroTelemetry MakeTelemetry(ILoggerFactory? loggerFactory)
+        {
+            return new RetroTelemetry(TelemetryName, (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<XmsgNodeService>());
+        }
+
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            // The base stops a running node first and closes the meter, so a stopped node leaves no instruments behind.
+            base.Dispose(disposing);
+            if (disposing)
+            {
+                _certificate?.Dispose();
+                _certificate = null;
+            }
+        }
+        /// <summary>
+        /// Logs why the file server's packs could not be made, once for each new reason.
+        /// </summary>
+        private void ReportPacksProblem()
+        {
+            string problem = _options.FilePacksProblem?.Invoke() ?? string.Empty;
+            if (problem.Length != 0 && !string.Equals(problem, _lastPacksProblem, StringComparison.Ordinal))
+            {
+                Telemetry.Log(LogLevel.Error, "XMSG node: the file server is OFF - " + problem);
+            }
+
+            _lastPacksProblem = problem;
+        }
+
         private void Log(string message)
         {
             Telemetry.Log(LogLevel.Information, message);

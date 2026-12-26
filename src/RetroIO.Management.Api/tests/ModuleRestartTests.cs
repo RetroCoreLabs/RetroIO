@@ -339,6 +339,39 @@ public sealed class ModuleRestartTests
         }
     }
 
+    [Test]
+    public async Task XmsgNode_FailedStart_IsShownWithTheReason_AndASavedFixIsUsedAfterRestart()
+    {
+        WriteNodeConfig(0);
+        await using WebApplication app = await StartServerAsync(node: true);
+        using ManagementApiClient client = MakeClient(app);
+        ProtocolServerStateDto first = Find((await client.GetProtocolServersAsync())!.Data!, RetroIO.Management.Api.Services.ProtocolServerSwitches.XmsgNode);
+        Assert.That(first.State, Is.EqualTo("Failed"), "a node with no own number does not start, and RetroServer still runs");
+        Assert.That(first.FailureReason, Does.Contain("own system number is required"));
+
+        WriteNodeConfig(101);
+        ApiResponse<ProtocolServerStateDto>? answer = await client.RestartProtocolAsync("xmsgnode");
+        Assert.That(answer!.Success, Is.True, answer.Error?.Message);
+        Assert.That(answer.Data!.State, Is.EqualTo("Running"), "the number saved before the restart is used");
+    }
+
+    private void WriteNodeConfig(int systemNumber)
+    {
+        XmsgNodeServerConfiguration node = XmsgNodeServerConfiguration.GetDefault();
+        node.Enabled = true;
+        node.SystemNumber = systemNumber;
+        node.EthernetEnabled = false;
+        node.HdlcTcpEnabled = false;
+        node.HdlcSerialEnabled = false;
+        node.HdlcLinks = "in 102";
+        node.HdlcPort = 0;
+        node.HdlcBindAddress = "127.0.0.1";
+        node.ProgramBindAddress = "127.0.0.1";
+        node.ProgramPort = 0;
+        node.ConsolePort = 0;
+        node.FileServerEnabled = false;
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.XmsgNodeConfigurationFileName, node);
+    }
     private void WriteHubConfig(int port)
     {
         XmsgHubServerConfiguration hub = XmsgHubServerConfiguration.GetDefault();
@@ -440,7 +473,7 @@ public sealed class ModuleRestartTests
         ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.TnfsConfigurationFileName, config);
     }
 
-    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false, bool tnfs = false, bool econet = false, bool hub = false)
+    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false, bool tnfs = false, bool econet = false, bool hub = false, bool node = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -448,10 +481,10 @@ public sealed class ModuleRestartTests
         {
             EnableTnfs = tnfs,
             EnableEconet = econet,
-            EnableDriveWire = !dialUp && !x25 && !tnfs && !hub,
+            EnableDriveWire = !dialUp && !x25 && !tnfs && !hub && !node,
             EnableXmsgHub = hub,
             EnableDialUp = dialUp,
-            EnableXmsgNode = false,
+            EnableXmsgNode = node,
             EnableX25Switch = x25,
             EnableManagementApi = true,
             EnableSwagger = false,

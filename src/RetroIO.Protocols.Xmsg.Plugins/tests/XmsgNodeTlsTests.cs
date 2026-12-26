@@ -425,8 +425,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             XmsgNodeService service = new XmsgNodeService(options, null, null);
             try
             {
-                await service.StartAsync(CancellationToken.None);
-                await WaitForLogAsync(service, said);
+                InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
+                Assert.Contains(said, refused.Message, StringComparison.Ordinal);
                 Assert.True(HasLog(service, "The node is not started."));
             }
             finally
@@ -560,6 +560,78 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
         }
 
+        /// <summary>
+        /// The node started, stopped and started again with TLS on the program port: each stop closes the certificate
+        /// its start loaded, and each start gives its own program port signal, so a caller of the second run does not
+        /// get the first run's port.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task StartStopStart_ClosesTheCertificate_AndGivesEachRunItsOwnPortSignal()
+        {
+            using TestFolder root = new TestFolder();
+            XmsgNodeServiceOptions options = NewOptions(root, 0, "in " + InMachine + " tls", "127.0.0.1");
+            options.PluginTlsEnabled = true;
+            using XmsgNodeService service = new XmsgNodeService(options, null, null);
+            Task<int> firstSignal = service.ProgramPortOpened;
+            for (int run = 0; run < 2; run++)
+            {
+                await service.StartAsync(CancellationToken.None);
+                Task<int> signal = service.ProgramPortOpened;
+                Assert.True(signal.IsCompletedSuccessfully, "the program port is open when the start returns");
+                if (run == 1)
+                {
+                    Assert.NotSame(firstSignal, signal);
+                }
+
+                X509Certificate2 certificate = service.TlsCertificate!;
+                Assert.NotNull(certificate);
+                await service.StopAsync(CancellationToken.None);
+
+                Assert.Equal(IntPtr.Zero, certificate.Handle);
+                Assert.Null(service.TlsCertificate);
+                Assert.Equal(RetroIO.Telemetry.RetroModuleState.Stopped, service.State);
+                using TcpListener probe = new TcpListener(IPAddress.Loopback, await signal);
+                probe.Start();
+                probe.Stop();
+            }
+        }
+
+        /// <summary>
+        /// A start whose program port is held by another program throws with the reason and leaves the node Failed; once
+        /// the port is free the same node starts.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task AFailedStart_Throws_AndTheNextStartWorks()
+        {
+            using TestFolder root = new TestFolder();
+            TcpListener held = ListenOnAnyPort();
+            int port = PortOf(held);
+            XmsgNodeServiceOptions options = NewOptions(root, 0, "in " + InMachine, "127.0.0.1");
+            options.PluginPort = port;
+            using XmsgNodeService service = new XmsgNodeService(options, null, null);
+            try
+            {
+                InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
+                Assert.Contains("port for programs", refused.Message, StringComparison.Ordinal);
+                Assert.Equal(RetroIO.Telemetry.RetroModuleState.Failed, service.State);
+
+                held.Stop();
+                await service.StartAsync(CancellationToken.None);
+                Assert.Equal(port, await service.ProgramPortOpened.WaitAsync(TimeSpan.FromSeconds(10)));
+                Assert.Equal(RetroIO.Telemetry.RetroModuleState.Running, service.State);
+            }
+            finally
+            {
+                held.Stop();
+                await service.StopAsync(CancellationToken.None);
+            }
+        }
         private static XmsgNodeService NewService(TestFolder root, int listenPort, string links, string hdlcBind = "127.0.0.1")
         {
             return new XmsgNodeService(NewOptions(root, listenPort, links, hdlcBind), null, null);

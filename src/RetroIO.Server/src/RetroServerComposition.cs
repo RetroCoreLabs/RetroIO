@@ -381,11 +381,14 @@ public static class RetroServerComposition
                 RetroIO.Server.Core.FileSystem.FileSystemBackendSlot? backendSlot =
                     layoutRoot == null ? null : FindInstance<RetroIO.Server.Core.FileSystem.FileSystemBackendSlot>(services);
                 RetroIO.Server.Hosting.CosmosFileServerMountUser? cosmosMounts = null;
+                RetroIO.Server.Hosting.CosmosPackHostSlot? packSlotMade = null;
                 RetroIO.Server.Hosting.CosmosPackHostSlot packSlot = new RetroIO.Server.Hosting.CosmosPackHostSlot(
                     () => ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration).FileServerEnabled,
                     (out IDisposable? extra) => BuildCosmosPacks(
                         ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration),
-                        retroFsPath, idp, folderRegistry, servedStorages, backendSlot, layoutRoot, mountRegistry, cosmosMounts!, out extra));
+                        retroFsPath, idp, folderRegistry, servedStorages, backendSlot, layoutRoot, mountRegistry, cosmosMounts!,
+                        problem => packSlotMade!.SetProblem(problem), out extra));
+                packSlotMade = packSlot;
                 // The file server's own store made from a mounts.json volume moves with the volume while RetroServer runs.
                 cosmosMounts = new RetroIO.Server.Hosting.CosmosFileServerMountUser(
                     packSlot,
@@ -405,6 +408,7 @@ public static class RetroServerComposition
                     // RetroAdmin while RetroServer runs apply at the next switch-on, without a restart.
                     XmsgNodeServerConfiguration saved = ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration);
                     o.FilePacksSource = () => packSlot.Packs;
+                    o.FilePacksProblem = () => packSlot.Problem;
                     // A number outside 1..65535 is left at zero, which the node refuses with a log line.
                     o.SystemNumber = saved.SystemNumber > 0 && saved.SystemNumber <= ushort.MaxValue
                         ? (ushort)saved.SystemNumber : (ushort)0;
@@ -468,7 +472,7 @@ public static class RetroServerComposition
                     }
                     else
                     {
-                        Console.WriteLine($"XMSG node: ProgramLogMinimum '{saved.ProgramLogMinimum}' is not a log level "
+                        o.SettingsWarnings.Add($"ProgramLogMinimum '{saved.ProgramLogMinimum}' is not a log level "
                             + "(Trace, Debug, Information, Warning, Error, Critical, None); Information is used.");
                     }
                     o.Motd = saved.Motd;
@@ -717,6 +721,9 @@ public static class RetroServerComposition
     /// <param name="mountUser">
     /// Told which volume the store was made from, so a change of that volume moves the store.
     /// </param>
+    /// <param name="reportProblem">
+    /// Told why no packs were made, in plain words; the XMSG node logs it.
+    /// </param>
     /// <param name="extra">
     /// The file server's own file source, to close at shutdown, or null.
     /// </param>
@@ -737,9 +744,11 @@ public static class RetroServerComposition
         string? layoutRoot,
         RetroIO.Server.Hosting.MountRegistry mountRegistry,
         RetroIO.Server.Hosting.CosmosFileServerMountUser mountUser,
+        Action<string> reportProblem,
         out IDisposable? extra)
     {
         extra = null;
+        System.Net.Http.HttpClient? archiveHttp = null;
         if (!nodeConfig.FileServerEnabled)
         {
             return null;
@@ -779,8 +788,10 @@ public static class RetroServerComposition
             string faCache = Path.Combine(retroFsPath, "xmsg", "fa-cache");
             RetroIO.Server.Hosting.ImageCache imageCache = new RetroIO.Server.Hosting.ImageCache(
                 XmsgFileServerStore.ImageCacheFolder(nodeConfig, faCache));
-            RetroIO.Server.Hosting.NdArchiveClient archive = new RetroIO.Server.Hosting.NdArchiveClient(
-                new System.Net.Http.HttpClient(), imageCache);
+            // Made here and closed again when no packs come of it: the make is tried again each second while the file
+            // server is on, and each try that failed used to leave one HttpClient (and its connections) behind.
+            archiveHttp = new System.Net.Http.HttpClient();
+            RetroIO.Server.Hosting.NdArchiveClient archive = new RetroIO.Server.Hosting.NdArchiveClient(archiveHttp, imageCache);
 
             List<RetroIO.Server.Hosting.CosmosPackOrigin> origins = new List<RetroIO.Server.Hosting.CosmosPackOrigin>();
             // A store made from a mounts.json volume has the rights check in front of it, reading
@@ -797,6 +808,8 @@ public static class RetroServerComposition
             extra = fileSource;
             if (filePacks == null)
             {
+                // Null means the file server is off (XmsgFileServerStore.BuildPacks): nothing failed, nothing to report.
+                archiveHttp.Dispose();
                 return null;
             }
 
@@ -858,7 +871,9 @@ public static class RetroServerComposition
             || ex is IOException || ex is UnauthorizedAccessException || ex is System.Net.Sockets.SocketException
             || ex is System.Net.Http.HttpRequestException || ex is InvalidDataException)
         {
-            Console.WriteLine($"XMSG node: the file server is OFF - {ex.Message}");
+            // The XMSG node logs this into its telemetry (CosmosPackHostSlot.Problem); the console is not RetroServer's log.
+            archiveHttp?.Dispose();
+            reportProblem(ex.Message);
             return null;
         }
     }

@@ -327,5 +327,17 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <see cref="FilePacks"/> and <see cref="FileStore"/>.
         /// </remarks>
         public System.Func<RetroIO.Protocols.Xmsg.Ndfs.FaPackSet?>? FilePacksSource { get; set; }
+
+        /// <summary>
+        /// Gets or sets where the node asks why <see cref="FilePacksSource"/> gave no packs, or null. A reason that is
+        /// new is logged into the node's telemetry once (the make is tried again each second while the file server is on).
+        /// </summary>
+        public System.Func<string>? FilePacksProblem { get; set; }
+
+        /// <summary>
+        /// Gets the warnings found while these settings were made (a value that could not be used, so the default was
+        /// kept). The node logs them into its telemetry when it starts with these settings.
+        /// </summary>
+        public System.Collections.Generic.List<string> SettingsWarnings { get; } = new System.Collections.Generic.List<string>();
     }
 }

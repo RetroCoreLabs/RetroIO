@@ -155,8 +155,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 null);
             try
             {
-                // First start with no own number: the node refuses to start.
-                await service.StartAsync(CancellationToken.None);
+                // First start with no own number: the node refuses to start, and the start says why.
+                InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
+                Assert.Contains("own system number is required", refused.Message, StringComparison.Ordinal);
                 await service.StopAsync(CancellationToken.None);
                 Assert.True(LogHas(service, "own system number is required"), "the first start had no own number");
 
@@ -172,6 +173,59 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
         }
 
+        /// <summary>
+        /// A file server whose packs cannot be made is asked again each second; the reason is logged into the node's
+        /// telemetry once, not once a second, and never on the console.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task PacksThatCannotBeMade_AreReportedOnce_NotEverySecond()
+        {
+            using TestFolders folders = new TestFolders();
+            CrossedStreams cable = new CrossedStreams();
+            int asked = 0;
+            XmsgNodeServiceOptions options = SerialNode(cable, folders, null, () =>
+            {
+                Interlocked.Increment(ref asked);
+                return null;
+            });
+            options.FilePacksProblem = () => "the volume 'PACKS' is not in mounts.json";
+            XmsgNodeService service = new XmsgNodeService(options, null);
+            try
+            {
+                await service.StartAsync(CancellationToken.None);
+                System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+                while (Volatile.Read(ref asked) < 4 && clock.Elapsed < TimeSpan.FromSeconds(20))
+                {
+                    await Task.Delay(50);
+                }
+
+                Assert.True(Volatile.Read(ref asked) >= 4, "the node asked for the packs again while it ran");
+                Assert.Equal(1, CountLog(service, "the file server is OFF - the volume 'PACKS' is not in mounts.json"));
+            }
+            finally
+            {
+                await Stop(service);
+            }
+        }
+
+        private static int CountLog(XmsgNodeService service, string text)
+        {
+            List<TelemetryLogRecord> log = new List<TelemetryLogRecord>();
+            service.Telemetry.CollectLog(0, log);
+            int count = 0;
+            for (int i = 0; i < log.Count; i++)
+            {
+                if (log[i].Message.Contains(text, StringComparison.Ordinal))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
         private static bool LogHas(XmsgNodeService service, string text)
         {
             List<TelemetryLogRecord> log = new List<TelemetryLogRecord>();

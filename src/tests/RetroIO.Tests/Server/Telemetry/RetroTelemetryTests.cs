@@ -221,12 +221,14 @@ public sealed class RetroTelemetryTests
         Assert.That(Read(node.Telemetry, "retroio.xmsgnode.connections.opened", null), Is.EqualTo(0));
         Assert.That(Read(node.Telemetry, "retroio.xmsgnode.datagrams.parked", null), Is.EqualTo(0));
 
-        node.StartAsync(System.Threading.CancellationToken.None).GetAwaiter().GetResult();
-        node.ExecuteTask!.GetAwaiter().GetResult();
+        // The start throws with the reason (the common module structure, 2026-12-26).
+        Assert.Throws<System.InvalidOperationException>(() => node.StartAsync(System.Threading.CancellationToken.None).GetAwaiter().GetResult());
 
+        // The node's own line, then the module's "could not start" line with the same reason.
         List<TelemetryLogRecord> records = new List<TelemetryLogRecord>();
         node.Telemetry.CollectLog(0, records);
-        Assert.That(records, Has.Count.EqualTo(1));
+        Assert.That(records, Has.Count.EqualTo(2));
+        Assert.That(records[1].Message, Does.Contain("could not start"));
         Assert.That(records[0].Level, Is.EqualTo(LogLevel.Error));
         Assert.That(records[0].Message, Does.Contain("system number"));
         node.Dispose();
