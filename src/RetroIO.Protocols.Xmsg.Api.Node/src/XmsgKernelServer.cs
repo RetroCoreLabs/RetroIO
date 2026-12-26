@@ -101,6 +101,27 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         private readonly HashSet<ushort> _exchangeSent = new HashSet<ushort>();
 
         /// <summary>
+        /// When our reachability request went to each node in <see cref="_exchangeSent"/>, on
+        /// <see cref="Clock"/>, for <see cref="ExchangeGiveUpAfter"/>. Guarded by <see cref="_unacked"/>.
+        /// </summary>
+        private readonly Dictionary<ushort, long> _exchangeSentAt = new Dictionary<ushort, long>();
+
+        /// <summary>
+        /// How long our reachability request (19h, Flags 1 FFFF) waits for an answer before it is given
+        /// up: 19.9 s.
+        /// </summary>
+        /// <remarks>
+        /// MEASURED 2026-12-26 on lane 2 (SINTRAN III VSX/500 L on nd100x, new-planc
+        /// <c>tools/image/lane2-innak.sh</c> with a peer that answers nothing): two letters typed 10 s
+        /// apart behind lane 2's own 19h both came back as "Remote system is not accessible" (XERNA)
+        /// at the same moment, 19.95 s after the 19h (seen to 0.05 s), and no frame went out for
+        /// them; the 19h was not sent again in 240 s, and a letter typed after the give-up sent a new
+        /// 19h first. The same 19.9 s as <see cref="ResendInterval"/>; whether lane 2 uses one timer
+        /// for both is not known.
+        /// </remarks>
+        public static readonly TimeSpan ExchangeGiveUpAfter = TimeSpan.FromMilliseconds(19900);
+
+        /// <summary>
         /// Secure messages sent and not yet ACKed, by <c>(node shifted left 16) | Flags 1</c> of each
         /// frame that carries them. A refusal of any of those frames returns the message; an ACK of
         /// a frame forgets that frame. Guarded by itself.
@@ -713,9 +734,47 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         private void CheckResends()
         {
             List<SentMessage>? givenUp = null;
+            List<HeldSend>? heldGivenUp = null;
             lock (_unacked)
             {
                 long now = Clock.GetTimestamp();
+
+                // A reachability request of ours with no answer after ExchangeGiveUpAfter: every send held
+                // behind it is given up at once, nothing goes on the wire, and the next send asks again
+                // (lane 2, measured; see ExchangeGiveUpAfter).
+                if (_exchangeSentAt.Count > 0)
+                {
+                    List<ushort>? expired = null;
+                    foreach (KeyValuePair<ushort, long> asked in _exchangeSentAt)
+                    {
+                        if (Clock.GetElapsedTime(asked.Value, now) >= ExchangeGiveUpAfter)
+                        {
+                            expired ??= new List<ushort>();
+                            expired.Add(asked.Key);
+                        }
+                    }
+
+                    if (expired != null)
+                    {
+                        for (int e = 0; e < expired.Count; e++)
+                        {
+                            ushort node = expired[e];
+                            _exchangeSentAt.Remove(node);
+                            _exchangeSent.Remove(node);
+                            _needsExchange.Add(node);
+                            for (int h = _held.Count - 1; h >= 0; h--)
+                            {
+                                if (_held[h].Destination.SystemNumber == node)
+                                {
+                                    heldGivenUp ??= new List<HeldSend>();
+                                    heldGivenUp.Insert(0, _held[h]);
+                                    _held.RemoveAt(h);
+                                }
+                            }
+                        }
+                    }
+                }
+
                 for (int i = 0; i < _kept.Count; i++)
                 {
                     SentMessage sent = _kept[i];
@@ -749,6 +808,19 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             }
 
             ReturnSecure(givenUp);
+
+            // A held NON-secure send is dropped, as a given-up non-secure message is. NOT MEASURED: lane 2's
+            // letters in the measurement were secure.
+            if (heldGivenUp != null)
+            {
+                for (int i = 0; i < heldGivenUp.Count; i++)
+                {
+                    if (heldGivenUp[i].Secure)
+                    {
+                        _kernel.DeliverReturned(heldGivenUp[i].Sender, heldGivenUp[i].Destination, heldGivenUp[i].Data, XmsgError.XERNA);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -805,6 +877,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             {
                 _needsExchange.Remove(remoteNode);
                 _exchangeSent.Add(remoteNode);
+                _exchangeSentAt[remoteNode] = Clock.GetTimestamp();
             }
         }
 
@@ -848,6 +921,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
 
                 _needsExchange.Remove(remoteNode);
                 _exchangeSent.Remove(remoteNode);
+                _exchangeSentAt.Remove(remoteNode);
                 for (int i = 0; i < _held.Count; i++)
                 {
                     if (_held[i].Destination.SystemNumber == remoteNode)
@@ -1149,6 +1223,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                     if (_needsExchange.Remove(node))
                     {
                         _exchangeSent.Add(node);
+                        _exchangeSentAt[node] = Clock.GetTimestamp();
                         _outbound.Add(XmsgFrameBuilder.ReachabilityRequest(node, _transport!.NodeNumber, 0x00));
                     }
 

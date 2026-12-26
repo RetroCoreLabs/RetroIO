@@ -613,6 +613,59 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         }
 
         /// <summary>
+        /// Our reachability request that nobody answers is given up 19.9 s after it was sent: every message held
+        /// behind it comes back at that moment as XMTRE with XERNA, the one sent 10 s later too, and nothing goes on
+        /// the wire for them; the request is not sent again, and the next message starts a new one. MEASURED on lane 2
+        /// (2026-12-26, a peer that answers nothing): two letters typed 10 s apart behind lane 2's 19h both came back
+        /// "Remote system is not accessible" 19.95 s after the 19h with no frame sent, and a letter 60 s later sent a
+        /// new 19h first.
+        /// </summary>
+        [Fact]
+        public void UnansweredRequest_GivesUpItsHeldMessagesAfter19_9s_AndTheNextMessageAsksAgain()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+            XmsgServerHost host = new XmsgServerHost(102);
+            host.Register(bridge);
+            host.ExpectReachabilityAnswer(remote.SystemNumber, true);
+
+            XmsgMessageIdentifier message;
+            kernel.ReserveBuffer(4, XmsgBufferOptions.None, out message);
+            kernel.Write(message, Encoding.ASCII.GetBytes("ONE!"), 0, false, out int written);
+            Assert.False(kernel.Send(remote, port, XmsgSendFlags.Secure).IsError);
+            Assert.Empty(bridge.DrainPending(transport));
+
+            clock.Set(TimeSpan.FromSeconds(10));
+            kernel.ReserveBuffer(4, XmsgBufferOptions.None, out message);
+            kernel.Write(message, Encoding.ASCII.GetBytes("TWO!"), 0, false, out written);
+            Assert.False(kernel.Send(remote, port, XmsgSendFlags.Secure).IsError);
+            Assert.Empty(bridge.DrainPending(transport));
+
+            clock.Set(TimeSpan.FromMilliseconds(19899));
+            Assert.Empty(bridge.DrainPending(transport));
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+
+            clock.Set(TimeSpan.FromMilliseconds(19900));
+            Assert.Empty(bridge.DrainPending(transport));
+            for (int i = 0; i < 2; i++)
+            {
+                XmsgReceiveResult back = kernel.Receive(port, XmsgWaitOptions.None);
+                Assert.Equal(XmsgMessageType.XMTRE, back.MessageType);
+                Assert.Equal(XmsgError.XERNA, back.ReturnReason);
+            }
+
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+
+            // Not sent again, ever.
+            clock.Set(TimeSpan.FromSeconds(300));
+            Assert.Empty(bridge.DrainPending(transport));
+
+            // The next message asks again first.
+            XmsgFrame request = SendOne(bridge, kernel, port, remote, transport, XmsgSendFlags.Secure);
+            Assert.Equal(SintranPacketSubtype.ReachabilityRequest, request.Header.Subtype);
+        }
+
+        /// <summary>
         /// A message held behind our start-up reachability request goes out when the peer's 13h
         /// answers it.
         /// </summary>
