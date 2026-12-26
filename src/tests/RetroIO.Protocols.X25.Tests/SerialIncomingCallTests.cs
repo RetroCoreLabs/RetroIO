@@ -8,6 +8,7 @@
 using RetroIO.Link.Lines;
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using RetroIO.Protocols.X25.Models;
@@ -734,8 +735,14 @@ namespace RetroIO.Protocols.X25.Tests
         public void ADiscFromThePeer_BringsTheLinkDown_AndALaterCallOnTheSameChannelIsAcceptedAgain()
         {
             Build(Dce());
+            // The line hands its events to the owner from one flush at a time (HdlcLapbLine.Flush): when another
+            // thread (a LAPB timer) is flushing at that moment, the event comes on that thread, after Inject has
+            // returned. So the list is guarded and the test waits for the event rather than reading it at once
+            // (seen once in CI, build 51894992822: IsLinkUp already false, the down event not yet handed over).
             List<bool> states = new List<bool>();
-            _transport.LinkStateChanged += (s, up) => states.Add(up);
+            object statesGate = new object();
+            _transport.LinkStateChanged += (s, up) => { lock (statesGate) { states.Add(up); } };
+            Func<string> stateList = () => { lock (statesGate) { return string.Join(",", states); } };
 
             BringUpTheDceLineAndConfirmTheRestart();
             Inject(Frame(AddressB, IControl(1, 1), CallRequest(5, LocalMachineId)));
@@ -744,7 +751,7 @@ namespace RetroIO.Protocols.X25.Tests
             // DISC with P=1 from the DTE (2.4.4.3): the DCE answers UA and the link is down.
             Inject(Frame(AddressB, Disc));
             Assert.That(_transport.IsLinkUp, Is.False);
-            Assert.That(states, Is.EqualTo(new List<bool> { true, false }));
+            Assert.That(SpinWait.SpinUntil(() => stateList() == "True,False", 5000), Is.True, "link up, then down: " + stateList());
 
             // The link comes back: that is the recovery of an out of order condition (4.6.2: "the DCE has received
             // or transmitted a DISC command"), so the DCE sends a second Restart Indication (4.6.5), which the helper
