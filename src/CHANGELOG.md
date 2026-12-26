@@ -5,6 +5,16 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Amiga floppies (.adf)**: new driver `AmigaFloppyDriver` with `AmigaFloppyDriverProvider`, on the
+  AmigaDOS file system `AmigaDosFileSystem`: OFS and FFS, with international names, directory cache or
+  long names (DOS\0 to DOS\7), double and high density. Files and folders are read, written, renamed,
+  moved and deleted, with comment, date, protection bits and owner. Hard links are followed; links are
+  not made. New disks are data disks, without a boot program. Checked both ways with xdftool of
+  amitools, and with 88 Workbench disks from 1.0 to 3.1. Tests: `AmigaFloppyTests`.
+- **Raw floppy tracks**: new interface `IFloppyTrackImage` for an emulated floppy drive, with one turn of
+  a track as raw bits (`FloppyTrack`). `AdfTrackImage` gives it for any .adf, also one without a file
+  system, and takes written tracks back; `AmigaTrackCoder` makes the MFM track and finds the sectors in
+  it. A written track that an .adf cannot hold is refused. Tests: `AmigaTrackTests`.
 - **CMD hard disks (.dhd)**: new driver `CmdHdDriver` with `CmdHdDriverProvider`. Every partition is a
   folder: native ones, with their own folders, and those laid out as a 1541, 1571 or 1581. Files are
   listed, read, written, renamed and deleted with type, record length and date; folders in a native

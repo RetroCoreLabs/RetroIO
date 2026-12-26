@@ -27,12 +27,16 @@ namespace RetroIO.Tests
     [TestFixture]
     public class PropertyDescriptionRuleTests
     {
+        // The NDFS provider, for the test of its biggest disk in BlankImageStreamTests.
+        internal static int LastProvider => AllProviders().Length - 1;
+
         private static IFileSystemDriverProvider[] AllProviders()
         {
             return new IFileSystemDriverProvider[]
             {
                 new V7DriverProvider(),
                 new CommodoreDiskDriverProvider(),
+                new AmigaFloppyDriverProvider(),
                 new CmdHdDriverProvider(),
                 new CpmDriverProvider(),
                 new CrtDriverProvider(),
@@ -315,6 +319,8 @@ namespace RetroIO.Tests
 
                     Assert.Fail("no allowed changed value for " + description.Id + "; give it a Hint");
                     return current;
+                case OptionKind.Date:
+                    return "1994-06-06T12:30:30";
                 default:
                     Assert.Fail("no changed value for " + description.Id + " (" + description.Kind + "); add one to this test");
                     return current;

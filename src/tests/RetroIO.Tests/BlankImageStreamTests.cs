@@ -85,18 +85,14 @@ namespace RetroIO.Tests
         {
             AssertAllocatesLittle("paths", () => new EntryPathRuleTests().EveryListedEntry_HasItsFolderPathAndIsFoundByIt(new NdfsDriverProvider(), "ndfs-scsi-630m"));
             AssertAllocatesLittle("raw names", () => Passing(() => new RawDirectoryNamesRuleTests().RawNamesSeparatorsAndHeader_ReadBackAsWritten(new NdfsDriverProvider(), "ndfs-scsi-630m")));
-            AssertAllocatesLittle("declared keys", () => new ExtendedAttributeRuleTests().DeclaredKeys_AreTheKeysAFileCarries(LastProvider, "ndfs-scsi-630m"));
-            AssertAllocatesLittle("writable keys", () => new ExtendedAttributeRuleTests().WritableKeys_RoundTripThroughAXatFile(LastProvider, "ndfs-scsi-630m"));
-            AssertAllocatesLittle("descriptions", () => new PropertyDescriptionRuleTests().EveryKey_IsDescribedOnce_AndRealValuesPassTheirChecks(LastProvider, "ndfs-scsi-630m"));
-            AssertAllocatesLittle("changes in place", () => new PropertyDescriptionRuleTests().ChangeableKeys_ChangeInPlace_AndStayChangedOnTheImage(LastProvider, "ndfs-scsi-630m"));
-            AssertAllocatesLittle("refusals", () => new PropertyDescriptionRuleTests().UnchangeableKeysAndBadValues_AreRefused_AndNothingChanges(LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("declared keys", () => new ExtendedAttributeRuleTests().DeclaredKeys_AreTheKeysAFileCarries(ExtendedAttributeRuleTests.LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("writable keys", () => new ExtendedAttributeRuleTests().WritableKeys_RoundTripThroughAXatFile(ExtendedAttributeRuleTests.LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("descriptions", () => new PropertyDescriptionRuleTests().EveryKey_IsDescribedOnce_AndRealValuesPassTheirChecks(PropertyDescriptionRuleTests.LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("changes in place", () => new PropertyDescriptionRuleTests().ChangeableKeys_ChangeInPlace_AndStayChangedOnTheImage(PropertyDescriptionRuleTests.LastProvider, "ndfs-scsi-630m"));
+            AssertAllocatesLittle("refusals", () => new PropertyDescriptionRuleTests().UnchangeableKeysAndBadValues_AreRefused_AndNothingChanges(PropertyDescriptionRuleTests.LastProvider, "ndfs-scsi-630m"));
             AssertAllocatesLittle("blank", () => new BlankImageRuleTests().BlankImage_IsDetectedMountsAndTakesAFile("NDFS", "ndfs-scsi-630m"));
             AssertAllocatesLittle("release", () => new BlankImageRuleTests().DisposingTheDriver_ClosesTheImageFile("NDFS", "ndfs-scsi-630m"));
         }
-
-        // The NDFS provider is the last one in the providers of ExtendedAttributeRuleTests and
-        // PropertyDescriptionRuleTests; a wrong number fails, the layout is not known to any other.
-        private const int LastProvider = 13;
 
         private static void Passing(Action test)
         {

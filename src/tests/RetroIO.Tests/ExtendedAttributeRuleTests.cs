@@ -25,12 +25,16 @@ namespace RetroIO.Tests
     [TestFixture]
     public class ExtendedAttributeRuleTests
     {
+        // The NDFS provider, for the test of its biggest disk in BlankImageStreamTests.
+        internal static int LastProvider => AllProviders().Length - 1;
+
         private static IFileSystemDriverProvider[] AllProviders()
         {
             return new IFileSystemDriverProvider[]
             {
                 new V7DriverProvider(),
                 new CommodoreDiskDriverProvider(),
+                new AmigaFloppyDriverProvider(),
                 new CmdHdDriverProvider(),
                 new CpmDriverProvider(),
                 new CrtDriverProvider(),
@@ -179,6 +183,10 @@ namespace RetroIO.Tests
                     return Convert.ToInt64(current, CultureInfo.InvariantCulture) ^ 1;
                 case string text when key == CommodoreDiskDriver.FileTypeKey:
                     return text == "REL" ? "SEQ" : "REL"; // the one type that keeps a record length
+                case string when key == AmigaFloppyDriver.CommentKey:
+                    return "a note";
+                case DateTime:
+                    return new DateTime(1994, 6, 6, 12, 30, 30);
                 default:
                     Assert.Fail("no changed value for " + key + " (" + current.GetType().Name + "); add one to this test");
                     return current;
