@@ -272,8 +272,9 @@ namespace RetroIO.Storage.Local.FileSystems
             StoreFile(path, data, unpackGeos: true);
         }
 
-        // With unpackGeos false, a .CVT file is stored as the plain bytes it is.
-        internal void StoreFile(string path, byte[] data, bool unpackGeos)
+        // With unpackGeos false, a .CVT file is stored as the plain bytes it is. A record length other than
+        // 0 makes a REL file.
+        internal void StoreFile(string path, byte[] data, bool unpackGeos, byte recordLength = 0)
         {
             EnsureInitialized();
             if (data == null)
@@ -304,6 +305,10 @@ namespace RetroIO.Storage.Local.FileSystems
 
             BlockChain plain = geos == null ? BlockChain.FromBytes(data) : default;
             int blockCount = geos?.TotalBlocks ?? plain.Blocks;
+            if (recordLength != 0)
+            {
+                blockCount += SideSectorCount(plain.Blocks);
+            }
 
             // Until the new file is sure to fit, only the BAM is changed. When something fails, putting
             // the BAM back as it was leaves the disk with the old file and the same free blocks.
@@ -351,6 +356,14 @@ namespace RetroIO.Storage.Local.FileSystems
             {
                 WriteChain(plain, chainTracks, chainSectors, 0);
                 entry = ProgramEntry(name, chainTracks[0], chainSectors[0], blockCount);
+                if (recordLength != 0)
+                {
+                    WriteSideSectors(chainTracks, chainSectors, plain.Blocks, recordLength);
+                    entry[0] = 0x80 | RelativeType;
+                    entry[EntrySideSectorOffset] = chainTracks[plain.Blocks];
+                    entry[EntrySideSectorOffset + 1] = chainSectors[plain.Blocks];
+                    entry[EntryRecordLengthOffset] = recordLength;
+                }
             }
 
             WriteDirectoryEntry(entry);
@@ -418,6 +431,10 @@ namespace RetroIO.Storage.Local.FileSystems
             else
             {
                 FreeChain(entry.StartTrack, entry.StartSector);
+                if (IsRelative(entry))
+                {
+                    FreeChain(entry.Raw[EntrySideSectorOffset], entry.Raw[EntrySideSectorOffset + 1]);
+                }
             }
         }
 
@@ -1372,6 +1389,7 @@ namespace RetroIO.Storage.Local.FileSystems
             metadata.SetProperty("Blocks", entry.Blocks);
             metadata.SetProperty("Locked", entry.Locked);
             SetGeosProperties(metadata, entry.Raw);
+            SetRecordLength(metadata, entry.Raw);
 
             return metadata;
         }
@@ -1651,6 +1669,7 @@ namespace RetroIO.Storage.Local.FileSystems
             metadata.SetProperty("Blocks", blocks);
             metadata.SetProperty("DirectoryIndex", directoryIndex);
             SetGeosProperties(metadata, sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
+            SetRecordLength(metadata, sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
 
             return new DirectoryEntry { Name = fileName, Metadata = metadata };
         }

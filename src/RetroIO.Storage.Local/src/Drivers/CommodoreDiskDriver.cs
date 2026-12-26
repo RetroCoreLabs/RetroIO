@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.BlockDevices;
@@ -318,7 +319,36 @@ namespace RetroIO.Storage.Local.Drivers
         public const string GeosKey = "cbm.geos";
 
         /// <summary>
-        /// Gets the property keys: the file type and the locked flag, both written back, and the GEOS flag.
+        /// The property key of the record length of a REL file, 1 to 254; 0 for any other file.
+        /// </summary>
+        /// <remarks>
+        /// It is needed to write a REL file, because the data alone does not say it. It cannot be changed in place.
+        /// </remarks>
+        public const string RecordLengthKey = "cbm.record_length";
+
+        /// <summary>
+        /// Tells whether a write would take these bytes as a .CVT file and make the GEOS file it holds.
+        /// </summary>
+        /// <param name="data">
+        /// The whole file.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> for a sound .CVT file; <c>false</c> for anything else, which is stored as it is.
+        /// </returns>
+        /// <remarks>
+        /// For a program that must pick the name before it writes: GEOS names have no ".CVT".
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="data"/> is <c>null</c>.
+        /// </exception>
+        public static bool IsGeosConvertFile(byte[] data)
+        {
+            ArgumentNullException.ThrowIfNull(data);
+            return GeosConvertFile.TryParse(data, out _);
+        }
+
+        /// <summary>
+        /// Gets the property keys: file type, locked flag and record length, all written back, and the GEOS flag.
         /// </summary>
         /// <returns>
         /// The capabilities.
@@ -328,8 +358,8 @@ namespace RetroIO.Storage.Local.Drivers
             return new FileSystemCapabilities
             {
                 SupportsExtendedAttributes = true,
-                SupportedPropertyKeys = new[] { FileTypeKey, LockedKey, GeosKey },
-                WritablePropertyKeys = new[] { FileTypeKey, LockedKey },
+                SupportedPropertyKeys = new[] { FileTypeKey, LockedKey, GeosKey, RecordLengthKey },
+                WritablePropertyKeys = new[] { FileTypeKey, LockedKey, RecordLengthKey },
                 PropertyDescriptions = PropertyDescriptionList,
             };
         }
@@ -369,8 +399,8 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         // The two properties. The type's choices are the four a file can be given (CBM DOS 2.6:
-        // DEL, SEQ, PRG, USR); a REL or CBM file reads as such but is not made one here, because a
-        // relative file needs side sectors and a CBM partition a block range.
+        // DEL, SEQ, PRG, USR). A REL file reads as such and can be written with its record length, but no
+        // file is changed to or from REL in place, because that type has side sectors.
         private static readonly OptionDescription[] PropertyDescriptionList =
         {
             new OptionDescription
@@ -400,6 +430,17 @@ namespace RetroIO.Storage.Local.Drivers
                 Default = "false",
                 CanChange = false,
             },
+            new OptionDescription
+            {
+                Id = RecordLengthKey,
+                Label = "Record length",
+                Description = "The number of bytes in each record of a relative (REL) file, 1 to 254; 0 for any other file.",
+                Kind = OptionKind.Number,
+                Minimum = 0,
+                Maximum = CbmDosFileSystem.LongestRecord,
+                Default = "0",
+                CanChange = false,
+            },
         };
 
         /// <summary>
@@ -424,6 +465,7 @@ namespace RetroIO.Storage.Local.Drivers
                 { FileTypeKey, metadata.FileType ?? string.Empty },
                 { LockedKey, (metadata.Attributes ?? string.Empty).Contains('L') },
                 { GeosKey, metadata.GetProperty<bool>("Geos") },
+                { RecordLengthKey, metadata.GetProperty<int>("RecordLength") },
             };
         }
 
@@ -441,20 +483,23 @@ namespace RetroIO.Storage.Local.Drivers
         /// come from the .CVT file. <see cref="GeosKey"/> <c>false</c> keeps a .CVT file as plain bytes.
         /// </param>
         /// <exception cref="ArgumentException">
-        /// Thrown when the type is REL or CBM, which a plain write cannot make, or is unknown.
+        /// Thrown when the type is REL without a record length from 1 to 254, is CBM, or is unknown. Nothing is written.
         /// </exception>
         public void WriteFileWithProperties(string path, byte[] data, IDictionary<string, object> propertyBag)
         {
             bool hasType = ExtendedAttributeValues.TryGetString(propertyBag, FileTypeKey, out string type);
             bool hasLocked = ExtendedAttributeValues.TryGetBool(propertyBag, LockedKey, out bool locked);
-            if (hasType && type != "DEL" && type != "SEQ" && type != "PRG" && type != "USR")
+            bool relative = hasType && type == "REL";
+            if (hasType && !relative && type != "DEL" && type != "SEQ" && type != "PRG" && type != "USR")
             {
-                throw new ArgumentException("A written file can be DEL, SEQ, PRG or USR, not " + type, nameof(propertyBag));
+                throw new ArgumentException("A written file can be DEL, SEQ, PRG, USR or REL, not " + type, nameof(propertyBag));
             }
+
+            byte recordLength = relative ? RecordLengthOf(propertyBag) : (byte)0;
 
             EnsureMounted();
             bool plain = ExtendedAttributeValues.TryGetBool(propertyBag, GeosKey, out bool geos) && !geos;
-            _filesystem!.StoreFile(path, data, unpackGeos: !plain);
+            _filesystem!.StoreFile(path, data, unpackGeos: !plain && !relative, recordLength);
             if (!hasType && !hasLocked)
             {
                 return;
@@ -463,6 +508,19 @@ namespace RetroIO.Storage.Local.Drivers
             // What was not asked for stays as the write made it.
             FileMetadata written = _filesystem.GetMetadata(path) ?? throw new FileNotFoundException("File not found: " + path);
             _filesystem.SetFileType(path, hasType ? type : written.FileType ?? "PRG", hasLocked ? locked : written.Attributes == "L");
+        }
+
+        // The value is a number, or its text when it comes from a .xat file.
+        private static byte RecordLengthOf(IDictionary<string, object> propertyBag)
+        {
+            if (!propertyBag.TryGetValue(RecordLengthKey, out object? value)
+                || !byte.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.None, CultureInfo.InvariantCulture, out byte length)
+                || length < 1 || length > CbmDosFileSystem.LongestRecord)
+            {
+                throw new ArgumentException("A REL file needs " + RecordLengthKey + " from 1 to " + CbmDosFileSystem.LongestRecord, nameof(propertyBag));
+            }
+
+            return length;
         }
 
         /// <summary>

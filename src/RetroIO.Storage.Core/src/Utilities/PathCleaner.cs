@@ -26,10 +26,35 @@ namespace RetroIO.Storage.Core.Utilities
         /// </returns>
         public static string ExtractFilePathFromUri(string uri)
         {
-            if (string.IsNullOrEmpty(uri))
-                return string.Empty;
+            SplitPartition(uri, out string path, out _);
+            return path;
+        }
 
-            string path = uri;
+        /// <summary>
+        /// Splits a URN into the file path and the partition named after it.
+        /// </summary>
+        /// <remarks>
+        /// A file name may hold a <c>#</c> too, so only the last one can start a partition, and only when
+        /// letters, digits, <c>-</c> and <c>_</c> follow it: "Game #1.d64" and "Game #1.d64#a" both give the
+        /// file "Game #1.d64". What is left in doubt, such as a folder "Disk #1", is a path when it exists.
+        /// </remarks>
+        /// <param name="uri">
+        /// URN, with or without a partition
+        /// </param>
+        /// <param name="path">
+        /// Clean file path, as <see cref="ExtractFilePathFromUri"/> gives it
+        /// </param>
+        /// <param name="partition">
+        /// The partition without the <c>#</c>, or <c>null</c> when none is named
+        /// </param>
+        public static void SplitPartition(string uri, out string path, out string? partition)
+        {
+            partition = null;
+            path = string.Empty;
+            if (string.IsNullOrEmpty(uri))
+                return;
+
+            path = uri;
 
             // Remove scheme prefix if present (e.g., "bsd://", "file://")
             int schemeEnd = uri.IndexOf("://");
@@ -38,15 +63,30 @@ namespace RetroIO.Storage.Core.Utilities
                 path = uri.Substring(schemeEnd + 3);
             }
 
-            // Remove fragment (e.g., "#a", "#partition1")
-            int fragmentIndex = path.IndexOf('#');
-            if (fragmentIndex >= 0)
+            // The partition, when one is named (e.g., "#a", "#0", "#DH0")
+            int mark = path.LastIndexOf('#');
+            string whole = NormalizePath(path);
+            if (mark < 0 || !IsPartitionName(path.AsSpan(mark + 1)) || File.Exists(whole) || Directory.Exists(whole))
             {
-                path = path.Substring(0, fragmentIndex);
+                path = whole;
+                return;
             }
 
-            // Normalize path separators and remove leading slash
-            return NormalizePath(path);
+            partition = path.Substring(mark + 1);
+            path = NormalizePath(path.Substring(0, mark));
+        }
+
+        private static bool IsPartitionName(ReadOnlySpan<char> name)
+        {
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (!char.IsLetterOrDigit(name[i]) && name[i] != '-' && name[i] != '_')
+                {
+                    return false;
+                }
+            }
+
+            return name.Length > 0;
         }
 
         /// <summary>

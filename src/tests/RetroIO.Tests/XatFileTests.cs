@@ -177,8 +177,8 @@ namespace RetroIO.Tests
             var driver = new CommodoreDiskDriver();
 
             FileSystemCapabilities capabilities = ((IExtendedAttributeSupport)driver).GetCapabilities();
-            Assert.That(capabilities.SupportedPropertyKeys, Is.EqualTo(new[] { CommodoreDiskDriver.FileTypeKey, CommodoreDiskDriver.LockedKey, CommodoreDiskDriver.GeosKey }));
-            Assert.That(capabilities.WritablePropertyKeys, Is.EqualTo(new[] { CommodoreDiskDriver.FileTypeKey, CommodoreDiskDriver.LockedKey }));
+            Assert.That(capabilities.SupportedPropertyKeys, Is.EqualTo(new[] { CommodoreDiskDriver.FileTypeKey, CommodoreDiskDriver.LockedKey, CommodoreDiskDriver.GeosKey, CommodoreDiskDriver.RecordLengthKey }));
+            Assert.That(capabilities.WritablePropertyKeys, Is.EqualTo(new[] { CommodoreDiskDriver.FileTypeKey, CommodoreDiskDriver.LockedKey, CommodoreDiskDriver.RecordLengthKey }));
         }
 
         [Test]

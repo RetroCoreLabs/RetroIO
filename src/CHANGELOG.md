@@ -5,6 +5,14 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- Commodore disks: **REL files (relative files) are copied with their record length** and written with
+  their side sectors, on a D81 with the super side sector; a delete frees them. Until now a delete
+  left the side sectors marked used and a copy stopped with an error or lost the record length. New
+  property `cbm.record_length`, 0 for other file types. A REL file can be locked but not changed into
+  another type. Tests: `CbmRelativeFileTests`.
+- `CommodoreDiskDriver.IsGeosConvertFile`: whether a write would take the bytes as a .CVT file.
+- `PathCleaner.SplitPartition`: the file path and the partition in an image address. **A `#` in a file
+  or folder name is kept**: "Game #1.d64" could not be opened. Tests: `PathCleanerPartitionTests`.
 - Commodore disks (.d64, .d71, .d81): **a GEOS file is read as one .CVT file**, and a .CVT file
   written to a disk becomes the GEOS file it holds (info block, VLIR records, date and type). Until
   now a copy gave only the first chain of blocks, and a delete left the other blocks marked used.
@@ -268,6 +276,12 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- PC partitions are **shown from 1**, as PC systems count them; two of the three lists showed them
+  from 0. The id that opens one (`#0`) still counts from 0. PC and BSD partitions are now found by
+  one piece of code each, so `PartitionDetectionService` also reports a read error instead of giving
+  no partitions, and an image that is not a whole number of 512-byte sectors (a .d64) no longer stops
+  the search with an error. `PartitionDetectionService.GetMbrPartitionTypeName` is gone; use
+  `MbrPartitionEntry.GetPartitionTypeName`.
 - `RetroIO.Storage.Local`: opening an ImageDisk (.IMD) CP/M disk with given parameters read the
   file's own bytes as sectors, and a save wrote flat sectors over the ImageDisk file.
 - `RetroIO.Protocols.Econet`: the AUN client bound its socket to the loopback address, so it

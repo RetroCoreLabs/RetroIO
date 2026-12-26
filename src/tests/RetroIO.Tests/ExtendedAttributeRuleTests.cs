@@ -177,7 +177,7 @@ namespace RetroIO.Tests
                 case byte or sbyte or short or ushort or int or uint or long:
                     return Convert.ToInt64(current, CultureInfo.InvariantCulture) ^ 1;
                 case string text when key == CommodoreDiskDriver.FileTypeKey:
-                    return text == "SEQ" ? "USR" : "SEQ";
+                    return text == "REL" ? "SEQ" : "REL"; // the one type that keeps a record length
                 default:
                     Assert.Fail("no changed value for " + key + " (" + current.GetType().Name + "); add one to this test");
                     return current;

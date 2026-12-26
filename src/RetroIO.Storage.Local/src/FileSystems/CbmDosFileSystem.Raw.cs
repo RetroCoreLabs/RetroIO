@@ -364,21 +364,21 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Sets the file type and the locked flag of a closed file.
         /// </summary>
         /// <remarks>
-        /// Only the types a file written here can be: DEL, SEQ, PRG and USR. A REL file needs side
-        /// sectors and a record length, and a 1581 partition (CBM) a block range, which a plain
-        /// write does not make, so those are refused.
+        /// DEL, SEQ, PRG and USR can be changed into each other. A REL file has side sectors and a record
+        /// length, so it stays REL and nothing else becomes one; only its locked flag can change. A 1581
+        /// partition (CBM) is a block range and is refused.
         /// </remarks>
         /// <param name="path">
         /// File name, with or without a leading <c>/</c>.
         /// </param>
         /// <param name="fileType">
-        /// <c>DEL</c>, <c>SEQ</c>, <c>PRG</c> or <c>USR</c>.
+        /// <c>DEL</c>, <c>SEQ</c>, <c>PRG</c> or <c>USR</c>; <c>REL</c> for a file that is one.
         /// </param>
         /// <param name="locked">
         /// Whether the file is locked (bit 6 of the type byte; the listing shows it with a less-than sign).
         /// </param>
         /// <exception cref="ArgumentException">
-        /// Thrown when <paramref name="fileType"/> is not one of the four.
+        /// Thrown when <paramref name="fileType"/> is not one of the four, or would change to or from REL.
         /// </exception>
         /// <exception cref="FileNotFoundException">
         /// Thrown when there is no such file.
@@ -394,6 +394,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 "SEQ" => 1,
                 "PRG" => 2,
                 "USR" => 3,
+                "REL" => RelativeType,
                 _ => throw new ArgumentException("A written file can be DEL, SEQ, PRG or USR, not " + fileType, nameof(fileType)),
             };
             CheckRawWrite(new byte[RawNameLength], RawNameLength, nameof(path));
@@ -405,6 +406,10 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             RefusePartition(entry);
+            if (IsRelative(entry) != (type == RelativeType))
+            {
+                throw new ArgumentException($"{name} is a {entry.FileType} file and cannot become {fileType}: a REL file has side sectors, other files have none", nameof(fileType));
+            }
 
             byte[] sec = new byte[_disk!.BlockSize];
             BlockAddress address = BlockAddress.FromTrackSector(dirTrack, dirSector);
