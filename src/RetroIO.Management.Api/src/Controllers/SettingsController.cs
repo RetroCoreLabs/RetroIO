@@ -464,9 +464,6 @@ public class SettingsController : ControllerBase
     /// </remarks>
     private void SaveEconetSettings(EconetSettingsDto settings)
     {
-        PathHelper.EnsureDirectory(_dataPath);
-        string configPath = Path.Combine(_dataPath, "econet-config.json");
-
         EconetServerConfiguration config = ReadEconetConfiguration();
         config.RootDirectory = settings.RootPath;
         config.DiscName = settings.DiscName;
@@ -527,8 +524,8 @@ public class SettingsController : ControllerBase
         // Null, not empty: no disc list means one folder per disc under the root.
         config.Discs = discs.Count == 0 ? null : discs;
 
-        string json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
-        System.IO.File.WriteAllText(configPath, json);
+        // The one save every settings page uses (it makes the data folder when it is missing).
+        ProtocolConfigurationLoader.SaveSettingsFile(_dataPath, ProtocolConfigurationLoader.EconetConfigurationFileName, config);
     }
 
     private static EconetSettingsDto MapEconetSettings(EconetServerConfiguration config)

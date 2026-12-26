@@ -119,9 +119,26 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
         {
         }
 
-        private XmsgHubService(Func<XmsgHubOptions> readAtStart, XmsgHubOptions first, ILoggerFactory? loggerFactory)
-            : base("XMSG hub", MakeTelemetry(first, loggerFactory))
+        /// <summary>
+        /// Initialises the service with settings read at each start, and the buffers sized from settings given here.
+        /// </summary>
+        /// <param name="readAtStart">
+        /// Reads the hub settings now; called at each start only, so a file that cannot be read fails that start.
+        /// </param>
+        /// <param name="first">
+        /// The settings the frame and log buffers are sized from (they keep their size, and their contents, across
+        /// restarts).
+        /// </param>
+        /// <param name="loggerFactory">
+        /// Where the hub's lines also go. Null discards them (they are still kept for the log view).
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="readAtStart"/> or <paramref name="first"/> is null.
+        /// </exception>
+        public XmsgHubService(Func<XmsgHubOptions> readAtStart, XmsgHubOptions first, ILoggerFactory? loggerFactory)
+            : base("XMSG hub", MakeTelemetry(first ?? throw new ArgumentNullException(nameof(first)), loggerFactory))
         {
+            ArgumentNullException.ThrowIfNull(readAtStart);
             _readAtStart = readAtStart;
             _options = first;
             _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger<XmsgHubService>();

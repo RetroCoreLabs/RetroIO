@@ -411,6 +411,62 @@ public sealed class ModuleRestartTests
         Assert.That(answer.Error!.Message, Does.Contain("RetroSrv").And.Contain("WORK"));
     }
 
+    [TestCase("tnfs", ProtocolConfigurationLoader.TnfsConfigurationFileName)]
+    [TestCase("econet", ProtocolConfigurationLoader.EconetConfigurationFileName)]
+    [TestCase("drivewire", ProtocolConfigurationLoader.DriveWireConfigurationFileName)]
+    [TestCase("xmsghub", ProtocolConfigurationLoader.XmsgHubConfigurationFileName)]
+    [TestCase("dialup", ProtocolConfigurationLoader.DialUpConfigurationFileName)]
+    [TestCase("x25switch", ProtocolConfigurationLoader.X25SwitchConfigurationFileName)]
+    [TestCase("xmsgnode", ProtocolConfigurationLoader.XmsgNodeConfigurationFileName)]
+    public async Task AnUnreadableSettingsFile_FailsThatModule_WithTheReason_AndIsLeftAsItIs(string module, string fileName)
+    {
+        // A file that is there but is not JSON: the module must not run on defaults nobody chose.
+        string path = Path.Combine(_data, fileName);
+        File.WriteAllText(path, "{ this is not json");
+        await using WebApplication app = await StartServerAsync(
+            dialUp: module == "dialup", x25: module == "x25switch", tnfs: module == "tnfs", econet: module == "econet",
+            hub: module == "xmsghub", node: module == "xmsgnode");
+        using ManagementApiClient client = MakeClient(app);
+
+        ApiResponse<List<ProtocolServerStateDto>>? list = await client.GetProtocolServersAsync();
+        Assert.That(list, Is.Not.Null);
+        Assert.That(list!.Success, Is.True, "RetroServer and its management API still run");
+        ProtocolServerStateDto row = Find(list.Data!, module);
+        Assert.That(row.State, Is.EqualTo("Failed"));
+        Assert.That(row.Running, Is.False);
+        Assert.That(row.FailureReason, Does.Contain(fileName));
+        Assert.That(File.ReadAllText(path), Is.EqualTo("{ this is not json"), "the file is never overwritten");
+
+        ApiResponse<ProtocolServerStateDto>? restart = await client.RestartProtocolAsync(module);
+        Assert.That(restart, Is.Not.Null);
+        Assert.That(restart!.Success, Is.False);
+        Assert.That(restart.Error!.Message, Does.Contain(fileName));
+    }
+
+    [Test]
+    public async Task ALoaderNotice_GoesIntoTheModulesLog()
+    {
+        // An old Econet file: no on/off switch, and the retired Dialect key. Both notices belong in Econet's log.
+        File.WriteAllText(
+            Path.Combine(_data, ProtocolConfigurationLoader.EconetConfigurationFileName),
+            "{ \"Dialect\": \"PiBridge\", \"UdpPort\": 0 }");
+        await using WebApplication app = await StartServerAsync(econet: true);
+        RetroIO.Telemetry.RetroTelemetry log =
+            app.Services.GetRequiredService<RetroIO.Protocols.Econet.Server.EconetServerStatistics>().Telemetry;
+        List<RetroIO.Telemetry.TelemetryLogRecord> records = new List<RetroIO.Telemetry.TelemetryLogRecord>();
+        log.CollectLog(0, records);
+        bool dialect = false;
+        bool enabled = false;
+        for (int i = 0; i < records.Count; i++)
+        {
+            dialect |= records[i].Message.Contains("\"Dialect\"", StringComparison.Ordinal);
+            enabled |= records[i].Message.Contains("no on/off switch", StringComparison.Ordinal);
+        }
+
+        Assert.That(dialect, Is.True, "the Dialect notice is in Econet's log");
+        Assert.That(enabled, Is.True, "the on/off switch notice is in Econet's log");
+    }
+
     [Test]
     public async Task AnUnknownProtocol_IsNotRestarted()
     {

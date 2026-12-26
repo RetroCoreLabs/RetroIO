@@ -337,8 +337,8 @@ public class XmsgHubController : ControllerBase
             StatusIntervalSeconds = request.StatusIntervalSeconds,
         };
 
-        PathHelper.EnsureDirectory(_retroFsPath);
-        ProtocolConfigurationLoader.SaveXmsgHubConfiguration(_retroFsPath, config);
+        // The one save every settings page uses (it makes the data folder when it is missing).
+        ProtocolConfigurationLoader.SaveSettingsFile(_retroFsPath, ProtocolConfigurationLoader.XmsgHubConfigurationFileName, config);
         // Enabled is the server's on/off switch: the running server is started or stopped to match, at once.
         string? notStarted = ProtocolServerSwitches.ApplySaved(HttpContext, ProtocolServerSwitches.XmsgHub, config.Enabled);
         if (notStarted != null)
@@ -357,14 +357,9 @@ public class XmsgHubController : ControllerBase
     /// </returns>
     private XmsgHubServerConfiguration ReadSettingsFile()
     {
-        string path = Path.Combine(_retroFsPath, ProtocolConfigurationLoader.XmsgHubConfigurationFileName);
-        if (!System.IO.File.Exists(path))
-        {
-            return XmsgHubServerConfiguration.GetDefault();
-        }
-
-        string json = System.IO.File.ReadAllText(path);
-        return System.Text.Json.JsonSerializer.Deserialize<XmsgHubServerConfiguration>(json) ?? XmsgHubServerConfiguration.GetDefault();
+        // The one read every settings page uses: the file as it is on disk, without the command-line overrides.
+        return ProtocolConfigurationLoader.ReadSettingsFile(
+            _retroFsPath, ProtocolConfigurationLoader.XmsgHubConfigurationFileName, XmsgHubServerConfiguration.GetDefault);
     }
 
     /// <summary>

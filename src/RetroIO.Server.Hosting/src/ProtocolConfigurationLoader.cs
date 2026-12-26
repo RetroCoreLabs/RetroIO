@@ -7,6 +7,7 @@
 
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using RetroIO.Server.Hosting.Configuration;
 
 namespace RetroIO.Server.Hosting;
@@ -63,7 +64,7 @@ public static class ProtocolConfigurationLoader
             return defaults();
         }
 
-        return JsonSerializer.Deserialize<T>(File.ReadAllText(path)) ?? defaults();
+        return ParseFile<T>(path, fileName);
     }
 
     /// <summary>
@@ -102,46 +103,15 @@ public static class ProtocolConfigurationLoader
     /// <param name="configuration">
     /// The application configuration with the optional overrides.
     /// </param>
+    /// <param name="notices">
+    /// Where the notices go (a file written, an old file moved on); the module's log. Null drops them.
+    /// </param>
     /// <returns>
     /// The TNFS settings.
     /// </returns>
-    public static TnfsServerConfiguration LoadTnfsConfiguration(string retroFsPath, IConfiguration configuration)
+    public static TnfsServerConfiguration LoadTnfsConfiguration(string retroFsPath, IConfiguration configuration, SettingsNotices? notices = null)
     {
-        string configPath = Path.Combine(retroFsPath, TnfsConfigurationFileName);
-        bool existed = File.Exists(configPath);
-        TnfsServerConfiguration config;
-
-        if (existed)
-        {
-            try
-            {
-                string json = File.ReadAllText(configPath);
-                TnfsServerConfiguration? loaded = JsonSerializer.Deserialize<TnfsServerConfiguration>(json);
-                config = loaded ?? TnfsServerConfiguration.GetDefault();
-                KeepOldSwitch(json, configPath, config, c => c.Enabled = true, "TNFS");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to load TNFS configuration: {ex.Message}");
-                Console.WriteLine("Using default configuration...");
-                config = TnfsServerConfiguration.GetDefault();
-            }
-        }
-        else
-        {
-            config = TnfsServerConfiguration.GetDefault();
-        }
-
-        // The new file gets the file's own values, before the overrides: an override is for this run only
-        // (see LoadDialUpConfiguration, where this was found 2026-11-23).
-        if (!existed)
-        {
-            SaveConfiguration(configPath, config, "TNFS");
-        }
-
-        ApplyTnfsOverrides(configuration, config);
-
-        return config;
+        return LoadSettings(retroFsPath, TnfsConfigurationFileName, configuration, TnfsServerConfiguration.GetDefault, ApplyTnfsOverrides, "TNFS", notices);
     }
 
     /// <summary>
@@ -156,46 +126,15 @@ public static class ProtocolConfigurationLoader
     /// <param name="configuration">
     /// The application configuration with the optional overrides.
     /// </param>
+    /// <param name="notices">
+    /// Where the notices go (a file written, an old file moved on); the module's log. Null drops them.
+    /// </param>
     /// <returns>
     /// The Econet settings.
     /// </returns>
-    public static EconetServerConfiguration LoadEconetConfiguration(string retroFsPath, IConfiguration configuration)
+    public static EconetServerConfiguration LoadEconetConfiguration(string retroFsPath, IConfiguration configuration, SettingsNotices? notices = null)
     {
-        string configPath = Path.Combine(retroFsPath, EconetConfigurationFileName);
-        bool existed = File.Exists(configPath);
-        EconetServerConfiguration config;
-
-        if (existed)
-        {
-            try
-            {
-                string json = File.ReadAllText(configPath);
-                config = JsonSerializer.Deserialize<EconetServerConfiguration>(json) ?? EconetServerConfiguration.GetDefault();
-                KeepOldSwitch(json, configPath, config, c => c.Enabled = true, "Econet");
-                NoteRetiredEconetDialect(json, configPath);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to load Econet configuration: {ex.Message}");
-                Console.WriteLine("Using default configuration...");
-                config = EconetServerConfiguration.GetDefault();
-            }
-        }
-        else
-        {
-            config = EconetServerConfiguration.GetDefault();
-        }
-
-        // The new file gets the file's own values, before the overrides: an override is for this run only
-        // (see LoadDialUpConfiguration, where this was found 2026-11-23).
-        if (!existed)
-        {
-            SaveConfiguration(configPath, config, "Econet");
-        }
-
-        ApplyEconetOverrides(configuration, config);
-
-        return config;
+        return LoadSettings(retroFsPath, EconetConfigurationFileName, configuration, EconetServerConfiguration.GetDefault, ApplyEconetOverrides, "Econet", notices);
     }
 
     /// <summary>
@@ -215,45 +154,15 @@ public static class ProtocolConfigurationLoader
     /// <param name="configuration">
     /// The application configuration with the optional overrides.
     /// </param>
+    /// <param name="notices">
+    /// Where the notices go (a file written, an old file moved on); the module's log. Null drops them.
+    /// </param>
     /// <returns>
     /// The DriveWire settings.
     /// </returns>
-    public static DriveWireServerConfiguration LoadDriveWireConfiguration(string retroFsPath, IConfiguration configuration)
+    public static DriveWireServerConfiguration LoadDriveWireConfiguration(string retroFsPath, IConfiguration configuration, SettingsNotices? notices = null)
     {
-        string configPath = Path.Combine(retroFsPath, DriveWireConfigurationFileName);
-        bool existed = File.Exists(configPath);
-        DriveWireServerConfiguration config;
-
-        if (existed)
-        {
-            try
-            {
-                string json = File.ReadAllText(configPath);
-                config = JsonSerializer.Deserialize<DriveWireServerConfiguration>(json) ?? DriveWireServerConfiguration.GetDefault();
-                KeepOldSwitch(json, configPath, config, c => c.Enabled = true, "DriveWire");
-            }
-            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
-            {
-                Console.WriteLine($"Failed to load DriveWire configuration: {ex.Message}");
-                Console.WriteLine("Using default configuration...");
-                config = DriveWireServerConfiguration.GetDefault();
-            }
-        }
-        else
-        {
-            config = DriveWireServerConfiguration.GetDefault();
-        }
-
-        // The new file gets the file's own values, before the overrides: an override is for this run only
-        // (see LoadDialUpConfiguration, where this was found 2026-11-23).
-        if (!existed)
-        {
-            SaveConfiguration(configPath, config, "DriveWire");
-        }
-
-        ApplyDriveWireOverrides(configuration, config);
-
-        return config;
+        return LoadSettings(retroFsPath, DriveWireConfigurationFileName, configuration, DriveWireServerConfiguration.GetDefault, ApplyDriveWireOverrides, "DriveWire", notices);
     }
 
     /// <summary>
@@ -273,44 +182,15 @@ public static class ProtocolConfigurationLoader
     /// <param name="configuration">
     /// The application configuration with the optional overrides.
     /// </param>
+    /// <param name="notices">
+    /// Where the notices go (a file written, an old file moved on); the module's log. Null drops them.
+    /// </param>
     /// <returns>
     /// The hub settings.
     /// </returns>
-    public static XmsgHubServerConfiguration LoadXmsgHubConfiguration(string retroFsPath, IConfiguration configuration)
+    public static XmsgHubServerConfiguration LoadXmsgHubConfiguration(string retroFsPath, IConfiguration configuration, SettingsNotices? notices = null)
     {
-        string configPath = Path.Combine(retroFsPath, XmsgHubConfigurationFileName);
-        bool existed = File.Exists(configPath);
-        XmsgHubServerConfiguration config;
-
-        if (existed)
-        {
-            try
-            {
-                string json = File.ReadAllText(configPath);
-                config = JsonSerializer.Deserialize<XmsgHubServerConfiguration>(json) ?? XmsgHubServerConfiguration.GetDefault();
-            }
-            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
-            {
-                Console.WriteLine($"Failed to load XMSG hub configuration: {ex.Message}");
-                Console.WriteLine("Using default configuration...");
-                config = XmsgHubServerConfiguration.GetDefault();
-            }
-        }
-        else
-        {
-            config = XmsgHubServerConfiguration.GetDefault();
-        }
-
-        // The new file gets the file's own values, before the overrides: an override is for this run only
-        // (see LoadDialUpConfiguration, where this was found 2026-11-23).
-        if (!existed)
-        {
-            SaveConfiguration(configPath, config, "XMSG hub");
-        }
-
-        ApplyXmsgHubOverrides(configuration, config);
-
-        return config;
+        return LoadSettings(retroFsPath, XmsgHubConfigurationFileName, configuration, XmsgHubServerConfiguration.GetDefault, ApplyXmsgHubOverrides, "XMSG hub", notices);
     }
 
     /// <summary>
@@ -326,45 +206,15 @@ public static class ProtocolConfigurationLoader
     /// <param name="configuration">
     /// The application configuration with the optional overrides.
     /// </param>
+    /// <param name="notices">
+    /// Where the notices go (a file written, an old file moved on); the module's log. Null drops them.
+    /// </param>
     /// <returns>
     /// The dial-up settings.
     /// </returns>
-    public static DialUpServerConfiguration LoadDialUpConfiguration(string retroFsPath, IConfiguration configuration)
+    public static DialUpServerConfiguration LoadDialUpConfiguration(string retroFsPath, IConfiguration configuration, SettingsNotices? notices = null)
     {
-        string configPath = Path.Combine(retroFsPath, DialUpConfigurationFileName);
-        bool existed = File.Exists(configPath);
-        DialUpServerConfiguration config;
-
-        if (existed)
-        {
-            try
-            {
-                string json = File.ReadAllText(configPath);
-                config = JsonSerializer.Deserialize<DialUpServerConfiguration>(json) ?? DialUpServerConfiguration.GetDefault();
-            }
-            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
-            {
-                Console.WriteLine($"Failed to load dial-up configuration: {ex.Message}");
-                Console.WriteLine("Using default configuration...");
-                config = DialUpServerConfiguration.GetDefault();
-            }
-        }
-        else
-        {
-            config = DialUpServerConfiguration.GetDefault();
-        }
-
-        // The new file gets the file's own values, BEFORE the command-line overrides: an override is
-        // for this run only. Found 2026-11-23: with the overrides applied first, one test run with
-        // --DialUp:Enabled=true wrote Enabled true into a new file, and the ISP then started on every run.
-        if (!existed)
-        {
-            SaveConfiguration(configPath, config, "dial-up");
-        }
-
-        ApplyDialUpOverrides(configuration, config);
-
-        return config;
+        return LoadSettings(retroFsPath, DialUpConfigurationFileName, configuration, DialUpServerConfiguration.GetDefault, ApplyDialUpOverrides, "dial-up", notices);
     }
 
     /// <summary>
@@ -416,44 +266,15 @@ public static class ProtocolConfigurationLoader
     /// <param name="configuration">
     /// The application configuration with the optional overrides.
     /// </param>
+    /// <param name="notices">
+    /// Where the notices go (a file written, an old file moved on); the module's log. Null drops them.
+    /// </param>
     /// <returns>
     /// The X.25 switch settings.
     /// </returns>
-    public static X25SwitchServerConfiguration LoadX25SwitchConfiguration(string retroFsPath, IConfiguration configuration)
+    public static X25SwitchServerConfiguration LoadX25SwitchConfiguration(string retroFsPath, IConfiguration configuration, SettingsNotices? notices = null)
     {
-        string configPath = Path.Combine(retroFsPath, X25SwitchConfigurationFileName);
-        bool existed = File.Exists(configPath);
-        X25SwitchServerConfiguration config;
-
-        if (existed)
-        {
-            try
-            {
-                string json = File.ReadAllText(configPath);
-                config = JsonSerializer.Deserialize<X25SwitchServerConfiguration>(json) ?? X25SwitchServerConfiguration.GetDefault();
-            }
-            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
-            {
-                Console.WriteLine($"Failed to load X.25 switch configuration: {ex.Message}");
-                Console.WriteLine("Using default configuration...");
-                config = X25SwitchServerConfiguration.GetDefault();
-            }
-        }
-        else
-        {
-            config = X25SwitchServerConfiguration.GetDefault();
-        }
-
-        // The new file gets the file's own values, BEFORE the command-line overrides: an override is for this
-        // run only (see LoadDialUpConfiguration, where this was found 2026-11-23).
-        if (!existed)
-        {
-            SaveConfiguration(configPath, config, "X.25 switch");
-        }
-
-        ApplyX25SwitchOverrides(configuration, config);
-
-        return config;
+        return LoadSettings(retroFsPath, X25SwitchConfigurationFileName, configuration, X25SwitchServerConfiguration.GetDefault, ApplyX25SwitchOverrides, "X.25 switch", notices);
     }
 
     /// <summary>
@@ -499,10 +320,7 @@ public static class ProtocolConfigurationLoader
     /// </exception>
     public static void SaveXmsgHubConfiguration(string retroFsPath, XmsgHubServerConfiguration config)
     {
-        ArgumentNullException.ThrowIfNull(config);
-        string configPath = Path.Combine(retroFsPath, XmsgHubConfigurationFileName);
-        string json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(configPath, json);
+        SaveSettingsFile(retroFsPath, XmsgHubConfigurationFileName, config);
     }
 
     /// <summary>
@@ -533,47 +351,15 @@ public static class ProtocolConfigurationLoader
     /// <param name="configuration">
     /// The application configuration with the optional overrides.
     /// </param>
+    /// <param name="notices">
+    /// Where the notices go (a file written, an old file moved on); the module's log. Null drops them.
+    /// </param>
     /// <returns>
     /// The node settings.
     /// </returns>
-    public static XmsgNodeServerConfiguration LoadXmsgNodeConfiguration(string retroFsPath, IConfiguration configuration)
+    public static XmsgNodeServerConfiguration LoadXmsgNodeConfiguration(string retroFsPath, IConfiguration configuration, SettingsNotices? notices = null)
     {
-        string configPath = Path.Combine(retroFsPath, XmsgNodeConfigurationFileName);
-        bool existed = File.Exists(configPath);
-        XmsgNodeServerConfiguration config;
-
-        if (existed)
-        {
-            try
-            {
-                string json = File.ReadAllText(configPath);
-                config = JsonSerializer.Deserialize<XmsgNodeServerConfiguration>(json) ?? XmsgNodeServerConfiguration.GetDefault();
-
-                // A switch the file does not name is off; a file with none gets the defaults.
-                config.ResolveLinks();
-            }
-            catch (Exception ex) when (ex is IOException || ex is JsonException || ex is UnauthorizedAccessException)
-            {
-                Console.WriteLine($"Failed to load XMSG node configuration: {ex.Message}");
-                Console.WriteLine("Using default configuration...");
-                config = XmsgNodeServerConfiguration.GetDefault();
-            }
-        }
-        else
-        {
-            config = XmsgNodeServerConfiguration.GetDefault();
-        }
-
-        // The new file gets the file's own values, before the overrides: an override is for this run only
-        // (see LoadDialUpConfiguration, where this was found 2026-11-23).
-        if (!existed)
-        {
-            SaveConfiguration(configPath, config, "XMSG node");
-        }
-
-        ApplyXmsgNodeOverrides(configuration, config);
-
-        return config;
+        return LoadSettings(retroFsPath, XmsgNodeConfigurationFileName, configuration, XmsgNodeServerConfiguration.GetDefault, ApplyXmsgNodeOverrides, "XMSG node", notices);
     }
 
     private static void ApplyXmsgNodeOverrides(IConfiguration configuration, XmsgNodeServerConfiguration config)
@@ -946,53 +732,180 @@ public static class ProtocolConfigurationLoader
     }
 
     /// <summary>
-    /// Keeps an old install's protocol on when the default changed to off.
+    /// The one way a module's start reads its settings: the file as it is on disk (the same parse the admin pages use,
+    /// <see cref="ReadSettingsFile"/>), an old file moved on to today's shape, then the command-line overrides for this
+    /// run. A missing file is a fresh install: the defaults are written to it first, without the overrides.
     /// </summary>
-    /// <remarks>
-    /// TNFS, Econet and DriveWire were on unless their file said otherwise; since 2026-11-23 every
-    /// protocol is off until switched on. A file written before it had the <c>Enabled</c> key was
-    /// running that protocol, so it keeps running it: the old value, on, is written into the file
-    /// on the first start after the update (Ronny's decision, 2026-11-08). A file that has the key
-    /// is left as it is.
-    /// </remarks>
-    /// <typeparam name="T">The settings type.</typeparam>
-    /// <param name="json">The file's text.</param>
-    /// <param name="configPath">The file.</param>
-    /// <param name="config">The settings read from it.</param>
-    /// <param name="switchOn">Sets the settings' switch on.</param>
-    /// <param name="label">The protocol, for the console line.</param>
-    private static void KeepOldSwitch<T>(string json, string configPath, T config, Action<T> switchOn, string label)
+    /// <typeparam name="T">
+    /// The settings type.
+    /// </typeparam>
+    /// <param name="retroFsPath">
+    /// The data folder.
+    /// </param>
+    /// <param name="fileName">
+    /// One of the file name constants here.
+    /// </param>
+    /// <param name="configuration">
+    /// The application configuration with the optional overrides.
+    /// </param>
+    /// <param name="defaults">
+    /// The settings of a fresh install.
+    /// </param>
+    /// <param name="applyOverrides">
+    /// Lays the command-line overrides over the settings.
+    /// </param>
+    /// <param name="label">
+    /// The module, for the notices.
+    /// </param>
+    /// <param name="notices">
+    /// Where the notices go (the module's log); null drops them.
+    /// </param>
+    /// <returns>
+    /// The settings for this start.
+    /// </returns>
+    /// <exception cref="SettingsFileException">
+    /// Thrown when the file is there but cannot be read: the module does not start, and no defaults are used in its
+    /// place (2026-12-26: a module must never run on settings nobody chose).
+    /// </exception>
+    public static T LoadSettings<T>(
+        string retroFsPath,
+        string fileName,
+        IConfiguration configuration,
+        Func<T> defaults,
+        Action<IConfiguration, T> applyOverrides,
+        string label,
+        SettingsNotices? notices)
+        where T : class
     {
-        using (JsonDocument document = JsonDocument.Parse(json))
+        ArgumentNullException.ThrowIfNull(defaults);
+        ArgumentNullException.ThrowIfNull(applyOverrides);
+        string configPath = Path.Combine(retroFsPath, fileName);
+        T config;
+        if (File.Exists(configPath))
         {
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || document.RootElement.TryGetProperty("Enabled", out _))
+            config = ParseFile<T>(configPath, fileName);
+            MoveOldFileOn(configPath, config, label, notices);
+        }
+        else
+        {
+            // The new file gets the file's own values, BEFORE the command-line overrides: an override is for this
+            // run only. Found 2026-11-23: with the overrides applied first, one test run with --DialUp:Enabled=true
+            // wrote Enabled true into a new file, and the ISP then started on every run.
+            config = defaults();
+            try
             {
-                return;
+                SaveSettingsFile(retroFsPath, fileName, config);
+                notices?.Report(LogLevel.Information, $"{label}: no settings file yet; the default settings were written to {configPath}.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                notices?.Report(LogLevel.Warning, $"{label}: the default settings could not be written to {configPath} ({ex.Message}); they are used for this run.");
             }
         }
 
-        switchOn(config);
+        applyOverrides(configuration, config);
+        return config;
+    }
+
+    // Reads and parses one settings file, then does what every reader of it must do the same way (pages and starts).
+    private static T ParseFile<T>(string path, string fileName)
+        where T : class
+    {
+        string json;
+        T? parsed;
         try
         {
-            File.WriteAllText(configPath, JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
-            Console.WriteLine($"{label}: the settings file had no on/off switch; it was on before, so \"Enabled\": true was written into {configPath}");
+            json = File.ReadAllText(path);
+            parsed = JsonSerializer.Deserialize<T>(json);
         }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException || ex is NotSupportedException)
         {
-            Console.WriteLine($"{label}: could not write \"Enabled\": true into {configPath} ({ex.Message}); it stays on for this run");
+            throw new SettingsFileException($"{fileName} cannot be read: {ex.Message} Fix the file, or delete it to start again from the defaults.", ex);
+        }
+
+        if (parsed == null)
+        {
+            throw new SettingsFileException($"{fileName} holds no settings (it says null). Fix the file, or delete it to start again from the defaults.");
+        }
+
+        AfterRead(json, parsed);
+        return parsed;
+    }
+
+    // What a file means beyond its plain values, for every reader: a TNFS, Econet or DriveWire file from before the
+    // on/off switch was on (see MoveOldFileOn), and a node file names only the links it switches on.
+    private static void AfterRead(string json, object config)
+    {
+        if (config is XmsgNodeServerConfiguration node)
+        {
+            // A switch the file does not name is off; a file with none gets the defaults.
+            node.ResolveLinks();
+        }
+
+        if (!HasProperty(json, "Enabled"))
+        {
+            switch (config)
+            {
+                case TnfsServerConfiguration tnfs:
+                    tnfs.Enabled = true;
+                    break;
+                case EconetServerConfiguration econet:
+                    econet.Enabled = true;
+                    break;
+                case DriveWireServerConfiguration driveWire:
+                    driveWire.Enabled = true;
+                    break;
+            }
         }
     }
 
+    // An old file moved on to today's shape, at a start.
+    //
+    // Keeps an old install's protocol on when the default changed to off. TNFS, Econet and DriveWire were on unless
+    // their file said otherwise; since 2026-11-23 every protocol is off until switched on. A file written before it
+    // had the Enabled key was running that protocol, so it keeps running it: the old value, on, is written into the
+    // file on the first start after the update (Ronny's decision, 2026-11-08). A file that has the key is left as it is.
+    //
+    // And a retired Econet setting (Dialect) is named in Econet's log.
+    private static void MoveOldFileOn<T>(string configPath, T config, string label, SettingsNotices? notices)
+        where T : class
+    {
+        string json = File.ReadAllText(configPath);
+        if ((config is TnfsServerConfiguration || config is EconetServerConfiguration || config is DriveWireServerConfiguration)
+            && !HasProperty(json, "Enabled"))
+        {
+            try
+            {
+                File.WriteAllText(configPath, JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+                notices?.Report(LogLevel.Information, $"{label}: the settings file had no on/off switch; it was on before, so \"Enabled\": true was written into {configPath}.");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                notices?.Report(LogLevel.Warning, $"{label}: could not write \"Enabled\": true into {configPath} ({ex.Message}); it stays on for this run.");
+            }
+        }
+
+        if (config is EconetServerConfiguration && HasProperty(json, "Dialect"))
+        {
+            notices?.Report(LogLevel.Information, $"Econet: the \"Dialect\" setting in {configPath} is no longer used and is ignored; the server always answers as Acorn's Level 3 file server, with RetroSrv extensions on top.");
+        }
+    }
+
+    private static bool HasProperty(string json, string name)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(name, out _);
+    }
+
     /// <summary>
-    /// Writes one console line when an econet-config.json still has the retired <c>Dialect</c> key.
+    /// Says whether an econet-config.json still has the retired <c>Dialect</c> key.
     /// </summary>
     /// <remarks>
     /// Until 2026-12-01 the Econet server could answer a few commands as the Pi Econet Bridge file
     /// server did, chosen with <c>Dialect</c>. Ronny decided that day that the server follows Acorn's
     /// Level 3 file server wherever Level 3 has a rule, so the choice is gone. An old file still
-    /// loads: the key is ignored (the JSON reader skips names it does not know) and this line says so.
-    /// The file is not rewritten.
+    /// loads: the key is ignored (the JSON reader skips names it does not know), and a start says so in
+    /// Econet's log. The file is not rewritten.
     /// </remarks>
     /// <param name="json">
     /// The file's text.
@@ -1001,34 +914,100 @@ public static class ProtocolConfigurationLoader
     /// The file.
     /// </param>
     /// <returns>
-    /// True when the key was there and the line was written.
+    /// True when the key is there.
     /// </returns>
     public static bool NoteRetiredEconetDialect(string json, string configPath)
     {
-        using (JsonDocument document = JsonDocument.Parse(json))
+        return HasProperty(json, "Dialect");
+    }
+}
+
+/// <summary>
+/// A settings file that is there but cannot be read. The module that asked does not start; its reason is this message.
+/// </summary>
+public sealed class SettingsFileException : Exception
+{
+    /// <summary>
+    /// Creates the error.
+    /// </summary>
+    /// <param name="message">
+    /// The reason in plain words.
+    /// </param>
+    public SettingsFileException(string message)
+        : base(message)
+    {
+    }
+
+    /// <summary>
+    /// Creates the error with what caused it.
+    /// </summary>
+    /// <param name="message">
+    /// The reason in plain words.
+    /// </param>
+    /// <param name="inner">
+    /// The read or parse error.
+    /// </param>
+    public SettingsFileException(string message, Exception inner)
+        : base(message, inner)
+    {
+    }
+}
+
+/// <summary>
+/// Where the settings loader's notices for one module go: kept until the module's log is there, then written into it
+/// (<see cref="Attach"/>), never to the console.
+/// </summary>
+public sealed class SettingsNotices
+{
+    private readonly object _gate = new object();
+    private readonly List<KeyValuePair<LogLevel, string>> _waiting = new List<KeyValuePair<LogLevel, string>>();
+    private Action<LogLevel, string>? _sink;
+
+    /// <summary>
+    /// Passes one notice on, or keeps it until <see cref="Attach"/>.
+    /// </summary>
+    /// <param name="level">
+    /// How serious it is.
+    /// </param>
+    /// <param name="message">
+    /// The notice.
+    /// </param>
+    public void Report(LogLevel level, string message)
+    {
+        Action<LogLevel, string>? sink;
+        lock (_gate)
         {
-            if (document.RootElement.ValueKind != JsonValueKind.Object
-                || !document.RootElement.TryGetProperty("Dialect", out _))
+            sink = _sink;
+            if (sink == null)
             {
-                return false;
+                _waiting.Add(new KeyValuePair<LogLevel, string>(level, message));
+                return;
             }
         }
 
-        Console.WriteLine($"Econet: the \"Dialect\" setting in {configPath} is no longer used and is ignored; the server always answers as Acorn's Level 3 file server, with RetroSrv extensions on top");
-        return true;
+        sink(level, message);
     }
 
-    private static void SaveConfiguration<T>(string configPath, T config, string label)
+    /// <summary>
+    /// Sends the kept notices and every later one to the module's log.
+    /// </summary>
+    /// <param name="sink">
+    /// Writes one line to the module's log.
+    /// </param>
+    public void Attach(Action<LogLevel, string> sink)
     {
-        try
+        ArgumentNullException.ThrowIfNull(sink);
+        KeyValuePair<LogLevel, string>[] waiting;
+        lock (_gate)
         {
-            string json = JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(configPath, json);
-            Console.WriteLine($"Created default {label} configuration at: {configPath}");
+            _sink = sink;
+            waiting = _waiting.ToArray();
+            _waiting.Clear();
         }
-        catch (Exception ex)
+
+        for (int i = 0; i < waiting.Length; i++)
         {
-            Console.WriteLine($"Failed to save default {label} configuration: {ex.Message}");
+            sink(waiting[i].Key, waiting[i].Value);
         }
     }
 }

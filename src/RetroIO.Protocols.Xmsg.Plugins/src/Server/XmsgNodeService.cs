@@ -234,7 +234,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Initialises the service with settings that are made again at every start.
         /// </summary>
         /// <param name="makeOptions">
-        /// Makes the node's settings; called once here and again each time the node starts.
+        /// Makes the node's settings; called at each start only (never here), so a settings file that cannot be read fails
+        /// that start with the reason. Until the first start the node holds empty settings, which nothing reads.
         /// </param>
         /// <param name="loggerFactory">
         /// Where log lines go, or null to discard them.
@@ -250,7 +251,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// while it was off apply at the next switch-on only when they are read again then.
         /// </remarks>
         public XmsgNodeService(Func<XmsgNodeServiceOptions> makeOptions, ILoggerFactory? loggerFactory, RetroIO.Security.Firewall.FirewallEngine? firewall = null)
-            : this((makeOptions ?? throw new ArgumentNullException(nameof(makeOptions)))(), makeOptions, loggerFactory, firewall)
+            : this(new XmsgNodeServiceOptions(), makeOptions ?? throw new ArgumentNullException(nameof(makeOptions)), loggerFactory, firewall)
         {
         }
 
