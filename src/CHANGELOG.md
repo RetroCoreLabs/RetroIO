@@ -5,6 +5,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Amiga hard disks of any size**: two new blank disks, with a partition table (`amiga-hd-rdb-custom`) and of one
+  partition (`amiga-hd-custom`), with the size typed in MB, from 2 MB to 2 GB (option `sizeMegabytes`).
 - **Folders can be deleted**: `IFileSystemDriver.DeleteDirectory`, for an empty folder on FAT, Amiga, OS-9
   and native CMD hard disk partitions. On a Norsk Data disk it deletes a user without files.
   `DriverFileSource.DeleteFolderAsync` uses it.

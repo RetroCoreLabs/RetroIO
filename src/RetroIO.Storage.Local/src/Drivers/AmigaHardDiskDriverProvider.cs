@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.Amiga.Partitions;
@@ -34,6 +35,13 @@ namespace RetroIO.Storage.Local.Drivers
         private const uint TableCylinders = 2;
         private const int CylinderBytes = (int)(Heads * Sectors) * SectorSize;
 
+        // The size is typed: 2 GB at most (Ronny's choice), and 2 MB at least, which leaves room for the table and some files.
+        private const string AnySizeWithTable = WithTable + "custom";
+        private const string AnySize = "amiga-hd-custom";
+        private const int DefaultMegabytes = 100;
+
+        private static readonly OptionDescription Megabytes = new OptionDescription { Id = "sizeMegabytes", Label = "Size in MB", Kind = OptionKind.Number, Default = "100", Minimum = 2, Maximum = 2048 };
+
         private static readonly OptionDescription Bootable = AmigaFloppyDriverProvider.BootableOption("true");
 
         private static readonly OptionDescription[] Options = { AmigaFloppyDriverProvider.DiskName, AmigaFloppyDriverProvider.FileSystemOption("1") };
@@ -43,9 +51,29 @@ namespace RetroIO.Storage.Local.Drivers
             DiskLayout(20, 41),
             DiskLayout(100, 204),
             DiskLayout(500, 1018),
+            new BlankImageLayout
+            {
+                Id = AnySizeWithTable,
+                Machine = "Commodore Amiga",
+                Name = "Hard disk of any size, bootable - partition table and one partition, DH0",
+                Extension = ".hdf",
+                SizeBytes = CylindersOf(DefaultMegabytes) * CylinderBytes,
+                Options = new[] { Megabytes, Options[0], Options[1], Bootable },
+                Details = "From 2 MB to 2 GB, in whole cylinders of 504 KB, so it can be a little smaller than asked.\nThe first 2 cylinders hold the partition table. It holds no Workbench files.",
+            },
             PartitionLayout(20),
             PartitionLayout(100),
             PartitionLayout(500),
+            new BlankImageLayout
+            {
+                Id = AnySize,
+                Machine = "Commodore Amiga",
+                Name = "Hard disk of any size, one partition without a table",
+                Extension = ".hdf",
+                SizeBytes = DefaultMegabytes * Megabyte,
+                Options = new[] { Megabytes, Options[0], Options[1] },
+                Details = "From 2 MB to 2 GB. " + PartitionDetails,
+            },
         };
 
         private static BlankImageLayout DiskLayout(int megabytes, int cylinders)
@@ -62,7 +90,12 @@ namespace RetroIO.Storage.Local.Drivers
             };
         }
 
+        // Rounded down, so that 2048 MB does not go past 2 GB.
+        private static long CylindersOf(long megabytes) => megabytes * Megabyte / CylinderBytes;
+
         // Whether the machine starts from such an image, and in what order, is set in the emulator: there is no place for it in the file.
+        private const string PartitionDetails = "1 head, 32 blocks on a track, 2 reserved blocks; an emulator has to be told so.\nThe emulator also decides whether the machine starts from it.";
+
         private static BlankImageLayout PartitionLayout(int megabytes)
         {
             return new BlankImageLayout
@@ -73,7 +106,7 @@ namespace RetroIO.Storage.Local.Drivers
                 Extension = ".hdf",
                 SizeBytes = megabytes * Megabyte,
                 Options = Options,
-                Details = "1 head, 32 blocks on a track, 2 reserved blocks; an emulator has to be told so.\nThe emulator also decides whether the machine starts from it.",
+                Details = PartitionDetails,
             };
         }
 
@@ -125,7 +158,13 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public byte[] CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options)
         {
-            using MemoryStream image = new MemoryStream((int)SizeOf(layoutId));
+            long size = SizeOf(layoutId, options);
+            if (size > Array.MaxLength)
+            {
+                throw new ArgumentException("a disk of this size does not fit in one array; write it to a stream", nameof(options));
+            }
+
+            using MemoryStream image = new MemoryStream((int)size);
             CreateBlank(layoutId, options, image);
             return image.ToArray();
         }
@@ -134,7 +173,7 @@ namespace RetroIO.Storage.Local.Drivers
         public void CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options, Stream output)
         {
             ArgumentNullException.ThrowIfNull(output);
-            long size = SizeOf(layoutId);
+            long size = SizeOf(layoutId, options);
             byte variant = (byte)(Options[1].ValueIn(options)[0] - '0');
             string name = Options[0].ValueIn(options);
             if (layoutId.StartsWith(WithTable, StringComparison.Ordinal))
@@ -168,14 +207,20 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public IFileSystemDriver Mount(Stream stream, bool readOnly, string layoutId)
         {
-            SizeOf(layoutId);
+            SizeOf(layoutId, null);
             AmigaHardDiskDriver driver = new AmigaHardDiskDriver();
             driver.Mount(stream, readOnly);
             return driver;
         }
 
-        private static long SizeOf(string layoutId)
+        private static long SizeOf(string layoutId, IReadOnlyDictionary<string, string>? options)
         {
+            if (layoutId == AnySizeWithTable || layoutId == AnySize)
+            {
+                long megabytes = long.Parse(Megabytes.ValueIn(options), CultureInfo.InvariantCulture);
+                return layoutId == AnySize ? megabytes * Megabyte : CylindersOf(megabytes) * CylinderBytes;
+            }
+
             for (int i = 0; i < Layouts.Length; i++)
             {
                 if (Layouts[i].Id == layoutId)

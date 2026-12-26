@@ -365,6 +365,86 @@ namespace RetroIO.Storage.Local.Tests
             }
         }
 
+        [TestCase("amiga-hd-custom", "2", 2L * 1024 * 1024)]
+        [TestCase("amiga-hd-custom", "37", 37L * 1024 * 1024)]
+        [TestCase("amiga-hd-rdb-custom", "2", 4L * 16 * 63 * 512)]
+        [TestCase("amiga-hd-rdb-custom", "37", 75L * 16 * 63 * 512)]
+        public void BlankDisk_OfATypedSize_TakesAFile(string layout, string megabytes, long size)
+        {
+            byte[] disk = new AmigaHardDiskDriverProvider().CreateBlank(layout, new Dictionary<string, string> { { "sizeMegabytes", megabytes } });
+            Assert.That(disk, Has.Length.EqualTo(size));
+            using AmigaHardDiskDriver driver = Mount(ToStream(disk));
+            string file = layout.Contains("rdb", StringComparison.Ordinal) ? "/DH0/ours" : "/ours";
+            driver.WriteFile(file, Content(1, 300000));
+            Assert.That(driver.ReadFile(file), Is.EqualTo(Content(1, 300000)));
+        }
+
+        [Test]
+        public void BlankDisk_OfASizeThatIsNotPossible_IsRefused()
+        {
+            AmigaHardDiskDriverProvider provider = new AmigaHardDiskDriverProvider();
+            string[] wrong = { "1", "2049", "-5", "ten", string.Empty };
+            for (int i = 0; i < wrong.Length; i++)
+            {
+                Dictionary<string, string> options = new Dictionary<string, string> { { "sizeMegabytes", wrong[i] } };
+                Assert.Throws<ArgumentException>(() => provider.CreateBlank("amiga-hd-custom", options, Stream.Null), wrong[i]);
+                Assert.Throws<ArgumentException>(() => provider.CreateBlank("amiga-hd-rdb-custom", options, Stream.Null), wrong[i]);
+            }
+
+            // 2 GB is a possible size, but one byte array cannot hold it.
+            Assert.Throws<ArgumentException>(() => provider.CreateBlank("amiga-hd-custom", new Dictionary<string, string> { { "sizeMegabytes", "2048" } }));
+        }
+
+        // The largest disk, with a file of ours and one of xdftool, looked over by xdfscan.
+        [TestCase("amiga-hd-custom", "")]
+        [TestCase("amiga-hd-rdb-custom", "/DH0")]
+        public void BlankDiskOf2Gigabytes_IsUsedByXdftool(string layout, string root)
+        {
+            string tool = Environment.GetEnvironmentVariable("XDFTOOL") ?? string.Empty;
+            if (tool.Length == 0)
+            {
+                Assert.Ignore("XDFTOOL is not set");
+            }
+
+            string folder = Path.Combine(Path.GetTempPath(), "retroio-hdf-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string image = Path.Combine(folder, "disk.hdf");
+                byte[] data = Content(3, 200000);
+                File.WriteAllBytes(Path.Combine(folder, "data"), data);
+                using (FileStream file = new FileStream(image, FileMode.CreateNew))
+                {
+                    new AmigaHardDiskDriverProvider().CreateBlank(layout, new Dictionary<string, string> { { "sizeMegabytes", "2048" } }, file);
+                    Assert.That(file.Length, Is.GreaterThan(2047L * 1024 * 1024).And.LessThanOrEqualTo(2048L * 1024 * 1024));
+                }
+
+                using (AmigaHardDiskDriver driver = Mount(new FileStream(image, FileMode.Open, FileAccess.ReadWrite)))
+                {
+                    driver.WriteFile(root + "/ours", data);
+                }
+
+                string[] part = root.Length == 0 ? Array.Empty<string>() : new[] { "open", "part=DH0", "+" };
+                Run(tool, folder, Join("disk.hdf", part, "write", "data", "theirs"));
+                Run(tool, folder, Join("disk.hdf", part, "read", "ours", "back"));
+                Assert.That(File.ReadAllBytes(Path.Combine(folder, "back")), Is.EqualTo(data));
+                using (AmigaHardDiskDriver driver = Mount(new FileStream(image, FileMode.Open, FileAccess.Read)))
+                {
+                    Assert.That(driver.ReadFile(root + "/theirs"), Is.EqualTo(data));
+                }
+
+                if (root.Length == 0)
+                {
+                    string scan = Run(Path.Combine(Path.GetDirectoryName(tool)!, "xdfscan"), folder, "-v", "disk.hdf");
+                    Assert.That(scan.ToUpperInvariant(), Does.Not.Contain("ERROR").And.Not.Contain("WARN").And.Not.Contain("NOK"));
+                }
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         // ===================================================================
         // HELPERS
         // ===================================================================
@@ -381,6 +461,15 @@ namespace RetroIO.Storage.Local.Tests
             Format(disk, 2 * CylinderBlocks * 512, 512, 40 * CylinderBlocks, 3);
             Format(disk, 42 * CylinderBlocks * 512, 512, 100 * CylinderBlocks, 1);
             return disk;
+        }
+
+        private static string[] Join(string image, string[] middle, params string[] command)
+        {
+            string[] all = new string[1 + middle.Length + command.Length];
+            all[0] = image;
+            middle.CopyTo(all, 1);
+            command.CopyTo(all, 1 + middle.Length);
+            return all;
         }
 
         private static byte[] RigidDisk(uint cylinders, uint heads, uint sectors, uint firstCylinder, uint firstPartition)
