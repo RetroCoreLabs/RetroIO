@@ -5,6 +5,13 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Amiga hard disks (.hdf)**: new driver `AmigaHardDiskDriver` with `AmigaHardDiskDriverProvider`. On a
+  disk with a partition table (Rigid Disk Block) every partition is a folder; in an image of one
+  partition the files are on the first level. The table is read (`AmigaPartitionTable`), not changed. New
+  images of one partition: 20, 100 and 500 MB. The disk is read from the file as needed
+  (`StreamBlockDevice`), not held in memory. The code that shows partitions as folders is shared with
+  `CmdHdDriver` (`PartitionedDiskDriver`). Checked both ways with rdbtool and xdftool. Tests:
+  `AmigaHardDiskTests`.
 - **Amiga floppies (.adf)**: new driver `AmigaFloppyDriver` with `AmigaFloppyDriverProvider`, on the
   AmigaDOS file system `AmigaDosFileSystem`: OFS and FFS, with international names, directory cache or
   long names (DOS\0 to DOS\7), double and high density. Files and folders are read, written, renamed,

@@ -75,6 +75,7 @@ namespace RetroIO.Storage.Local.FileSystems
         private const int DataHeader = 24;      // in front of the data in every OFS data block
 
         private readonly uint _reserved;
+        private readonly string _path;
         private IBlockDevice? _device;
         private int _blockSize;
         private uint _blocks;
@@ -85,7 +86,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Makes the file system of a floppy.
         /// </summary>
         public AmigaDosFileSystem()
-            : this(FloppyReservedBlocks)
+            : this(FloppyReservedBlocks, string.Empty)
         {
         }
 
@@ -95,10 +96,15 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <param name="reservedBlocks">
         /// The number of blocks kept for the boot block. The place of the root block follows from it.
         /// </param>
-        public AmigaDosFileSystem(int reservedBlocks)
+        /// <param name="path">
+        /// What goes before the paths of the files, such as "/DH0" for a partition; empty for none.
+        /// </param>
+        public AmigaDosFileSystem(int reservedBlocks, string path)
         {
+            ArgumentNullException.ThrowIfNull(path);
             ArgumentOutOfRangeException.ThrowIfLessThan(reservedBlocks, 1);
             _reserved = (uint)reservedBlocks;
+            _path = path;
         }
 
         private bool IsFast => (_variant & 1) != 0;
@@ -199,7 +205,7 @@ namespace RetroIO.Storage.Local.FileSystems
             _blockSize = device.BlockSize;
             _blocks = device.TotalBlocks;
             _root = RootBlockOf(_blocks, _reserved);
-            _free = null;
+            ForgetBitmap();
             _changed.Clear();
         }
 
@@ -381,7 +387,7 @@ namespace RetroIO.Storage.Local.FileSystems
             FileMetadata metadata = new FileMetadata
             {
                 Name = name,
-                Path = folder == "/" ? "/" + name : folder + "/" + name,
+                Path = _path + (folder == "/" ? "/" + name : folder + "/" + name),
                 IsDirectory = IsDirectory(kind) || (kind == DirectoryLinkKind && !LinksToItsOwnParent(entry)),
                 ModifiedTime = GetDate(entry, DateAt(entry)),
                 UrnIdentifier = UrnIdentifier.Encode(name),

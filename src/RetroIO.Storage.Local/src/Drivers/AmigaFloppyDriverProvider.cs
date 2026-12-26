@@ -23,7 +23,7 @@ namespace RetroIO.Storage.Local.Drivers
 
         private static readonly string[] KnownExtensions = { ".adf" };
 
-        private static readonly OptionDescription DiskName = new OptionDescription
+        internal static readonly OptionDescription DiskName = new OptionDescription
         {
             Id = "diskName",
             Label = "Disk name",
@@ -36,13 +36,13 @@ namespace RetroIO.Storage.Local.Drivers
         };
 
         // The choices are the fourth byte of the boot block. Types 6 and 7 need the file system of AmigaOS 4 and are
-        // not offered for a floppy.
-        private static readonly OptionDescription Format = new OptionDescription
+        // not offered.
+        internal static OptionDescription FileSystemOption(string normal) => new OptionDescription
         {
             Id = "fileSystem",
             Label = "File system",
             Kind = OptionKind.Choice,
-            Default = "0",
+            Default = normal,
             Choices = new[] { "0", "1", "2", "3", "4", "5" },
             ChoiceLabels = new[]
             {
@@ -54,6 +54,8 @@ namespace RetroIO.Storage.Local.Drivers
                 "FFS, directory cache (Kickstart 3.0 and later)",
             },
         };
+
+        private static readonly OptionDescription Format = FileSystemOption("0"); // the first one, which every Kickstart has
 
         private static readonly OptionDescription[] Options = { DiskName, Format };
 

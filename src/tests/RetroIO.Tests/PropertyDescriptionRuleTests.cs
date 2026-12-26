@@ -37,6 +37,7 @@ namespace RetroIO.Tests
                 new V7DriverProvider(),
                 new CommodoreDiskDriverProvider(),
                 new AmigaFloppyDriverProvider(),
+                new AmigaHardDiskDriverProvider(),
                 new CmdHdDriverProvider(),
                 new CpmDriverProvider(),
                 new CrtDriverProvider(),

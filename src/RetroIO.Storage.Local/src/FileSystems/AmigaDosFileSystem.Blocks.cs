@@ -29,6 +29,7 @@ namespace RetroIO.Storage.Local.FileSystems
         // One bit for each block after the reserved ones, 1 is free, in the order of the bitmap blocks. Null until
         // it is needed.
         private uint[]? _free;
+        private List<uint> _bitmapBlocks = new List<uint>(); // in order; kept together with the map
         private uint _allocateFrom;
 
         private sealed class ChangedBlock
@@ -125,7 +126,7 @@ namespace RetroIO.Storage.Local.FileSystems
             }
             catch
             {
-                _free = null; // read again: it can hold blocks of the change that was dropped
+                ForgetBitmap(); // it can hold blocks of the change that was dropped
                 throw;
             }
             finally
@@ -171,6 +172,31 @@ namespace RetroIO.Storage.Local.FileSystems
             return count;
         }
 
+        /// <summary>
+        /// Gives the free space and the size of the file system in bytes, headers of files counted as space.
+        /// </summary>
+        /// <param name="freeBytes">
+        /// Receives the bytes in free blocks.
+        /// </param>
+        /// <param name="totalBytes">
+        /// Receives the bytes in all blocks but the boot blocks.
+        /// </param>
+        /// <returns>
+        /// Always <see langword="true"/>.
+        /// </returns>
+        public bool TryGetSpace(out long freeBytes, out long totalBytes)
+        {
+            freeBytes = (long)GetBlocksFree() * _blockSize;
+            totalBytes = ((long)_blocks - _reserved) * _blockSize;
+            return true;
+        }
+
+        private void ForgetBitmap()
+        {
+            _free = null;
+            _bitmapBlocks = new List<uint>();
+        }
+
         private int MapLongs => _blockSize / 4 - 1; // in one bitmap block; the first long is its checksum
 
         private void LoadBitmap()
@@ -180,6 +206,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 return;
             }
 
+            _bitmapBlocks = BitmapBlocks(null);
             _free = ReadBitmap(out bool rebuilt);
             if (!rebuilt)
             {
@@ -188,10 +215,9 @@ namespace RetroIO.Storage.Local.FileSystems
 
             // The disk was not closed properly the last time it was written: AmigaDOS also makes the bitmap again
             // before it writes on such a disk.
-            List<uint> pages = BitmapBlocks(null);
-            for (int page = 0; page < pages.Count; page++)
+            for (int page = 0; page < _bitmapBlocks.Count; page++)
             {
-                byte[] data = EditNew(pages[page], 0);
+                byte[] data = EditNew(_bitmapBlocks[page], 0);
                 for (int i = 0; i < MapLongs && page * MapLongs + i < _free.Length; i++)
                 {
                     Set(data, 4 + 4 * i, _free[page * MapLongs + i]);
@@ -341,7 +367,7 @@ namespace RetroIO.Storage.Local.FileSystems
             uint mask = 1u << (int)(bit % 32);
             _free![bit / 32] = free ? _free[bit / 32] | mask : _free[bit / 32] & ~mask;
             int page = (int)(bit / 32) / MapLongs;
-            Set(Edit(BitmapBlocks(null)[page], 0), 4 + 4 * ((int)(bit / 32) % MapLongs), _free[bit / 32]);
+            Set(Edit(_bitmapBlocks[page], 0), 4 + 4 * ((int)(bit / 32) % MapLongs), _free[bit / 32]);
         }
 
         private void Free(uint block)

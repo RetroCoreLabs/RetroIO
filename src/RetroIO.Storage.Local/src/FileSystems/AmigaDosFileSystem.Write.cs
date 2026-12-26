@@ -36,7 +36,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <param name="date">
         /// The date the disk is given.
         /// </param>
-        /// <exception cref="NotSupportedException">The disk needs more bitmap blocks than the root block can list.</exception>
+        /// <exception cref="ArgumentException">The name cannot be used, or the disk is too small.</exception>
         public void Format(IBlockDevice device, byte variant, string name, DateTime date)
         {
             ArgumentNullException.ThrowIfNull(device);
@@ -47,9 +47,12 @@ namespace RetroIO.Storage.Local.FileSystems
             CheckName(name, 30);
             long count = _blocks - _reserved;
             int pages = (int)((count + MapLongs * 32L - 1) / (MapLongs * 32L));
-            if (pages > BitmapPages)
+            int perList = _blockSize / 4 - 1;
+            int lists = (Math.Max(pages - BitmapPages, 0) + perList - 1) / perList; // blocks that list the bitmap blocks past the first 25
+            uint lastOwn = _root + (uint)(pages + lists);
+            if (_blocks <= _reserved || lastOwn + 2 > _blocks)
             {
-                throw new NotSupportedException("A disk of this size needs a longer list of bitmap blocks, which is not made here");
+                throw new ArgumentException("A disk of " + _blocks + " blocks is too small for this file system");
             }
 
             try
@@ -79,7 +82,8 @@ namespace RetroIO.Storage.Local.FileSystems
                 for (int page = 0; page < pages; page++)
                 {
                     uint block = _root + 1 + (uint)page;
-                    Set(root, BitmapPagesAt + 4 * page, block);
+                    _bitmapBlocks.Add(block);
+                    AddToBitmapList(root, page, block, _root + 1 + (uint)pages);
                     byte[] data = EditNew(block, 0);
                     for (int i = 0; i < MapLongs && page * MapLongs + i < _free.Length; i++)
                     {
@@ -90,7 +94,7 @@ namespace RetroIO.Storage.Local.FileSystems
                     }
                 }
 
-                for (uint block = _root; block <= _root + pages; block++)
+                for (uint block = _root; block <= lastOwn; block++)
                 {
                     SetFree(block, false);
                 }
@@ -102,6 +106,35 @@ namespace RetroIO.Storage.Local.FileSystems
             finally
             {
                 _changed.Clear();
+            }
+        }
+
+        // Lists a bitmap block on a new disk: the first 25 in the root block, the others in blocks from firstList on.
+        private void AddToBitmapList(byte[] root, int page, uint block, uint firstList)
+        {
+            if (page < BitmapPages)
+            {
+                Set(root, BitmapPagesAt + 4 * page, block);
+                return;
+            }
+
+            int perList = _blockSize / 4 - 1;
+            int place = (page - BitmapPages) % perList;
+            uint list = firstList + (uint)((page - BitmapPages) / perList);
+            if (place > 0)
+            {
+                Set(Edit(list, NoChecksum), 4 * place, block);
+                return;
+            }
+
+            Set(EditNew(list, NoChecksum), 0, block);
+            if (page == BitmapPages)
+            {
+                Set(root, BitmapExtensionAt, list);
+            }
+            else
+            {
+                Set(Edit(list - 1, NoChecksum), -4, list);
             }
         }
 

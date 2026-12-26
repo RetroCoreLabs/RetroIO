@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.BlockDevices;
@@ -86,36 +85,9 @@ namespace RetroIO.Storage.Local.Drivers
         /// </summary>
         public const string GroupKey = "amiga.group";
 
-        // The flags in the order of bits 0 to 7 of the protection long. The first four are stored the other way
-        // round: the bit is set when the action is not allowed (ADF FAQ 4.3).
-        private static readonly string[] FlagKeys = { DeleteKey, ExecuteKey, WriteKey, ReadKey, ArchiveKey, PureKey, ScriptKey, HoldKey };
-        private const int InvertedFlags = 4;
-
-        private static readonly OptionDescription[] PropertyDescriptionList =
-        {
-            new OptionDescription { Id = CommentKey, Label = "Comment", Description = "The note the FileNote command puts on a file.", Kind = OptionKind.Text, MaxLength = AmigaDosFileSystem.LongestComment },
-            new OptionDescription { Id = DateKey, Label = "Changed", Description = "When the file was last changed, by the clock of the Amiga.", Kind = OptionKind.Date },
-            Flag(ReadKey, "Can be read", "The r bit.", "true"),
-            Flag(WriteKey, "Can be written", "The w bit.", "true"),
-            Flag(ExecuteKey, "Can be run", "The e bit.", "true"),
-            Flag(DeleteKey, "Can be deleted", "The d bit.", "true"),
-            Flag(ArchiveKey, "Backed up", "The a bit: set by a backup program, and cleared when the file is changed.", "false"),
-            Flag(PureKey, "Pure", "The p bit: the program can be kept in memory and used by several tasks at once.", "false"),
-            Flag(ScriptKey, "Script", "The s bit: the file is a list of commands that can be run by its name.", "false"),
-            Flag(HoldKey, "Hold", "The h bit: a pure program stays in memory after it was run.", "false"),
-            new OptionDescription { Id = OtherProtectionKey, Label = "Other protection bits", Description = "Bits 8 to 31 of the protection as one number: what the group and other users may do. 0 on a normal Amiga.", Kind = OptionKind.Number, Minimum = 0, Maximum = 0xFFFFFF, Default = "0" },
-            new OptionDescription { Id = UserKey, Label = "User number", Description = "The owner of the file on a multi-user system. 0 on a normal Amiga.", Kind = OptionKind.Number, Minimum = 0, Maximum = 0xFFFF, Default = "0" },
-            new OptionDescription { Id = GroupKey, Label = "Group number", Description = "The group of the file on a multi-user system. 0 on a normal Amiga.", Kind = OptionKind.Number, Minimum = 0, Maximum = 0xFFFF, Default = "0" },
-        };
-
         private Stream? _image;
         private GenericBlockDevice? _device;
         private AmigaDosFileSystem? _files;
-
-        private static OptionDescription Flag(string id, string label, string description, string normal)
-        {
-            return new OptionDescription { Id = id, Label = label, Description = description, Kind = OptionKind.Flag, Default = normal };
-        }
 
         /// <inheritdoc/>
         public string FileSystemType => "Amiga";
@@ -235,127 +207,26 @@ namespace RetroIO.Storage.Local.Drivers
         public void DeleteDirectory(string path) => Files().DeleteDirectory(path);
 
         /// <inheritdoc/>
-        public bool TryGetSpace(out long freeBytes, out long totalBytes)
-        {
-            freeBytes = (long)Files().GetBlocksFree() * _device!.BlockSize;
-            totalBytes = ((long)_device.TotalBlocks - AmigaDosFileSystem.FloppyReservedBlocks) * _device.BlockSize;
-            return true;
-        }
+        public bool TryGetSpace(out long freeBytes, out long totalBytes) => Files().TryGetSpace(out freeBytes, out totalBytes);
 
         // ===================================================================
         // EXTENDED ATTRIBUTES
         // ===================================================================
 
         /// <inheritdoc/>
-        public FileSystemCapabilities GetCapabilities()
-        {
-            string[] keys = new string[PropertyDescriptionList.Length];
-            for (int i = 0; i < keys.Length; i++)
-            {
-                keys[i] = PropertyDescriptionList[i].Id;
-            }
-
-            return new FileSystemCapabilities
-            {
-                SupportsExtendedAttributes = true,
-                SupportedPropertyKeys = keys,
-                WritablePropertyKeys = (string[])keys.Clone(),
-                PropertyDescriptions = PropertyDescriptionList,
-            };
-        }
+        public FileSystemCapabilities GetCapabilities() => AmigaFileProperties.Capabilities();
 
         /// <inheritdoc/>
-        public IDictionary<string, object>? GetFileProperties(string path)
-        {
-            FileMetadata? metadata = Files().GetMetadata(path);
-            if (metadata == null)
-            {
-                return null;
-            }
-
-            uint protection = metadata.GetProperty<uint>("Protection");
-            uint owner = metadata.GetProperty<uint>("Owner");
-            Dictionary<string, object> properties = new Dictionary<string, object>
-            {
-                { CommentKey, metadata.GetProperty<string>("Comment") ?? string.Empty },
-                { DateKey, metadata.ModifiedTime.HasValue ? metadata.ModifiedTime.Value : string.Empty },
-                { OtherProtectionKey, (long)(protection >> 8) },
-                { UserKey, (long)(owner >> 16) },
-                { GroupKey, (long)(owner & 0xFFFF) },
-            };
-            for (int i = 0; i < FlagKeys.Length; i++)
-            {
-                properties[FlagKeys[i]] = ((protection & (1u << i)) != 0) != (i < InvertedFlags);
-            }
-
-            return properties;
-        }
+        public IDictionary<string, object>? GetFileProperties(string path) => AmigaFileProperties.Read(GetMetadata(path));
 
         /// <inheritdoc/>
-        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
-        {
-            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
-            Apply(path, new Dictionary<string, object>(changes, StringComparer.Ordinal));
-        }
+        public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes) => AmigaFileProperties.Change(Files(), path, changes);
 
         /// <inheritdoc/>
         public void WriteFileWithProperties(string path, byte[] data, IDictionary<string, object> propertyBag)
         {
             Files().WriteFile(path, data);
-            Apply(path, propertyBag);
-        }
-
-        // Stores the properties that are given; the others stay.
-        private void Apply(string path, IDictionary<string, object> given)
-        {
-            FileMetadata metadata = Files().GetMetadata(path) ?? throw new FileNotFoundException("There is no such file: " + path);
-            uint protection = metadata.GetProperty<uint>("Protection");
-            uint owner = metadata.GetProperty<uint>("Owner");
-            for (int i = 0; i < FlagKeys.Length; i++)
-            {
-                if (ExtendedAttributeValues.TryGetBool(given, FlagKeys[i], out bool on))
-                {
-                    protection = on != (i < InvertedFlags) ? protection | (1u << i) : protection & ~(1u << i);
-                }
-            }
-
-            protection = (protection & 0xFF) | (Number(given, OtherProtectionKey, protection >> 8, 0xFFFFFF) << 8);
-            owner = (Number(given, UserKey, owner >> 16, 0xFFFF) << 16) | Number(given, GroupKey, owner & 0xFFFF, 0xFFFF);
-            string? comment = ExtendedAttributeValues.TryGetString(given, CommentKey, out string text) ? text : null;
-            Files().SetAttributes(path, protection, owner, comment, DateIn(given, metadata.ModifiedTime));
-        }
-
-        private static uint Number(IDictionary<string, object> given, string key, uint current, uint most)
-        {
-            if (!ExtendedAttributeValues.TryGetLong(given, key, out long value))
-            {
-                return current;
-            }
-
-            return value >= 0 && value <= most ? (uint)value : throw new ArgumentException($"{key} must be from 0 to {most}, not {value}", nameof(given));
-        }
-
-        // The date to store, or null to leave it. A date shown on a screen has whole seconds, while the disk counts
-        // fiftieths: the same second as the disk already has is not a change.
-        private static DateTime? DateIn(IDictionary<string, object> given, DateTime? current)
-        {
-            if (!given.TryGetValue(DateKey, out object? value) || value is null or "")
-            {
-                return null;
-            }
-
-            DateTime date;
-            if (value is DateTime exact)
-            {
-                date = exact;
-            }
-            else if (!DateTime.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out date))
-            {
-                throw new ArgumentException($"{DateKey} is not a date: {value}", nameof(given));
-            }
-
-            bool sameSecond = current.HasValue && date.Ticks == current.Value.Ticks - current.Value.Ticks % TimeSpan.TicksPerSecond;
-            return sameSecond ? null : date;
+            AmigaFileProperties.Apply(Files(), path, propertyBag);
         }
 
         /// <inheritdoc/>

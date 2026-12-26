@@ -27,6 +27,7 @@ namespace RetroIO.Storage.Local.Tests
             factory.Register(new CommodoreDiskDriverProvider());
             factory.Register(new CmdHdDriverProvider());
             factory.Register(new AmigaFloppyDriverProvider());
+            factory.Register(new AmigaHardDiskDriverProvider());
             factory.Register(new T64DriverProvider());
             factory.Register(new P00DriverProvider());
             factory.Register(new PrgDriverProvider());
@@ -49,7 +50,7 @@ namespace RetroIO.Storage.Local.Tests
             // .img and .dsk are claimed by several formats and must still appear only once.
             string[] expected =
             {
-                ".adf", ".bsd", ".crt", ".d64", ".d71", ".d81", ".dhd", ".dmk", ".dsk", ".ffs", ".flp", ".hdd",
+                ".adf", ".bsd", ".crt", ".d64", ".d71", ".d81", ".dhd", ".dmk", ".dsk", ".ffs", ".flp", ".hdd", ".hdf",
                 ".ima", ".img", ".jvc", ".p00", ".prg", ".t64", ".tap", ".ufs", ".vdk", ".vfd", ".vhd"
             };
             Assert.That(extensions, Is.EqualTo(expected));

@@ -53,6 +53,7 @@ Two design decisions shape the whole package, and both were corrections:
 | Commodore disk | `CommodoreDiskDriver` | `CbmDosFileSystem` (2.x, 3.0, 10.0) | read/write — D64, D71, D81 |
 | CMD hard disk | `CmdHdDriver` | `CbmDosFileSystem` in each partition (native, 1541, 1571, 1581) | read/write — DHD; the partition table is not changed |
 | Amiga floppy | `AmigaFloppyDriver` | `AmigaDosFileSystem` (OFS, FFS and their variants) | read/write — ADF, 880 KB and 1.76 MB |
+| Amiga hard disk | `AmigaHardDiskDriver` | `AmigaDosFileSystem` in each partition | read/write — HDF, with or without a Rigid Disk Block; the partition table is not changed |
 | Commodore tape archive | `T64Driver` | container, no track/sector | read |
 | Commodore tape signal | `TapDriver` | one blob, presented as `TAPE.RAW` | read |
 | Commodore cartridge | `CrtDriver` | each CHIP packet as an entry | read |
