@@ -26,12 +26,12 @@ namespace RetroIO.Server.X25;
 /// program in RetroX25, and reads the same configuration file format. The settings and the configuration file are read again on every
 /// start, so a changed file, file name or listen address is used the next time the switch is switched on.
 /// </remarks>
-public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25SwitchControl
+public sealed class X25SwitchHostedService : RetroModule, IX25SwitchControl
 {
     /// <summary>
     /// The name the switch reports its metrics and log under (api/v1/telemetry, and RetroAdmin's overview card).
     /// </summary>
-    public const string TelemetryName = "RetroIO.X25Switch";
+    public new const string TelemetryName = "RetroIO.X25Switch";
 
     private readonly SettingsLoader _loadSettings;
     private readonly string _retroFsPath;
@@ -40,7 +40,9 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
     private X25SwitchRunner? _runner;
     private X25SwitchServerConfiguration? _runningSettings;
     private DateTime? _runningFileWriteTimeUtc;
-    private readonly RetroTelemetry _telemetry;
+
+    // The log forwarder of the run going on now; made by each start, let go by the stop or a failed start.
+    private MonitorLoggerProvider? _forwarder;
 
     /// <summary>
     /// Reads the switch settings (x25switch-config.json with this run's command-line overrides).
@@ -81,6 +83,8 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
     /// Receives the switch's log lines.
     /// </param>
     public X25SwitchHostedService(SettingsLoader loadSettings, string retroFsPath, ILogger<X25SwitchHostedService> logger)
+        // One telemetry for the service's whole life, so the log lines and figures survive a restart of the switch.
+        : base("X.25 switch", new RetroTelemetry(TelemetryName))
     {
         ArgumentNullException.ThrowIfNull(loadSettings);
         ArgumentNullException.ThrowIfNull(retroFsPath);
@@ -89,11 +93,9 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
         _retroFsPath = retroFsPath;
         _logger = logger;
 
-        // One for the service's whole life, so the log lines and figures survive a restart of the switch.
-        _telemetry = new RetroTelemetry(TelemetryName);
-        _telemetry.AddGauge("retroio.x25switch.calls.active", "{call}", "Calls and permanent circuits up now.",
+        Telemetry.AddGauge("retroio.x25switch.calls.active", "{call}", "Calls and permanent circuits up now.",
             () => Runner?.Node.ActiveStitchCount ?? 0);
-        _telemetry.AddGauge("retroio.x25switch.ports.connected", "{port}", "Ports whose far end is connected now.",
+        Telemetry.AddGauge("retroio.x25switch.ports.connected", "{port}", "Ports whose far end is connected now.",
             CountConnectedPorts);
     }
 
@@ -110,11 +112,6 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
             }
         }
     }
-
-    /// <summary>
-    /// Gets the switch's metrics and log lines, for the telemetry API and RetroAdmin.
-    /// </summary>
-    public ITelemetrySource Telemetry => _telemetry;
 
     /// <summary>
     /// Gets the settings the running switch was started with, or null when it is not running.
@@ -143,7 +140,7 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
     /// Thrown when no configuration file is set, when it cannot be read, or when the switch cannot start. The message
     /// says which.
     /// </exception>
-    public Task StartAsync(CancellationToken cancellationToken)
+    protected override Task StartModuleAsync(CancellationToken cancellationToken)
     {
         X25SwitchServerConfiguration settings = _loadSettings();
         string path = ResolveConfigFilePath(settings);
@@ -168,6 +165,7 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
 
         // The switch's log lines go to RetroServer's log and, when the monitoring stream runs, to its viewers too,
         // as the x25switch program sends them.
+        // One forwarder per run; it used to be made at every start and never let go.
         MonitorLoggerProvider forwarder = new MonitorLoggerProvider();
         ILogger switchLogger = new BothLogger(_logger, forwarder.CreateLogger("x25switch"), this);
         X25SwitchRunner runner;
@@ -177,11 +175,18 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
         }
         catch (InvalidOperationException ex)
         {
+            forwarder.Dispose();
             throw new InvalidOperationException($"X.25 switch: {ex.Message}", ex);
+        }
+        catch
+        {
+            forwarder.Dispose();
+            throw;
         }
 
         lock (_lock)
         {
+            _forwarder = forwarder;
             _runner = runner;
             _runningSettings = settings;
             _runningFileWriteTimeUtc = fileTime;
@@ -191,27 +196,24 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
     }
 
     /// <inheritdoc />
-    public Task StopAsync(CancellationToken cancellationToken)
+    protected override Task StopModuleAsync(CancellationToken cancellationToken)
     {
         // The admin tool can switch the switch on again in the same process; that makes a new runner.
         X25SwitchRunner? runner;
+        MonitorLoggerProvider? forwarder;
         lock (_lock)
         {
             runner = _runner;
+            forwarder = _forwarder;
             _runner = null;
+            _forwarder = null;
             _runningSettings = null;
             _runningFileWriteTimeUtc = null;
         }
 
         runner?.Stop();
+        forwarder?.Dispose();
         return Task.CompletedTask;
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        StopAsync(CancellationToken.None).GetAwaiter().GetResult();
-        _telemetry.Dispose();
     }
 
     /// <inheritdoc />
@@ -231,7 +233,7 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
     {
         X25SwitchLiveDto dto = new X25SwitchLiveDto();
         List<TelemetryLogRecord> records = new List<TelemetryLogRecord>();
-        _telemetry.CollectLog(logAfter, records);
+        Telemetry.CollectLog(logAfter, records);
         for (int i = 0; i < records.Count; i++)
         {
             TelemetryLogRecord r = records[i];
@@ -313,7 +315,7 @@ public sealed class X25SwitchHostedService : IHostedService, IDisposable, IX25Sw
     /// </param>
     internal void KeepLogLine(LogLevel level, string message)
     {
-        _telemetry.Log(level, message);
+        Telemetry.Log(level, message);
     }
 
     private long CountConnectedPorts()

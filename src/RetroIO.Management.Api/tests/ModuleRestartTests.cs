@@ -156,6 +156,26 @@ public sealed class ModuleRestartTests
     }
 
     [Test]
+    public async Task X25Switch_SavedConfigurationChange_IsUsedAfterRestart_WithoutRestartingRetroServer()
+    {
+        int first = FreeTcpPort();
+        WriteX25Config("a.conf", first);
+        await using WebApplication app = await StartServerAsync(x25: true);
+        using ManagementApiClient client = MakeClient(app);
+        Assert.That(await WaitUntilAsync(first, true), Is.True, "the switch's console listens on the first port");
+
+        int second = FreeTcpPort();
+        WriteX25Config("b.conf", second);
+        ApiResponse<ProtocolServerStateDto>? answer = await client.RestartProtocolAsync("x25switch");
+
+        Assert.That(answer, Is.Not.Null);
+        Assert.That(answer!.Success, Is.True, answer.Error?.Message);
+        Assert.That(answer.Data!.State, Is.EqualTo("Running"));
+        Assert.That(await CanConnectAsync(second), Is.True, "the restarted switch uses the saved configuration file");
+        Assert.That(await CanConnectAsync(first), Is.False, "and the old one's console is closed");
+    }
+
+    [Test]
     public async Task AnUnknownProtocol_IsNotRestarted()
     {
         WriteDriveWireConfig(enabled: false, FreeTcpPort());
@@ -187,7 +207,24 @@ public sealed class ModuleRestartTests
         ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.DialUpConfigurationFileName, config);
     }
 
-    private static async Task<WebApplication> StartServerAsync(bool dialUp = false)
+    private void WriteX25Config(string fileName, int consolePort)
+    {
+        File.WriteAllLines(Path.Combine(_data, fileName), new[]
+        {
+            "[switch]",
+            "dnic = 2340",
+            "name = Restart Test",
+            "mgmt_port = " + consolePort,
+            "monitor_port = 0",
+        });
+        X25SwitchServerConfiguration config = X25SwitchServerConfiguration.GetDefault();
+        config.Enabled = true;
+        config.ConfigFile = fileName;
+        config.BindAddress = "127.0.0.1";
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.X25SwitchConfigurationFileName, config);
+    }
+
+    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -195,10 +232,11 @@ public sealed class ModuleRestartTests
         {
             EnableTnfs = false,
             EnableEconet = false,
-            EnableDriveWire = !dialUp,
+            EnableDriveWire = !dialUp && !x25,
             EnableXmsgHub = false,
             EnableDialUp = dialUp,
             EnableXmsgNode = false,
+            EnableX25Switch = x25,
             EnableManagementApi = true,
             EnableSwagger = false,
             PrintBanners = false,
