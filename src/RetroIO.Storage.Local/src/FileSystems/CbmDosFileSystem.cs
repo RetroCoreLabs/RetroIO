@@ -189,8 +189,12 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         /// <summary>
-        /// Reads a whole file by following its chain of data sectors.
+        /// Reads a whole file by following its chain of data sectors. A GEOS file is given as a .CVT file.
         /// </summary>
+        /// <remarks>
+        /// The chain of a GEOS file is only a part of it, so all its parts are put in the one-file form of
+        /// the GEOS program CONVERT. <see cref="WriteFile"/> makes the same GEOS file from it again.
+        /// </remarks>
         /// <param name="path">
         /// File name, with or without a leading <c>/</c>.
         /// </param>
@@ -222,6 +226,11 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             RefusePartition(entry);
+            if (IsGeos(entry))
+            {
+                return ReadGeosFile(entry).ToBytes();
+            }
+
             return ReadFileData(entry.StartTrack, entry.StartSector);
         }
 
@@ -232,7 +241,8 @@ namespace RetroIO.Storage.Local.FileSystems
         // ==============================================================
 
         /// <summary>
-        /// Writes a file as a PRG file, replacing a file with the same name, and flushes the device.
+        /// Writes a file as a PRG file, or as a GEOS file when the bytes are a .CVT file, replacing a file
+        /// with the same name, and flushes the device.
         /// </summary>
         /// <remarks>
         /// The name is trimmed and upper-cased. Every file takes at least one block of 254 data bytes.
@@ -259,6 +269,12 @@ namespace RetroIO.Storage.Local.FileSystems
         /// </exception>
         public void WriteFile(string path, byte[] data)
         {
+            StoreFile(path, data, unpackGeos: true);
+        }
+
+        // With unpackGeos false, a .CVT file is stored as the plain bytes it is.
+        internal void StoreFile(string path, byte[] data, bool unpackGeos)
+        {
             EnsureInitialized();
             if (data == null)
             {
@@ -279,8 +295,15 @@ namespace RetroIO.Storage.Local.FileSystems
                 RefusePartition(old);
             }
 
-            // Every file uses at least one block; otherwise ceil(len / 254).
-            int blockCount = data.Length <= 0 ? 1 : (data.Length + 253) / 254;
+            GeosConvertFile? geos = null;
+            byte[] geosName = Array.Empty<byte>();
+            if (unpackGeos && GeosConvertFile.TryParse(data, out geos))
+            {
+                geosName = GeosNameField(geos, path);
+            }
+
+            BlockChain plain = geos == null ? BlockChain.FromBytes(data) : default;
+            int blockCount = geos?.TotalBlocks ?? plain.Blocks;
 
             // Until the new file is sure to fit, only the BAM is changed. When something fails, putting
             // the BAM back as it was leaves the disk with the old file and the same free blocks.
@@ -291,7 +314,7 @@ namespace RetroIO.Storage.Local.FileSystems
             {
                 if (old != null)
                 {
-                    FreeChain(old.StartTrack, old.StartSector); // its blocks count as room for the new file
+                    FreeFile(old); // its blocks count as room for the new file
                 }
 
                 for (int i = 0; i < blockCount; i++)
@@ -319,35 +342,18 @@ namespace RetroIO.Storage.Local.FileSystems
                 ScratchEntry(name); // leaves a free slot, so the new entry always has a place
             }
 
-            // Write each data sector, linking to the next; the last sector terminates the chain.
-            byte[] buf = new byte[_disk!.BlockSize];
-            for (int i = 0; i < blockCount; i++)
+            byte[] entry;
+            if (geos != null)
             {
-                Array.Clear(buf, 0, buf.Length);
-                int dataOffset = i * 254;
-                int chunk = data.Length - dataOffset;
-                if (chunk < 0) chunk = 0;
-                if (chunk > 254) chunk = 254;
-
-                if (i < blockCount - 1)
-                {
-                    buf[0] = chainTracks[i + 1];
-                    buf[1] = chainSectors[i + 1];
-                }
-                else
-                {
-                    buf[0] = 0;                    // end-of-chain
-                    buf[1] = (byte)(chunk + 1);    // index of last used data byte
-                }
-                for (int b = 0; b < chunk; b++)
-                {
-                    buf[2 + b] = data[dataOffset + b];
-                }
-                _disk!.WriteBlock(BlockAddress.FromTrackSector(chainTracks[i], chainSectors[i]), buf);
+                entry = WriteGeosBlocks(geos, geosName, chainTracks, chainSectors);
+            }
+            else
+            {
+                WriteChain(plain, chainTracks, chainSectors, 0);
+                entry = ProgramEntry(name, chainTracks[0], chainSectors[0], blockCount);
             }
 
-            // PRG directory entry (file type 2).
-            WriteDirectoryEntry(name, 2, chainTracks[0], chainSectors[0], blockCount);
+            WriteDirectoryEntry(entry);
             _disk!.Flush();
         }
 
@@ -386,9 +392,33 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             RefusePartition(entry);
-            FreeChain(entry.StartTrack, entry.StartSector);
+            byte[][] bamBefore = ReadBam();
+            try
+            {
+                FreeFile(entry);
+            }
+            catch
+            {
+                WriteBam(bamBefore); // a damaged link: the file stays, with all its blocks
+                _disk!.Flush();
+                throw;
+            }
+
             ScratchEntry(name);
             _disk!.Flush();
+        }
+
+        // Marks every block of a file free. The directory entry is not touched.
+        private void FreeFile(CbmDirectoryEntry entry)
+        {
+            if (IsGeos(entry))
+            {
+                FreeGeosFile(entry);
+            }
+            else
+            {
+                FreeChain(entry.StartTrack, entry.StartSector);
+            }
         }
 
         // Marks the directory entry of a file as scratched (type 0). The file's blocks are not touched.
@@ -1131,7 +1161,7 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         // Writes a directory entry into the first free slot. The caller has made sure there is one.
-        private void WriteDirectoryEntry(string name, byte fileType, byte startTrack, byte startSector, int blocks)
+        private void WriteDirectoryEntry(byte[] entry)
         {
             byte[] sec = new byte[_disk!.BlockSize];
             if (!FindFreeDirSlot(sec, out byte track, out byte sector, out int slot))
@@ -1139,7 +1169,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new IOException("Directory full");
             }
 
-            FillDirEntry(sec, slot * 32, name, fileType, startTrack, startSector, blocks);
+            entry.CopyTo(sec, slot * 32 + 2); // bytes 0-1 of the first slot are the link of the sector
             _disk!.WriteBlock(BlockAddress.FromTrackSector(track, sector), sec);
         }
 
@@ -1202,22 +1232,21 @@ namespace RetroIO.Storage.Local.FileSystems
             return false;
         }
 
-        // Fills a 32-byte directory slot (does NOT touch bytes 0-1, which hold the dir chain pointer).
-        private static void FillDirEntry(byte[] sec, int off, string name, byte fileType, byte startTrack, byte startSector, int blocks)
+        // The 30 bytes of the directory entry of a PRG file, from the type byte.
+        private static byte[] ProgramEntry(string name, byte startTrack, byte startSector, int blocks)
         {
-            sec[off + 2] = (byte)(0x80 | (fileType & 0x0F)); // closed + type (e.g. PRG -> 0x82)
-            sec[off + 3] = startTrack;
-            sec[off + 4] = startSector;
+            byte[] entry = new byte[GeosConvertFile.EntryLength]; // REL and GEOS fields stay 0
+            entry[0] = 0x82; // closed + PRG
+            entry[1] = startTrack;
+            entry[2] = startSector;
             for (int i = 0; i < 16; i++)
             {
-                sec[off + 5 + i] = i < name.Length ? AsciiToPetscii(name[i]) : (byte)0xA0;
+                entry[GeosConvertFile.EntryNameOffset + i] = i < name.Length ? AsciiToPetscii(name[i]) : (byte)0xA0;
             }
-            for (int i = 21; i <= 29; i++)
-            {
-                sec[off + i] = 0; // REL info + GEOS + unused
-            }
-            sec[off + 30] = (byte)(blocks & 0xFF);
-            sec[off + 31] = (byte)((blocks >> 8) & 0xFF);
+
+            entry[GeosConvertFile.EntryBlocksOffset] = (byte)blocks;
+            entry[GeosConvertFile.EntryBlocksOffset + 1] = (byte)(blocks >> 8);
+            return entry;
         }
 
         // Locates a live directory entry by name, returning its sector and slot.
@@ -1243,7 +1272,7 @@ namespace RetroIO.Storage.Local.FileSystems
                     {
                         continue;
                     }
-                    string entryName = PetsciiToAscii(sec, off + 5, 16);
+                    string entryName = EntryName(sec.AsSpan(off + 2, GeosConvertFile.EntryLength));
                     if (string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
                     {
                         dirTrack = track;
@@ -1342,6 +1371,7 @@ namespace RetroIO.Storage.Local.FileSystems
             metadata.SetProperty("StartSector", entry.StartSector);
             metadata.SetProperty("Blocks", entry.Blocks);
             metadata.SetProperty("Locked", entry.Locked);
+            SetGeosProperties(metadata, entry.Raw);
 
             return metadata;
         }
@@ -1599,7 +1629,7 @@ namespace RetroIO.Storage.Local.FileSystems
             byte typeFlags = sectorData[offset];
             byte startTrack = sectorData[offset + 1];
             byte startSector = sectorData[offset + 2];
-            string fileName = PetsciiToAscii(sectorData, offset + 3, 16);
+            string fileName = EntryName(sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
             ushort blocks = (ushort)(sectorData[offset + 28] | (sectorData[offset + 29] << 8));
 
             byte fileType = (byte)(typeFlags & 0x07);
@@ -1620,6 +1650,7 @@ namespace RetroIO.Storage.Local.FileSystems
             metadata.SetProperty("StartSector", startSector);
             metadata.SetProperty("Blocks", blocks);
             metadata.SetProperty("DirectoryIndex", directoryIndex);
+            SetGeosProperties(metadata, sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
 
             return new DirectoryEntry { Name = fileName, Metadata = metadata };
         }
@@ -1648,11 +1679,12 @@ namespace RetroIO.Storage.Local.FileSystems
                         continue;
                     }
 
-                    string entryName = PetsciiToAscii(sectorData, offset + 3, 16);
+                    string entryName = EntryName(sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
                     if (string.Equals(entryName, fileName, StringComparison.OrdinalIgnoreCase))
                     {
                         return new CbmDirectoryEntry
                         {
+                            Raw = sectorData.AsSpan(offset, GeosConvertFile.EntryLength).ToArray(),
                             StartTrack = sectorData[offset + 1],
                             StartSector = sectorData[offset + 2],
                             FileName = entryName,
@@ -1835,6 +1867,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// </summary>
         private sealed class CbmDirectoryEntry
         {
+            public byte[] Raw { get; set; } = Array.Empty<byte>(); // the 30 bytes from the type byte
             public byte StartTrack { get; set; }
             public byte StartSector { get; set; }
             public string FileName { get; set; } = string.Empty;

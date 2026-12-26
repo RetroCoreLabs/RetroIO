@@ -308,7 +308,17 @@ namespace RetroIO.Storage.Local.Drivers
         public const string LockedKey = "cbm.locked";
 
         /// <summary>
-        /// Gets the property keys: the file type and the locked flag, both written back.
+        /// The property key that says whether a file is a GEOS file.
+        /// </summary>
+        /// <remarks>
+        /// A GEOS file is read as a .CVT file, and a .CVT file is written as the GEOS file it holds. This
+        /// key tells such a file from a .CVT file kept as a plain program: with <c>false</c>,
+        /// <see cref="WriteFileWithProperties"/> stores the bytes as they are. It cannot be changed in place.
+        /// </remarks>
+        public const string GeosKey = "cbm.geos";
+
+        /// <summary>
+        /// Gets the property keys: the file type and the locked flag, both written back, and the GEOS flag.
         /// </summary>
         /// <returns>
         /// The capabilities.
@@ -318,7 +328,7 @@ namespace RetroIO.Storage.Local.Drivers
             return new FileSystemCapabilities
             {
                 SupportsExtendedAttributes = true,
-                SupportedPropertyKeys = new[] { FileTypeKey, LockedKey },
+                SupportedPropertyKeys = new[] { FileTypeKey, LockedKey, GeosKey },
                 WritablePropertyKeys = new[] { FileTypeKey, LockedKey },
                 PropertyDescriptions = PropertyDescriptionList,
             };
@@ -381,6 +391,15 @@ namespace RetroIO.Storage.Local.Drivers
                 Kind = OptionKind.Flag,
                 Default = "false",
             },
+            new OptionDescription
+            {
+                Id = GeosKey,
+                Label = "GEOS file",
+                Description = "The file belongs to GEOS and has an info block with its icon. It is copied out as one .CVT file, and a .CVT file copied in becomes a GEOS file again.",
+                Kind = OptionKind.Flag,
+                Default = "false",
+                CanChange = false,
+            },
         };
 
         /// <summary>
@@ -404,6 +423,7 @@ namespace RetroIO.Storage.Local.Drivers
             {
                 { FileTypeKey, metadata.FileType ?? string.Empty },
                 { LockedKey, (metadata.Attributes ?? string.Empty).Contains('L') },
+                { GeosKey, metadata.GetProperty<bool>("Geos") },
             };
         }
 
@@ -417,25 +437,32 @@ namespace RetroIO.Storage.Local.Drivers
         /// The file contents.
         /// </param>
         /// <param name="propertyBag">
-        /// The properties; a missing type means PRG, a missing flag means not locked.
+        /// The properties. A missing type means PRG and a missing flag not locked; for a GEOS file both
+        /// come from the .CVT file. <see cref="GeosKey"/> <c>false</c> keeps a .CVT file as plain bytes.
         /// </param>
         /// <exception cref="ArgumentException">
         /// Thrown when the type is REL or CBM, which a plain write cannot make, or is unknown.
         /// </exception>
         public void WriteFileWithProperties(string path, byte[] data, IDictionary<string, object> propertyBag)
         {
-            string type = ExtendedAttributeValues.TryGetString(propertyBag, FileTypeKey, out string t) ? t : "PRG";
-            ExtendedAttributeValues.TryGetBool(propertyBag, LockedKey, out bool locked);
-            if (type != "DEL" && type != "SEQ" && type != "PRG" && type != "USR")
+            bool hasType = ExtendedAttributeValues.TryGetString(propertyBag, FileTypeKey, out string type);
+            bool hasLocked = ExtendedAttributeValues.TryGetBool(propertyBag, LockedKey, out bool locked);
+            if (hasType && type != "DEL" && type != "SEQ" && type != "PRG" && type != "USR")
             {
                 throw new ArgumentException("A written file can be DEL, SEQ, PRG or USR, not " + type, nameof(propertyBag));
             }
 
-            WriteFile(path, data);
-            if (type != "PRG" || locked)
+            EnsureMounted();
+            bool plain = ExtendedAttributeValues.TryGetBool(propertyBag, GeosKey, out bool geos) && !geos;
+            _filesystem!.StoreFile(path, data, unpackGeos: !plain);
+            if (!hasType && !hasLocked)
             {
-                _filesystem!.SetFileType(path, type, locked);
+                return;
             }
+
+            // What was not asked for stays as the write made it.
+            FileMetadata written = _filesystem.GetMetadata(path) ?? throw new FileNotFoundException("File not found: " + path);
+            _filesystem.SetFileType(path, hasType ? type : written.FileType ?? "PRG", hasLocked ? locked : written.Attributes == "L");
         }
 
         /// <summary>

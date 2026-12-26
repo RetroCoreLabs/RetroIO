@@ -5,6 +5,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- Commodore disks (.d64, .d71, .d81): **a GEOS file is read as one .CVT file**, and a .CVT file
+  written to a disk becomes the GEOS file it holds (info block, VLIR records, date and type). Until
+  now a copy gave only the first chain of blocks, and a delete left the other blocks marked used.
+  New property `cbm.geos`; with `false` a write keeps a .CVT file as plain bytes. GEOS names show
+  their small letters, which were shown as `?`. Tests: `CbmGeosTests`.
 - The COSMOS Ethernet hub (`RetroIO.Protocols.Xmsg.Hub`) has **a TLS port with a login before
   joining it**, off by default (`TlsEnabled`, `TlsPort` 5012, `TlsBindAddress` 127.0.0.1,
   `TlsCertificatePath` and `TlsCertificatePassword`, a .pfx file). The plain port (5010) is not

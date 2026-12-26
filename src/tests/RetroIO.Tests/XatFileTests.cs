@@ -173,11 +173,11 @@ namespace RetroIO.Tests
         public void CommodoreDiskDriver_DeclaresItsFileTypeAndLockedFlag()
         {
             // The directory entry's type byte holds the file type (bits 0 to 3) and the locked flag
-            // (bit 6); both are carried to and from a .xat file.
+            // (bit 6); both are carried to and from a .xat file. The GEOS flag is a fact of the file.
             var driver = new CommodoreDiskDriver();
 
             FileSystemCapabilities capabilities = ((IExtendedAttributeSupport)driver).GetCapabilities();
-            Assert.That(capabilities.SupportedPropertyKeys, Is.EqualTo(new[] { CommodoreDiskDriver.FileTypeKey, CommodoreDiskDriver.LockedKey }));
+            Assert.That(capabilities.SupportedPropertyKeys, Is.EqualTo(new[] { CommodoreDiskDriver.FileTypeKey, CommodoreDiskDriver.LockedKey, CommodoreDiskDriver.GeosKey }));
             Assert.That(capabilities.WritablePropertyKeys, Is.EqualTo(new[] { CommodoreDiskDriver.FileTypeKey, CommodoreDiskDriver.LockedKey }));
         }
 
