@@ -124,6 +124,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
                 return false;
             }
 
+            public void NotifyExchangeStarted(ushort remoteNode)
+            {
+            }
+
             public void NotifyExchangeEnded(ushort remoteNode, bool completed)
             {
                 Ended = remoteNode + ":" + completed;

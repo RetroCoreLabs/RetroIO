@@ -431,6 +431,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         /// </remarks>
         public void AnnounceRestartAndResetOurs(ushort remoteNode)
         {
+            // Marked BEFORE the request goes out, so a program's datagram sent from now on waits for
+            // the answer (XmsgServerHost.ExpectReachabilityAnswer). The count is zeroed here as the
+            // request is sent, so the answer must not zero it again.
+            _serverHost.ExpectReachabilityAnswer(remoteNode, true);
             AnnounceRestart(remoteNode);
 
             // KEEPING the link matters: we can only learn a link from an inbound datagram, so
@@ -453,10 +457,11 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         /// is behind and D100 drops our frames in silence - a node started right after another got
         /// the INNAK and its connect letters went unanswered. Used for HDLC lines; on Ethernet a
         /// NEW connection was measured to count from 0 (2026-11-21), so that path is unchanged.
-        /// <para><b>Still open</b></para>
-        /// A datagram of ours sent between the announcement and the answer takes a count that a
-        /// 13h then moves back to 0. The COSMOS link holds its jobs until the answer is in; this
-        /// node does not hold its programs' sends (BUGS.md).
+        /// <para><b>Sends wait for the answer</b></para>
+        /// A program's datagram sent between the announcement and the answer is held until the
+        /// exchange ends (XmsgServerHost.ExpectReachabilityAnswer), as the COSMOS link holds its
+        /// jobs until the answer is in. A frame another server of this node sends meanwhile (a file
+        /// server's answer) is not held: it still takes a count that a 13h moves back to 0 (BUGS.md).
         /// </remarks>
         public void AnnounceRestartResetOnAnswer(ushort remoteNode)
         {

@@ -45,6 +45,11 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         // answer sets our count: a 13h puts it to 0, an INNAK keeps it (ExpectReachabilityAnswer).
         private readonly HashSet<ushort> _awaitingReachabilityAnswer = new HashSet<ushort>();
 
+        // The machines among those whose count we zeroed when the request was SENT (a new Ethernet
+        // connection, AnnounceRestartAndResetOurs). Their 13h ends the exchange but must not zero the
+        // count a second time: frames other servers sent since then already used the low numbers.
+        private readonly HashSet<ushort> _zeroedWhenRequestSent = new HashSet<ushort>();
+
         /// <summary>
         /// Consecutive XENSE step-downs applied to ORIGINATED frames, per remote node. Cleared the
         /// moment the peer acknowledges anything, because an ACK proves the two sides are back in
@@ -518,6 +523,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         public void ResetSequence(ushort remoteNode)
         {
             ResetSequenceOnly(remoteNode);
+
+            // A completed exchange zeroes both directions (lane 2, xmsg-reachability-2026-12-07), so
+            // a request of OUR OWN that crossed the peer's is answered by this exchange too. Its 13h,
+            // when it comes, is a 13h nobody waits for: zeroing again then would put a datagram we
+            // have sent since at 0000 a second time. NOT MEASURED for two requests crossing; this
+            // follows from the zeroing rule.
+            _awaitingReachabilityAnswer.Remove(remoteNode);
+            _zeroedWhenRequestSent.Remove(remoteNode);
             NotifyExchangeEnded(remoteNode, true);
         }
 
@@ -540,10 +553,50 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         /// dropped our frames in silence: a node started right after another got the INNAK and its
         /// connect letters went unanswered. A request a server queues (<see cref="DrainPending"/>)
         /// is marked the same way.
+        /// <para><b>Sends wait for the answer</b></para>
+        /// Every server that wants it (<see cref="IXmsgExchangeAware"/>) is told the request is out,
+        /// so a program's datagram to that machine is held until the exchange ends. MEASURED on lane
+        /// 2 (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md, section 3): the datagram
+        /// after its own 19h went out after the 13h. Without the hold, a letter sent at once was given
+        /// up when the exchange completed and came back to the program as XERNA, although the peer
+        /// had served it (BUGS.md, the xmsg-sync pull test, CI build 51877091544).
         /// </remarks>
         public void ExpectReachabilityAnswer(ushort remoteNode)
         {
+            ExpectReachabilityAnswer(remoteNode, false);
+        }
+
+        /// <summary>
+        /// Marks that our reachability request (19h, Flags 1 <c>FFFF</c>) has gone to a machine,
+        /// saying whether our count toward it was already zeroed when the request was sent.
+        /// </summary>
+        /// <param name="remoteNode">
+        /// The machine the request went to.
+        /// </param>
+        /// <param name="countZeroedWhenSent">
+        /// <c>true</c> when the count was zeroed as the request went out (a new Ethernet connection,
+        /// measured 2026-11-21 to count from 0); the 13h then ends the exchange without zeroing again.
+        /// <c>false</c> to let the answer set the count, as <see cref="ExpectReachabilityAnswer(ushort)"/>.
+        /// </param>
+        public void ExpectReachabilityAnswer(ushort remoteNode, bool countZeroedWhenSent)
+        {
             _awaitingReachabilityAnswer.Add(remoteNode);
+            if (countZeroedWhenSent)
+            {
+                _zeroedWhenRequestSent.Add(remoteNode);
+            }
+            else
+            {
+                _zeroedWhenRequestSent.Remove(remoteNode);
+            }
+
+            for (int i = 0; i < _servers.Count; i++)
+            {
+                if (_servers[i] is IXmsgExchangeAware aware)
+                {
+                    aware.NotifyExchangeStarted(remoteNode);
+                }
+            }
         }
 
         /// <summary>
@@ -564,7 +617,13 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
                 return false;
             }
 
-            ResetSequenceKeepingLink(remoteNode);
+            // Zeroed already when the request went out: zeroing again would reuse the numbers that
+            // went out since (see ExpectReachabilityAnswer(ushort, bool)).
+            if (!_zeroedWhenRequestSent.Remove(remoteNode))
+            {
+                ResetSequenceKeepingLink(remoteNode);
+            }
+
             NotifyExchangeEnded(remoteNode, true);
             return true;
         }
@@ -586,6 +645,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
                 return false;
             }
 
+            _zeroedWhenRequestSent.Remove(remoteNode);
             Log?.Invoke($"[seq] node {remoteNode}: our reachability request REFUSED (INNAK); our count stays 0x{_store.LoadNextFlags1(remoteNode):X4}");
             NotifyExchangeEnded(remoteNode, false);
             return true;

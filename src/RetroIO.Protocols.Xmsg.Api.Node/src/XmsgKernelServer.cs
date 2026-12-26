@@ -793,6 +793,23 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
 
         /// <inheritdoc/>
         /// <remarks>
+        /// The node's own request (the start-up announcement) is already on the wire, so no second
+        /// one is sent: sends to that node are held as after a give-up, and released when the
+        /// exchange ends (<see cref="NotifyExchangeEnded"/>). Without this a letter sent at once was
+        /// given up by the completed exchange and came back to the program as XERNA although the
+        /// peer had served it (BUGS.md, the xmsg-sync pull test, CI build 51877091544).
+        /// </remarks>
+        public void NotifyExchangeStarted(ushort remoteNode)
+        {
+            lock (_unacked)
+            {
+                _needsExchange.Remove(remoteNode);
+                _exchangeSent.Add(remoteNode);
+            }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
         /// <para><b>A completed exchange</b></para>
         /// Every secure message to that node still waiting for its ACK is given up at once and
         /// returned as XMTRE with XERNA; it is not resent. MEASURED on lane 2 (the resend measurement,

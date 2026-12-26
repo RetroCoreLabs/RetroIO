@@ -155,7 +155,14 @@ namespace RetroIO.Protocols.X25.Tests
             client.SetOnConnected((c, vc) => pad.NotifyCallAccepted(vc.Lcn));
             client.SetOnData((c, vc, data, length, qBit, mBit, dBit) => pad.DeliverData(vc.Lcn, data, qBit));
             client.SetOnClear((c, vc, cause, diagnostic) => pad.DeliverClear(vc.Lcn, cause, diagnostic));
-            client.SetOnReset((c, vc, cause, diagnostic) => pad.DeliverReset(vc.Lcn, cause, diagnostic));
+            // The client reports a reset when it is complete: the far end's at once, the PAD's own when the
+            // far end's Reset Confirmation is in (X25Layer.OnResetConfirmation).
+            int resetsDone = 0;
+            client.SetOnReset((c, vc, cause, diagnostic) =>
+            {
+                pad.DeliverReset(vc.Lcn, cause, diagnostic);
+                Interlocked.Increment(ref resetsDone);
+            });
 
             ManualResetEventSlim connected = new ManualResetEventSlim(false);
             StringBuilder received = new StringBuilder();
@@ -186,6 +193,12 @@ namespace RetroIO.Protocols.X25.Tests
             TypeLine(pad, "RESET");
             Assert.That(SpinWait.SpinUntil(() => peer.ResetsSeen == 2, 3000), Is.True, "the PAD's RESET at the far end");
             Assert.That(seen("ERR"), Is.False, received.ToString());
+
+            // The far end has the PAD's Reset Request, but the PAD's circuit stays in "reset request" (X.25 d2)
+            // until the confirmation is back, and data offered meanwhile is not sent: X.29 annex A.4.1.1, "there
+            // may be a loss of data characters in any case of reset". Typing HELLO before that is the race this
+            // test lost in CI (build 51878457273): the PAD's own "RESET DTE 0" came after the resume line.
+            Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref resetsDone) == 2, 3000), Is.True, "the PAD's own reset completed");
 
             TypeLine(pad, "DATA");
             TypeLine(pad, "HELLO");

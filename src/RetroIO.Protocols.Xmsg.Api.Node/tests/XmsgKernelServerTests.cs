@@ -570,6 +570,76 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         }
 
         /// <summary>
+        /// A message sent while the node's OWN start-up reachability request (19h FFFF) waits for its
+        /// answer is held, and goes out once the exchange has completed - here by the peer's own 19h
+        /// crossing ours. It is not given up and comes back to nobody, and the late 13h to our request
+        /// changes nothing. The rule is the one lane 2 showed after a give-up: a datagram that follows
+        /// our 19h goes out only after the answer (nd-lang
+        /// docs/measurements/xmsg-repeat-resend-2026-12-07.md, section 3).
+        /// </summary>
+        /// <remarks>
+        /// The CI failure of <c>XmsgSyncTests.Pull_BringsTheFileHere</c> (build 51877091544): the
+        /// connect letter went out at once, the peer's 19h was answered while it waited for its ACK,
+        /// and the letter came back to the program as XMTRE with XERNA although the peer had served
+        /// it.
+        /// </remarks>
+        [Fact]
+        public void MessageSentWhileOurStartUpRequestIsOut_IsHeldAndNotReturned()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+            XmsgServerHost host = new XmsgServerHost(102);
+            host.Register(bridge);
+
+            // Our start-up 19h has gone out on a new connection (count zeroed when sent).
+            host.ExpectReachabilityAnswer(remote.SystemNumber, true);
+
+            XmsgMessageIdentifier message;
+            kernel.ReserveBuffer(4, XmsgBufferOptions.None, out message);
+            kernel.Write(message, Encoding.ASCII.GetBytes("PING"), 0, false, out int written);
+            Assert.False(kernel.Send(remote, port, XmsgSendFlags.Secure).IsError);
+            Assert.Empty(bridge.DrainPending(transport));
+
+            // The peer's own 19h, answered by us: the exchange is complete and the letter goes out.
+            host.ResetSequence(remote.SystemNumber);
+            IReadOnlyList<XmsgFrame> released = bridge.DrainPending(transport);
+            Assert.Single(released);
+            Assert.Equal(SintranPacketSubtype.Data, released[0].Header.Subtype);
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+
+            // The 13h to our own request comes later: nobody waits for it any more.
+            Assert.False(host.OnReachabilityReply(remote.SystemNumber));
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+        }
+
+        /// <summary>
+        /// A message held behind our start-up reachability request goes out when the peer's 13h
+        /// answers it.
+        /// </summary>
+        [Fact]
+        public void MessageSentWhileOurStartUpRequestIsOut_GoesOutOnThe13h()
+        {
+            ManualClock clock = new ManualClock();
+            XmsgKernelServer bridge = NewBridgeWithPort(clock, out XmsgKernel kernel, out XmsgPortNumber port, out XmsgMagicNumber remote, out FakeTransport transport);
+            XmsgServerHost host = new XmsgServerHost(102);
+            host.Register(bridge);
+
+            host.ExpectReachabilityAnswer(remote.SystemNumber, false);
+
+            XmsgMessageIdentifier message;
+            kernel.ReserveBuffer(4, XmsgBufferOptions.None, out message);
+            kernel.Write(message, Encoding.ASCII.GetBytes("PING"), 0, false, out int written);
+            Assert.False(kernel.Send(remote, port, XmsgSendFlags.Secure).IsError);
+            Assert.Empty(bridge.DrainPending(transport));
+
+            Assert.True(host.OnReachabilityReply(remote.SystemNumber));
+            IReadOnlyList<XmsgFrame> released = bridge.DrainPending(transport);
+            Assert.Single(released);
+            Assert.Equal(SintranPacketSubtype.Data, released[0].Header.Subtype);
+            Assert.True(kernel.Receive(port, XmsgWaitOptions.None).Status.IsNotTerminated);
+        }
+
+        /// <summary>
         /// A completed reachability exchange while a secure message waits for its ACK gives it up at
         /// once (XMTRE, XERNA); it is not sent again. MEASURED on lane 2 (the same file, section 4).
         /// </summary>
