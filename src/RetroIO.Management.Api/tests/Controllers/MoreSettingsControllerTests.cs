@@ -75,6 +75,8 @@ public class MoreSettingsControllerTests
             {
                 new EconetWireProfileOverrideDto { Net = 1, Station = 100, Profile = "LaterFS" },
             },
+            // The default disc must be one of the discs (2026-12-26).
+            DiscName = "Games",
             Discs = new List<EconetDiscDto>
             {
                 new EconetDiscDto { Index = 0, AcornName = "Games", Provider = "native", Uri = "/discs/games" },

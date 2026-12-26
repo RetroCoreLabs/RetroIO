@@ -202,11 +202,11 @@ public class SettingsControllerTests
             }
             """);
 
-        _controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { DiscName = "NEW", Station = 200 });
+        _controller.UpdateEconetSettings(new UpdateEconetSettingsRequest { DiscName = "GAMES", Station = 200 });
 
         using System.Text.Json.JsonDocument saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
         System.Text.Json.JsonElement root = saved.RootElement;
-        Assert.That(root.GetProperty("DiscName").GetString(), Is.EqualTo("NEW"));
+        Assert.That(root.GetProperty("DiscName").GetString(), Is.EqualTo("GAMES"));
         Assert.That(root.GetProperty("Station").GetInt32(), Is.EqualTo(200));
         Assert.That(root.GetProperty("AunStationOctetIndex").GetInt32(), Is.EqualTo(2));
         Assert.That(root.GetProperty("RootDirectory").GetString(), Is.EqualTo("/data/econet"));

@@ -196,6 +196,89 @@ public sealed class ModuleRestartTests
     }
 
     [Test]
+    public async Task Econet_DefaultDiscNotInTheDiscList_RetroServerStillStarts_AndEconetSaysWhy()
+    {
+        // Ronny, 2026-12-26: a mistake in the disc settings must never stop RetroServer. Here the one listed disc is
+        // WORK and the default disc is left at RetroSrv, which is not in the list.
+        string work = Path.Combine(_data, "work-disc");
+        Directory.CreateDirectory(work);
+        EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
+        econet.Enabled = true;
+        econet.EnableUdp = false;
+        econet.RootDirectory = Path.Combine(_data, "econet-root");
+        econet.DiscName = "RetroSrv";
+        econet.Discs = new List<EconetDiscConfiguration>
+        {
+            new EconetDiscConfiguration { Index = 0, AcornName = "WORK", Provider = "native", Uri = work },
+        };
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.EconetConfigurationFileName, econet);
+        int driveWirePort = FreeTcpPort();
+        WriteDriveWireConfig(enabled: true, driveWirePort);
+
+        await using WebApplication app = await StartServerAsync(econet: true);
+        using ManagementApiClient client = MakeClient(app);
+
+        ApiResponse<List<ProtocolServerStateDto>>? list = await client.GetProtocolServersAsync();
+        Assert.That(list, Is.Not.Null);
+        Assert.That(list!.Success, Is.True, list.Error?.Message);
+        ProtocolServerStateDto state = Find(list.Data!, RetroIO.Management.Api.Services.ProtocolServerSwitches.Econet);
+        Assert.That(state.State, Is.EqualTo("Failed"));
+        Assert.That(state.FailureReason, Does.Contain("RetroSrv").And.Contain("WORK"), "the reason names the default disc and the listed discs");
+        Assert.That(await WaitUntilAsync(driveWirePort, true), Is.True, "the other modules still start");
+    }
+
+    [Test]
+    public async Task Econet_ADiscWhoseFolderIsMissing_IsShownOnItsRowWithTheReason_AndTheOtherDiscIsServed()
+    {
+        string work = Path.Combine(_data, "work-disc");
+        Directory.CreateDirectory(work);
+        string gone = Path.Combine(_data, "no-such-folder");
+        EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
+        econet.Enabled = true;
+        econet.EnableUdp = true;
+        econet.UdpPort = 0;
+        econet.RootDirectory = Path.Combine(_data, "econet-root");
+        econet.DiscName = "WORK";
+        econet.Discs = new List<EconetDiscConfiguration>
+        {
+            new EconetDiscConfiguration { Index = 0, AcornName = "WORK", Provider = "native", Uri = work },
+            new EconetDiscConfiguration { Index = 1, AcornName = "GAMES", Provider = "native", Uri = gone },
+        };
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.EconetConfigurationFileName, econet);
+
+        await using WebApplication app = await StartServerAsync(econet: true);
+        using ManagementApiClient client = MakeClient(app);
+
+        ApiResponse<EconetSettingsDto>? settings = await client.GetEconetSettingsAsync();
+        Assert.That(settings, Is.Not.Null);
+        Assert.That(settings!.Success, Is.True, settings.Error?.Message);
+        Assert.That(settings.Data!.Discs[0].State, Is.EqualTo("Open"));
+        Assert.That(settings.Data.Discs[1].State, Is.EqualTo("Problem"));
+        Assert.That(settings.Data.Discs[1].Problem, Does.Contain("no-such-folder"), "the row names the folder");
+
+        ApiResponse<List<ProtocolServerStateDto>>? list = await client.GetProtocolServersAsync();
+        Assert.That(Find(list!.Data!, RetroIO.Management.Api.Services.ProtocolServerSwitches.Econet).State, Is.EqualTo("Running"), "Econet serves the disc that works");
+    }
+
+    [Test]
+    public async Task Econet_SavingADefaultDiscThatIsNotADisc_IsRefusedWithTheReason()
+    {
+        await using WebApplication app = await StartServerAsync();
+        using ManagementApiClient client = MakeClient(app);
+        UpdateEconetSettingsRequest request = new UpdateEconetSettingsRequest
+        {
+            DiscName = "RetroSrv",
+            Discs = new List<EconetDiscDto> { new EconetDiscDto { Index = 0, AcornName = "WORK", Provider = "native", Uri = _data } },
+        };
+
+        ApiResponse<EconetSettingsDto>? answer = await client.UpdateEconetSettingsAsync(request);
+
+        Assert.That(answer, Is.Not.Null);
+        Assert.That(answer!.Success, Is.False);
+        Assert.That(answer.Error!.Message, Does.Contain("RetroSrv").And.Contain("WORK"));
+    }
+
+    [Test]
     public async Task AnUnknownProtocol_IsNotRestarted()
     {
         WriteDriveWireConfig(enabled: false, FreeTcpPort());
@@ -257,14 +340,14 @@ public sealed class ModuleRestartTests
         ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.TnfsConfigurationFileName, config);
     }
 
-    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false, bool tnfs = false)
+    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false, bool tnfs = false, bool econet = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         RetroServerOptions options = new RetroServerOptions
         {
             EnableTnfs = tnfs,
-            EnableEconet = false,
+            EnableEconet = econet,
             EnableDriveWire = !dialUp && !x25 && !tnfs,
             EnableXmsgHub = false,
             EnableDialUp = dialUp,

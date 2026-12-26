@@ -48,7 +48,7 @@ public class StorageFoldersEveryStorageTests
         UnifiedMountConfigStore.Save(mounts, Path.Combine(_data, "mounts.json"));
 
         EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
-        econet.DiscName = "Kept";
+        econet.DiscName = "Games";
         econet.Discs = new List<EconetDiscConfiguration>
         {
             new EconetDiscConfiguration { Index = 0, AcornName = "Games", Provider = "tnfs", Uri = "tnfs://example/games" },
@@ -137,7 +137,7 @@ public class StorageFoldersEveryStorageTests
 
         EconetServerConfiguration econet = ProtocolConfigurationLoader.ReadSettingsFile(
             _data, ProtocolConfigurationLoader.EconetConfigurationFileName, EconetServerConfiguration.GetDefault);
-        Assert.That(econet.DiscName, Is.EqualTo("Kept"));
+        Assert.That(econet.DiscName, Is.EqualTo("Games"));
         Assert.That(econet.Discs![0].Uri, Is.EqualTo("tnfs://example/games"));
         Assert.That(econet.Discs[0].Folders!.HomeFolderPattern, Is.EqualTo("users/{user}"));
         Assert.That(econet.Discs[1].Folders, Is.Null);

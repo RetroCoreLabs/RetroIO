@@ -8,6 +8,8 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using RetroIO.Protocols.Econet.Server;
 using RetroIO.Server.Core.FileSystem;
 using RetroIO.Server.Hosting.Configuration;
@@ -75,14 +77,32 @@ public static class EconetVfsDiscs
         // of each disc needs the user store's friend lists from the services. Every holder of a disc
         // (the server, and the management API through ServedStorages) gets this one opening.
         ServedStorages served = RegisteredServedStorages(services);
+        services.TryAddSingleton<EconetDiscStates>();
         services.AddSingleton(sp =>
         {
             // The volumes as they are when the discs are opened, not as they were when the services were added.
             IReadOnlyList<UnifiedMountEntry>? mountsNow = registryMounts == null ? null : mountRegistry.Load().Mounts;
             IFileFriendDirectory? friends = RetroServerHostingExtensions.FriendsOf(sp);
             List<OpenedDisc> opened = new List<OpenedDisc>();
+            EconetDiscStates states = sp.GetRequiredService<EconetDiscStates>();
             (CompositeVfsFileSystemBackend composite, ServedSources sources) = BuildComposite(
-                config, tempCacheDir, mountsNow, folderRegistry, friends, served, opened);
+                config, tempCacheDir, mountsNow, folderRegistry, friends, served, opened, states);
+
+            // Every disc problem is logged in plain words, and shown on the disc's row in the settings window.
+            ILogger logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("RetroIO.Protocols.Econet.Discs");
+            EconetDiscState[] stateList = states.Discs();
+            for (int i = 0; i < stateList.Length; i++)
+            {
+                if (stateList[i].Problem.Length != 0)
+                {
+                    logger.LogError("Econet disc {Disc} ({Source}) cannot be opened: {Problem}", stateList[i].Name, stateList[i].Source, stateList[i].Problem);
+                }
+            }
+
+            if (states.Problem.Length != 0)
+            {
+                logger.LogError("Econet does not start: {Problem}", states.Problem);
+            }
             mountRegistry.AddUser(new EconetDiscMountUser(composite, sources, opened, discFolders, served, friends, tempCacheDir));
             return new OpenedDiscs(composite, sources);
         });
@@ -337,6 +357,10 @@ public static class EconetVfsDiscs
     /// Receives each disc as it was opened, so a disc made from a volume can be moved to the volume's new storage
     /// while the server runs; null when nobody needs them.
     /// </param>
+    /// <param name="states">
+    /// Receives how each disc fared and whether the default disc is one of them. With a list, a disc that cannot be
+    /// opened is left out and its problem kept in the list; null: such a disc throws, as before.
+    /// </param>
     public static (CompositeVfsFileSystemBackend Composite, ServedSources Sources) BuildComposite(
         EconetServerConfiguration config,
         string tempCacheDir,
@@ -344,7 +368,8 @@ public static class EconetVfsDiscs
         StorageFolderRegistry? folderRegistry = null,
         IFileFriendDirectory? friends = null,
         ServedStorages? served = null,
-        List<OpenedDisc>? opened = null)
+        List<OpenedDisc>? opened = null,
+        EconetDiscStates? states = null)
     {
         // One set holds every disc's open source, closed together.
         ServedSources sources = new ServedSources();
@@ -352,20 +377,38 @@ public static class EconetVfsDiscs
         {
         List<CompositeVfsFileSystemBackend.DiscMount> mounts = new List<CompositeVfsFileSystemBackend.DiscMount>();
         List<EconetDiscConfiguration> discs = config.Discs!;
+        EconetDiscState[] stateList = new EconetDiscState[discs.Count];
         for (int i = 0; i < discs.Count; i++)
         {
             EconetDiscConfiguration disc = discs[i];
+            string from = !string.IsNullOrEmpty(disc.MountRef) ? "volume " + disc.MountRef : (disc.Provider ?? string.Empty) + " " + (disc.Uri ?? string.Empty);
 
             // Resolve the disc's mount definition: either MountRef → the shared registry, or inline
             // Provider/Uri. This yields the (provider, uri, readOnly) triple that the rest of the loop
             // treats uniformly, so a referenced mount and an inline mount go through the same support gate.
-            (string provider, string uri, bool readOnly) = ResolveDiscMount(disc, registryMounts);
+            string provider;
+            string uri;
+            bool readOnly;
+            IFileSource source;
+            try
+            {
+                (provider, uri, readOnly) = ResolveDiscMount(disc, registryMounts);
 
+                // Opening a tnfs disc CONNECTS at once. A dead or unreachable server therefore fails
+                // here, with its reason, rather than a disc silently vanishing.
+                source = sources.Open(provider, uri, readOnly);
+            }
+            catch (Exception ex) when (states != null && ex is not OutOfMemoryException)
+            {
+                // With a list to report into, one bad disc does not close the others: it is left out, and its row
+                // in the Econet settings window says why (Ronny, 2026-12-26). The default-disc check below fails the
+                // Econet start when it is the default disc.
+                stateList[i] = new EconetDiscState(disc.Index, disc.AcornName, from.Trim(), ex.Message);
+                continue;
+            }
+
+            stateList[i] = new EconetDiscState(disc.Index, disc.AcornName, from.Trim(), string.Empty);
             string dirName = disc.ResolveDirName();
-
-            // Opening a tnfs disc CONNECTS at once. A dead or unreachable server therefore fails
-            // here, and so server start-up, with its reason, rather than a disc silently vanishing.
-            IFileSource source = sources.Open(provider, uri, readOnly);
 
             // Each disc's bridge is rooted at that disc's path under the logical Econet root.
             string hostRoot = config.RootDirectory.Replace('\\', '/').TrimEnd('/') + "/" + dirName;
@@ -390,6 +433,7 @@ public static class EconetVfsDiscs
 
         CompositeVfsFileSystemBackend composite =
             new CompositeVfsFileSystemBackend(config.RootDirectory, mounts.ToArray());
+        states?.Set(stateList, EconetDiscStates.DefaultDiscProblem(stateList, config.DiscName));
         return (composite, sources);
         }
         catch

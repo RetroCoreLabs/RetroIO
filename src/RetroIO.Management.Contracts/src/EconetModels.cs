@@ -434,4 +434,17 @@ public class EconetDiscDto
     /// Gets or sets the id of a volume in mounts.json, or null when <see cref="Provider"/> and <see cref="Uri"/> are used.
     /// </summary>
     public string? MountRef { get; set; }
+
+    /// <summary>
+    /// Gets or sets how the disc stands, filled in by the server and ignored on a save: "Open" (the running
+    /// Econet server serves it), "Problem" (see <see cref="Problem"/>), or "Not opened" (the settings look right and
+    /// Econet has not opened the disc since they were saved).
+    /// </summary>
+    public string State { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets why the disc cannot be served (its volume is missing, its folder cannot be read, it could not be
+    /// opened at start), or an empty text. Filled in by the server and ignored on a save.
+    /// </summary>
+    public string Problem { get; set; } = string.Empty;
 }

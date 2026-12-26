@@ -23,13 +23,23 @@ namespace RetroIO.Protocols.Econet.Server;
 /// <summary>
 /// Background service that listens for AUN datagrams and dispatches file server traffic.
 /// </summary>
-public sealed class EconetFileServerService : BackgroundService
+/// <remarks>
+/// A RetroServer module (the common module structure, 2026-12-26). With <see cref="EconetFileServerParts"/> made at
+/// the start, a mistake in the disc settings is a failed Econet start with the reason, and RetroServer and every
+/// other module start as usual (Ronny, 2026-12-26: a disc mistake must never stop RetroServer).
+/// </remarks>
+public sealed class EconetFileServerService : RetroIO.Telemetry.RetroModule
 {
-    private readonly ITransport[] _transports;
-    private readonly FileServerCommandHandler _commandHandler;
-    private readonly BulkTransferHandler _bulkHandler;
-    private readonly FileServerSessionManager _sessions;
+    private readonly Func<EconetFileServerParts>? _makeParts;
+    private ITransport[] _transports = Array.Empty<ITransport>();
+    private FileServerCommandHandler _commandHandler = null!;
+    private BulkTransferHandler _bulkHandler = null!;
+    private FileServerSessionManager _sessions = null!;
     private readonly ILogger<EconetFileServerService> _logger;
+
+    // What one run holds.
+    private Task[] _runTasks = Array.Empty<Task>();
+    private CancellationTokenSource? _runStop;
     private readonly InMemoryRateLimiter? _rateLimiter;
     private readonly SecurityEventEmitter? _securityEvents;
     private readonly IEconetStatisticsTracker? _statistics;
@@ -82,11 +92,58 @@ public sealed class EconetFileServerService : BackgroundService
         SecurityEventEmitter? securityEvents = null,
         IEconetStatisticsTracker? statistics = null,
         FileServerConfiguration? configuration = null)
+        : this(logger, rateLimiter, securityEvents, statistics, configuration, null)
     {
         _transports = transports;
         _commandHandler = commandHandler;
         _bulkHandler = bulkHandler;
         _sessions = sessions;
+    }
+
+    /// <summary>
+    /// Creates the service with the file server made at each start, so a mistake in the disc settings is a failed
+    /// start with its reason instead of an error that stops RetroServer.
+    /// </summary>
+    /// <param name="makeParts">
+    /// Makes (or finds) the file server's parts at the start; an error it throws fails the start with its message.
+    /// </param>
+    /// <param name="logger">
+    /// The logger.
+    /// </param>
+    /// <param name="rateLimiter">
+    /// The rate limiter, or null for none.
+    /// </param>
+    /// <param name="securityEvents">
+    /// The security event emitter, or null for none.
+    /// </param>
+    /// <param name="statistics">
+    /// The statistics tracker, or null for none; its telemetry, when it is an <see cref="EconetServerStatistics"/>,
+    /// is the module's telemetry.
+    /// </param>
+    /// <param name="configuration">
+    /// The configuration that supplies the reply retransmit settings, or null to use an interval of 1000 ms and 5 transmissions.
+    /// </param>
+    public EconetFileServerService(
+        Func<EconetFileServerParts> makeParts,
+        ILogger<EconetFileServerService> logger,
+        InMemoryRateLimiter? rateLimiter = null,
+        SecurityEventEmitter? securityEvents = null,
+        IEconetStatisticsTracker? statistics = null,
+        FileServerConfiguration? configuration = null)
+        : this(logger, rateLimiter, securityEvents, statistics, configuration, makeParts ?? throw new ArgumentNullException(nameof(makeParts)))
+    {
+    }
+
+    private EconetFileServerService(
+        ILogger<EconetFileServerService> logger,
+        InMemoryRateLimiter? rateLimiter,
+        SecurityEventEmitter? securityEvents,
+        IEconetStatisticsTracker? statistics,
+        FileServerConfiguration? configuration,
+        Func<EconetFileServerParts>? makeParts)
+        : base("Econet", (statistics as EconetServerStatistics)?.Telemetry ?? new RetroIO.Telemetry.RetroTelemetry(EconetServerStatistics.TelemetryName))
+    {
+        _makeParts = makeParts;
         _logger = logger;
         _rateLimiter = rateLimiter;
         _securityEvents = securityEvents;
@@ -97,22 +154,37 @@ public sealed class EconetFileServerService : BackgroundService
     }
 
     /// <summary>
-    /// Registers the message handler on every transport and runs all transports until the token is cancelled. Does nothing but log an error when there are no transports.
+    /// Makes the file server's parts when a maker was given (the disc check and layout), registers the message
+    /// handler on every transport and starts them. Returns once every transport has bound its port.
     /// </summary>
-    /// <param name="stoppingToken">
-    /// A token that signals the service to stop.
+    /// <param name="cancellationToken">
+    /// Stops the start.
     /// </param>
     /// <returns>
-    /// A task that completes when all transports have stopped.
+    /// A task that completes when every transport listens.
     /// </returns>
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when no transport is configured, or when the disc settings are wrong (the message says how).
+    /// </exception>
+    protected override Task StartModuleAsync(CancellationToken cancellationToken)
     {
+        if (_makeParts != null)
+        {
+            // The disc settings are checked and the discs laid out here; a mistake fails this start, with its reason,
+            // and nothing else.
+            EconetFileServerParts parts = _makeParts();
+            _transports = parts.Transports;
+            _commandHandler = parts.CommandHandler;
+            _bulkHandler = parts.BulkHandler;
+            _sessions = parts.Sessions;
+        }
+
         _logger.LogInformation("Econet file server starting with {Count} transport(s)...", _transports.Length);
 
         if (_transports.Length == 0)
         {
-            _logger.LogError("No Econet transports configured.");
-            return;
+            // It used to log this and end its run at once, so the switch showed Econet running while nothing listened.
+            throw new InvalidOperationException("Econet has no transport switched on (EnableUdp is off).");
         }
 
         for (int i = 0; i < _transports.Length; i++)
@@ -122,33 +194,80 @@ public sealed class EconetFileServerService : BackgroundService
             _logger.LogInformation("  - {Type} transport registered", transport.TransportType);
         }
 
-        try
-        {
-            Task[] transportTasks = new Task[_transports.Length];
-            for (int i = 0; i < _transports.Length; i++)
-                transportTasks[i] = _transports[i].RunAsync(stoppingToken);
+        // Each transport binds before its first wait, so a port that cannot be bound is a task that has already
+        // failed when RunAsync returns; the base then stops this run and marks the module failed with that reason.
+        _runStop = new CancellationTokenSource();
+        Task[] transportTasks = new Task[_transports.Length];
+        _runTasks = transportTasks;
+        for (int i = 0; i < _transports.Length; i++)
+            transportTasks[i] = _transports[i].RunAsync(_runStop.Token);
 
-            await Task.WhenAll(transportTasks);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        for (int i = 0; i < transportTasks.Length; i++)
         {
-            // A normal stop. See the matching note in TnfsServerService: rethrowing would fault
-            // the BackgroundService and take the whole host down, including the management API.
+            if (transportTasks[i].IsFaulted)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(transportTasks[i].Exception!.InnerException!).Throw();
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Econet file server stopped with an error");
-            throw;
-        }
-        finally
-        {
-            // Unhooked again, so a stop and a new start (the admin tool switching Econet off and on) hooks the handler
-            // once, not once per start: hooked twice, every request was handled and answered twice.
-            for (int i = 0; i < _transports.Length; i++)
-                _transports[i].OnMessageReceived -= OnMessageReceived;
 
-            _logger.LogInformation("Econet file server stopped");
+        for (int i = 0; i < transportTasks.Length; i++)
+        {
+            transportTasks[i].ContinueWith(
+                ended =>
+                {
+                    if (ended.IsFaulted && ended.Exception != null)
+                    {
+                        _logger.LogError(ended.Exception, "Econet file server stopped with an error");
+                        ReportRunFailed(ended.Exception);
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Stops every transport and waits for them, and unhooks the message handler.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Not used: the transports end as soon as they are told to stop.
+    /// </param>
+    /// <returns>
+    /// A task that completes when the transports have ended.
+    /// </returns>
+    protected override async Task StopModuleAsync(CancellationToken cancellationToken)
+    {
+        CancellationTokenSource? runStop = _runStop;
+        _runStop = null;
+        runStop?.Cancel();
+        Task[] tasks = _runTasks;
+        _runTasks = Array.Empty<Task>();
+        for (int i = 0; i < tasks.Length; i++)
+        {
+            try
+            {
+                await tasks[i].ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // A normal stop. See the matching note in TnfsServerService: rethrowing would fault
+                // the BackgroundService and take the whole host down, including the management API.
+            }
+            catch (Exception ex)
+            {
+                // Already reported as the start's or the run's failure; the stop goes on.
+                _logger.LogError(ex, "Econet file server stopped with an error");
+            }
+        }
+
+        // Unhooked again, so a stop and a new start (the admin tool switching Econet off and on) hooks the handler
+        // once, not once per start: hooked twice, every request was handled and answered twice.
+        for (int i = 0; i < _transports.Length; i++)
+            _transports[i].OnMessageReceived -= OnMessageReceived;
+
+        runStop?.Dispose();
+        _logger.LogInformation("Econet file server stopped");
     }
 
     private async ValueTask OnMessageReceived(EconetMessage request)

@@ -73,15 +73,14 @@ public static class EconetFileServerExtensions
                 sp.GetRequiredService<EconetFileSystem>().Backend,
                 options.RootDirectory,
                 options.DiscName,
-                options.RootIsOneDisc));
+                options.RootIsOneDisc,
+                // The folders are made at the module's start (DiscCatalog.LayOut below), not when the services are
+                // made: the management API asks for these services at RetroServer's start, and a mistake in the disc
+                // settings then stopped RetroServer (2026-12-26).
+                layOutNow: false));
 
         services.AddSingleton(sp =>
         {
-            IFileSystemBackend fileSystem = sp.GetRequiredService<EconetFileSystem>().Backend;
-            if (options.RootIsOneDisc)
-                FileServerBootstrap.EnsureSharedLayout(fileSystem, options.RootDirectory);
-            else
-                FileServerBootstrap.EnsureLayout(fileSystem, options.RootDirectory, options.DiscName);
             IRetroIDP idp = sp.GetRequiredService<IRetroIDP>();
             return new EconetUserDirectory(idp);
         });
@@ -154,17 +153,44 @@ public static class EconetFileServerExtensions
                     sp.GetService<SecurityEventEmitter>()));
         }
 
-        services.AddHostedService(sp =>
+        // How the discs of econet-config Discs[] fared when they were opened; filled by the composition root's disc
+        // opening, read here and by the management API. Empty when the server serves one root.
+        services.TryAddSingleton<EconetDiscStates>();
+
+        // The file server's parts are made at the module's start, not when RetroServer starts: a mistake in the disc
+        // settings (a disc that cannot be opened, a default disc that is not one of the discs) then fails the Econet
+        // start with its reason, and RetroServer and every other module start as usual (Ronny, 2026-12-26). Before,
+        // the layout was made while the services were made and the error stopped RetroServer with a message about
+        // the management API's ports. The service is registered as itself too, for the management API and tests;
+        // the host still gets exactly one hosted service.
+        services.AddSingleton(sp =>
             new EconetFileServerService(
-                ResolveTransports(sp),
-                sp.GetRequiredService<FileServerCommandHandler>(),
-                sp.GetRequiredService<BulkTransferHandler>(),
-                sp.GetRequiredService<FileServerSessionManager>(),
+                () =>
+                {
+                    // Opening the discs (when there are any) fills the disc states; the default disc is checked
+                    // before anything is laid out on them.
+                    sp.GetRequiredService<EconetFileSystem>();
+                    string problem = sp.GetRequiredService<EconetDiscStates>().Problem;
+                    if (problem.Length != 0)
+                    {
+                        throw new InvalidOperationException(problem);
+                    }
+
+                    // The root and the default disc's folders, with the sample files, then the list of discs.
+                    sp.GetRequiredService<DiscCatalog>().LayOut();
+
+                    return new EconetFileServerParts(
+                        ResolveTransports(sp),
+                        sp.GetRequiredService<FileServerCommandHandler>(),
+                        sp.GetRequiredService<BulkTransferHandler>(),
+                        sp.GetRequiredService<FileServerSessionManager>());
+                },
                 sp.GetRequiredService<ILogger<EconetFileServerService>>(),
                 sp.GetService<InMemoryRateLimiter>(),
                 sp.GetService<SecurityEventEmitter>(),
                 sp.GetService<IEconetStatisticsTracker>(),
                 sp.GetRequiredService<FileServerConfiguration>()));
+        services.AddHostedService(sp => sp.GetRequiredService<EconetFileServerService>());
 
         return services;
     }
