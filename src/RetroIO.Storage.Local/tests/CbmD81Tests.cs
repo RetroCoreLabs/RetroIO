@@ -229,7 +229,7 @@ namespace RetroIO.Storage.Local.Tests
             CommodoreDiskDriver driver = Mount(stream);
             DirectoryEntry[] entries = driver.ListDirectory("/");
             Assert.That(entries, Has.Length.EqualTo(1));
-            Assert.That(driver.GetMetadata("/PART")!.IsDirectory, Is.True);
+            Assert.That(driver.GetMetadata("/PART")!.IsDirectory, Is.False, "never formatted, so there is no directory in it");
 
             Assert.Throws<IOException>(() => driver.ReadFile("/PART"));
             Assert.Throws<IOException>(() => driver.DeleteFile("/PART"));

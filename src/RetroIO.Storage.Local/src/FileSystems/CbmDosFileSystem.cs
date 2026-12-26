@@ -25,6 +25,8 @@ namespace RetroIO.Storage.Local.FileSystems
         private string _volumeLabel = string.Empty;
         private readonly int _directoryTrack;
         private readonly int _bamTrack;
+        private readonly int _firstTrack; // 1581 layout: the tracks that hold files, 1 to 80 or those of a partition
+        private readonly int _lastTrack;
         private bool _isD71;   // double-sided 1571 (set from the BAM's double-sided flag)
 
         private const int DirectoryEntrySizeValue = 32;
@@ -60,6 +62,9 @@ namespace RetroIO.Storage.Local.FileSystems
         {
             _directoryTrack = directoryTrack;
             _bamTrack = bamTrack;
+            IsD81 = bamTrack == 40;
+            _firstTrack = 1;
+            _lastTrack = 80; // used for a 1581 layout only
         }
 
         /// <summary>
@@ -129,8 +134,8 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Scratched, unclosed and empty entries are skipped.
         /// </remarks>
         /// <param name="path">
-        /// Must be <c>null</c>, empty or <c>/</c>, because a 1541 disk has one flat directory. Entries of type
-        /// CBM on a 1581 disk are listed as directories, but this class does not open them.
+        /// <c>null</c>, empty or <c>/</c> for the disk directory; on a 1581 disk also a partition that is
+        /// formatted as a sub-directory, such as <c>/PART</c>. A 1541 or 1571 disk has one flat directory.
         /// </param>
         /// <returns>
         /// The directory entries in disk order.
@@ -139,16 +144,21 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Thrown when the file system is not initialized.
         /// </exception>
         /// <exception cref="DirectoryNotFoundException">
-        /// Thrown when <paramref name="path"/> names anything other than the root directory.
+        /// Thrown when <paramref name="path"/> is no directory on the disk.
         /// </exception>
         public DirectoryEntry[] ListDirectory(string path)
         {
             EnsureInitialized();
 
-            // Only the root exists here; a listing of the root for any other path would be a wrong answer.
+            // A listing of the root for any path that is no partition would be a wrong answer.
             if (!string.IsNullOrEmpty(path) && path != "/")
             {
-                throw new DirectoryNotFoundException($"CBM DOS has only a root directory: {path}");
+                if (EnterPartition(path.TrimEnd('/') + "/", out CbmDosFileSystem? partition, out string rest))
+                {
+                    return partition.ListDirectory(rest);
+                }
+
+                throw new DirectoryNotFoundException($"There is no such directory on this disk: {path}");
             }
 
             List<DirectoryEntry> entries = new List<DirectoryEntry>();
@@ -157,7 +167,7 @@ namespace RetroIO.Storage.Local.FileSystems
             // - D64/D71: Track 18, Sector 1
             // - D81: Track 40, Sector 3 (sectors 0-2 are BAM)
             byte track = (byte)_directoryTrack;
-            byte sector = (_directoryTrack == 40) ? (byte)3 : (byte)1;
+            byte sector = FirstDirSector;
 
             byte[] sectorData = new byte[_disk!.BlockSize];
 
@@ -213,6 +223,10 @@ namespace RetroIO.Storage.Local.FileSystems
         public byte[] ReadFile(string path)
         {
             EnsureInitialized();
+            if (EnterPartition(path, out CbmDosFileSystem? partition, out string rest))
+            {
+                return partition.ReadFile(rest);
+            }
 
             if (path.StartsWith("/"))
             {
@@ -286,6 +300,11 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new IOException("Filesystem is mounted read-only");
             }
             EnsureWritableFormat();
+            if (EnterPartition(path, out CbmDosFileSystem? partition, out string rest))
+            {
+                partition.StoreFile(rest, data, unpackGeos, recordLength);
+                return;
+            }
 
             string name = NormalizeFileName(path);
 
@@ -396,6 +415,11 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new IOException("Filesystem is mounted read-only");
             }
             EnsureWritableFormat();
+            if (EnterPartition(path, out CbmDosFileSystem? partition, out string rest))
+            {
+                partition.DeleteFile(rest);
+                return;
+            }
 
             string name = NormalizeFileName(path);
             CbmDirectoryEntry? entry = FindEntry(name);
@@ -458,7 +482,7 @@ namespace RetroIO.Storage.Local.FileSystems
         {
             if (entry.FileType == "CBM")
             {
-                throw new IOException($"{entry.FileName} is a 1581 partition, not a file; partitions are not supported yet");
+                throw new IOException($"{entry.FileName} is a 1581 partition, not a file");
             }
         }
 
@@ -467,7 +491,7 @@ namespace RetroIO.Storage.Local.FileSystems
         {
             if (IsD81)
             {
-                return new[] { BlockAddress.FromTrackSector(40, 1), BlockAddress.FromTrackSector(40, 2) };
+                return new[] { BlockAddress.FromTrackSector((byte)_bamTrack, 1), BlockAddress.FromTrackSector((byte)_bamTrack, 2) };
             }
 
             return _isD71
@@ -497,10 +521,11 @@ namespace RetroIO.Storage.Local.FileSystems
             }
         }
 
-        private bool IsD81 => _bamTrack == 40;
+        // The 1581 layout: a whole .d81, or a partition on one.
+        private bool IsD81 { get; }
 
-        // First directory sector: D81 = track 40 sector 3; D64/D71 = track 18 sector 1.
-        private byte FirstDirSector => (byte)(_directoryTrack == 40 ? 3 : 1);
+        // First directory sector: 3 in the 1581 layout (sectors 0-2 are header and BAM), 1 on track 18 of a D64/D71.
+        private byte FirstDirSector => (byte)(IsD81 ? 3 : 1);
 
         /// <summary>
         /// Formats the mounted (read-write) device as a blank CBM DOS disk: zeroes all sectors and
@@ -807,9 +832,9 @@ namespace RetroIO.Storage.Local.FileSystems
         // Write is supported for D64 (1541), D71 (1571) and D81 (1581).
         private void EnsureWritableFormat()
         {
-            if (_bamTrack == 40 || _bamTrack == 18)
+            if (IsD81 || _bamTrack == 18)
             {
-                return; // D81 (40) or D64/D71 (18)
+                return; // D81, or D64/D71 (18)
             }
             throw new NotSupportedException("CBM write: unsupported disk layout");
         }
@@ -943,61 +968,73 @@ namespace RetroIO.Storage.Local.FileSystems
             }
         }
 
-        // D81 BAM: track 40 sector 1 covers tracks 1-40, sector 2 covers tracks 41-80. Per-track entry
-        // = 6 bytes from offset 0x10 (byte0 = free count, bytes 1-5 = 40-bit bitmap, LSB = sector 0).
+        // 1581 BAM: sector 1 of the BAM track covers tracks 1-40, sector 2 covers tracks 41-80. Per-track entry
+        // = 6 bytes from offset 0x10 (byte0 = free count, bytes 1-5 = 40-bit bitmap, LSB = sector 0). The BAM
+        // of a partition has the same places for all 80 tracks; only its own tracks have free sectors.
         private bool AllocateSectorD81(out byte outTrack, out byte outSector)
         {
-            outTrack = 0;
-            outSector = 0;
-            byte[] bam = new byte[_disk!.BlockSize];
-
-            for (int track = 1; track <= 80; track++)
+            for (int track = _firstTrack; track <= _lastTrack; track++)
             {
-                if (track == _directoryTrack)
+                if (track != _directoryTrack && AllocateOnTrackD81((byte)track, out outSector))
                 {
-                    continue;
-                }
-                int bamSector = track <= 40 ? 1 : 2;
-                int firstTrack = track <= 40 ? 1 : 41;
-                _disk!.ReadBlock(BlockAddress.FromTrackSector(40, (byte)bamSector), bam);
-                int entry = 0x10 + (track - firstTrack) * 6;
-                if (bam[entry] == 0)
-                {
-                    continue;
-                }
-                for (int sec = 0; sec < 40; sec++)
-                {
-                    int byteIdx = entry + 1 + (sec >> 3);
-                    int mask = 1 << (sec & 7);
-                    if ((bam[byteIdx] & mask) != 0)
-                    {
-                        bam[byteIdx] = (byte)(bam[byteIdx] & ~mask);
-                        bam[entry] = (byte)(bam[entry] - 1);
-                        _disk!.WriteBlock(BlockAddress.FromTrackSector(40, (byte)bamSector), bam);
-                        outTrack = (byte)track;
-                        outSector = (byte)sec;
-                        return true;
-                    }
+                    outTrack = (byte)track;
+                    return true;
                 }
             }
+
+            outTrack = 0;
+            outSector = 0;
+            return false;
+        }
+
+        private bool AllocateOnTrackD81(byte track, out byte outSector)
+        {
+            byte[] bam = new byte[_disk!.BlockSize];
+            BlockAddress address = BamPlaceD81(track, out int entry);
+            _disk!.ReadBlock(address, bam);
+            outSector = 0;
+            if (bam[entry] == 0)
+            {
+                return false;
+            }
+
+            for (int sec = 0; sec < SectorsPerTrackD81; sec++)
+            {
+                int byteIdx = entry + 1 + (sec >> 3);
+                int mask = 1 << (sec & 7);
+                if ((bam[byteIdx] & mask) != 0)
+                {
+                    bam[byteIdx] = (byte)(bam[byteIdx] & ~mask);
+                    bam[entry] = (byte)(bam[entry] - 1);
+                    _disk!.WriteBlock(address, bam);
+                    outSector = (byte)sec;
+                    return true;
+                }
+            }
+
             return false;
         }
 
         private void FreeSectorD81(byte track, byte sector)
         {
-            int bamSector = track <= 40 ? 1 : 2;
-            int firstTrack = track <= 40 ? 1 : 41;
             byte[] bam = new byte[_disk!.BlockSize];
-            _disk!.ReadBlock(BlockAddress.FromTrackSector(40, (byte)bamSector), bam);
-            int entry = 0x10 + (track - firstTrack) * 6;
+            BlockAddress address = BamPlaceD81(track, out int entry);
+            _disk!.ReadBlock(address, bam);
             int byteIdx = entry + 1 + (sector >> 3);
             int mask = 1 << (sector & 7);
             if ((bam[byteIdx] & mask) == 0)
             {
                 bam[byteIdx] = (byte)(bam[byteIdx] | mask);
                 bam[entry] = (byte)(bam[entry] + 1);
-                _disk!.WriteBlock(BlockAddress.FromTrackSector(40, (byte)bamSector), bam);
+                _disk!.WriteBlock(address, bam);
             }
+        }
+
+        // The BAM sector that covers a track, and where the track's 6 bytes start in it.
+        private BlockAddress BamPlaceD81(int track, out int entry)
+        {
+            entry = 0x10 + (track - 1) % 40 * 6;
+            return BlockAddress.FromTrackSector((byte)_bamTrack, (byte)(track <= 40 ? 1 : 2));
         }
 
         // Validates and canonicalises a CBM file name (max 16 chars, no DOS-illegal characters).
@@ -1200,28 +1237,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
             if (IsD81)
             {
-                // Dir track 40, BAM entry in track-40 sector 1 (track 40 -> offset 0x10 + 39*6).
-                byte[] bam = new byte[_disk!.BlockSize];
-                _disk!.ReadBlock(BlockAddress.FromTrackSector(40, 1), bam);
-                int entry = 0x10 + (40 - 1) * 6;
-                if (bam[entry] == 0)
-                {
-                    return false;
-                }
-                for (int sec = 0; sec < 40; sec++)
-                {
-                    int byteIdx = entry + 1 + (sec >> 3);
-                    int mask = 1 << (sec & 7);
-                    if ((bam[byteIdx] & mask) != 0)
-                    {
-                        bam[byteIdx] = (byte)(bam[byteIdx] & ~mask);
-                        bam[entry] = (byte)(bam[entry] - 1);
-                        _disk!.WriteBlock(BlockAddress.FromTrackSector(40, 1), bam);
-                        outSector = (byte)sec;
-                        return true;
-                    }
-                }
-                return false;
+                return AllocateOnTrackD81(outTrack, out outSector);
             }
 
             // D64/D71 dir track 18, standard 1541 BAM entry at 4*18.
@@ -1274,7 +1290,7 @@ namespace RetroIO.Storage.Local.FileSystems
             slot = 0;
 
             byte track = (byte)_directoryTrack;
-            byte sector = (_directoryTrack == 40) ? (byte)3 : (byte)1;
+            byte sector = FirstDirSector;
             byte[] sec = new byte[_disk!.BlockSize];
             int guard = 0;
 
@@ -1361,6 +1377,10 @@ namespace RetroIO.Storage.Local.FileSystems
         public FileMetadata? GetMetadata(string path)
         {
             EnsureInitialized();
+            if (EnterPartition(path, out CbmDosFileSystem? partition, out string rest))
+            {
+                return partition.GetMetadata(rest);
+            }
 
             if (path.StartsWith("/"))
             {
@@ -1376,8 +1396,8 @@ namespace RetroIO.Storage.Local.FileSystems
             FileMetadata metadata = new FileMetadata
             {
                 Name = entry.FileName,
-                Path = "/" + entry.FileName,
-                IsDirectory = entry.FileType == "CBM", // CBM type indicates subdirectory (D81 only)
+                Path = _partitionPath + "/" + entry.FileName,
+                IsDirectory = IsSubdirectory(entry.Raw),
                 Size = entry.Blocks * 254, // Approximate size (each block has 2 overhead bytes)
                 FileType = entry.FileType,
                 Attributes = entry.Locked ? "L" : "",
@@ -1419,7 +1439,7 @@ namespace RetroIO.Storage.Local.FileSystems
             //   D81 : track 40 sectors 1 & 2; per-track entry = 6 bytes from offset 0x10; byte0 = free.
             // NOTE: the D64 path is unit-validated against real images; the D71/D81 paths follow the
             // documented VICE layout but await real D71/D81 images for validation.
-            if (_bamTrack == 40)
+            if (IsD81)
             {
                 return GetBlocksFreeD81();
             }
@@ -1444,9 +1464,9 @@ namespace RetroIO.Storage.Local.FileSystems
         public int GetBlocksTotal()
         {
             EnsureInitialized();
-            if (_bamTrack == 40)
+            if (IsD81)
             {
-                return (80 - 1) * 40;
+                return (_lastTrack - _firstTrack) * SectorsPerTrackD81; // one track less, for the directory
             }
 
             byte[] bam = new byte[_disk!.BlockSize];
@@ -1506,35 +1526,20 @@ namespace RetroIO.Storage.Local.FileSystems
             return free;
         }
 
-        // D81: BAM is split across track 40 sector 1 (tracks 1-40) and sector 2 (tracks 41-80).
+        // The free counts of the tracks that hold files. The directory track is reserved and not counted.
         private int GetBlocksFreeD81()
         {
+            byte[][] bam = ReadBam();
             int free = 0;
-            free += SumD81BamSector(sector: 1, firstTrack: 1, lastTrack: 40);
-            free += SumD81BamSector(sector: 2, firstTrack: 41, lastTrack: 80);
-            return free;
-        }
-
-        private int SumD81BamSector(int sector, int firstTrack, int lastTrack)
-        {
-            byte[] bam = new byte[_disk!.BlockSize];
-            _disk!.ReadBlock(BlockAddress.FromTrackSector((byte)_bamTrack, (byte)sector), bam);
-
-            // Per-track entry = 6 bytes (byte0 = free count, bytes1-5 = 40-bit bitmap), starting at
-            // offset 0x10 within the BAM sector (VICE D81 BAM layout).
-            const int bamEntryBase = 0x10;
-            const int bamEntryStride = 6;
-
-            int free = 0;
-            for (int track = firstTrack; track <= lastTrack; track++)
+            for (int track = _firstTrack; track <= _lastTrack; track++)
             {
-                if (track == _directoryTrack)
+                if (track != _directoryTrack)
                 {
-                    continue; // track 40 (directory) is reserved
+                    BamPlaceD81(track, out int entry);
+                    free += bam[track <= 40 ? 0 : 1][entry];
                 }
-                int entry = bamEntryBase + (track - firstTrack) * bamEntryStride;
-                free += bam[entry];
             }
+
             return free;
         }
 
@@ -1585,7 +1590,8 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Thrown when the file system is not initialized.
         /// </exception>
         /// <exception cref="IOException">
-        /// Thrown when the device is read-only, or a file with the new name already exists.
+        /// Thrown when the device is read-only, a file with the new name already exists, or one of the two
+        /// paths is in a 1581 partition and the other is not in the same one.
         /// </exception>
         /// <exception cref="FileNotFoundException">
         /// Thrown when the file named by <paramref name="oldPath"/> does not exist.
@@ -1598,6 +1604,19 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new IOException("Filesystem is mounted read-only");
             }
             EnsureWritableFormat();
+
+            bool oldInside = EnterPartition(oldPath, out CbmDosFileSystem? partition, out string oldRest);
+            bool newInside = EnterPartition(newPath, out CbmDosFileSystem? target, out string newRest);
+            if (oldInside != newInside || (oldInside && partition!._directoryTrack != target!._directoryTrack))
+            {
+                throw new IOException("A file cannot be renamed into or out of a 1581 partition; copy it");
+            }
+
+            if (oldInside)
+            {
+                partition!.Rename(oldRest, newRest);
+                return;
+            }
 
             string oldName = NormalizeFileName(oldPath);
             string newName = NormalizeFileName(newPath);
@@ -1656,8 +1675,8 @@ namespace RetroIO.Storage.Local.FileSystems
             FileMetadata metadata = new FileMetadata
             {
                 Name = fileName,
-                Path = "/" + fileName,
-                IsDirectory = fileType == 5, // CBM type (subdirectory, D81 only)
+                Path = _partitionPath + "/" + fileName,
+                IsDirectory = IsSubdirectory(sectorData.AsSpan(offset, GeosConvertFile.EntryLength)),
                 Size = blocks * 254,
                 FileType = fileTypeStr,
                 Attributes = (typeFlags & 0x40) != 0 ? "L" : "",
@@ -1680,7 +1699,7 @@ namespace RetroIO.Storage.Local.FileSystems
         private CbmDirectoryEntry? FindEntry(string fileName)
         {
             byte track = (byte)_directoryTrack;
-            byte sector = (_directoryTrack == 40) ? (byte)3 : (byte)1;
+            byte sector = FirstDirSector;
 
             byte[] sectorData = new byte[_disk!.BlockSize];
 
@@ -1776,7 +1795,7 @@ namespace RetroIO.Storage.Local.FileSystems
             // Disk name location depends on format:
             // - D64/D71: 0x90-0x9F
             // - D81: 0x04-0x13
-            int nameOffset = (_bamTrack == 40) ? 0x04 : 0x90;
+            int nameOffset = DiskNameOffset;
             _volumeLabel = PetsciiToAscii(headerSector, nameOffset, 16);
 
             // On a 1541-layout BAM (track 18), byte 3 bit 7 marks a double-sided 1571 disk.
@@ -1846,12 +1865,14 @@ namespace RetroIO.Storage.Local.FileSystems
         /// </exception>
         private void ReadLinkedBlock(byte track, byte sector, Span<byte> buffer)
         {
-            int tracks = _disk!.GetBlockDeviceInfo().TrackCount;
-            if (track < 1 || track > tracks || sector >= _disk.GetBlocksPerTrack(track))
+            // The files of a partition stay inside it: the drive checks every link against its first and last track.
+            int first = _partitionPath.Length > 0 ? _firstTrack : 1;
+            int last = _partitionPath.Length > 0 ? _lastTrack : _disk!.GetBlockDeviceInfo().TrackCount;
+            if (track < first || track > last || sector >= _disk!.GetBlocksPerTrack(track))
             {
                 throw new InvalidDataException(
                     "66, ILLEGAL TRACK OR SECTOR: a link on the disk points to track " + track + " sector " + sector
-                    + ", which is not on this disk. The disk is damaged or is not a CBM DOS disk.");
+                    + (_partitionPath.Length > 0 ? ", which is not in this partition" : ", which is not on this disk") + ". The disk is damaged or is not a CBM DOS disk.");
             }
 
             _disk.ReadBlock(BlockAddress.FromTrackSector(track, sector), buffer);

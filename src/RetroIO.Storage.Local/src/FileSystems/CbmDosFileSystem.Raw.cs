@@ -350,9 +350,9 @@ namespace RetroIO.Storage.Local.FileSystems
                 byte[] bam = new byte[_disk.BlockSize];
                 for (byte s = 1; s <= 2; s++)
                 {
-                    _disk.ReadBlock(BlockAddress.FromTrackSector(40, s), bam);
+                    _disk.ReadBlock(BlockAddress.FromTrackSector((byte)_bamTrack, s), bam);
                     id.CopyTo(bam.AsSpan(4, 2));
-                    _disk.WriteBlock(BlockAddress.FromTrackSector(40, s), bam);
+                    _disk.WriteBlock(BlockAddress.FromTrackSector((byte)_bamTrack, s), bam);
                 }
             }
 
@@ -398,6 +398,12 @@ namespace RetroIO.Storage.Local.FileSystems
                 _ => throw new ArgumentException("A written file can be DEL, SEQ, PRG or USR, not " + fileType, nameof(fileType)),
             };
             CheckRawWrite(new byte[RawNameLength], RawNameLength, nameof(path));
+            if (EnterPartition(path, out CbmDosFileSystem? partition, out string rest))
+            {
+                partition.SetFileType(rest, fileType, locked);
+                return;
+            }
+
             string name = NormalizeFileName(path);
             CbmDirectoryEntry? entry = FindEntry(name);
             if (entry == null || !LocateDirSlot(name, out byte dirTrack, out byte dirSector, out int slot))

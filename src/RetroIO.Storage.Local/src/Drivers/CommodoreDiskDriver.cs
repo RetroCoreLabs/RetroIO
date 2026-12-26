@@ -78,7 +78,7 @@ namespace RetroIO.Storage.Local.Drivers
                                           DriverCapabilities.BlockRead |
                                           DriverCapabilities.BlockAllocationMap;
 
-                // D81 supports subdirectories
+                // A partition on a D81 that is formatted is a directory; it cannot be made here yet.
                 if (_descriptor != null && _descriptor.Name == BlockDeviceDescriptor.D81.Name)
                 {
                     caps |= DriverCapabilities.Subdirectories;

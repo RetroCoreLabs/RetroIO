@@ -5,6 +5,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- Commodore .d81 disks: **1581 partitions formatted as sub-directories are opened as folders**: files
+  in `/PART/FILE` are listed, read, written, renamed and deleted, in a partition inside a partition too.
+  A partition that was never formatted is listed as a file of type CBM, no longer as a folder, and is
+  not opened. Making or deleting a partition is not supported yet. Tests: `CbmPartitionTests`.
 - Commodore disks: **REL files (relative files) are copied with their record length** and written with
   their side sectors, on a D81 with the super side sector; a delete frees them. Until now a delete
   left the side sectors marked used and a copy stopped with an error or lost the record length. New

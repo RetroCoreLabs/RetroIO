@@ -1,0 +1,117 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using RetroIO.Storage.Core;
+
+namespace RetroIO.Storage.Local.FileSystems
+{
+    /// <summary>
+    /// Partitions of a 1581 disk. A partition is a range of blocks with a directory entry of type CBM. When it
+    /// is formatted it is a small 1581 disk of its own: header, BAM and directory on its first track, laid out
+    /// as on track 40 of the whole disk.
+    /// </summary>
+    /// <remarks>
+    /// So the same class reads and writes it, given the partition's tracks. A path such as <c>/PART/FILE</c>
+    /// is passed on to the partition; partitions inside a partition work the same way.
+    /// <para><b>Which partitions are directories</b></para>
+    ///  - it starts at sector 0, takes whole tracks and at least three of them;
+    ///  - it does not hold the directory track of the disk around it;
+    ///  - its first sector is a 1581 header that points to its own track. The directory entry does not say
+    ///    whether a partition was ever formatted.
+    ///
+    /// Any other partition is only a protected area. It is listed as a file of type CBM and cannot be opened.
+    /// <para><b>Where this was read</b></para>
+    /// VICE manual, 17.8.4; 1581 DOS source, part.src (select), verdir.src (calcpar) and newdsk.src (format).
+    /// c1541 of VICE 3.9 formats a partition with the same bytes.
+    /// </remarks>
+    public partial class CbmDosFileSystem
+    {
+        private const int PartitionType = 5;
+        private const int SectorsPerTrackD81 = 40;
+        private const int SmallestSubdirectory = 3; // tracks
+
+        // The path of the partition this instance reads, such as "/PART"; empty for the whole disk.
+        private readonly string _partitionPath = string.Empty;
+
+        private CbmDosFileSystem(IBlockDevice disk, int firstTrack, int lastTrack, string path)
+        {
+            _disk = disk;
+            _directoryTrack = firstTrack;
+            _bamTrack = firstTrack;
+            _firstTrack = firstTrack;
+            _lastTrack = lastTrack;
+            _partitionPath = path;
+            IsD81 = true;
+            ParseHeader();
+        }
+
+        // Finds the partition a path goes into; rest is the path inside it, with a leading slash. False when
+        // the path is in this directory. A slash is allowed in a CBM name, so only the name of a partition
+        // before a slash counts.
+        private bool EnterPartition(string? path, [NotNullWhen(true)] out CbmDosFileSystem? partition, out string rest)
+        {
+            partition = null;
+            rest = string.Empty;
+            if (!IsD81 || path == null)
+            {
+                return false;
+            }
+
+            string name = path.TrimStart('/');
+            for (int slash = name.IndexOf('/'); slash > 0; slash = name.IndexOf('/', slash + 1))
+            {
+                CbmDirectoryEntry? entry = FindEntry(name.Substring(0, slash));
+                if (entry == null || entry.FileType != "CBM")
+                {
+                    continue;
+                }
+
+                if (!IsSubdirectory(entry.Raw))
+                {
+                    throw new IOException($"{entry.FileName} is a 1581 partition that is not formatted as a directory");
+                }
+
+                partition = new CbmDosFileSystem(_disk!, entry.StartTrack, LastTrack(entry.Raw), _partitionPath + "/" + entry.FileName);
+                rest = name.Substring(slash);
+                return true;
+            }
+
+            return false;
+        }
+
+        // Whether a directory entry, from its type byte, is a partition that can be opened.
+        private bool IsSubdirectory(ReadOnlySpan<byte> entry)
+        {
+            int track = entry[1];
+            int blocks = entry[GeosConvertFile.EntryBlocksOffset] | entry[GeosConvertFile.EntryBlocksOffset + 1] << 8;
+            if (!IsD81 || (entry[0] & 0x07) != PartitionType || entry[2] != 0
+                || blocks % SectorsPerTrackD81 != 0 || blocks < SmallestSubdirectory * SectorsPerTrackD81)
+            {
+                return false;
+            }
+
+            int last = LastTrack(entry);
+            if (track < _firstTrack || last > _lastTrack || (track <= _directoryTrack && last >= _directoryTrack))
+            {
+                return false;
+            }
+
+            byte[] header = new byte[_disk!.BlockSize];
+            _disk.ReadBlock(BlockAddress.FromTrackSector((byte)track, 0), header);
+            return header[0] == track && header[1] == 3 && header[2] == 0x44; // 'D', the 1581 format
+        }
+
+        private static int LastTrack(ReadOnlySpan<byte> entry)
+        {
+            int blocks = entry[GeosConvertFile.EntryBlocksOffset] | entry[GeosConvertFile.EntryBlocksOffset + 1] << 8;
+            return entry[1] + blocks / SectorsPerTrackD81 - 1;
+        }
+    }
+}
