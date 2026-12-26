@@ -491,7 +491,29 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void ASabmOnAnUpLink_ResetsTheLink_RestartsX25_AndIsCounted()
         {
-            using TrunkPair pair = TrunkPair.Create(rule: f => FrameFate.Pass);
+            // The SABMs below come from the proxy, not from the other end, so the UA each end sends back would reach an
+            // end that never sent a SABM: an unsolicited UA, which our stations answer with a reset of their own (X.25
+            // 2.4.7.3). That second reset was a race with the test's new call (CI build 51893343906: the call was made
+            // between the two resets, held behind the restart and cleared by the link going down). Had the other end
+            // really sent the SABM, the UA would be the answer it waits for; so the proxy drops exactly the one UA that
+            // answers each injected SABM, and each end is reset once, as by a real peer.
+            int dropUaToDte = 0;
+            int dropUaToDce = 0;
+            using TrunkPair pair = TrunkPair.Create(rule: f =>
+            {
+                bool ua = !f.IsInformation && (f.Control & 0xEF) == 0x63;
+                if (ua && f.Direction == TrunkDirection.ToDte && Interlocked.CompareExchange(ref dropUaToDte, 0, 1) == 1)
+                {
+                    return FrameFate.Drop;
+                }
+
+                if (ua && f.Direction == TrunkDirection.ToDce && Interlocked.CompareExchange(ref dropUaToDce, 0, 1) == 1)
+                {
+                    return FrameFate.Drop;
+                }
+
+                return FrameFate.Pass;
+            });
             pair.WaitBothUp();
             ushort lci = pair.Call(pair.Dte);
             int dceRestarts = TrunkPair.Count(pair.DceOut, X25PacketType.RestartRequest);
@@ -499,6 +521,8 @@ namespace RetroIO.Protocols.X25.Tests
 
             // A SABM towards each end, as if each had been reset by the other: address 0x01 is a command from the
             // DTE (to the DCE), 0x03 a command from the DCE (to the DTE); control 0x3F is SABM with the poll bit.
+            Volatile.Write(ref dropUaToDte, 1);
+            Volatile.Write(ref dropUaToDce, 1);
             pair.Proxy!.Inject(TrunkDirection.ToDce, new byte[] { 0x01, 0x3F });
             pair.Proxy.Inject(TrunkDirection.ToDte, new byte[] { 0x03, 0x3F });
 
