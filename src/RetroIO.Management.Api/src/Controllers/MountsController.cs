@@ -7,29 +7,39 @@
 
 using Microsoft.AspNetCore.Mvc;
 using RetroIO.Management.Contracts;
+using RetroIO.Server.Hosting;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Utilities;
 
 namespace RetroIO.Management.Api.Controllers;
 
 /// <summary>
-/// The mounted volumes list, mounts.json in the data folder, which Econet discs name by id.
+/// The mounted volumes list, mounts.json in the data folder, which Econet discs and the COSMOS file server name by id.
 /// </summary>
+/// <remarks>
+/// A save goes through <see cref="MountRegistry"/>, which tells every running server made from a volume at once
+/// (2026-12-26). Before that the list was read when RetroServer started, and a change needed a restart.
+/// </remarks>
 [ApiController]
 [Route("api/v1/[controller]")]
 public class MountsController : ControllerBase
 {
-    private readonly string _mountsPath;
+    private readonly MountRegistry _registry;
 
     /// <summary>
     /// Creates the controller.
     /// </summary>
-    /// <param name="retroFsPath">
-    /// The data folder holding mounts.json; null (what DI does) means the real one. Tests pass a temp folder.
+    /// <param name="registry">
+    /// The running server's list of volumes (what DI gives); null makes one over the file in
+    /// <paramref name="retroFsPath"/>, with no running servers to tell.
     /// </param>
-    public MountsController(string? retroFsPath = null)
+    /// <param name="retroFsPath">
+    /// The data folder holding mounts.json, used when no registry is given; null means the real one. Tests pass a
+    /// temp folder.
+    /// </param>
+    public MountsController(MountRegistry? registry = null, string? retroFsPath = null)
     {
-        _mountsPath = Path.Combine(retroFsPath ?? PathHelper.GetRetroFSPath(), "mounts.json");
+        _registry = registry ?? new MountRegistry(Path.Combine(retroFsPath ?? PathHelper.GetRetroFSPath(), "mounts.json"));
     }
 
     /// <summary>
@@ -46,8 +56,13 @@ public class MountsController : ControllerBase
 
     /// <summary>
     /// Replaces the whole list. A volume keeps its stored password unless a new one (or an empty one, to remove it)
-    /// is given. Read at start: a change applies after RetroServer restarts.
+    /// is given. The change applies at once: a running Econet disc or COSMOS file server made from a changed volume
+    /// serves the new storage from its next call.
     /// </summary>
+    /// <remarks>
+    /// Refused, with nothing changed, when a volume a module's settings name is removed or renamed, or when something
+    /// running cannot open a volume's new storage.
+    /// </remarks>
     /// <param name="mounts">
     /// Every volume.
     /// </param>
@@ -85,8 +100,11 @@ public class MountsController : ControllerBase
         {
             MountDto m = mounts[i];
             string id = m.VolumeId.Trim();
+
+            // A renamed volume takes its stored password and folder settings from its old id.
+            string from = string.IsNullOrWhiteSpace(m.PreviousVolumeId) ? id : m.PreviousVolumeId.Trim();
             string? password = m.NewPassword == null
-                ? StoredPassword(stored, id)
+                ? StoredPassword(stored, from)
                 : (m.NewPassword.Length == 0 ? null : m.NewPassword);
 
             config.Mounts.Add(new UnifiedMountEntry
@@ -101,17 +119,22 @@ public class MountsController : ControllerBase
 
                 // The volume's folder settings are not on this page; they are kept from the file
                 // (they are edited through api/v1/storage-folders).
-                Folders = StoredFolders(stored, id),
+                Folders = StoredFolders(stored, from),
             });
         }
 
-        UnifiedMountConfigStore.Save(config, _mountsPath);
+        string? refused = _registry.Save(config);
+        if (refused != null)
+        {
+            return Conflict(ApiResponse<List<MountDto>>.Fail(refused));
+        }
+
         return Ok(ApiResponse<List<MountDto>>.Ok(ToDtos(config)));
     }
 
     private UnifiedMountConfig Load()
     {
-        return System.IO.File.Exists(_mountsPath) ? UnifiedMountConfigStore.Load(_mountsPath) : new UnifiedMountConfig();
+        return _registry.Load();
     }
 
     private static string? StoredPassword(UnifiedMountConfig stored, string id)
@@ -140,7 +163,7 @@ public class MountsController : ControllerBase
         return null;
     }
 
-    private static List<MountDto> ToDtos(UnifiedMountConfig config)
+    private List<MountDto> ToDtos(UnifiedMountConfig config)
     {
         List<MountDto> result = new List<MountDto>();
         for (int i = 0; i < config.Mounts.Count; i++)
@@ -155,9 +178,17 @@ public class MountsController : ControllerBase
                 FileSystemType = m.FileSystemType,
                 Username = m.Username,
                 PasswordSet = !string.IsNullOrEmpty(m.Password),
+                UsedBy = _registry.NamedBy(m.VolumeId),
+                State = StateOf(_registry.ServedNow(m.VolumeId)),
             });
         }
 
         return result;
+    }
+
+    // What serves a volume right now, in plain words.
+    private static string StateOf(List<string> serving)
+    {
+        return serving.Count == 0 ? "Not served now" : "Served now by " + string.Join(" and ", serving);
     }
 }

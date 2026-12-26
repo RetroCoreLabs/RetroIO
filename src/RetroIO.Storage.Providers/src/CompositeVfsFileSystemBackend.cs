@@ -476,6 +476,41 @@ public sealed class CompositeVfsFileSystemBackend : IFileSystemBackend
         return backend.TryGetSpace(caller, path, out freeBytes, out totalBytes);
     }
 
+    /// <summary>
+    /// Puts another storage behind one disc while the server runs, for a mounts.json volume whose storage
+    /// was changed in the management tool. The disc keeps its name; every call made after this goes to the
+    /// new storage. A call already running on the old storage finishes there.
+    /// </summary>
+    /// <param name="dirName">
+    /// The directory name of the disc below the Econet root.
+    /// </param>
+    /// <param name="backend">
+    /// The storage to serve the disc from now on.
+    /// </param>
+    /// <returns>
+    /// The storage the disc was served from before, or null when there is no disc of that name.
+    /// </returns>
+    /// <exception cref="System.ArgumentNullException">
+    /// Thrown when <paramref name="backend"/> is null.
+    /// </exception>
+    public IFileSystemBackend? ReplaceDisc(string dirName, IFileSystemBackend backend)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        for (int i = 0; i < _discs.Length; i++)
+        {
+            DiscMount current = System.Threading.Volatile.Read(ref _discs[i]);
+            if (string.Equals(current.DirName, dirName, StringComparison.OrdinalIgnoreCase))
+            {
+                // One reference written at once: a call routed at the same moment sees the old disc or the new
+                // one, never half of either.
+                System.Threading.Volatile.Write(ref _discs[i], new DiscMount(current.DirName, backend));
+                return current.Backend;
+            }
+        }
+
+        return null;
+    }
+
     private IFileSystemBackend? Route(string path)
     {
         string p = (path ?? string.Empty).Replace('\\', '/').TrimEnd('/');

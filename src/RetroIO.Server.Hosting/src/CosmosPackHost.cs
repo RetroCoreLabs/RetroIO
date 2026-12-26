@@ -675,6 +675,55 @@ public sealed class CosmosPackHost : IDisposable
     }
 
     /// <summary>
+    /// Serves the pack from the file server's single storage setting (PACK-ONE, or the name it was given) from other
+    /// storage while the server runs, when the <c>mounts.json</c> volume it is made from moved. The pack keeps its
+    /// name, read-only and security settings; the old storage is closed.
+    /// </summary>
+    /// <param name="folders">
+    /// The store made from the new storage.
+    /// </param>
+    /// <param name="keepOpen">
+    /// What the new store needs kept open, closed with the pack; or null.
+    /// </param>
+    /// <returns>
+    /// True when the pack was there and now serves the new store; false when there is no such pack (it was
+    /// removed), and nothing changed.
+    /// </returns>
+    public bool ReplaceSingleStore(FaUserFolders folders, IDisposable? keepOpen)
+    {
+        ArgumentNullException.ThrowIfNull(folders);
+        lock (_gate)
+        {
+            for (int i = 0; i < _origins.Count; i++)
+            {
+                CosmosPackOrigin origin = _origins[i];
+                if (origin.Setting != null)
+                {
+                    continue;
+                }
+
+                FaPack? pack = _packs.Find(origin.Name);
+                if (pack == null)
+                {
+                    return false;
+                }
+
+                XmsgFileServerStore.DisposeAll owned = new XmsgFileServerStore.DisposeAll();
+                owned.Add(keepOpen);
+                _packs.Replace(pack.Name, new FaPack(pack.Name, folders, pack.ReadOnly, pack.Security));
+                XmsgFileServerStore.DisposeAll? old = origin.Owned;
+                origin.Owned = owned;
+
+                // Closed last, once the pack set hands out the new store only.
+                old?.Dispose();
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Closes every pack this host knows how to close, at shutdown.
     /// </summary>
     public void Dispose()

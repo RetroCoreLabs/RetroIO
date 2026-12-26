@@ -143,7 +143,7 @@ public class MoreSettingsControllerTests
     [Test]
     public void Mounts_Saved_KeepThePassword_AndNeverShowIt()
     {
-        MountsController controller = new MountsController(_data);
+        MountsController controller = new MountsController(null, _data);
         List<MountDto> mounts = new List<MountDto>
         {
             new MountDto { VolumeId = "work", ProviderType = "tnfs", SourceUri = "tnfs://host/work", Username = "u", NewPassword = "secret" },

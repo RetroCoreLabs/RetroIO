@@ -52,19 +52,24 @@ public static class EconetVfsDiscs
         if (config.Discs == null || config.Discs.Count == 0)
             return services; // back-compat: no VFS discs, keep the shared single-root backend
 
+        // The one list of mounted volumes while RetroServer runs (mounts.json). A disc made from a volume is
+        // told through it when the volume's storage changes, and moves to the new storage at once.
+        MountRegistry mountRegistry = MountRegistry.Registered(
+            services, mountsConfigPath ?? UnifiedMountConfigStore.GetDefaultConfigPath());
+
         // Only touch the shared mount registry (mounts.json) when at least one disc references it by
         // MountRef — a pure inline (Provider/Uri) config never needs the file to exist.
         IReadOnlyList<UnifiedMountEntry>? registryMounts = null;
         if (AnyDiscUsesMountRef(config.Discs))
         {
-            UnifiedMountConfig registry = UnifiedMountConfigStore.Load(mountsConfigPath);
-            registryMounts = registry.Mounts;
+            registryMounts = mountRegistry.Load().Mounts;
         }
 
         // Each disc's folder settings, in objects the management API saves into, so a change reaches the
         // next login with no restart.
         StorageFolderRegistry folderRegistry = RegisteredFolderRegistry(services);
-        services.AddSingleton(BuildDiscFolders(config, registryMounts, folderRegistry));
+        EconetDiscFolders discFolders = BuildDiscFolders(config, registryMounts, folderRegistry);
+        services.AddSingleton(discFolders);
 
         // The discs are opened when the server is made, at start-up, because the rights check in front
         // of each disc needs the user store's friend lists from the services. Every holder of a disc
@@ -72,8 +77,13 @@ public static class EconetVfsDiscs
         ServedStorages served = RegisteredServedStorages(services);
         services.AddSingleton(sp =>
         {
+            // The volumes as they are when the discs are opened, not as they were when the services were added.
+            IReadOnlyList<UnifiedMountEntry>? mountsNow = registryMounts == null ? null : mountRegistry.Load().Mounts;
+            IFileFriendDirectory? friends = RetroServerHostingExtensions.FriendsOf(sp);
+            List<OpenedDisc> opened = new List<OpenedDisc>();
             (CompositeVfsFileSystemBackend composite, ServedSources sources) = BuildComposite(
-                config, tempCacheDir, registryMounts, folderRegistry, RetroServerHostingExtensions.FriendsOf(sp), served);
+                config, tempCacheDir, mountsNow, folderRegistry, friends, served, opened);
+            mountRegistry.AddUser(new EconetDiscMountUser(composite, sources, opened, discFolders, served, friends, tempCacheDir));
             return new OpenedDiscs(composite, sources);
         });
 
@@ -323,13 +333,18 @@ public static class EconetVfsDiscs
     /// settings of the volume it is made from) switch it on with CheckRights; otherwise every call passes
     /// as before.
     /// </remarks>
+    /// <param name="opened">
+    /// Receives each disc as it was opened, so a disc made from a volume can be moved to the volume's new storage
+    /// while the server runs; null when nobody needs them.
+    /// </param>
     public static (CompositeVfsFileSystemBackend Composite, ServedSources Sources) BuildComposite(
         EconetServerConfiguration config,
         string tempCacheDir,
         IReadOnlyList<UnifiedMountEntry>? registryMounts = null,
         StorageFolderRegistry? folderRegistry = null,
         IFileFriendDirectory? friends = null,
-        ServedStorages? served = null)
+        ServedStorages? served = null,
+        List<OpenedDisc>? opened = null)
     {
         // One set holds every disc's open source, closed together.
         ServedSources sources = new ServedSources();
@@ -369,6 +384,7 @@ public static class EconetVfsDiscs
             {
                 served?.Add(StorageFolderRegistry.MountId(disc.MountRef), rights, hostRoot);
             }
+            opened?.Add(new OpenedDisc(disc, dirName, hostRoot, source, rights, rightsSettings));
             mounts.Add(new CompositeVfsFileSystemBackend.DiscMount(dirName, rights));
         }
 

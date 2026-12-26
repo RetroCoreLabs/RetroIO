@@ -489,6 +489,24 @@ public class MountDto
     /// Gets or sets, when SAVING only, a new password: null keeps the stored one, empty removes it.
     /// </summary>
     public string? NewPassword { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when SAVING only, the id the volume had before when it is being renamed, so its stored password
+    /// and folder settings go with it; null when the id is not changed.
+    /// </summary>
+    public string? PreviousVolumeId { get; set; }
+
+    /// <summary>
+    /// Gets or sets, when READING only, every module whose settings name this volume, in plain words (for example
+    /// "Econet disc 0 (Games)" or "COSMOS file server"). Such a volume cannot be removed. Ignored on a save.
+    /// </summary>
+    public List<string> UsedBy { get; set; } = new List<string>();
+
+    /// <summary>
+    /// Gets or sets, when READING only, what serves the volume right now, in plain words: "Served now by ..." or "Not
+    /// served now". Ignored on a save.
+    /// </summary>
+    public string State { get; set; } = string.Empty;
 }
 
 /// <summary>

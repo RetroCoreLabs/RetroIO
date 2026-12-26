@@ -623,9 +623,13 @@ public static class XmsgFileServerStore
             else if (single || config.Packs.Count == 0)
             {
                 FaUserFolders? first = Build(config, tempCacheDir, registryMounts, folderRegistry, friends, served, out IDisposable? firstOpen);
-                owned.Add(firstOpen);
+                // Its own list of things to close, so the store can be moved to a volume's new storage while the
+                // server runs and the old one closed alone (CosmosPackHost.ReplaceSingleStore).
+                DisposeAll firstOwn = new DisposeAll();
+                firstOwn.Add(firstOpen);
+                owned.Add(firstOwn);
                 packs.Add(new FaPack(FaPackSet.DefaultPackName, first!, false, false));
-                origins?.Add(new CosmosPackOrigin(FaPackSet.DefaultPackName, null, null));
+                origins?.Add(new CosmosPackOrigin(FaPackSet.DefaultPackName, null, firstOwn));
             }
 
             for (int i = 0; i < config.Packs.Count; i++)

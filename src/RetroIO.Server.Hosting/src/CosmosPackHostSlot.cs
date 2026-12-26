@@ -110,6 +110,20 @@ public sealed class CosmosPackHostSlot : IDisposable
     }
 
     /// <summary>
+    /// Gets the pack host if it was made already, whether the file server is switched on now or not; never makes it.
+    /// </summary>
+    public CosmosPackHost? Existing
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _host;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the packs the file server serves while it is switched on, for the XMSG node at its start; null otherwise.
     /// </summary>
     public FaPackSet? Packs

@@ -180,7 +180,7 @@ public class StorageFoldersEveryStorageTests
     {
         Data(Make().PutSettings("mount:work", Home("home/{user}")));
 
-        MountsController mounts = new MountsController(_data);
+        MountsController mounts = new MountsController(null, _data);
         List<MountDto> list = Data(mounts.GetMounts());
         Data(mounts.PutMounts(list));
 

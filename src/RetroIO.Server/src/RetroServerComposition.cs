@@ -72,6 +72,11 @@ public static class RetroServerComposition
         EconetServerConfiguration econetConfig =
             ProtocolConfigurationLoader.LoadEconetConfiguration(retroFsPath, configuration);
 
+        // The one list of mounted volumes while RetroServer runs (mounts.json): the management API saves through it and
+        // every server made from a volume is told at once (Ronny, 2026-12-26: no restart).
+        RetroIO.Server.Hosting.MountRegistry mountRegistry =
+            RetroIO.Server.Hosting.MountRegistry.Registered(services, Path.Combine(retroFsPath, "mounts.json"));
+
         services.AddRetroIdentity(retroFsPath);
         services.AddRetroSecurity(retroFsPath);
         services.AddRetroFileSystemBackend(configuration, retroFsPath);
@@ -153,7 +158,7 @@ public static class RetroServerComposition
             // When econet-config declares Discs[], serve each as its own VFS mount (composite
             // backend). No-op otherwise, which leaves the shared single-root backend in place.
             // MUST run before AddEconetFileServer so its default EconetFileSystem does not win.
-            services.AddEconetVfsDiscs(econetConfig, Path.Combine(retroFsPath, "econet-vfs-cache"));
+            services.AddEconetVfsDiscs(econetConfig, Path.Combine(retroFsPath, "econet-vfs-cache"), mountRegistry.Path);
 
             firstIndex = services.Count;
             services.AddEconetFileServer(o =>
@@ -359,11 +364,21 @@ public static class RetroServerComposition
                 RetroIO.Server.Hosting.ServedStorages servedStorages = RetroIO.Server.Hosting.EconetVfsDiscs.RegisteredServedStorages(services);
                 RetroIO.Server.Core.FileSystem.FileSystemBackendSlot? backendSlot =
                     layoutRoot == null ? null : FindInstance<RetroIO.Server.Core.FileSystem.FileSystemBackendSlot>(services);
+                RetroIO.Server.Hosting.CosmosFileServerMountUser? cosmosMounts = null;
                 RetroIO.Server.Hosting.CosmosPackHostSlot packSlot = new RetroIO.Server.Hosting.CosmosPackHostSlot(
                     () => ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration).FileServerEnabled,
                     (out IDisposable? extra) => BuildCosmosPacks(
                         ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration),
-                        retroFsPath, idp, folderRegistry, servedStorages, backendSlot, layoutRoot, out extra));
+                        retroFsPath, idp, folderRegistry, servedStorages, backendSlot, layoutRoot, mountRegistry, cosmosMounts!, out extra));
+                // The file server's own store made from a mounts.json volume moves with the volume while RetroServer runs.
+                cosmosMounts = new RetroIO.Server.Hosting.CosmosFileServerMountUser(
+                    packSlot,
+                    () => ProtocolConfigurationLoader.LoadXmsgNodeConfiguration(retroFsPath, configuration),
+                    Path.Combine(retroFsPath, "xmsg", "fa-cache"),
+                    folderRegistry,
+                    idp == null ? null : new RetroIO.Server.Hosting.RetroIdpFileFriendDirectory(idp),
+                    servedStorages);
+                mountRegistry.AddUser(cosmosMounts);
                 // Made by a factory so the container closes the slot, and with it the packs, at shutdown.
                 services.AddSingleton(_ => packSlot);
 
@@ -622,6 +637,12 @@ public static class RetroServerComposition
     /// <param name="layoutRoot">
     /// The root of the folder layout, or null when it is not used.
     /// </param>
+    /// <param name="mountRegistry">
+    /// The list of mounted volumes, read for a store made from a volume.
+    /// </param>
+    /// <param name="mountUser">
+    /// Told which volume the store was made from, so a change of that volume moves the store.
+    /// </param>
     /// <param name="extra">
     /// The file server's own file source, to close at shutdown, or null.
     /// </param>
@@ -640,6 +661,8 @@ public static class RetroServerComposition
         RetroIO.Server.Hosting.ServedStorages servedStorages,
         RetroIO.Server.Core.FileSystem.FileSystemBackendSlot? backendSlot,
         string? layoutRoot,
+        RetroIO.Server.Hosting.MountRegistry mountRegistry,
+        RetroIO.Server.Hosting.CosmosFileServerMountUser mountUser,
         out IDisposable? extra)
     {
         extra = null;
@@ -665,7 +688,13 @@ public static class RetroServerComposition
             IReadOnlyList<RetroIO.Storage.Core.UnifiedMountEntry>? registry =
                 string.IsNullOrEmpty(nodeConfig.FileServerMountRef)
                     ? null
-                    : RetroIO.Storage.Core.UnifiedMountConfigStore.Load(null).Mounts;
+                    : mountRegistry.Load().Mounts;
+            string? mountId = string.IsNullOrEmpty(nodeConfig.FileServerMountRef)
+                ? null
+                : RetroIO.Storage.Core.StorageFolderRegistry.MountId(nodeConfig.FileServerMountRef);
+            RetroIO.Server.Core.FileSystem.RightsCheckingFileSystemBackend[] openingsBefore = mountId == null
+                ? Array.Empty<RetroIO.Server.Core.FileSystem.RightsCheckingFileSystemBackend>()
+                : servedStorages.Openings(mountId);
             // A pack with security on asks the shared user store whether a user exists.
             Func<string, bool>? userExists = idp == null
                 ? null
@@ -696,6 +725,24 @@ public static class RetroServerComposition
             {
                 return null;
             }
+
+            // Which volume the single store came from, and what it put in the served storages, so a change of that
+            // volume moves the store (CosmosFileServerMountUser).
+            List<RetroIO.Server.Core.FileSystem.RightsCheckingFileSystemBackend> openingsAdded =
+                new List<RetroIO.Server.Core.FileSystem.RightsCheckingFileSystemBackend>();
+            if (mountId != null)
+            {
+                RetroIO.Server.Core.FileSystem.RightsCheckingFileSystemBackend[] openingsAfter = servedStorages.Openings(mountId);
+                for (int i = 0; i < openingsAfter.Length; i++)
+                {
+                    if (Array.IndexOf(openingsBefore, openingsAfter[i]) < 0)
+                    {
+                        openingsAdded.Add(openingsAfter[i]);
+                    }
+                }
+            }
+
+            mountUser.Built(nodeConfig.FileServerMountRef, openingsAdded.ToArray());
 
             if (idp != null)
             {

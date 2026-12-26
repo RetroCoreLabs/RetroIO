@@ -143,5 +143,72 @@ public sealed class ServedStorages
         return entries.Length;
     }
 
+    /// <summary>
+    /// Takes one opening of a storage out, when the server that held it moved to other storage while it runs.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id.
+    /// </param>
+    /// <param name="rights">
+    /// The opening to take out.
+    /// </param>
+    /// <returns>
+    /// True when it was there.
+    /// </returns>
+    public bool Remove(string storageId, RightsCheckingFileSystemBackend rights)
+    {
+        lock (_sync)
+        {
+            if (!_byId.TryGetValue(storageId, out List<Entry>? list))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (ReferenceEquals(list[i].Rights, rights))
+                {
+                    list.RemoveAt(i);
+                    if (list.Count == 0)
+                    {
+                        _byId.Remove(storageId);
+                    }
+
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets every opening of a storage now, so a caller can tell afterwards which openings it added.
+    /// </summary>
+    /// <param name="storageId">
+    /// The storage id.
+    /// </param>
+    /// <returns>
+    /// The openings; empty when no server serves the storage.
+    /// </returns>
+    public RightsCheckingFileSystemBackend[] Openings(string storageId)
+    {
+        lock (_sync)
+        {
+            if (!_byId.TryGetValue(storageId, out List<Entry>? list))
+            {
+                return Array.Empty<RightsCheckingFileSystemBackend>();
+            }
+
+            RightsCheckingFileSystemBackend[] result = new RightsCheckingFileSystemBackend[list.Count];
+            for (int i = 0; i < list.Count; i++)
+            {
+                result[i] = list[i].Rights;
+            }
+
+            return result;
+        }
+    }
+
     private sealed record Entry(RightsCheckingFileSystemBackend Rights, string Root);
 }
