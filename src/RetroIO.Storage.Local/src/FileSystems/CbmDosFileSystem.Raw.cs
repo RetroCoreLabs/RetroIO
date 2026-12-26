@@ -384,7 +384,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Thrown when there is no such file.
         /// </exception>
         /// <exception cref="IOException">
-        /// Thrown when the disk is mounted read-only.
+        /// Thrown when the disk is mounted read-only, or the entry is a 1581 partition.
         /// </exception>
         public void SetFileType(string path, string fileType, bool locked)
         {
@@ -398,10 +398,13 @@ namespace RetroIO.Storage.Local.FileSystems
             };
             CheckRawWrite(new byte[RawNameLength], RawNameLength, nameof(path));
             string name = NormalizeFileName(path);
-            if (!LocateDirSlot(name, out byte dirTrack, out byte dirSector, out int slot, out _, out _))
+            CbmDirectoryEntry? entry = FindEntry(name);
+            if (entry == null || !LocateDirSlot(name, out byte dirTrack, out byte dirSector, out int slot))
             {
                 throw new FileNotFoundException("File not found: " + name);
             }
+
+            RefusePartition(entry);
 
             byte[] sec = new byte[_disk!.BlockSize];
             BlockAddress address = BlockAddress.FromTrackSector(dirTrack, dirSector);

@@ -203,6 +203,9 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <exception cref="FileNotFoundException">
         /// Thrown when no directory entry has the name in <paramref name="path"/>.
         /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when the entry is a 1581 partition.
+        /// </exception>
         public byte[] ReadFile(string path)
         {
             EnsureInitialized();
@@ -218,6 +221,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new FileNotFoundException($"File not found: {path}");
             }
 
+            RefusePartition(entry);
             return ReadFileData(entry.StartTrack, entry.StartSector);
         }
 
@@ -232,8 +236,8 @@ namespace RetroIO.Storage.Local.FileSystems
         /// </summary>
         /// <remarks>
         /// The name is trimmed and upper-cased. Every file takes at least one block of 254 data bytes.
-        /// All blocks are allocated before anything is written; when the disk fills up, the blocks already
-        /// allocated are freed again.
+        /// Room for the blocks and for the directory entry is made sure of before the old file is touched. When
+        /// the disk or the directory is full, the old file is kept and no blocks are lost.
         /// </remarks>
         /// <param name="path">
         /// File name, with or without a leading <c>/</c>; at most 16 characters.
@@ -251,7 +255,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Thrown when the file system is not initialized.
         /// </exception>
         /// <exception cref="IOException">
-        /// Thrown when the device is read-only, or the disk or the directory is full.
+        /// Thrown when the device is read-only, the disk or the directory is full, or the name is that of a 1581 partition.
         /// </exception>
         public void WriteFile(string path, byte[] data)
         {
@@ -268,41 +272,51 @@ namespace RetroIO.Storage.Local.FileSystems
 
             string name = NormalizeFileName(path);
 
-            // Overwrite semantics: if a file with this name already exists, scratch it first (free
-            // its data blocks and directory slot) and then write the new content. This matches the
-            // CBM "save-and-replace" behaviour and lets the UI replace files.
-            if (FindEntry(name) != null)
+            // A file with this name is replaced, as CBM "save-and-replace" does.
+            CbmDirectoryEntry? old = FindEntry(name);
+            if (old != null)
             {
-                DeleteFile("/" + name);
+                RefusePartition(old);
             }
 
             // Every file uses at least one block; otherwise ceil(len / 254).
             int blockCount = data.Length <= 0 ? 1 : (data.Length + 253) / 254;
 
-            // Allocate the whole chain first so we can roll back cleanly if the disk fills mid-write.
+            // Until the new file is sure to fit, only the BAM is changed. When something fails, putting
+            // the BAM back as it was leaves the disk with the old file and the same free blocks.
+            byte[][] bamBefore = ReadBam();
             byte[] chainTracks = new byte[blockCount];
             byte[] chainSectors = new byte[blockCount];
-            int allocated = 0;
             try
             {
+                if (old != null)
+                {
+                    FreeChain(old.StartTrack, old.StartSector); // its blocks count as room for the new file
+                }
+
                 for (int i = 0; i < blockCount; i++)
                 {
-                    if (!AllocateSector(out byte t, out byte s))
+                    if (!AllocateSector(out chainTracks[i], out chainSectors[i]))
                     {
                         throw new IOException("Disk full: not enough free blocks");
                     }
-                    chainTracks[i] = t;
-                    chainSectors[i] = s;
-                    allocated++;
+                }
+
+                if (old == null)
+                {
+                    EnsureFreeDirSlot();
                 }
             }
             catch
             {
-                for (int i = 0; i < allocated; i++)
-                {
-                    FreeSector(chainTracks[i], chainSectors[i]);
-                }
+                WriteBam(bamBefore);
+                _disk!.Flush();
                 throw;
+            }
+
+            if (old != null)
+            {
+                ScratchEntry(name); // leaves a free slot, so the new entry always has a place
             }
 
             // Write each data sector, linking to the next; the last sector terminates the chain.
@@ -350,7 +364,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Thrown when the file system is not initialized.
         /// </exception>
         /// <exception cref="IOException">
-        /// Thrown when the device is read-only.
+        /// Thrown when the device is read-only, or the entry is a 1581 partition.
         /// </exception>
         /// <exception cref="FileNotFoundException">
         /// Thrown when the file does not exist.
@@ -365,19 +379,75 @@ namespace RetroIO.Storage.Local.FileSystems
             EnsureWritableFormat();
 
             string name = NormalizeFileName(path);
-            if (!LocateDirSlot(name, out byte dirTrack, out byte dirSector, out int slot, out byte startT, out byte startS))
+            CbmDirectoryEntry? entry = FindEntry(name);
+            if (entry == null)
             {
                 throw new FileNotFoundException($"File not found: {name}");
             }
 
-            // Free every data block in the chain, then mark the directory slot as scratched (type 0).
-            FreeChain(startT, startS);
+            RefusePartition(entry);
+            FreeChain(entry.StartTrack, entry.StartSector);
+            ScratchEntry(name);
+            _disk!.Flush();
+        }
+
+        // Marks the directory entry of a file as scratched (type 0). The file's blocks are not touched.
+        private void ScratchEntry(string name)
+        {
+            if (!LocateDirSlot(name, out byte dirTrack, out byte dirSector, out int slot))
+            {
+                throw new FileNotFoundException($"File not found: {name}");
+            }
 
             byte[] sec = new byte[_disk!.BlockSize];
             _disk!.ReadBlock(BlockAddress.FromTrackSector(dirTrack, dirSector), sec);
             sec[slot * 32 + 2] = 0x00;
             _disk!.WriteBlock(BlockAddress.FromTrackSector(dirTrack, dirSector), sec);
-            _disk!.Flush();
+        }
+
+        // A 1581 partition (type CBM) is a range of blocks, not a chain of linked ones. Following its
+        // first two bytes as a link would read, or mark free, blocks that have nothing to do with it.
+        private static void RefusePartition(CbmDirectoryEntry entry)
+        {
+            if (entry.FileType == "CBM")
+            {
+                throw new IOException($"{entry.FileName} is a 1581 partition, not a file; partitions are not supported yet");
+            }
+        }
+
+        // The sectors that hold the BAM: 18/0 on a 1541, 18/0 and 53/0 on a 1571, 40/1 and 40/2 on a 1581.
+        private BlockAddress[] BamSectors()
+        {
+            if (IsD81)
+            {
+                return new[] { BlockAddress.FromTrackSector(40, 1), BlockAddress.FromTrackSector(40, 2) };
+            }
+
+            return _isD71
+                ? new[] { BlockAddress.FromTrackSector(18, 0), BlockAddress.FromTrackSector(53, 0) }
+                : new[] { BlockAddress.FromTrackSector(18, 0) };
+        }
+
+        private byte[][] ReadBam()
+        {
+            BlockAddress[] sectors = BamSectors();
+            byte[][] bam = new byte[sectors.Length][];
+            for (int i = 0; i < sectors.Length; i++)
+            {
+                bam[i] = new byte[_disk!.BlockSize];
+                _disk!.ReadBlock(sectors[i], bam[i]);
+            }
+
+            return bam;
+        }
+
+        private void WriteBam(byte[][] bam)
+        {
+            BlockAddress[] sectors = BamSectors();
+            for (int i = 0; i < sectors.Length; i++)
+            {
+                _disk!.WriteBlock(sectors[i], bam[i]);
+            }
         }
 
         private bool IsD81 => _bamTrack == 40;
@@ -594,7 +664,7 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         // Blank D81 (1581): header at 40/0, split BAM at 40/1 (tracks 1-40) and 40/2 (tracks 41-80,
-        // 6-byte entries from 0x10), empty directory at 40/3. Track 40 is fully reserved (3160 free).
+        // 6-byte entries from 0x10), empty directory at 40/3. Track 40 is not counted as free (3160 free).
         // Layout (incl. the 0x44/0xBB/id/0xC0 BAM headers) verified by hexdumping a c1541 image.
         private void FormatD81(string diskName, string diskId)
         {
@@ -659,7 +729,9 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         // Fills the 6-byte-per-track D81 BAM entries (from offset 0x10) for the given track range.
-        // All sectors free (40 each) except the reserved directory track 40 (free 0, bitmap 0).
+        // All sectors are free (40 each), except sectors 0-3 of directory track 40: header, two BAM
+        // sectors and the first directory sector. The other 36 stay free in the BAM so the directory can
+        // grow past 8 files. c1541 (VICE 3.9) writes the same six bytes for track 40: 24 F0 FF FF FF FF.
         private static void FillD81BamEntries(byte[] bam, int firstTrack, int lastTrack)
         {
             for (int t = firstTrack; t <= lastTrack; t++)
@@ -667,10 +739,11 @@ namespace RetroIO.Storage.Local.FileSystems
                 int entry = 0x10 + (t - firstTrack) * 6;
                 if (t == 40)
                 {
-                    bam[entry] = 0; // directory track fully reserved
-                    for (int k = 1; k <= 5; k++)
+                    bam[entry] = 36;
+                    bam[entry + 1] = 0xF0; // sectors 0-3 used, 4-7 free
+                    for (int k = 2; k <= 5; k++)
                     {
-                        bam[entry + k] = 0;
+                        bam[entry + k] = 0xFF;
                     }
                 }
                 else
@@ -1005,53 +1078,69 @@ namespace RetroIO.Storage.Local.FileSystems
             }
         }
 
-        // Writes a directory entry into the first free slot, extending the directory chain if needed.
-        private void WriteDirectoryEntry(string name, byte fileType, byte startTrack, byte startSector, int blocks)
+        // Finds the first free or scratched directory slot. When there is none, track and sector are
+        // the last directory sector.
+        private bool FindFreeDirSlot(byte[] sec, out byte track, out byte sector, out int slot)
         {
-            byte[] sec = new byte[_disk!.BlockSize];
-            byte track = (byte)_directoryTrack;
-            byte sector = FirstDirSector;
-
+            track = (byte)_directoryTrack;
+            sector = FirstDirSector;
             while (true)
             {
                 ReadLinkedBlock(track, sector, sec);
-
-                for (int slot = 0; slot < 8; slot++)
+                for (slot = 0; slot < 8; slot++)
                 {
-                    int off = slot * 32;
-                    if ((sec[off + 2] & 0x80) == 0) // free or scratched slot
+                    if ((sec[slot * 32 + 2] & 0x80) == 0)
                     {
-                        FillDirEntry(sec, off, name, fileType, startTrack, startSector, blocks);
-                        _disk!.WriteBlock(BlockAddress.FromTrackSector(track, sector), sec);
-                        return;
+                        return true;
                     }
                 }
 
-                byte nextTrack = sec[0];
-                byte nextSector = sec[1];
-                if (nextTrack == 0)
+                if (sec[0] == 0)
                 {
-                    // Directory full — allocate the next directory sector ON the directory track
-                    // (CBM convention; the directory track is excluded from the data free count, so
-                    // directory growth does not consume usable blocks, matching c1541).
-                    if (!AllocateDirSector(out byte newT, out byte newS))
-                    {
-                        throw new IOException("Directory full");
-                    }
-                    sec[0] = newT;
-                    sec[1] = newS;
-                    _disk!.WriteBlock(BlockAddress.FromTrackSector(track, sector), sec);
-
-                    byte[] fresh = new byte[_disk!.BlockSize];
-                    fresh[0] = 0;
-                    fresh[1] = 0xFF;
-                    FillDirEntry(fresh, 0, name, fileType, startTrack, startSector, blocks);
-                    _disk!.WriteBlock(BlockAddress.FromTrackSector(newT, newS), fresh);
-                    return;
+                    return false;
                 }
-                track = nextTrack;
-                sector = nextSector;
+
+                track = sec[0];
+                sector = sec[1];
             }
+        }
+
+        // Makes sure the directory has room for one more entry, adding a sector when it is full.
+        private void EnsureFreeDirSlot()
+        {
+            byte[] sec = new byte[_disk!.BlockSize];
+            if (FindFreeDirSlot(sec, out byte track, out byte sector, out _))
+            {
+                return;
+            }
+
+            // The new sector is ON the directory track (CBM convention; that track is excluded from the
+            // data free count, so directory growth does not consume usable blocks, matching c1541).
+            if (!AllocateDirSector(out byte newT, out byte newS))
+            {
+                throw new IOException("Directory full");
+            }
+
+            // The new sector is written before the link to it, so the chain never leads to old bytes.
+            byte[] fresh = new byte[_disk!.BlockSize];
+            fresh[1] = 0xFF;
+            _disk!.WriteBlock(BlockAddress.FromTrackSector(newT, newS), fresh);
+            sec[0] = newT;
+            sec[1] = newS;
+            _disk!.WriteBlock(BlockAddress.FromTrackSector(track, sector), sec);
+        }
+
+        // Writes a directory entry into the first free slot. The caller has made sure there is one.
+        private void WriteDirectoryEntry(string name, byte fileType, byte startTrack, byte startSector, int blocks)
+        {
+            byte[] sec = new byte[_disk!.BlockSize];
+            if (!FindFreeDirSlot(sec, out byte track, out byte sector, out int slot))
+            {
+                throw new IOException("Directory full");
+            }
+
+            FillDirEntry(sec, slot * 32, name, fileType, startTrack, startSector, blocks);
+            _disk!.WriteBlock(BlockAddress.FromTrackSector(track, sector), sec);
         }
 
         // Allocates a free sector ON the directory track itself (track 18 for D64/D71, track 40 for
@@ -1131,14 +1220,12 @@ namespace RetroIO.Storage.Local.FileSystems
             sec[off + 31] = (byte)((blocks >> 8) & 0xFF);
         }
 
-        // Locates a live directory entry by name, returning its sector/slot and the file's start t/s.
-        private bool LocateDirSlot(string name, out byte dirTrack, out byte dirSector, out int slot, out byte startTrack, out byte startSector)
+        // Locates a live directory entry by name, returning its sector and slot.
+        private bool LocateDirSlot(string name, out byte dirTrack, out byte dirSector, out int slot)
         {
             dirTrack = 0;
             dirSector = 0;
             slot = 0;
-            startTrack = 0;
-            startSector = 0;
 
             byte track = (byte)_directoryTrack;
             byte sector = (_directoryTrack == 40) ? (byte)3 : (byte)1;
@@ -1162,8 +1249,6 @@ namespace RetroIO.Storage.Local.FileSystems
                         dirTrack = track;
                         dirSector = sector;
                         slot = i;
-                        startTrack = sec[off + 3];
-                        startSector = sec[off + 4];
                         return true;
                     }
                 }
@@ -1476,7 +1561,7 @@ namespace RetroIO.Storage.Local.FileSystems
             {
                 throw new IOException($"Target name already exists: {newName}");
             }
-            if (!LocateDirSlot(oldName, out byte dirTrack, out byte dirSector, out int slot, out _, out _))
+            if (!LocateDirSlot(oldName, out byte dirTrack, out byte dirSector, out int slot))
             {
                 throw new FileNotFoundException($"File not found: {oldName}");
             }
