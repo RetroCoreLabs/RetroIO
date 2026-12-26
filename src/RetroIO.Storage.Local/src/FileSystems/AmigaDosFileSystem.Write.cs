@@ -27,7 +27,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Writes an empty file system on a disk. The disk is not made bootable: the boot program is not written.
         /// </summary>
         /// <param name="device">
-        /// The disk. Its blocks are expected to be zero.
+        /// The disk. Only the blocks of the empty file system are written; what is in the others does not matter.
         /// </param>
         /// <param name="variant">
         /// The number after DOS in the boot block, 0 to 7.
@@ -69,9 +69,14 @@ namespace RetroIO.Storage.Local.FileSystems
                 boot[1] = (byte)'O';
                 boot[2] = (byte)'S';
                 boot[3] = variant;
-                if (bootable)
+                if (_reserved > 1)
                 {
-                    AddBootProgram(boot, EditNew(1, NoChecksum));
+                    // Written also without a boot program, so that nothing stays there of what was in a used partition.
+                    byte[] second = EditNew(1, NoChecksum);
+                    if (bootable)
+                    {
+                        AddBootProgram(boot, second);
+                    }
                 }
 
                 byte[] root = EditNew(_root);

@@ -120,10 +120,11 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
         /// </summary>
         public const int LocationLimit = 16;
 
-        private const uint None = 0xFFFFFFFF;       // block number for "no block", because 0 is a real one
-        private const uint RigidDiskId = 0x5244534B; // RDSK
-        private const uint PartitionId = 0x50415254; // PART
-        private const int SectorSize = 512;
+        internal const uint None = 0xFFFFFFFF;       // block number for "no block", because 0 is a real one
+        internal const uint RigidDiskId = 0x5244534B; // RDSK
+        internal const uint PartitionId = 0x50415254; // PART
+        internal const int SectorSize = 512;
+        internal const int EnvironmentAt = 128;     // the DOS environment vector in a PART block: a count and then that many longs
         private const int MostPartitions = 1024;    // a list that runs in a circle must end somewhere
 
         private AmigaPartitionTable(IReadOnlyList<AmigaPartition> partitions)
@@ -226,7 +227,7 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
             disk.WriteBlock(BlockAddress.FromLBA(0), block);
         }
 
-        private static byte[] DescribePartition(AmigaPartition partition, uint heads, uint sectors, uint next)
+        internal static byte[] DescribePartition(AmigaPartition partition, uint heads, uint sectors, uint next)
         {
             byte[] block = NewBlock(PartitionId);
             SetLong(block, 16, next);
@@ -271,10 +272,12 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
             return block;
         }
 
-        private static void SetSum(byte[] block)
+        internal static void SetSum(byte[] block)
         {
             uint sum = 0;
-            for (int i = 0; i < 64; i++)
+            SetLong(block, 8, 0);
+            uint longs = Long(block, 4);
+            for (int i = 0; i < longs; i++)
             {
                 sum = unchecked(sum + Long(block, 4 * i));
             }
@@ -282,7 +285,7 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
             SetLong(block, 8, unchecked(0u - sum));
         }
 
-        private static void SetLong(byte[] block, int at, uint value) => BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(at), value);
+        internal static void SetLong(byte[] block, int at, uint value) => BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(at), value);
 
         private static List<AmigaPartition> ReadPartitions(Stream image, byte[] rigidDisk)
         {
@@ -309,9 +312,9 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
             return partitions;
         }
 
-        private static AmigaPartition ReadPartition(byte[] block, int number)
+        internal static AmigaPartition ReadPartition(byte[] block, int number)
         {
-            const int Environment = 128;            // the DOS environment vector: a count and then that many longs
+            const int Environment = EnvironmentAt;
             uint longs = Long(block, Environment);
             uint blockLongs = Long(block, Environment + 4);
             uint heads = Long(block, Environment + 12);
@@ -343,7 +346,7 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
         }
 
         // The same check for every block of the table: its four letters, and a sum of 0 over as many longs as it says.
-        private static bool IsBlock(ReadOnlySpan<byte> block, uint id)
+        internal static bool IsBlock(ReadOnlySpan<byte> block, uint id)
         {
             uint longs = block.Length >= SectorSize ? Long(block, 4) : 0;
             if (longs == 0 || longs > SectorSize / 4 || Long(block, 0) != id)
@@ -360,9 +363,9 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
             return sum == 0;
         }
 
-        private static uint Long(ReadOnlySpan<byte> block, int at) => BinaryPrimitives.ReadUInt32BigEndian(block.Slice(at));
+        internal static uint Long(ReadOnlySpan<byte> block, int at) => BinaryPrimitives.ReadUInt32BigEndian(block.Slice(at));
 
-        private static bool ReadAt(Stream image, long offset, byte[] block)
+        internal static bool ReadAt(Stream image, long offset, byte[] block)
         {
             if (offset + block.Length > image.Length)
             {

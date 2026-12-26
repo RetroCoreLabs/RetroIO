@@ -186,6 +186,12 @@ namespace RetroIO.Storage.Ndfs.Drivers
         public IReadOnlyList<BlankImageLayout> BlankLayouts => Layouts;
 
         /// <inheritdoc/>
+        public long SizeOf(string layoutId, IReadOnlyDictionary<string, string> options)
+        {
+            return NdfsImageCreator.ImageBytes(OptionsOf(layoutId, options));
+        }
+
+        /// <inheritdoc/>
         public byte[] CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options)
         {
             return NdfsImageCreator.CreateImageBytes(OptionsOf(layoutId, options));

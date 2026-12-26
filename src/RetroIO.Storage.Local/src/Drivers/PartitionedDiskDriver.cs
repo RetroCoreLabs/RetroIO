@@ -103,20 +103,32 @@ namespace RetroIO.Storage.Local.Drivers
         /// The folder.
         /// </param>
         /// <returns>
-        /// The flags of its partition. Where the partitions themselves are listed nothing can be changed, and in a partition
-        /// that cannot be opened nothing can be done at all.
+        /// The flags of its partition. Where the partitions themselves are listed no files can be changed, and in a partition
+        /// that cannot be opened there are none. What can be done with the partitions is added at those two levels.
         /// </returns>
         public DriverCapabilities CapabilitiesAt(string path)
         {
             EnsureMounted();
-            Volume? volume = Find(path, out _);
+            Volume? volume = Find(path, out string rest);
             if (volume == null)
             {
-                return Capabilities & ~DriverCapabilities.AllChanges;
+                return (Capabilities & ~DriverCapabilities.AllChanges) | PartitionChanges(null);
             }
 
-            return volume.Open == null ? DriverCapabilities.None : CapabilitiesIn(Open(volume));
+            DriverCapabilities files = volume.Open == null ? DriverCapabilities.None : CapabilitiesIn(Open(volume));
+            return rest == "/" && !volume.IsWholeDisk ? files | PartitionChanges(volume) : files;
         }
+
+        /// <summary>
+        /// Gets what can be done with the partitions themselves.
+        /// </summary>
+        /// <param name="volume">
+        /// One partition, or null for the table.
+        /// </param>
+        /// <returns>
+        /// <see cref="DriverCapabilities.ChangePartitions"/> and <see cref="DriverCapabilities.Format"/>, or neither.
+        /// </returns>
+        private protected virtual DriverCapabilities PartitionChanges(Volume? volume) => DriverCapabilities.None;
 
         /// <summary>
         /// Gets what can be done in one partition, when that is not the same in all of them.
@@ -179,14 +191,30 @@ namespace RetroIO.Storage.Local.Drivers
         {
             ArgumentNullException.ThrowIfNull(imageStream);
             IsReadOnly = readOnly;
-            List<Volume> volumes = ReadVolumes(imageStream);
+            LoadVolumes(imageStream);
+            _image = imageStream;
+        }
+
+        /// <summary>
+        /// Gets the whole disk.
+        /// </summary>
+        private protected Stream Image => _image ?? throw new InvalidOperationException("Disk image not mounted");
+
+        /// <summary>
+        /// Reads the partition table again, after it was changed. The file systems that were open are opened again when needed;
+        /// they hold nothing that is not on the disk, because each operation ends with a flush.
+        /// </summary>
+        private protected void ReloadVolumes() => LoadVolumes(Image);
+
+        private void LoadVolumes(Stream image)
+        {
+            List<Volume> volumes = ReadVolumes(image);
             if (volumes.Count != 1 || !volumes[0].IsWholeDisk)
             {
                 GiveEachItsOwnName(volumes);
             }
 
             _volumes = volumes.ToArray();
-            _image = imageStream;
         }
 
         // The machine goes by the number or the place of a partition, so two can have the same name, or none.

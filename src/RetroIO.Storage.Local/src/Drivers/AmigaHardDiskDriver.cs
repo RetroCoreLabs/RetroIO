@@ -21,9 +21,9 @@ namespace RetroIO.Storage.Local.Drivers
     /// <remarks>
     /// On a whole disk each partition is a folder of the first level, such as <c>/DH0/S/Startup-Sequence</c>. A partition
     /// with another file system than AmigaDOS, or one that is not formatted, is listed and cannot be opened. In an image of
-    /// one partition the files are on the first level. The partition table is not changed.
+    /// one partition the files are on the first level. The partitions are changed through <see cref="IPartitionEditor"/>.
     /// </remarks>
-    public sealed class AmigaHardDiskDriver : PartitionedDiskDriver<AmigaDosFileSystem>, ISpaceReport
+    public sealed class AmigaHardDiskDriver : PartitionedDiskDriver<AmigaDosFileSystem>, ISpaceReport, IPartitionEditor
     {
         private const int SectorSize = 512;
 
@@ -34,7 +34,10 @@ namespace RetroIO.Storage.Local.Drivers
         public override string ExtensionSeparator => ".";
 
         /// <inheritdoc/>
-        public override DriverCapabilities Capabilities
+        public override DriverCapabilities Capabilities => FileCapabilities | PartitionChanges(null) | (_canFormat ? DriverCapabilities.Format : DriverCapabilities.None);
+
+        // What can be done with files, the same in every partition.
+        private DriverCapabilities FileCapabilities
         {
             get
             {
@@ -46,11 +49,58 @@ namespace RetroIO.Storage.Local.Drivers
             }
         }
 
+        // Found when the table is read, because a window asks for them each time it shows a folder.
+        private bool _canChangeTable;
+        private bool _canFormat;
+        private readonly HashSet<int> _formattable = new HashSet<int>();
+        private readonly HashSet<int> _withFiles = new HashSet<int>();
+
+        /// <inheritdoc/>
+        private protected override DriverCapabilities CapabilitiesIn(AmigaDosFileSystem files) => FileCapabilities;
+
+        /// <inheritdoc/>
+        private protected override DriverCapabilities PartitionChanges(Volume? volume)
+        {
+            if (volume == null)
+            {
+                return _canChangeTable ? DriverCapabilities.ChangePartitions : DriverCapabilities.None;
+            }
+
+            return _canFormat && _formattable.Contains(volume.Number) ? DriverCapabilities.Format : DriverCapabilities.None;
+        }
+
+        private void ReadWhatCanBeChanged(Stream image, List<Volume> volumes)
+        {
+            _formattable.Clear();
+            _withFiles.Clear();
+            for (int i = 0; i < volumes.Count; i++)
+            {
+                if (volumes[i].Open != null)
+                {
+                    _withFiles.Add(volumes[i].Number);
+                }
+            }
+
+            PartitionTableDescription table = AmigaTableEditor.Read(image)!.Describe(_withFiles.Contains);
+            for (int i = 0; i < table.Pieces.Count; i++)
+            {
+                if (table.Pieces[i].CanFormat)
+                {
+                    _formattable.Add(table.Pieces[i].Number);
+                }
+            }
+
+            _canChangeTable = !IsReadOnly && table.WhyNotChangeable.Length == 0;
+            _canFormat = !IsReadOnly && _formattable.Count > 0;
+        }
+
         /// <inheritdoc/>
         private protected override List<Volume> ReadVolumes(Stream image)
         {
             List<Volume> volumes = new List<Volume>();
             AmigaPartitionTable? table = AmigaPartitionTable.Read(image);
+            _canChangeTable = false;
+            _canFormat = false;
             if (table == null)
             {
                 uint blocks = BlocksOfPartition(image.Length, (offset, buffer) => ReadAt(image, offset, buffer));
@@ -86,8 +136,74 @@ namespace RetroIO.Storage.Local.Drivers
                 });
             }
 
+            ReadWhatCanBeChanged(image, volumes);
             return volumes;
         }
+
+        // ===================================================================
+        // PARTITIONS
+        // ===================================================================
+
+        /// <inheritdoc/>
+        public PartitionTableDescription? ReadPartitionTable()
+        {
+            EnsureMounted();
+            return AmigaTableEditor.Read(Image)?.Describe(_withFiles.Contains);
+        }
+
+        /// <inheritdoc/>
+        public PartitionCheck CheckPartitions(PartitionPlan plan)
+        {
+            return PartitionPlanChecker.Check(ReadPartitionTable() ?? throw NoTable(), plan);
+        }
+
+        /// <inheritdoc/>
+        public void WritePartitions(PartitionPlan plan)
+        {
+            ArgumentNullException.ThrowIfNull(plan);
+            EnsureWritable();
+            AmigaTableEditor editor = AmigaTableEditor.Read(Image) ?? throw NoTable();
+            PartitionTableDescription table = editor.Describe(_withFiles.Contains);
+            PartitionCheck check = PartitionPlanChecker.Check(table, plan);
+            if (check.Problems.Count > 0)
+            {
+                // The disk itself stands in the way in the first case, and the plan in the second.
+                string message = check.Problems[0].Message;
+                throw table.WhyNotChangeable.Length != 0 || plan.Version != table.Version ? new IOException(message) : new ArgumentException(message, nameof(plan));
+            }
+
+            editor.Write(plan, table, check.MustBeFormatted);
+            ReloadVolumes();
+        }
+
+        /// <inheritdoc/>
+        public void FormatPartition(int number, IReadOnlyDictionary<string, string> options)
+        {
+            EnsureWritable();
+            AmigaTableEditor editor = AmigaTableEditor.Read(Image) ?? throw NoTable();
+            AmigaPartition partition = editor.Find(number) ?? throw new ArgumentException($"There is no partition {number} on this disk", nameof(number));
+            string problem = editor.WhyNotFormatted(partition);
+            if (problem.Length != 0)
+            {
+                throw new IOException(problem);
+            }
+
+            string name = AmigaFloppyDriverProvider.DiskName.ValueIn(options);
+            new AmigaDosFileSystem(partition.ReservedBlocks, string.Empty).Format(DeviceOf(Image, partition, readOnly: false), (byte)partition.FileSystemType, name, DateTime.Now);
+            Image.Flush();
+            ReloadVolumes();
+        }
+
+        private void EnsureWritable()
+        {
+            EnsureMounted();
+            if (IsReadOnly)
+            {
+                throw new IOException("The disk is open read-only");
+            }
+        }
+
+        private static IOException NoTable() => new IOException("This disk has no partition table");
 
         private static bool CanOpen(Stream image, AmigaPartition partition)
         {

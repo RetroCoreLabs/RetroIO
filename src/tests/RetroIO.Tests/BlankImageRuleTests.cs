@@ -161,6 +161,63 @@ namespace RetroIO.Tests
             throw new AssertionException("no option " + optionId + " on " + layoutId);
         }
 
+        // A window shows the size while the options are being chosen: each choice, flag and lowest number in turn.
+        private static void SizeIsKnownBeforehand(IBlankImageProvider provider, BlankImageLayout layout)
+        {
+            if (layout.SizeBytes > 25 * 1024 * 1024 && layout.Id != "amiga-hd-custom" && layout.Id != "amiga-hd-rdb-custom")
+            {
+                return; // the large disks have the same options as the small ones and only take longer
+            }
+
+            for (int i = 0; i < layout.Options.Count; i++)
+            {
+                OptionDescription option = layout.Options[i];
+                List<string> values = new List<string>(option.Choices);
+                if (option.Kind == OptionKind.Number && option.Minimum > 0)
+                {
+                    values.Add(option.Minimum.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                for (int j = 0; j < values.Count; j++)
+                {
+                    Dictionary<string, string> options = new Dictionary<string, string> { { option.Id, values[j] } };
+                    using CountingStream made = new CountingStream();
+                    provider.CreateBlank(layout.Id, options, made);
+                    Assert.That(provider.SizeOf(layout.Id, options), Is.EqualTo(made.Length), option.Id + "=" + values[j]);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Keeps only how much was written.
+        /// </summary>
+        private sealed class CountingStream : Stream
+        {
+            private long _length;
+
+            public override bool CanRead => false;
+
+            public override bool CanSeek => false;
+
+            public override bool CanWrite => true;
+
+            public override long Length => _length;
+
+            public override long Position { get => _length; set => throw new NotSupportedException(); }
+
+            public override void Flush()
+            {
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => _length += count;
+        }
+
         [TestCaseSource(nameof(Layouts))]
         public void BlankImage_IsDetectedMountsAndTakesAFile(string fileSystemType, string layoutId)
         {
@@ -187,6 +244,8 @@ namespace RetroIO.Tests
 
             BlankImageStream image = BlankImageStream.Create(blank, layoutId);
             Assert.That(image.Length, Is.EqualTo(layout!.SizeBytes), "size");
+            Assert.That(blank.SizeOf(layoutId, new Dictionary<string, string>()), Is.EqualTo(layout.SizeBytes), "size with the default options");
+            SizeIsKnownBeforehand(blank, layout);
 
             byte[] data = new byte[3000];
             for (int i = 0; i < data.Length; i++)

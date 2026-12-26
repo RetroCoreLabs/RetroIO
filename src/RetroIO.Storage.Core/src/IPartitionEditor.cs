@@ -1,0 +1,296 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+using System;
+using System.Collections.Generic;
+
+namespace RetroIO.Storage.Core
+{
+    /// <summary>
+    /// A disk driver that can change the partitions of the open disk.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The program reads the table, makes a <see cref="PartitionPlan"/> from it, shows what <see cref="CheckPartitions"/> says
+    /// about the plan, and writes it. Nothing is changed before <see cref="WritePartitions"/>. A new partition, or one that got
+    /// another place, size or file system, has to be formatted afterwards.
+    /// </para>
+    /// <para>
+    /// The open driver shows every change at once; the disk does not have to be opened again. A partition that is not formatted is
+    /// in the list of the first level, but not as a folder, and opening it gives an <see cref="System.IO.IOException"/> that
+    /// says so.
+    /// </para>
+    /// <para>
+    /// Whether the open disk allows it is in <see cref="IFileSystemDriver.CapabilitiesAt"/>:
+    /// <see cref="DriverCapabilities.ChangePartitions"/> for the first level, and <see cref="DriverCapabilities.Format"/> for a
+    /// partition that can be formatted.
+    /// </para>
+    /// </remarks>
+    public interface IPartitionEditor
+    {
+        /// <summary>
+        /// Reads the partition table as it is on the disk now.
+        /// </summary>
+        /// <returns>
+        /// The table, or <see langword="null"/> when the disk has none.
+        /// </returns>
+        PartitionTableDescription? ReadPartitionTable();
+
+        /// <summary>
+        /// Says what is wrong with a plan and what it costs. Nothing is written.
+        /// </summary>
+        /// <param name="plan">
+        /// The plan.
+        /// </param>
+        /// <returns>
+        /// The problems and the partitions that lose their files.
+        /// </returns>
+        PartitionCheck CheckPartitions(PartitionPlan plan);
+
+        /// <summary>
+        /// Writes a plan to the disk.
+        /// </summary>
+        /// <remarks>
+        /// The partition at place i of <see cref="PartitionPlan.Partitions"/> then has the number i + 1. The part of the table that
+        /// makes the new partitions count is written last: when writing stops halfway, the disk has the old table or the new one.
+        /// </remarks>
+        /// <param name="plan">
+        /// The plan.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when <see cref="CheckPartitions"/> has a problem with the plan. Nothing was written.
+        /// </exception>
+        /// <exception cref="System.IO.IOException">
+        /// Thrown when the table is no longer the one the plan was made from, or cannot be changed. Nothing was written.
+        /// </exception>
+        void WritePartitions(PartitionPlan plan);
+
+        /// <summary>
+        /// Makes an empty file system in a partition. The files in it are lost.
+        /// </summary>
+        /// <remarks>
+        /// Only the blocks of the empty file system are written, so this is quick for every size.
+        /// </remarks>
+        /// <param name="number">
+        /// The <see cref="PartitionPiece.Number"/> of the partition.
+        /// </param>
+        /// <param name="options">
+        /// Values for <see cref="PartitionTableDescription.FormatOptions"/>; a missing one takes its default.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when there is no such partition, or an option is not allowed.
+        /// </exception>
+        /// <exception cref="System.IO.IOException">
+        /// Thrown when the disk is read-only or this kind of partition cannot be formatted here.
+        /// </exception>
+        void FormatPartition(int number, IReadOnlyDictionary<string, string> options);
+    }
+
+    /// <summary>
+    /// A partition table: what is in it, and what it can hold.
+    /// </summary>
+    public sealed class PartitionTableDescription
+    {
+        /// <summary>
+        /// Gets the kind of table, for people.
+        /// </summary>
+        public required string Name { get; init; }
+
+        /// <summary>
+        /// Gets a mark that is different when anything in the table is different. A plan carries it.
+        /// </summary>
+        public required string Version { get; init; }
+
+        /// <summary>
+        /// Gets why this table cannot be changed, or an empty string when it can.
+        /// </summary>
+        public string WhyNotChangeable { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets the partitions and the free room between them, in the order they have on the disk. The start and the size of a free
+        /// piece are multiples of <see cref="Step"/>, so a new partition can take a whole piece as it is.
+        /// </summary>
+        public required IReadOnlyList<PartitionPiece> Pieces { get; init; }
+
+        /// <summary>
+        /// Gets the largest number of partitions.
+        /// </summary>
+        public required int MaximumPartitions { get; init; }
+
+        /// <summary>
+        /// Gets the number of bytes that the start and the size of a partition must be a multiple of.
+        /// </summary>
+        public required long Step { get; init; }
+
+        /// <summary>
+        /// Gets the smallest size of a partition in bytes.
+        /// </summary>
+        public required long MinimumSize { get; init; }
+
+        /// <summary>
+        /// Gets the first byte that partitions may use.
+        /// </summary>
+        public required long FirstByte { get; init; }
+
+        /// <summary>
+        /// Gets the byte after the last one that partitions may use.
+        /// </summary>
+        public required long EndByte { get; init; }
+
+        /// <summary>
+        /// Gets the settings each partition has, such as its name.
+        /// </summary>
+        public required IReadOnlyList<OptionDescription> Settings { get; init; }
+
+        /// <summary>
+        /// Gets the id of the setting that names a partition. Two partitions cannot be given the same name.
+        /// </summary>
+        public required string NameSetting { get; init; }
+
+        /// <summary>
+        /// Gets the ids of the settings that cannot be changed without losing the files in the partition.
+        /// </summary>
+        public required IReadOnlyList<string> SettingsThatLoseFiles { get; init; }
+
+        /// <summary>
+        /// Gets what is asked when a partition is formatted.
+        /// </summary>
+        public required IReadOnlyList<OptionDescription> FormatOptions { get; init; }
+    }
+
+    /// <summary>
+    /// A partition, or a free piece of the disk.
+    /// </summary>
+    public sealed class PartitionPiece
+    {
+        /// <summary>
+        /// Gets the place in the table, from 1; 0 for free room.
+        /// </summary>
+        public int Number { get; init; }
+
+        /// <summary>
+        /// Gets the first byte.
+        /// </summary>
+        public required long Start { get; init; }
+
+        /// <summary>
+        /// Gets the size in bytes.
+        /// </summary>
+        public required long Size { get; init; }
+
+        /// <summary>
+        /// Gets the values of <see cref="PartitionTableDescription.Settings"/>; empty for free room.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+
+        /// <summary>
+        /// Gets a value indicating whether it holds a file system that can be opened here, with or without files in it.
+        /// </summary>
+        public bool HasFileSystem { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether <see cref="IPartitionEditor.FormatPartition"/> can format it.
+        /// </summary>
+        public bool CanFormat { get; init; }
+    }
+
+    /// <summary>
+    /// How the partition table should become: every partition that is to be there. One that is left out is deleted.
+    /// </summary>
+    public sealed class PartitionPlan
+    {
+        /// <summary>
+        /// Gets the <see cref="PartitionTableDescription.Version"/> of the table the plan was made from.
+        /// </summary>
+        public required string Version { get; init; }
+
+        /// <summary>
+        /// Gets the partitions, in the order they get in the table.
+        /// </summary>
+        public required IReadOnlyList<PlannedPartition> Partitions { get; init; }
+    }
+
+    /// <summary>
+    /// One partition of a <see cref="PartitionPlan"/>.
+    /// </summary>
+    public sealed class PlannedPartition
+    {
+        /// <summary>
+        /// Gets the <see cref="PartitionPiece.Number"/> of the partition that is kept or changed; 0 for a new one.
+        /// </summary>
+        public int Number { get; init; }
+
+        /// <summary>
+        /// Gets the first byte.
+        /// </summary>
+        public required long Start { get; init; }
+
+        /// <summary>
+        /// Gets the size in bytes.
+        /// </summary>
+        public required long Size { get; init; }
+
+        /// <summary>
+        /// Gets the settings that are given. A missing one stays as it is, or takes its default in a new partition.
+        /// </summary>
+        public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
+    }
+
+    /// <summary>
+    /// What <see cref="IPartitionEditor.CheckPartitions"/> found.
+    /// </summary>
+    public sealed class PartitionCheck
+    {
+        /// <summary>
+        /// Gets the problems. The plan can be written when there are none.
+        /// </summary>
+        public required IReadOnlyList<PartitionProblem> Problems { get; init; }
+
+        /// <summary>
+        /// Gets the numbers, in the table as it is now, of the partitions that lose what is in them: deleted, or given another
+        /// place, size or file system.
+        /// </summary>
+        public required IReadOnlyList<int> LosesFiles { get; init; }
+
+        /// <summary>
+        /// Gets the partitions that have to be formatted after the plan is written, as places in
+        /// <see cref="PartitionPlan.Partitions"/> from 0.
+        /// </summary>
+        public required IReadOnlyList<int> MustBeFormatted { get; init; }
+    }
+
+    /// <summary>
+    /// One thing that is wrong with a plan.
+    /// </summary>
+    public sealed class PartitionProblem
+    {
+        /// <summary>
+        /// The <see cref="Setting"/> of a problem with the place of a partition.
+        /// </summary>
+        public const string StartSetting = "start";
+
+        /// <summary>
+        /// The <see cref="Setting"/> of a problem with the size of a partition.
+        /// </summary>
+        public const string SizeSetting = "size";
+
+        /// <summary>
+        /// Gets the partition, as a place in <see cref="PartitionPlan.Partitions"/> from 0; -1 when it is about the whole plan.
+        /// </summary>
+        public required int Index { get; init; }
+
+        /// <summary>
+        /// Gets the id of the setting, <see cref="StartSetting"/> or <see cref="SizeSetting"/>; empty when it is not about one.
+        /// </summary>
+        public string Setting { get; init; } = string.Empty;
+
+        /// <summary>
+        /// Gets the text for the user.
+        /// </summary>
+        public required string Message { get; init; }
+    }
+}

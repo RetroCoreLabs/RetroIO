@@ -232,6 +232,13 @@ namespace RetroIO.Storage.Core
         /// </summary>
         AtasciiEncoding = 1UL << 38,
 
+        // === Partitions ===
+
+        /// <summary>
+        /// The partition table can be changed, see <see cref="IPartitionEditor"/>. Reported for the first level of the disk.
+        /// </summary>
+        ChangePartitions = 1UL << 39,
+
         // === Common Combinations ===
 
         /// <summary>
@@ -257,7 +264,7 @@ namespace RetroIO.Storage.Core
         /// <summary>
         /// Everything that changes the disk. A disk that is open read-only has none of these.
         /// </summary>
-        AllChanges = Write | Delete | Rename | Append | Truncate | CreateDirectory | DeleteDirectory | RenameDirectory | BlockWrite | Format,
+        AllChanges = Write | Delete | Rename | Append | Truncate | CreateDirectory | DeleteDirectory | RenameDirectory | BlockWrite | Format | ChangePartitions,
 
         /// <summary>
         /// Full block operations.

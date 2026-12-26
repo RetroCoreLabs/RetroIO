@@ -328,8 +328,9 @@ namespace RetroIO.Storage.Local.Tests
                 byte[] before = disk.AsSpan(0, (int)partition.Start).ToArray();
                 using MemoryStream stream = ToStream(disk);
                 AmigaHardDiskDriver driver = Mount(stream);
-                Assert.That(driver.CapabilitiesAt("/") & DriverCapabilities.AllChanges, Is.EqualTo(DriverCapabilities.None), "the partitions are not changed here");
-                Assert.That(driver.CapabilitiesAt("/DH0"), Is.EqualTo(driver.Capabilities));
+                Assert.That(driver.CapabilitiesAt("/") & DriverCapabilities.AllChanges, Is.EqualTo(DriverCapabilities.ChangePartitions), "partitions can be changed, but no files are here");
+                Assert.That(driver.CapabilitiesAt("/DH0"), Is.EqualTo(driver.Capabilities & ~DriverCapabilities.ChangePartitions));
+                Assert.That(driver.CapabilitiesAt("/DH0/x") & (DriverCapabilities.Format | DriverCapabilities.ChangePartitions), Is.EqualTo(DriverCapabilities.None));
                 driver.WriteFile("/DH0/ours", Content(1, 100000));
                 driver.Dispose();
                 Assert.That(stream.ToArray().AsSpan(0, before.Length).SequenceEqual(before), Is.True);
@@ -450,7 +451,7 @@ namespace RetroIO.Storage.Local.Tests
         // ===================================================================
 
         // 300 cylinders of 32 blocks: DH0 and WORK formatted, one of another kind, one not formatted.
-        private static byte[] Disk()
+        internal static byte[] Disk()
         {
             byte[] disk = new byte[300 * CylinderBlocks * 512];
             RigidDisk(300, 1, 32, 2, 1).CopyTo(disk, 0);
@@ -463,7 +464,7 @@ namespace RetroIO.Storage.Local.Tests
             return disk;
         }
 
-        private static string[] Join(string image, string[] middle, params string[] command)
+        internal static string[] Join(string image, string[] middle, params string[] command)
         {
             string[] all = new string[1 + middle.Length + command.Length];
             all[0] = image;
@@ -472,7 +473,7 @@ namespace RetroIO.Storage.Local.Tests
             return all;
         }
 
-        private static byte[] RigidDisk(uint cylinders, uint heads, uint sectors, uint firstCylinder, uint firstPartition)
+        internal static byte[] RigidDisk(uint cylinders, uint heads, uint sectors, uint firstCylinder, uint firstPartition)
         {
             byte[] block = new byte[512];
             "RDSK"u8.CopyTo(block);
@@ -494,7 +495,7 @@ namespace RetroIO.Storage.Local.Tests
             return block;
         }
 
-        private static byte[] Partition(string name, uint next, uint heads, uint sectors, uint low, uint high, uint type, uint perBlock)
+        internal static byte[] Partition(string name, uint next, uint heads, uint sectors, uint low, uint high, uint type, uint perBlock)
         {
             byte[] block = new byte[512];
             "PART"u8.CopyTo(block);
@@ -512,17 +513,17 @@ namespace RetroIO.Storage.Local.Tests
             return block;
         }
 
-        private static void Format(byte[] disk, int at, int blockSize, uint blocks, byte variant)
+        internal static void Format(byte[] disk, int at, int blockSize, uint blocks, byte variant)
         {
             using StreamBlockDevice device = new StreamBlockDevice(new MemoryStream(disk), at, blockSize, blocks, false);
             new AmigaDosFileSystem().Format(device, variant, "Test", new DateTime(1994, 6, 6));
         }
 
-        private static byte[] ToArray(IBlankImageProvider provider, string layout) => provider.CreateBlank(layout, new Dictionary<string, string>());
+        internal static byte[] ToArray(IBlankImageProvider provider, string layout) => provider.CreateBlank(layout, new Dictionary<string, string>());
 
-        private static void SetLong(byte[] disk, int at, uint value) => BinaryPrimitives.WriteUInt32BigEndian(disk.AsSpan(at), value);
+        internal static void SetLong(byte[] disk, int at, uint value) => BinaryPrimitives.WriteUInt32BigEndian(disk.AsSpan(at), value);
 
-        private static void FixSum(byte[] disk, int block, int longs = 64, int sumAt = 8)
+        internal static void FixSum(byte[] disk, int block, int longs = 64, int sumAt = 8)
         {
             int start = block * 512;
             SetLong(disk, start + sumAt, 0);
@@ -535,14 +536,14 @@ namespace RetroIO.Storage.Local.Tests
             SetLong(disk, start + sumAt, unchecked(0u - sum));
         }
 
-        private static AmigaHardDiskDriver Mount(Stream stream)
+        internal static AmigaHardDiskDriver Mount(Stream stream)
         {
             AmigaHardDiskDriver driver = new AmigaHardDiskDriver();
             driver.Mount(stream, false);
             return driver;
         }
 
-        private static MemoryStream ToStream(byte[] image)
+        internal static MemoryStream ToStream(byte[] image)
         {
             MemoryStream stream = new MemoryStream();
             stream.Write(image);
@@ -550,14 +551,14 @@ namespace RetroIO.Storage.Local.Tests
             return stream;
         }
 
-        private static byte[] Content(int seed, int length)
+        internal static byte[] Content(int seed, int length)
         {
             byte[] data = new byte[length];
             new Random(seed).NextBytes(data);
             return data;
         }
 
-        private static string Run(string program, string folder, params string[] arguments)
+        internal static string Run(string program, string folder, params string[] arguments)
         {
             ProcessStartInfo start = new ProcessStartInfo(program) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true };
             for (int i = 0; i < arguments.Length; i++)

@@ -36,6 +36,34 @@ namespace RetroIO.Storage.Core
         IReadOnlyList<BlankImageLayout> BlankLayouts { get; }
 
         /// <summary>
+        /// Gives the size a blank image gets with these options, before it is made.
+        /// </summary>
+        /// <param name="layoutId">
+        /// The <see cref="BlankImageLayout.Id"/> of the layout.
+        /// </param>
+        /// <param name="options">
+        /// Option values by <see cref="OptionDescription.Id"/>; a missing option takes its default.
+        /// </param>
+        /// <returns>
+        /// The size in bytes. This default gives <see cref="BlankImageLayout.SizeBytes"/>, for layouts of one size.
+        /// </returns>
+        /// <exception cref="System.ArgumentException">
+        /// Thrown when <paramref name="layoutId"/> is not one of <see cref="BlankLayouts"/>, or the option for the size is not allowed.
+        /// </exception>
+        long SizeOf(string layoutId, IReadOnlyDictionary<string, string> options)
+        {
+            for (int i = 0; i < BlankLayouts.Count; i++)
+            {
+                if (BlankLayouts[i].Id == layoutId)
+                {
+                    return BlankLayouts[i].SizeBytes;
+                }
+            }
+
+            throw new System.ArgumentException("not a layout of this provider: " + layoutId, nameof(layoutId));
+        }
+
+        /// <summary>
         /// Creates a blank image of one layout.
         /// </summary>
         /// <param name="layoutId">

@@ -207,13 +207,16 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public IFileSystemDriver Mount(Stream stream, bool readOnly, string layoutId)
         {
-            SizeOf(layoutId, null);
+            SizeOf(layoutId, NoOptions);
             AmigaHardDiskDriver driver = new AmigaHardDiskDriver();
             driver.Mount(stream, readOnly);
             return driver;
         }
 
-        private static long SizeOf(string layoutId, IReadOnlyDictionary<string, string>? options)
+        private static readonly Dictionary<string, string> NoOptions = new Dictionary<string, string>();
+
+        /// <inheritdoc/>
+        public long SizeOf(string layoutId, IReadOnlyDictionary<string, string> options)
         {
             if (layoutId == AnySizeWithTable || layoutId == AnySize)
             {

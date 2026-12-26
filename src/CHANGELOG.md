@@ -5,6 +5,12 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Partitions of an Amiga hard disk can be changed**: made, deleted, moved, resized, renamed and formatted, and made
+  bootable or not. New interface `IPartitionEditor` for any kind of partition table: the table is described with its free
+  room and its limits, a plan is checked without writing, and written in one step. What RetroIO does not know in the
+  table is kept, a table with a damaged part is not changed, and writing that stops halfway leaves the old table in use.
+  New flag `DriverCapabilities.ChangePartitions`. Checked with rdbtool and xdftool. Tests: `AmigaPartitionEditorTests`.
+- **Size of a new disk before it is made**: `IBlankImageProvider.SizeOf`, for a layout with its options.
 - **Amiga hard disks of any size**: two new blank disks, with a partition table (`amiga-hd-rdb-custom`) and of one
   partition (`amiga-hd-custom`), with the size typed in MB, from 2 MB to 2 GB (option `sizeMegabytes`).
 - **Folders can be deleted**: `IFileSystemDriver.DeleteDirectory`, for an empty folder on FAT, Amiga, OS-9
@@ -28,7 +34,7 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   write flag is off no longer written over. The message says which one it is.
 - **Amiga hard disks (.hdf)**: new driver `AmigaHardDiskDriver` with `AmigaHardDiskDriverProvider`. On a
   disk with a partition table (Rigid Disk Block) every partition is a folder; in an image of one
-  partition the files are on the first level. The table is read (`AmigaPartitionTable`), not changed. New
+  partition the files are on the first level. The table is read by `AmigaPartitionTable`. New
   images of one partition: 20, 100 and 500 MB. The disk is read from the file as needed
   (`StreamBlockDevice`), not held in memory. The code that shows partitions as folders is shared with
   `CmdHdDriver` (`PartitionedDiskDriver`). Checked both ways with rdbtool and xdftool. Tests:
