@@ -254,7 +254,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         }
 
         [Fact]
-        public async Task APortInUse_LeavesTheServiceFailed_WithTheReason_AndDoesNotThrow()
+        public async Task APortInUse_LeavesTheServiceFailed_WithTheReason_AndTheStartThrows()
         {
             TcpListener holder = new TcpListener(IPAddress.Loopback, 0);
             holder.Start();
@@ -263,7 +263,10 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
                 int taken = ((IPEndPoint)holder.LocalEndpoint).Port;
                 XmsgHubService service = new XmsgHubService(new XmsgHubOptions { Port = taken, BindAddress = "127.0.0.1" });
 
-                await service.StartAsync(CancellationToken.None);
+                // A failed start throws since the common module structure (2026-12-26); RetroServer's switch catches
+                // it, so RetroServer still starts.
+                InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
+                Assert.Contains(taken.ToString(System.Globalization.CultureInfo.InvariantCulture), thrown.Message, StringComparison.Ordinal);
                 await Assert.ThrowsAsync<SocketException>(() => service.WaitUntilListeningAsync(CancellationToken.None));
                 await service.StopAsync(CancellationToken.None);
 
@@ -282,13 +285,53 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         {
             XmsgHubService service = new XmsgHubService(new XmsgHubOptions { Port = 0, Uplink = "no-port-here" });
 
-            await service.StartAsync(CancellationToken.None);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
             await service.StopAsync(CancellationToken.None);
 
             Assert.Equal(XmsgHubState.Failed, service.State);
             Assert.Contains("Uplink", service.FailureReason, StringComparison.Ordinal);
         }
 
+        [Fact]
+        public async Task ASettingsChange_IsUsedAtTheNextStart_AndTheHistoryIsKept()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xmsg-hub-module-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string capture = System.IO.Path.Combine(folder, "second-run.pcap");
+            int reads = 0;
+            XmsgHubOptions ReadNow()
+            {
+                reads++;
+                XmsgHubOptions now = new XmsgHubOptions { Port = 0, BindAddress = "127.0.0.1" };
+                if (reads > 2)
+                {
+                    // The first read is for the buffer sizes, the second is the first start.
+                    now.CaptureFile = capture;
+                }
+
+                return now;
+            }
+
+            try
+            {
+                using XmsgHubService service = new XmsgHubService(ReadNow);
+                await service.StartAsync(CancellationToken.None);
+                await service.StopAsync(CancellationToken.None);
+                Assert.False(File.Exists(capture));
+                int linesAfterFirstRun = service.LogLines.GetAfter(0, 1000).Length;
+
+                await service.StartAsync(CancellationToken.None);
+                Assert.Equal(XmsgHubState.Running, service.State);
+                Assert.True(File.Exists(capture), "the capture file saved before the restart is used");
+                Assert.Equal(capture, service.Options.CaptureFile);
+                Assert.True(service.LogLines.GetAfter(0, 1000).Length > linesAfterFirstRun, "the log of the first run is kept");
+                await service.StopAsync(CancellationToken.None);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
         private static long Total(HubMemberInfo[] members)
         {
             long n = 0;

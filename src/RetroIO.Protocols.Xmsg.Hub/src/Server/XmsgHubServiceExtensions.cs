@@ -24,7 +24,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
         /// The service collection.
         /// </param>
         /// <param name="configureOptions">
-        /// Sets the hub's options.
+        /// Sets the hub's options; called at each start of the hub.
         /// </param>
         /// <returns>
         /// The same collection.
@@ -36,12 +36,15 @@ namespace RetroIO.Protocols.Xmsg.Hub.Server
         {
             ArgumentNullException.ThrowIfNull(configureOptions);
 
-            XmsgHubOptions options = new XmsgHubOptions();
-            configureOptions(options);
-
-            services.AddSingleton(options);
+            // The settings are made at each start by calling the configure step again, so a step that reads the
+            // settings file uses what is saved now (a Restart uses the settings saved since, 2026-12-26).
             services.AddSingleton(sp => new XmsgHubService(
-                sp.GetRequiredService<XmsgHubOptions>(),
+                () =>
+                {
+                    XmsgHubOptions options = new XmsgHubOptions();
+                    configureOptions(options);
+                    return options;
+                },
                 sp.GetService<ILoggerFactory>()));
             services.AddHostedService(sp => sp.GetRequiredService<XmsgHubService>());
             return services;

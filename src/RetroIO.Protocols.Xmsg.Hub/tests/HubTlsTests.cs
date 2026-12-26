@@ -445,6 +445,65 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         }
 
         /// <summary>
+        /// The hosted hub can be started, stopped and started again with the TLS port on. Each stop closes the TLS
+        /// certificate its start loaded (HubServer does not close it) and lets both ports go; the next start loads the
+        /// certificate again and listens.
+        /// </summary>
+        /// <returns>
+        /// The test.
+        /// </returns>
+        [Fact]
+        public async Task TheHostedHub_StartStopStart_ClosesTheCertificateAtEachStop()
+        {
+            using TestFolder folder = new TestFolder();
+            XmsgHubOptions options = new XmsgHubOptions
+            {
+                Port = 0,
+                BindAddress = "127.0.0.1",
+                TlsEnabled = true,
+                TlsPort = 0,
+                TlsCertificatePath = folder.CertificateFile,
+                TlsCertificatePassword = TestFolder.CertificatePassword,
+            };
+            using XmsgHubService service = new XmsgHubService(options);
+            using CancellationTokenSource wait = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            for (int run = 0; run < 2; run++)
+            {
+                await service.StartAsync(CancellationToken.None);
+                await service.WaitUntilListeningAsync(wait.Token);
+                X509Certificate2 certificate = service.Hub!.TlsCertificate!;
+                int port = service.LocalEndPoint!.Port;
+                int tlsPort = service.TlsEndPoint!.Port;
+                Assert.Equal(RetroIO.Telemetry.RetroModuleState.Running, ((RetroIO.Telemetry.IRetroModule)service).State);
+
+                await service.StopAsync(CancellationToken.None);
+
+                Assert.Equal(IntPtr.Zero, certificate.Handle);
+                Assert.Equal(XmsgHubState.Stopped, service.State);
+                Assert.True(CanBind(port), "the hub's port is let go");
+                Assert.True(CanBind(tlsPort), "the TLS port is let go");
+            }
+        }
+
+        private static bool CanBind(int port)
+        {
+            TcpListener probe = new TcpListener(IPAddress.Loopback, port);
+            try
+            {
+                probe.Start();
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+            finally
+            {
+                probe.Stop();
+            }
+        }
+
+        /// <summary>
         /// The hosted hub does not start a TLS port it cannot run safely: with no certificate, or on an address other
         /// computers reach with no users to check a login against. It reports Failed with the reason.
         /// </summary>
@@ -476,13 +535,17 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
                 TlsCertificatePath = withCertificate ? folder.CertificateFile : null,
                 TlsCertificatePassword = TestFolder.CertificatePassword,
             });
-            await service.StartAsync(CancellationToken.None);
+
+            // A failed start throws since the common module structure (2026-12-26); RetroServer's switch catches it.
+            InvalidOperationException thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(CancellationToken.None));
             try
             {
                 using CancellationTokenSource wait = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 await Assert.ThrowsAnyAsync<Exception>(() => service.WaitUntilListeningAsync(wait.Token));
                 Assert.Equal(XmsgHubState.Failed, service.State);
                 Assert.Contains(said, service.FailureReason, StringComparison.Ordinal);
+                Assert.Contains(said, thrown.Message, StringComparison.Ordinal);
+                Assert.Equal(RetroIO.Telemetry.RetroModuleState.Failed, ((RetroIO.Telemetry.IRetroModule)service).State);
             }
             finally
             {

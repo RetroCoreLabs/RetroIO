@@ -256,16 +256,20 @@ public static class RetroServerComposition
                 firstIndex = services.Count;
                 services.AddXmsgHub(o =>
                 {
-                    o.Port = hubConfig.Port;
-                    o.BindAddress = hubConfig.BindAddress;
-                    o.Uplink = hubConfig.Uplink;
-                    o.UplinkLoginUser = hubConfig.UplinkLoginUser;
-                    o.UplinkLoginPassword = hubConfig.UplinkLoginPassword;
-                    o.TlsEnabled = hubConfig.TlsEnabled;
-                    o.TlsPort = hubConfig.TlsPort;
-                    o.TlsBindAddress = hubConfig.TlsBindAddress;
-                    o.TlsCertificatePath = hubConfig.TlsCertificatePath;
-                    o.TlsCertificatePassword = hubConfig.TlsCertificatePassword;
+                    // Read again at every start of the hub (AddXmsgHub calls this each time), so a Restart uses the
+                    // settings saved since. The command-line overrides are part of the loader.
+                    XmsgHubServerConfiguration hubNow =
+                        ProtocolConfigurationLoader.LoadXmsgHubConfiguration(retroFsPath, configuration);
+                    o.Port = hubNow.Port;
+                    o.BindAddress = hubNow.BindAddress;
+                    o.Uplink = hubNow.Uplink;
+                    o.UplinkLoginUser = hubNow.UplinkLoginUser;
+                    o.UplinkLoginPassword = hubNow.UplinkLoginPassword;
+                    o.TlsEnabled = hubNow.TlsEnabled;
+                    o.TlsPort = hubNow.TlsPort;
+                    o.TlsBindAddress = hubNow.TlsBindAddress;
+                    o.TlsCertificatePath = hubNow.TlsCertificatePath;
+                    o.TlsCertificatePassword = hubNow.TlsCertificatePassword;
 
                     // A member on the TLS port from another computer logs in with RetroServer's own users: password AND
                     // the right "may join the Ethernet hub" (C6, Ronny 2026-12-12: the hub carries any Ethernet
@@ -281,10 +285,10 @@ public static class RetroServerComposition
                                 .AsTask().GetAwaiter().GetResult());
                     }
 
-                    o.CaptureFile = hubConfig.CaptureFile;
-                    o.FrameBufferSize = hubConfig.FrameBufferSize;
-                    o.LogBufferSize = hubConfig.LogBufferSize;
-                    o.StatusIntervalSeconds = hubConfig.StatusIntervalSeconds;
+                    o.CaptureFile = hubNow.CaptureFile;
+                    o.FrameBufferSize = hubNow.FrameBufferSize;
+                    o.LogBufferSize = hubNow.LogBufferSize;
+                    o.StatusIntervalSeconds = hubNow.StatusIntervalSeconds;
                 });
                 ProtocolServerSwitchRegistration.Wrap(
                     services, switches, firstIndex, ProtocolServerSwitches.XmsgHub, hubConfig.Enabled, retroFsPath,

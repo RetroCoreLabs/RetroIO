@@ -303,6 +303,51 @@ public sealed class ModuleRestartTests
         Assert.That(answer.Data!.State, Is.EqualTo("Running"), "the corrected settings are used at the restart");
     }
 
+    [Test]
+    public async Task XmsgHub_SavedPortChange_IsUsedAfterRestart_AndAPortInUseReportsFailed()
+    {
+        TcpListener held = new TcpListener(IPAddress.Loopback, 0);
+        held.Start();
+        try
+        {
+            int taken = ((IPEndPoint)held.LocalEndpoint).Port;
+            WriteHubConfig(0);
+            await using WebApplication app = await StartServerAsync(hub: true);
+            using ManagementApiClient client = MakeClient(app);
+            Assert.That(Find((await client.GetProtocolServersAsync())!.Data!, RetroIO.Management.Api.Services.ProtocolServerSwitches.XmsgHub).State, Is.EqualTo("Running"));
+
+            // A port another program holds: the restart is refused with the hub's own reason, and RetroServer runs on.
+            WriteHubConfig(taken);
+            ApiResponse<ProtocolServerStateDto>? failed = await client.RestartProtocolAsync("xmsghub");
+            Assert.That(failed!.Success, Is.False);
+            Assert.That(failed.Error!.Message, Does.Contain(taken.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            ProtocolServerStateDto state = Find((await client.GetProtocolServersAsync())!.Data!, RetroIO.Management.Api.Services.ProtocolServerSwitches.XmsgHub);
+            Assert.That(state.State, Is.EqualTo("Failed"));
+            Assert.That(state.FailureReason, Does.Contain("cannot listen"));
+
+            // The port let go and saved again: the next restart reads it and runs.
+            held.Stop();
+            WriteHubConfig(taken);
+            ApiResponse<ProtocolServerStateDto>? answer = await client.RestartProtocolAsync("xmsghub");
+            Assert.That(answer!.Success, Is.True, answer.Error?.Message);
+            Assert.That(answer.Data!.State, Is.EqualTo("Running"));
+            Assert.That(await WaitUntilAsync(taken, answers: true), Is.True, "the hub listens on the port saved before the restart");
+        }
+        finally
+        {
+            held.Stop();
+        }
+    }
+
+    private void WriteHubConfig(int port)
+    {
+        XmsgHubServerConfiguration hub = XmsgHubServerConfiguration.GetDefault();
+        hub.Enabled = true;
+        hub.Port = port;
+        hub.BindAddress = "127.0.0.1";
+        hub.TlsEnabled = false;
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.XmsgHubConfigurationFileName, hub);
+    }
     private void WriteEconetConfig(string defaultDisc, params EconetDiscConfiguration[] discs)
     {
         EconetServerConfiguration econet = EconetServerConfiguration.GetDefault();
@@ -395,7 +440,7 @@ public sealed class ModuleRestartTests
         ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.TnfsConfigurationFileName, config);
     }
 
-    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false, bool tnfs = false, bool econet = false)
+    private static async Task<WebApplication> StartServerAsync(bool dialUp = false, bool x25 = false, bool tnfs = false, bool econet = false, bool hub = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -403,8 +448,8 @@ public sealed class ModuleRestartTests
         {
             EnableTnfs = tnfs,
             EnableEconet = econet,
-            EnableDriveWire = !dialUp && !x25 && !tnfs,
-            EnableXmsgHub = false,
+            EnableDriveWire = !dialUp && !x25 && !tnfs && !hub,
+            EnableXmsgHub = hub,
             EnableDialUp = dialUp,
             EnableXmsgNode = false,
             EnableX25Switch = x25,

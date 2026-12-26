@@ -276,6 +276,11 @@ namespace RetroIO.Protocols.Xmsg.Hub
         }
 
         /// <summary>
+        /// Gets the certificate the TLS port was switched on with, or null. The hub does not close it.
+        /// </summary>
+        public X509Certificate2? TlsCertificate => _tlsCertificate;
+
+        /// <summary>
         /// Switches the TLS port on. Call before <see cref="Start"/>.
         /// </summary>
         /// <param name="bindAddress">
@@ -285,7 +290,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// The TLS port; zero picks a free port.
         /// </param>
         /// <param name="certificate">
-        /// The hub's certificate, with its private key.
+        /// The hub's certificate, with its private key. The hub does not close it; whoever gave it does.
         /// </param>
         /// <param name="loginCheck">
         /// Checks a member's login, or null when there are no users (then only members from loopback can join, and a
