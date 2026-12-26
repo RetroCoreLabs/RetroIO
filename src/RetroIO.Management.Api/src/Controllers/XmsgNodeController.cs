@@ -216,15 +216,17 @@ public class XmsgNodeController : ControllerBase
 
         if (request.FileServerEnabled)
         {
-            // Either a mounts.json entry, or an inline kind and place - never both, never neither. The same
-            // rule start-up applies (StorageMountResolver); checked here so a bad setting is refused when
-            // it is saved, not found at the next start.
+            // A mounts.json entry, or an inline kind and place - never both. Neither is a fresh install: the file
+            // server then serves the "cosmos" folder in the data folder, or the shared folder layout when it is used
+            // (RetroServerComposition.BuildCosmosPacks). It was refused until 2026-12-26, so a file server switched on
+            // in RetroAdmin on a fresh install did not start. Checked here so a bad setting is refused when it is
+            // saved, not found at the next start.
             bool hasMount = !string.IsNullOrWhiteSpace(request.FileServerMountRef);
             bool hasInline = !string.IsNullOrWhiteSpace(request.FileServerProvider) || !string.IsNullOrWhiteSpace(request.FileServerUri);
-            if (hasMount == hasInline)
+            if (hasMount && hasInline)
             {
                 return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail(
-                    "The file server needs either a mount from mounts.json, or a kind of storage and where it is - one of the two, not both."));
+                    "The file server takes either a mount from mounts.json, or a kind of storage and where it is - not both."));
             }
 
             if (hasInline)

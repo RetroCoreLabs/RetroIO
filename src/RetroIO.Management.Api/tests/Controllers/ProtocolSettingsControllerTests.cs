@@ -499,8 +499,9 @@ public class ProtocolSettingsControllerTests
     }
 
     /// <summary>
-    /// The file server's storage setting is saved as given, and an unusable one is refused: neither a
-    /// mount nor a place, both at once, or a kind of storage that is not served.
+    /// The file server's storage setting is saved as given, and an unusable one is refused: both a mount and a place at
+    /// once, or a kind of storage that is not served. Neither is a fresh install, and is taken: the server then serves
+    /// the cosmos folder in its data folder.
     /// </summary>
     [Test]
     public void XmsgNode_FileServer_IsSaved_AndBadStorageIsRefused()
@@ -508,7 +509,9 @@ public class ProtocolSettingsControllerTests
         XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.FileServerEnabled = true;
-        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>(), "neither form");
+
+        // Refused until 2026-12-26, so the file server switched on in RetroAdmin on a fresh install did not start.
+        Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<OkObjectResult>(), "neither form: the default folder");
 
         settings.FileServerProvider = "TNFS";
         settings.FileServerUri = "tnfs://host:16384/cosmos";

@@ -283,6 +283,25 @@ public static class XmsgFileServerStore
     }
 
     /// <summary>
+    /// Says whether the settings give the file server no storage of any kind: no mount, no kind or place, and no packs.
+    /// </summary>
+    /// <param name="config">
+    /// The node settings.
+    /// </param>
+    /// <returns>
+    /// True when nothing is set, so the file server uses its default folder
+    /// (<see cref="XmsgNodeServerConfiguration.DefaultFileServerFolder"/>) unless the shared folder layout is used.
+    /// </returns>
+    public static bool HasNoStorage(XmsgNodeServerConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return string.IsNullOrWhiteSpace(config.FileServerMountRef)
+            && string.IsNullOrWhiteSpace(config.FileServerProvider)
+            && string.IsNullOrWhiteSpace(config.FileServerUri)
+            && (config.Packs == null || config.Packs.Count == 0);
+    }
+
+    /// <summary>
     /// Builds every pack the file server offers: the single store above as PACK-ONE (when it is set),
     /// then each entry of <see cref="XmsgNodeServerConfiguration.Packs"/>. Returns null when the file
     /// server is switched off.

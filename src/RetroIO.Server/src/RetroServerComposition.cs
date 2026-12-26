@@ -624,6 +624,18 @@ public static class RetroServerComposition
 
         try
         {
+            // A fresh install sets no storage for the file server at all: no mount, no folder, no packs, and no shared
+            // folder layout. It then serves the "cosmos" folder in the data folder, made here when missing, so the file
+            // server switched on really serves something (Ronny, 2026-12-25: switched on in RetroAdmin, "ND disk packs"
+            // stayed empty). The setting itself stays empty, so the folder follows the data folder.
+            if (XmsgFileServerStore.HasNoStorage(nodeConfig) && string.IsNullOrWhiteSpace(layoutRoot))
+            {
+                string folder = Path.Combine(retroFsPath, XmsgNodeServerConfiguration.DefaultFileServerFolder);
+                Directory.CreateDirectory(folder);
+                nodeConfig.FileServerProvider = "native";
+                nodeConfig.FileServerUri = folder;
+            }
+
             IReadOnlyList<RetroIO.Storage.Core.UnifiedMountEntry>? registry =
                 string.IsNullOrEmpty(nodeConfig.FileServerMountRef)
                     ? null

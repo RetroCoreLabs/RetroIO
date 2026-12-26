@@ -290,8 +290,16 @@ public sealed class XmsgNodeServerConfiguration
     public bool FileServerEnabled { get; set; }
 
     /// <summary>
+    /// The folder in RetroServer's data folder the file server serves as PACK-ONE when no storage is set for it at
+    /// all: no mount, no kind and place, no packs, and no shared folder layout (a fresh install).
+    /// </summary>
+    public const string DefaultFileServerFolder = "cosmos";
+
+    /// <summary>
     /// Gets or sets the kind of storage the file server's files are in: <c>native</c> (a folder on this
-    /// machine) or <c>tnfs</c> (a TNFS server). Null when <see cref="FileServerMountRef"/> is used.
+    /// machine) or <c>tnfs</c> (a TNFS server). Null when <see cref="FileServerMountRef"/> is used. With this,
+    /// the place, the mount and the packs all empty, the file server serves the
+    /// <see cref="DefaultFileServerFolder"/> folder in the data folder.
     /// </summary>
     public string? FileServerProvider { get; set; }
 
