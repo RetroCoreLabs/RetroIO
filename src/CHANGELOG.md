@@ -5,6 +5,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **CMD hard disks (.dhd)**: new driver `CmdHdDriver` with `CmdHdDriverProvider`. Every partition is a
+  folder: native ones, with their own folders, and those laid out as a 1541, 1571 or 1581. Files are
+  listed, read, written, renamed and deleted with type, record length and date; folders in a native
+  partition are made too. Making, deleting or formatting a partition is not supported. Checked both
+  ways with c1541 of VICE 3.9 and with disks written by HD DOS 1.92. Tests: `CmdHdTests`.
 - Commodore .d81 disks: **1581 partitions formatted as sub-directories are opened as folders**: files
   in `/PART/FILE` are listed, read, written, renamed and deleted, in a partition inside a partition too.
   A partition that was never formatted is listed as a file of type CBM, no longer as a folder, and is

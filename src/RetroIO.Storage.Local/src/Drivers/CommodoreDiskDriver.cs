@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.BlockDevices;
@@ -355,13 +354,7 @@ namespace RetroIO.Storage.Local.Drivers
         /// </returns>
         public FileSystemCapabilities GetCapabilities()
         {
-            return new FileSystemCapabilities
-            {
-                SupportsExtendedAttributes = true,
-                SupportedPropertyKeys = new[] { FileTypeKey, LockedKey, GeosKey, RecordLengthKey },
-                WritablePropertyKeys = new[] { FileTypeKey, LockedKey, RecordLengthKey },
-                PropertyDescriptions = PropertyDescriptionList,
-            };
+            return CommodoreFileProperties.Capabilities();
         }
 
         /// <summary>
@@ -384,64 +377,8 @@ namespace RetroIO.Storage.Local.Drivers
         public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
         {
             EnsureMounted();
-            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
-            IDictionary<string, object> current = GetFileProperties(path) ?? throw new FileNotFoundException("File not found: " + path);
-            Dictionary<string, object> merged = new Dictionary<string, object>(current, StringComparer.Ordinal);
-            using IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator();
-            while (e.MoveNext())
-            {
-                merged[e.Current.Key] = e.Current.Value;
-            }
-
-            ExtendedAttributeValues.TryGetString(merged, FileTypeKey, out string type);
-            ExtendedAttributeValues.TryGetBool(merged, LockedKey, out bool locked);
-            _filesystem!.SetFileType(path, type, locked);
+            CommodoreFileProperties.Change(_filesystem!, path, changes);
         }
-
-        // The two properties. The type's choices are the four a file can be given (CBM DOS 2.6:
-        // DEL, SEQ, PRG, USR). A REL file reads as such and can be written with its record length, but no
-        // file is changed to or from REL in place, because that type has side sectors.
-        private static readonly OptionDescription[] PropertyDescriptionList =
-        {
-            new OptionDescription
-            {
-                Id = FileTypeKey,
-                Label = "File type",
-                Description = "The type in the directory entry, shown after the name in a listing. Changing it rewrites only the directory entry.",
-                Kind = OptionKind.Choice,
-                Default = "PRG",
-                Choices = new[] { "DEL", "SEQ", "PRG", "USR" },
-                ChoiceLabels = new[] { "DEL (deleted)", "SEQ (sequential data)", "PRG (program)", "USR (user)" },
-            },
-            new OptionDescription
-            {
-                Id = LockedKey,
-                Label = "Locked",
-                Description = "Bit 6 of the type byte: a locked file cannot be scratched, and the listing shows it with a less-than sign after the type.",
-                Kind = OptionKind.Flag,
-                Default = "false",
-            },
-            new OptionDescription
-            {
-                Id = GeosKey,
-                Label = "GEOS file",
-                Description = "The file belongs to GEOS and has an info block with its icon. It is copied out as one .CVT file, and a .CVT file copied in becomes a GEOS file again.",
-                Kind = OptionKind.Flag,
-                Default = "false",
-                CanChange = false,
-            },
-            new OptionDescription
-            {
-                Id = RecordLengthKey,
-                Label = "Record length",
-                Description = "The number of bytes in each record of a relative (REL) file, 1 to 254; 0 for any other file.",
-                Kind = OptionKind.Number,
-                Minimum = 0,
-                Maximum = CbmDosFileSystem.LongestRecord,
-                Default = "0",
-                CanChange = false,
-            },
-        };
 
         /// <summary>
         /// Gets a file's type and locked flag.
@@ -454,19 +391,7 @@ namespace RetroIO.Storage.Local.Drivers
         /// </returns>
         public IDictionary<string, object>? GetFileProperties(string path)
         {
-            FileMetadata? metadata = GetMetadata(path);
-            if (metadata == null)
-            {
-                return null;
-            }
-
-            return new Dictionary<string, object>
-            {
-                { FileTypeKey, metadata.FileType ?? string.Empty },
-                { LockedKey, (metadata.Attributes ?? string.Empty).Contains('L') },
-                { GeosKey, metadata.GetProperty<bool>("Geos") },
-                { RecordLengthKey, metadata.GetProperty<int>("RecordLength") },
-            };
+            return CommodoreFileProperties.Read(GetMetadata(path));
         }
 
         /// <summary>
@@ -487,40 +412,8 @@ namespace RetroIO.Storage.Local.Drivers
         /// </exception>
         public void WriteFileWithProperties(string path, byte[] data, IDictionary<string, object> propertyBag)
         {
-            bool hasType = ExtendedAttributeValues.TryGetString(propertyBag, FileTypeKey, out string type);
-            bool hasLocked = ExtendedAttributeValues.TryGetBool(propertyBag, LockedKey, out bool locked);
-            bool relative = hasType && type == "REL";
-            if (hasType && !relative && type != "DEL" && type != "SEQ" && type != "PRG" && type != "USR")
-            {
-                throw new ArgumentException("A written file can be DEL, SEQ, PRG, USR or REL, not " + type, nameof(propertyBag));
-            }
-
-            byte recordLength = relative ? RecordLengthOf(propertyBag) : (byte)0;
-
             EnsureMounted();
-            bool plain = ExtendedAttributeValues.TryGetBool(propertyBag, GeosKey, out bool geos) && !geos;
-            _filesystem!.StoreFile(path, data, unpackGeos: !plain && !relative, recordLength);
-            if (!hasType && !hasLocked)
-            {
-                return;
-            }
-
-            // What was not asked for stays as the write made it.
-            FileMetadata written = _filesystem.GetMetadata(path) ?? throw new FileNotFoundException("File not found: " + path);
-            _filesystem.SetFileType(path, hasType ? type : written.FileType ?? "PRG", hasLocked ? locked : written.Attributes == "L");
-        }
-
-        // The value is a number, or its text when it comes from a .xat file.
-        private static byte RecordLengthOf(IDictionary<string, object> propertyBag)
-        {
-            if (!propertyBag.TryGetValue(RecordLengthKey, out object? value)
-                || !byte.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.None, CultureInfo.InvariantCulture, out byte length)
-                || length < 1 || length > CbmDosFileSystem.LongestRecord)
-            {
-                throw new ArgumentException("A REL file needs " + RecordLengthKey + " from 1 to " + CbmDosFileSystem.LongestRecord, nameof(propertyBag));
-            }
-
-            return length;
+            CommodoreFileProperties.Write(_filesystem!, path, data, propertyBag);
         }
 
         /// <summary>

@@ -19,8 +19,8 @@ namespace RetroIO.Storage.Local.FileSystems
     /// </summary>
     public partial class CbmDosFileSystem
     {
-        // Longer than any chain on the largest of these disks (3200 blocks): the chain is a loop.
-        private const int LongestChain = 3200;
+        // Longer than any chain on the disk (3200 blocks on a 1581): the chain is a loop.
+        private int LongestChain => IsNative ? _lastTrack * SectorsPerTrackNative : 3200;
 
         // What the directory entry alone says: a GEOS file type and a pointer to an info block. The same
         // bytes mean other things in a REL entry (side sectors, record length).

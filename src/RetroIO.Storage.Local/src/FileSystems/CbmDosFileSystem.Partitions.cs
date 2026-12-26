@@ -37,29 +37,33 @@ namespace RetroIO.Storage.Local.FileSystems
         private const int SectorsPerTrackD81 = 40;
         private const int SmallestSubdirectory = 3; // tracks
 
-        // The path of the partition this instance reads, such as "/PART"; empty for the whole disk.
-        private readonly string _partitionPath = string.Empty;
+        // The path of the directory this instance reads, such as "/PART"; empty for the first one of the disk.
+        private readonly string _path = string.Empty;
 
-        private CbmDosFileSystem(IBlockDevice disk, int firstTrack, int lastTrack, string path)
+        private readonly bool _isPartition;
+
+        private CbmDosFileSystem(IBlockDevice disk, int firstTrack, int lastTrack, string path, bool dated)
         {
             _disk = disk;
             _directoryTrack = firstTrack;
             _bamTrack = firstTrack;
             _firstTrack = firstTrack;
             _lastTrack = lastTrack;
-            _partitionPath = path;
+            _path = path;
+            _isPartition = true;
             IsD81 = true;
+            _dated = dated;
             ParseHeader();
         }
 
-        // Finds the partition a path goes into; rest is the path inside it, with a leading slash. False when
-        // the path is in this directory. A slash is allowed in a CBM name, so only the name of a partition
-        // before a slash counts.
-        private bool EnterPartition(string? path, [NotNullWhen(true)] out CbmDosFileSystem? partition, out string rest)
+        // Finds the 1581 partition or native folder a path goes into; rest is the path inside it, with a leading
+        // slash. False when the path is in this directory. A slash is allowed in a CBM name, so only the name
+        // of a directory before a slash counts.
+        private bool EnterDirectory(string? path, [NotNullWhen(true)] out CbmDosFileSystem? directory, out string rest)
         {
-            partition = null;
+            directory = null;
             rest = string.Empty;
-            if (!IsD81 || path == null)
+            if ((!IsD81 && !IsNative) || path == null)
             {
                 return false;
             }
@@ -68,9 +72,16 @@ namespace RetroIO.Storage.Local.FileSystems
             for (int slash = name.IndexOf('/'); slash > 0; slash = name.IndexOf('/', slash + 1))
             {
                 CbmDirectoryEntry? entry = FindEntry(name.Substring(0, slash));
-                if (entry == null || entry.FileType != "CBM")
+                if (entry == null || (entry.FileType != "CBM" && entry.FileType != "DIR"))
                 {
                     continue;
+                }
+
+                if (IsNative)
+                {
+                    directory = EnterNative(entry);
+                    rest = name.Substring(slash);
+                    return true;
                 }
 
                 if (!IsSubdirectory(entry.Raw))
@@ -78,7 +89,7 @@ namespace RetroIO.Storage.Local.FileSystems
                     throw new IOException($"{entry.FileName} is a 1581 partition that is not formatted as a directory");
                 }
 
-                partition = new CbmDosFileSystem(_disk!, entry.StartTrack, LastTrack(entry.Raw), _partitionPath + "/" + entry.FileName);
+                directory = new CbmDosFileSystem(_disk!, entry.StartTrack, LastTrack(entry.Raw), _path + "/" + entry.FileName, _dated);
                 rest = name.Substring(slash);
                 return true;
             }
@@ -86,9 +97,14 @@ namespace RetroIO.Storage.Local.FileSystems
             return false;
         }
 
-        // Whether a directory entry, from its type byte, is a partition that can be opened.
+        // Whether a directory entry, from its type byte, is a folder or a partition that can be opened.
         private bool IsSubdirectory(ReadOnlySpan<byte> entry)
         {
+            if (IsNative)
+            {
+                return (entry[0] & 0x07) == NativeDirectoryType;
+            }
+
             int track = entry[1];
             int blocks = entry[GeosConvertFile.EntryBlocksOffset] | entry[GeosConvertFile.EntryBlocksOffset + 1] << 8;
             if (!IsD81 || (entry[0] & 0x07) != PartitionType || entry[2] != 0

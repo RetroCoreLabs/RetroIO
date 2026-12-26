@@ -21,14 +21,14 @@ namespace RetroIO.Storage.Local.FileSystems
     ///  - 2: its number in the group, 0 to 5; 3: the record length;
     ///  - 4-15: track and sector of all (up to six) side sectors of the group;
     ///  - 16-255: track and sector of 120 data blocks.
-    /// <para><b>Super side sector, 1581 only</b></para>
+    /// <para><b>Super side sector, 1581 and native partitions only</b></para>
     ///  - 0-1: the first side sector; 2: FEh; from 3: the first side sector of each group.
     ///
     /// The last side sector of a group links to the first of the next group, so all of them, the super side
     /// sector included, are one chain, and that is how the drive frees them (1581 DOS source, scrtch.src).
     /// <para><b>Where this was read</b></para>
     /// VICE manual, chapter 17 (D64 and D81 formats); 1581 DOS source, newss.src and equate.src. Files made
-    /// by c1541 of VICE 3.9 on a D64 and a D81, the longest with two groups, have the same bytes.
+    /// by c1541 of VICE 3.9 on a D64, a D81 and a native partition have the same bytes.
     /// </remarks>
     public partial class CbmDosFileSystem
     {
@@ -52,11 +52,13 @@ namespace RetroIO.Storage.Local.FileSystems
             }
         }
 
-        // The number of side sectors, the super side sector of a 1581 included.
+        private bool HasSuperSideSector => IsD81 || IsNative;
+
+        // The number of side sectors, the super side sector included.
         private int SideSectorCount(int dataBlocks)
         {
             int count = (dataBlocks + PointersPerSideSector - 1) / PointersPerSideSector;
-            if (IsD81)
+            if (HasSuperSideSector)
             {
                 return count + 1;
             }
@@ -74,7 +76,7 @@ namespace RetroIO.Storage.Local.FileSystems
         private void WriteSideSectors(byte[] tracks, byte[] sectors, int dataBlocks, byte recordLength)
         {
             int first = dataBlocks;
-            if (IsD81)
+            if (HasSuperSideSector)
             {
                 first++;
                 byte[] super = new byte[_disk!.BlockSize];

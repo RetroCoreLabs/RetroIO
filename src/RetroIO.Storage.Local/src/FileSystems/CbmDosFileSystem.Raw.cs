@@ -398,9 +398,9 @@ namespace RetroIO.Storage.Local.FileSystems
                 _ => throw new ArgumentException("A written file can be DEL, SEQ, PRG or USR, not " + fileType, nameof(fileType)),
             };
             CheckRawWrite(new byte[RawNameLength], RawNameLength, nameof(path));
-            if (EnterPartition(path, out CbmDosFileSystem? partition, out string rest))
+            if (EnterDirectory(path, out CbmDosFileSystem? inside, out string rest))
             {
-                partition.SetFileType(rest, fileType, locked);
+                inside.SetFileType(rest, fileType, locked);
                 return;
             }
 
@@ -411,7 +411,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new FileNotFoundException("File not found: " + name);
             }
 
-            RefusePartition(entry);
+            RefuseDirectory(entry);
             if (IsRelative(entry) != (type == RelativeType))
             {
                 throw new ArgumentException($"{name} is a {entry.FileType} file and cannot become {fileType}: a REL file has side sectors, other files have none", nameof(fileType));
