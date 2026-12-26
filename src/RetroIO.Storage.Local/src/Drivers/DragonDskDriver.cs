@@ -84,26 +84,9 @@ namespace RetroIO.Storage.Local.Drivers
         public string ExtensionSeparator => _filesystem?.ExtensionSeparator ?? ".";
 
         /// <summary>
-        /// Gets the capability flags of this driver: read, directory listing, file types, volume label and block read, and write when <see cref="CanWrite"/> is true.
+        /// Gets what can be done with the mounted disk. Folders exist only on an OS-9 disk.
         /// </summary>
-        public DriverCapabilities Capabilities
-        {
-            get
-            {
-                DriverCapabilities caps = DriverCapabilities.Read |
-                                          DriverCapabilities.ListDirectory |
-                                          DriverCapabilities.FileTypes |
-                                          DriverCapabilities.VolumeLabel |
-                                          DriverCapabilities.BlockRead;
-
-                if (CanWrite)
-                {
-                    caps |= DriverCapabilities.Write;
-                }
-
-                return caps;
-            }
-        }
+        public DriverCapabilities Capabilities => DragonFileProperties.DiskCapabilities(_filesystem, CanWrite);
 
         /// <summary>
         /// Gets <c>true</c>, because this driver reads files.
@@ -820,13 +803,13 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <summary>
-        /// Renames a file on the mounted volume and writes the changed sectors to the image.
+        /// Renames a file, or a folder of an OS-9 disk, and writes the changed sectors to the image.
         /// </summary>
         /// <param name="oldPath">
-        /// Current name of the file.
+        /// Current full path.
         /// </param>
         /// <param name="newPath">
-        /// New name of the file.
+        /// New full path.
         /// </param>
         /// <exception cref="UnauthorizedAccessException">
         /// Thrown when nothing is mounted, the image is mounted read-only or the volume cannot be written.
@@ -835,6 +818,47 @@ namespace RetroIO.Storage.Local.Drivers
         {
             EnsureWritable();
             _filesystem!.Rename(oldPath, newPath);
+            _blockDevice!.Flush();
+        }
+
+        /// <summary>
+        /// Makes an empty folder on an OS-9 disk and writes the changed sectors to the image.
+        /// </summary>
+        /// <param name="path">
+        /// The new folder. The folder it goes in must exist.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for a DragonDOS or DECB disk, which has one level of files.
+        /// </exception>
+        /// <exception cref="UnauthorizedAccessException">
+        /// Thrown when nothing is mounted, the image is mounted read-only or the volume cannot be written.
+        /// </exception>
+        public void CreateDirectory(string path)
+        {
+            EnsureWritable();
+            DragonFileProperties.FoldersOf(_filesystem!).CreateDirectory(path);
+            _blockDevice!.Flush();
+        }
+
+        /// <summary>
+        /// Deletes an empty folder on an OS-9 disk and writes the changed sectors to the image.
+        /// </summary>
+        /// <param name="path">
+        /// The folder.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for a DragonDOS or DECB disk, which has one level of files.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when the folder is not empty.
+        /// </exception>
+        /// <exception cref="UnauthorizedAccessException">
+        /// Thrown when nothing is mounted, the image is mounted read-only or the volume cannot be written.
+        /// </exception>
+        public void DeleteDirectory(string path)
+        {
+            EnsureWritable();
+            DragonFileProperties.FoldersOf(_filesystem!).DeleteDirectory(path);
             _blockDevice!.Flush();
         }
 

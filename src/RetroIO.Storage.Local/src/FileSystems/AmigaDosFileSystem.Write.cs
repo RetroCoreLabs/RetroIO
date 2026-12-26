@@ -16,6 +16,8 @@ namespace RetroIO.Storage.Local.FileSystems
     public sealed partial class AmigaDosFileSystem
     {
         private const uint ArchiveBit = 0x10;
+        private const uint DeleteBit = 0x01; // set when deleting is not allowed
+        private const uint WriteBit = 0x04;  // set when writing is not allowed
 
         // ===================================================================
         // FORMATTING
@@ -36,8 +38,12 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <param name="date">
         /// The date the disk is given.
         /// </param>
+        /// <param name="bootable">
+        /// Whether to add the program that makes the machine start AmigaDOS from this disk. It loads nothing else: a disk without system
+        /// files gives no Workbench.
+        /// </param>
         /// <exception cref="ArgumentException">The name cannot be used, or the disk is too small.</exception>
-        public void Format(IBlockDevice device, byte variant, string name, DateTime date)
+        public void Format(IBlockDevice device, byte variant, string name, DateTime date, bool bootable = false)
         {
             ArgumentNullException.ThrowIfNull(device);
             ArgumentNullException.ThrowIfNull(name);
@@ -63,6 +69,10 @@ namespace RetroIO.Storage.Local.FileSystems
                 boot[1] = (byte)'O';
                 boot[2] = (byte)'S';
                 boot[3] = variant;
+                if (bootable)
+                {
+                    AddBootProgram(boot, EditNew(1, NoChecksum));
+                }
 
                 byte[] root = EditNew(_root);
                 Set(root, TypeAt, HeaderType);
@@ -109,6 +119,37 @@ namespace RetroIO.Storage.Local.FileSystems
             }
         }
 
+        // The standard program of AmigaDOS 2.0 and later; its first part is skipped on an older Kickstart. The bytes are those of
+        // boot-block.md of the Amiga Internals documents, from ADF FAQ section 5.2.
+        private static readonly byte[] BootProgram =
+        [
+            0x43, 0xFA, 0x00, 0x3E, 0x70, 0x25, 0x4E, 0xAE, 0xFD, 0xD8, 0x4A, 0x80, 0x67, 0x0C, 0x22, 0x40,
+            0x08, 0xE9, 0x00, 0x06, 0x00, 0x22, 0x4E, 0xAE, 0xFE, 0x62, 0x43, 0xFA, 0x00, 0x18, 0x4E, 0xAE,
+            0xFF, 0xA0, 0x4A, 0x80, 0x67, 0x0A, 0x20, 0x40, 0x20, 0x68, 0x00, 0x16, 0x70, 0x00, 0x4E, 0x75,
+            0x70, 0xFF, 0x4E, 0x75, .. "dos.library\0expansion.library"u8,
+        ];
+
+        // Fills in the rest of the two boot blocks. Their sum is not that of the other blocks: a carry is added again, and the sum is stored
+        // with all bits turned over (boot-block.md, "Checksum").
+        private static void AddBootProgram(byte[] first, byte[] second)
+        {
+            const int SumAt = 4;
+            Set(first, 8, 880); // the root block of a double density floppy; high density disks have the same number here
+            BootProgram.CopyTo(first, 12);
+            uint sum = 0;
+            for (int i = 0; i < first.Length + second.Length; i += 4)
+            {
+                uint next = i < first.Length ? Get(first, i) : Get(second, i - first.Length);
+                sum = unchecked(sum + next);
+                if (sum < next)
+                {
+                    sum++;
+                }
+            }
+
+            Set(first, SumAt, ~sum);
+        }
+
         // Lists a bitmap block on a new disk: the first 25 in the root block, the others in blocks from firstList on.
         private void AddToBitmapList(byte[] root, int page, uint block, uint firstList)
         {
@@ -148,7 +189,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// </remarks>
         /// <exception cref="DirectoryNotFoundException">The directory the file goes in does not exist.</exception>
         /// <exception cref="ArgumentException">The name cannot be used on this disk.</exception>
-        /// <exception cref="IOException">The disk is full or read-only, or there is a directory with this name.</exception>
+        /// <exception cref="IOException">The disk is full or read-only, the file is protected against writing, or there is a directory with this name.</exception>
         public void WriteFile(string path, byte[] data)
         {
             ArgumentNullException.ThrowIfNull(data);
@@ -163,6 +204,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 else
                 {
                     block = RealFile(block, path);
+                    CheckAllowed(ReadHeader(block), WriteBit, $"{path} is protected against writing; allow \"write\" in its properties first");
                     parent = Get(ReadHeader(block), ParentAt); // of the file itself, when the path was a link
                     List<uint> old = new List<uint>();
                     old.AddRange(DataBlocksOf(block, old));
@@ -241,7 +283,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
         /// <inheritdoc/>
         /// <exception cref="FileNotFoundException">There is no such file.</exception>
-        /// <exception cref="IOException">The path is a directory, or hard links to the file exist.</exception>
+        /// <exception cref="IOException">The path is a directory, the file is protected against deletion, or hard links to it exist.</exception>
         public void DeleteFile(string path)
         {
             Change(() =>
@@ -280,7 +322,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
         /// <inheritdoc/>
         /// <exception cref="DirectoryNotFoundException">There is no such directory.</exception>
-        /// <exception cref="IOException">The directory is not empty, or hard links to it exist.</exception>
+        /// <exception cref="IOException">The directory is not empty or protected against deletion, or hard links to it exist.</exception>
         public void DeleteDirectory(string path)
         {
             Change(() =>
@@ -355,9 +397,20 @@ namespace RetroIO.Storage.Local.FileSystems
             Set(previous, at, Get(entry, HashChainAt));
         }
 
+        // The AmigaOS manual, "AmigaDOS Error Messages": error 222 when the "d" bit of a file or directory is off, and 223 for writing over a
+        // file whose "w" bit is off. The stored bit is set when the action is NOT allowed.
+        private static void CheckAllowed(byte[] entry, uint notAllowedBit, string message)
+        {
+            if ((Get(entry, ProtectionAt) & notAllowedBit) != 0)
+            {
+                throw new IOException(message);
+            }
+        }
+
         private void Delete(uint block, string path)
         {
             byte[] entry = ReadHeader(block);
+            CheckAllowed(entry, DeleteBit, $"{path} is protected against deletion; allow \"delete\" in its properties first");
             int kind = KindOf(entry);
             if ((kind == FileKind || kind == DirectoryKind) && Get(entry, NewestLinkAt) != 0)
             {

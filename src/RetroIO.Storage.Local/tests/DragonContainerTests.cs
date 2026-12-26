@@ -27,7 +27,7 @@ namespace RetroIO.Storage.Local.Tests
     [TestFixture]
     public class DragonContainerTests
     {
-        private static byte[] Vdk(byte[] sectors, int tracks, int heads, byte compat = 0x10, byte compression = 0, int headerLength = 12)
+        internal static byte[] Vdk(byte[] sectors, int tracks, int heads, byte compat = 0x10, byte compression = 0, int headerLength = 12)
         {
             byte[] file = new byte[headerLength + sectors.Length];
             file[0] = (byte)'d';

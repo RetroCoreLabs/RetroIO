@@ -189,7 +189,7 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         // Builds a DMK file from a sector image (cylinder by cylinder, side 0 then side 1, sector 1 to N), track length 1900H.
-        private static byte[] BuildDmk(byte[] sectors, int cylinders, int heads, int spt)
+        internal static byte[] BuildDmk(byte[] sectors, int cylinders, int heads, int spt)
         {
             const int trackLength = 0x1900;
             byte[] file = new byte[16 + (cylinders * heads * trackLength)];

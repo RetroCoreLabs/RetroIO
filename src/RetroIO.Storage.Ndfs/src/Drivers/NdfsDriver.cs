@@ -80,8 +80,9 @@ namespace RetroIO.Storage.Ndfs.Drivers
         /// </summary>
         /// <value>
         /// Read, ListDirectory, Subdirectories, FileTypes, BlockAllocationMap, VolumeLabel, BlockRead,
-        /// Permissions and Quotas, plus Write, Delete and CreateDirectory when <see cref="CanWrite"/> is
-        /// <c>true</c> (an image mounted read-write). Rename is not included.
+        /// Permissions, Quotas, Timestamps and ExtendedAttributes, plus Write, Delete, Rename, CreateDirectory, DeleteDirectory and BlockWrite when <see cref="CanWrite"/> is
+        /// <c>true</c> (an image mounted read-write). A user cannot be renamed, so
+        /// RenameDirectory is not included.
         /// </value>
         public DriverCapabilities Capabilities
         {
@@ -96,20 +97,40 @@ namespace RetroIO.Storage.Ndfs.Drivers
                     DriverCapabilities.VolumeLabel |
                     DriverCapabilities.BlockRead |
                     DriverCapabilities.Permissions |    // NDFS-specific: user-based permissions
-                    DriverCapabilities.Quotas;          // NDFS-specific: user quotas
+                    DriverCapabilities.Quotas |         // NDFS-specific: user quotas
+                    DriverCapabilities.Timestamps |
+                    DriverCapabilities.ExtendedAttributes;
 
                 if (CanWrite)
                 {
                     caps |= DriverCapabilities.Write |          // WriteFile: real implementation (files <=1MB, Indexed allocation)
                             DriverCapabilities.Delete |         // DeleteFile: real implementation
-                            DriverCapabilities.CreateDirectory; // CreateDirectory: real implementation (root path = create User)
+                            DriverCapabilities.CreateDirectory | // CreateDirectory: real implementation (root path = create User)
+                            DriverCapabilities.DeleteDirectory | // DeleteDirectory: a User without files
+                            DriverCapabilities.Rename |          // RenameFile: files, not Users
+                            DriverCapabilities.BlockWrite;
                 }
 
-                // NOTE: Rename is deliberately NOT included - NdfsDriver doesn't override RenameFile,
-                // so it falls through to IFileSystemDriver's default NotSupportedException (user
-                // rename is a known, documented gap, not implemented here).
                 return caps;
             }
+        }
+
+        /// <summary>
+        /// Gets what can be done in one folder. The first level holds users, which can be made and deleted; the files are inside a user,
+        /// and a user holds no folders.
+        /// </summary>
+        /// <param name="path">
+        /// The folder: <c>/</c> or a user.
+        /// </param>
+        /// <returns>
+        /// The flags. Write is there on the first level too: such a file goes to the first user of the disk.
+        /// </returns>
+        public DriverCapabilities CapabilitiesAt(string path)
+        {
+            bool firstLevel = string.IsNullOrEmpty(path) || path.Trim('/').Length == 0;
+            return Capabilities & ~(firstLevel
+                ? DriverCapabilities.Delete | DriverCapabilities.Rename
+                : DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory);
         }
 
         /// <summary>
@@ -228,6 +249,30 @@ namespace RetroIO.Storage.Ndfs.Drivers
             _filesystem!.DeleteFile(path);
         }
 
+        /// <summary>
+        /// Renames a file of a user.
+        /// </summary>
+        /// <param name="oldPath">
+        /// The full path, such as <c>/ALICE/REPORT:TEXT</c>.
+        /// </param>
+        /// <param name="newPath">
+        /// The full new path, in the same user.
+        /// </param>
+        /// <exception cref="FileNotFoundException">
+        /// Thrown when there is no such file.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when the user already has a file with the new name and type.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for a user, for a new path in another user, and for a file kept in several versions.
+        /// </exception>
+        public void RenameFile(string oldPath, string newPath)
+        {
+            EnsureMounted();
+            _filesystem!.Rename(oldPath, newPath);
+        }
+
         // NDFS has no nested directories: a root-level "directory" is a User. NdfsFileSystem
         // interprets a path like "/ALICE" as "create user ALICE" with 0 reserved pages (as SINTRAN's CREATE-USER).
         /// <summary>
@@ -240,6 +285,24 @@ namespace RetroIO.Storage.Ndfs.Drivers
         {
             EnsureMounted();
             _filesystem!.CreateDirectory(path);
+        }
+
+        /// <summary>
+        /// Deletes a user that has no files, the opposite of <see cref="CreateDirectory"/>.
+        /// </summary>
+        /// <param name="path">
+        /// The root-level path whose last part is the user name.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the user still has files, or the image is mounted read-only.
+        /// </exception>
+        /// <exception cref="DirectoryNotFoundException">
+        /// Thrown when the user does not exist.
+        /// </exception>
+        public void DeleteDirectory(string path)
+        {
+            EnsureMounted();
+            _filesystem!.DeleteDirectory(path);
         }
 
         /// <summary>

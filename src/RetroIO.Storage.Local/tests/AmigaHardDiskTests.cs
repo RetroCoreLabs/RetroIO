@@ -305,6 +305,66 @@ namespace RetroIO.Storage.Local.Tests
             }
         }
 
+        // A new disk with a table and one partition; both are read, and the partition is written, by the other programs too.
+        [Test]
+        public void BlankDiskWithATable_IsBootable_AndUsedByRdbtoolAndXdftool()
+        {
+            AmigaHardDiskDriverProvider provider = new AmigaHardDiskDriverProvider();
+            for (int i = 0; i < 2; i++)
+            {
+                bool bootable = i == 0; // the default
+                Dictionary<string, string> options = new Dictionary<string, string> { { "diskName", "Work" }, { "fileSystem", "3" } };
+                if (!bootable)
+                {
+                    options.Add("bootable", "false");
+                }
+
+                byte[] disk = provider.CreateBlank("amiga-hd-rdb-20m", options);
+                AmigaPartition partition = AmigaPartitionTable.Read(new MemoryStream(disk))!.Partitions[0];
+                Assert.That(partition.IsBootable, Is.EqualTo(bootable));
+                Assert.That(partition.Name, Is.EqualTo("DH0"));
+                Assert.That(partition.TypeName, Is.EqualTo("DOS\\3"));
+                Assert.That(partition.Start + partition.Size, Is.EqualTo(disk.Length));
+                byte[] before = disk.AsSpan(0, (int)partition.Start).ToArray();
+                using MemoryStream stream = ToStream(disk);
+                AmigaHardDiskDriver driver = Mount(stream);
+                Assert.That(driver.CapabilitiesAt("/") & DriverCapabilities.AllChanges, Is.EqualTo(DriverCapabilities.None), "the partitions are not changed here");
+                Assert.That(driver.CapabilitiesAt("/DH0"), Is.EqualTo(driver.Capabilities));
+                driver.WriteFile("/DH0/ours", Content(1, 100000));
+                driver.Dispose();
+                Assert.That(stream.ToArray().AsSpan(0, before.Length).SequenceEqual(before), Is.True);
+            }
+
+            string tool = Environment.GetEnvironmentVariable("XDFTOOL") ?? string.Empty;
+            if (tool.Length == 0)
+            {
+                Assert.Ignore("XDFTOOL is not set");
+            }
+
+            string folder = Path.Combine(Path.GetTempPath(), "retroio-hdf-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string image = Path.Combine(folder, "disk.hdf");
+                File.WriteAllBytes(Path.Combine(folder, "data"), Content(2, 200000));
+                using (FileStream file = new FileStream(image, FileMode.CreateNew))
+                {
+                    provider.CreateBlank("amiga-hd-rdb-100m", new Dictionary<string, string>(), file);
+                }
+
+                string info = Run(Path.Combine(Path.GetDirectoryName(tool)!, "rdbtool"), folder, "disk.hdf", "info");
+                TestContext.Out.WriteLine(info);
+                Assert.That(info, Does.Contain("DH0").And.Contain("bootable=1").And.Contain("heads=16"));
+                Run(tool, folder, "disk.hdf", "open", "part=DH0", "+", "write", "data", "theirs");
+                using AmigaHardDiskDriver driver = Mount(new FileStream(image, FileMode.Open, FileAccess.ReadWrite));
+                Assert.That(driver.ReadFile("/DH0/theirs"), Is.EqualTo(Content(2, 200000)));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         // ===================================================================
         // HELPERS
         // ===================================================================

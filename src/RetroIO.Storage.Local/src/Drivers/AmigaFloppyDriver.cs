@@ -112,7 +112,7 @@ namespace RetroIO.Storage.Local.Drivers
                     | DriverCapabilities.Timestamps | DriverCapabilities.Permissions | DriverCapabilities.ExtendedAttributes
                     | DriverCapabilities.VolumeLabel | DriverCapabilities.BlockRead;
                 return CanWrite
-                    ? caps | DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.CreateDirectory | DriverCapabilities.BlockWrite
+                    ? caps | DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory | DriverCapabilities.RenameDirectory | DriverCapabilities.BlockWrite
                     : caps;
             }
         }

@@ -58,6 +58,27 @@ namespace RetroIO.Storage.Local.Tests
             Assert.Throws<NotSupportedException>(() => driver.CreateDirectory("/NEW"));
         }
 
+        // Only a native partition can hold folders, so the answer depends on the place.
+        [Test]
+        public void WhatCanBeDone_DependsOnThePartition()
+        {
+            const DriverCapabilities FolderChanges = DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory | DriverCapabilities.RenameDirectory;
+            const DriverCapabilities FileChanges = DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename;
+            using CmdHdDriver driver = Mount(Disk());
+            Assert.That(driver.Capabilities & DriverCapabilities.AllChanges, Is.EqualTo(FileChanges | FolderChanges));
+            Assert.That(driver.CapabilitiesAt("/") & DriverCapabilities.AllChanges, Is.EqualTo(DriverCapabilities.None), "partitions");
+            Assert.That(driver.CapabilitiesAt("/OTHER"), Is.EqualTo(DriverCapabilities.None), "cannot be opened");
+            string[] floppies = { "/EMU81", "/EMU41", "/EMU71" };
+            for (int i = 0; i < floppies.Length; i++)
+            {
+                Assert.That(driver.CapabilitiesAt(floppies[i]) & DriverCapabilities.AllChanges, Is.EqualTo(FileChanges), floppies[i]);
+                Assert.Throws<NotSupportedException>(() => driver.CreateDirectory(floppies[i] + "/SUB"));
+            }
+
+            driver.CreateDirectory("/NATIVE/SUB");
+            Assert.That(driver.CapabilitiesAt("/NATIVE/SUB"), Is.EqualTo(driver.Capabilities));
+        }
+
         [Test]
         public void EveryPartition_KeepsItsOwnFiles_AndTheRestOfTheDiskIsUnchanged(
             [Values("NATIVE", "EMU81", "EMU41", "EMU71")] string partition)

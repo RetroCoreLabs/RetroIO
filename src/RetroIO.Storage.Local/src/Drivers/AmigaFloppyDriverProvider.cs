@@ -57,12 +57,20 @@ namespace RetroIO.Storage.Local.Drivers
 
         private static readonly OptionDescription Format = FileSystemOption("0"); // the first one, which every Kickstart has
 
-        private static readonly OptionDescription[] Options = { DiskName, Format };
+        internal static OptionDescription BootableOption(string normal) => new OptionDescription { Id = "bootable", Label = "The machine can start from it", Kind = OptionKind.Flag, Default = normal };
+
+        private static readonly OptionDescription Bootable = BootableOption("false");
+
+        private static readonly OptionDescription[] Options = { DiskName, Format, Bootable };
+
+        private const string A500Id = "amiga-a500-boot";
+        private const string BootDetails = "It holds no Workbench files.";
 
         private static readonly BlankImageLayout[] Layouts =
         {
-            new BlankImageLayout { Id = "amiga-880k", Machine = "Commodore Amiga", Name = "880 KB 3.5\" floppy - 80 tracks, 2 sides, 11 x 512", Extension = ".adf", SizeBytes = 901120, Options = Options, Details = "A data disk; it has no boot program." },
-            new BlankImageLayout { Id = "amiga-1760k", Machine = "Commodore Amiga", Name = "1.76 MB 3.5\" floppy - 80 tracks, 2 sides, 22 x 512", Extension = ".adf", SizeBytes = 1802240, Options = Options, Details = "High density.\nA data disk; it has no boot program." },
+            new BlankImageLayout { Id = A500Id, Machine = "Commodore Amiga", Name = "Amiga 500 floppy - 880 KB, OFS, bootable", Extension = ".adf", SizeBytes = 901120, Options = new[] { DiskName }, Details = "The machine can start from it, and every Amiga can read it.\n" + BootDetails },
+            new BlankImageLayout { Id = "amiga-880k", Machine = "Commodore Amiga", Name = "880 KB 3.5\" floppy - 80 tracks, 2 sides, 11 x 512", Extension = ".adf", SizeBytes = 901120, Options = Options, Details = "A data disk, or one the machine can start from.\n" + BootDetails },
+            new BlankImageLayout { Id = "amiga-1760k", Machine = "Commodore Amiga", Name = "1.76 MB 3.5\" floppy - 80 tracks, 2 sides, 22 x 512", Extension = ".adf", SizeBytes = 1802240, Options = Options, Details = "High density.\nA data disk, or one the machine can start from.\n" + BootDetails },
         };
 
         /// <inheritdoc/>
@@ -114,12 +122,15 @@ namespace RetroIO.Storage.Local.Drivers
         public byte[] CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options)
         {
             BlockDeviceDescriptor layout = LayoutNamed(layoutId);
+            bool a500 = layoutId == A500Id; // ready-made: only the name is asked
+            byte variant = a500 ? (byte)0 : (byte)(Format.ValueIn(options)[0] - '0');
+            bool bootable = a500 || Bootable.ValueIn(options) == "true";
             using MemoryStream image = new MemoryStream();
             image.SetLength(layout.ExpectedImageSize);
             using (GenericBlockDevice device = new GenericBlockDevice(layout))
             {
                 device.Mount(image, readOnly: false);
-                new AmigaDosFileSystem().Format(device, (byte)(Format.ValueIn(options)[0] - '0'), DiskName.ValueIn(options), DateTime.Now);
+                new AmigaDosFileSystem().Format(device, variant, DiskName.ValueIn(options), DateTime.Now, bootable);
             }
 
             return image.ToArray();
@@ -138,7 +149,7 @@ namespace RetroIO.Storage.Local.Drivers
         {
             return layoutId switch
             {
-                "amiga-880k" => BlockDeviceDescriptor.AmigaADF,
+                A500Id or "amiga-880k" => BlockDeviceDescriptor.AmigaADF,
                 "amiga-1760k" => BlockDeviceDescriptor.AmigaADF_HD,
                 _ => throw new ArgumentException("not an Amiga blank-image layout: " + layoutId, nameof(layoutId)),
             };

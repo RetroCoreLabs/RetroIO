@@ -60,7 +60,8 @@ namespace RetroIO.Storage.Local.Drivers
         /// </summary>
         /// <remarks>
         /// Always set: read, directory listing, file types, PETSCII names, file locking, volume label,
-        /// block read and block allocation map. Write is added when <see cref="CanWrite"/> is <c>true</c>.
+        /// block read, file properties and block allocation map. Write, delete, rename and block write are added when
+        /// <see cref="CanWrite"/> is <c>true</c>.
         /// The subdirectory flag is set for D81 images. A D81 is recognised by the name of the descriptor
         /// chosen at mount time, because every read of <see cref="BlockDeviceDescriptor.D81"/> returns a new instance.
         /// </remarks>
@@ -73,6 +74,7 @@ namespace RetroIO.Storage.Local.Drivers
                                           DriverCapabilities.FileTypes |
                                           DriverCapabilities.PetsciiEncoding |
                                           DriverCapabilities.FileLocking |
+                                          DriverCapabilities.ExtendedAttributes |
                                           DriverCapabilities.VolumeLabel |
                                           DriverCapabilities.BlockRead |
                                           DriverCapabilities.BlockAllocationMap;
@@ -86,7 +88,7 @@ namespace RetroIO.Storage.Local.Drivers
                 // Write is available for the implemented formats (D64/D81) on a read-write mount.
                 if (CanWrite)
                 {
-                    caps |= DriverCapabilities.Write;
+                    caps |= DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.BlockWrite;
                 }
 
                 return caps;

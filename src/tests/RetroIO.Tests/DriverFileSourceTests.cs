@@ -91,6 +91,24 @@ namespace RetroIO.Tests
         }
 
         [Test]
+        public void DeleteFolder_OnlyWhereTheDiskCan_AndOnlyWhenEmpty()
+        {
+            PcFloppyDriverProvider provider = new PcFloppyDriverProvider();
+            using MemoryStream stream = new MemoryStream(provider.CreateBlank("pc-1440k", new Dictionary<string, string>()));
+            using DriverFileSource source = new DriverFileSource(provider.Mount(stream, false, "pc-1440k"), "blank", string.Empty, false);
+            source.CreateFolderAsync("/SUB").GetAwaiter().GetResult();
+            source.WriteAsync("/SUB/A.TXT", new MemoryStream(new byte[] { 1 })).GetAwaiter().GetResult();
+            Assert.ThrowsAsync<FileSourceException>(() => source.DeleteFolderAsync("/SUB"), "not empty");
+            source.DeleteAsync("/SUB/A.TXT").GetAwaiter().GetResult();
+            source.DeleteFolderAsync("/SUB").GetAwaiter().GetResult();
+            Assert.That(source.GetEntryAsync("/SUB").GetAwaiter().GetResult(), Is.Null);
+
+            using DriverFileSource cpm = Open(readOnly: false);
+            FileSourceException? error = Assert.ThrowsAsync<FileSourceException>(() => cpm.DeleteFolderAsync("/SUB"));
+            Assert.That(error!.Error, Is.EqualTo(FileSourceError.NotSupported), "CP/M has no folders");
+        }
+
+        [Test]
         public void Ndfs_ShowsDatesAsDates_AndChangesAccessInSintranLetters()
         {
             NdfsDriverProvider provider = new NdfsDriverProvider();

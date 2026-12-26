@@ -58,7 +58,7 @@ Two design decisions shape the whole package, and both were corrections:
 | Commodore tape signal | `TapDriver` | one blob, presented as `TAPE.RAW` | read |
 | Commodore cartridge | `CrtDriver` | each CHIP packet as an entry | read |
 | Commodore program | `ProgramFileDriver` | PRG (load address + bytes), P00 (`C64File` wrapper) | read |
-| Dragon 32/64 | `DragonVdkDriver`, `DragonDskDriver` | `DragonDosFileSystem` | read |
+| Dragon 32/64, Color Computer | `DragonVdkDriver`, `DragonDskDriver`, `DragonDmkDriver` | `DragonDosFileSystem`, `DecbFileSystem`, `Os9RbfFileSystem` | read/write; folders on OS-9 disks |
 | Tandy CoCo | — | `DecbFileSystem` | read |
 | PC | `PcFloppyDriver` | `Fat12FileSystem`, `Fat16FileSystem`, `Fat32FileSystem` | read/write, subdirectories at any depth |
 | UNIX V7 (1979) | `V7Driver` | `V7FileSystem` | read |

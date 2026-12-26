@@ -106,10 +106,7 @@ namespace RetroIO.Storage.Core.FileSources
             DriverCapabilities abilities = _driver.Capabilities;
             if (_readOnly)
             {
-                abilities &= ~(DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename
-                    | DriverCapabilities.Append | DriverCapabilities.Truncate | DriverCapabilities.CreateDirectory
-                    | DriverCapabilities.DeleteDirectory | DriverCapabilities.RenameDirectory | DriverCapabilities.BlockWrite
-                    | DriverCapabilities.Format);
+                abilities &= ~DriverCapabilities.AllChanges;
             }
 
             // The space for files, from the disk's own table, when the driver can count it.
@@ -271,10 +268,13 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task DeleteFolderAsync(string path, CancellationToken cancellationToken = default)
         {
-            // The driver contract has no folder delete; see BUGS.md (IFileSystemDriver has no
-            // DeleteDirectory) for the file systems that have one underneath.
             string p = NormalizePath(path);
-            return Task.FromException(new FileSourceException(FileSourceError.NotSupported, p, "Deleting a folder is not available through this driver."));
+            return Run(p, () =>
+            {
+                WritableCheck(p, DriverCapabilities.DeleteDirectory);
+                _driver.DeleteDirectory(p);
+                return true;
+            });
         }
 
         /// <inheritdoc/>

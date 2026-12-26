@@ -387,6 +387,8 @@ namespace RetroIO.Storage.Local.Tests
                     driver.CreateDirectory("/ours");
                     driver.WriteFile("/ours/large", large);
                     driver.WriteFile("/sub/small", large); // longer than it was
+                    Assert.Throws<IOException>(() => driver.DeleteFile("/large"), "xdftool took the delete right away");
+                    driver.SetFileProperties("/large", new Dictionary<string, object> { { AmigaFloppyDriver.DeleteKey, true } });
                     driver.DeleteFile("/large");
                     driver.RenameFile("/sub/small", "/ours/moved");
                     driver.SetFileProperties("/ours/moved", new Dictionary<string, object> { { AmigaFloppyDriver.CommentKey, "our note" } });
@@ -495,6 +497,102 @@ namespace RetroIO.Storage.Local.Tests
         // ===================================================================
         // HELPERS
         // ===================================================================
+
+        // AmigaOS manual, "AmigaDOS Error Messages", 222 and 223.
+        [Test]
+        public void ProtectedFiles_AreNotDeletedOrOverwritten()
+        {
+            using MemoryStream stream = ToStream(Blank(0));
+            using AmigaFloppyDriver driver = Mount(stream);
+            byte[] data = Content(1, 1000);
+            driver.WriteFile("/file", data);
+            driver.CreateDirectory("/folder");
+            driver.SetFileProperties("/file", new Dictionary<string, object> { { AmigaFloppyDriver.DeleteKey, false } });
+            driver.SetFileProperties("/folder", new Dictionary<string, object> { { AmigaFloppyDriver.DeleteKey, false } });
+            byte[] before = stream.ToArray();
+            Assert.That(Assert.Throws<IOException>(() => driver.DeleteFile("/file"))!.Message, Does.Contain("protected against deletion"));
+            Assert.That(Assert.Throws<IOException>(() => driver.DeleteDirectory("/folder"))!.Message, Does.Contain("protected against deletion"));
+            Assert.That(stream.ToArray(), Is.EqualTo(before), "nothing was changed");
+
+            driver.WriteFile("/file", Content(2, 500)); // the delete flag does not stop writing
+            driver.SetFileProperties("/file", new Dictionary<string, object> { { AmigaFloppyDriver.DeleteKey, true }, { AmigaFloppyDriver.WriteKey, false } });
+            Assert.That(Assert.Throws<IOException>(() => driver.WriteFile("/file", data))!.Message, Does.Contain("protected against writing"));
+            Assert.That(driver.ReadFile("/file"), Is.EqualTo(Content(2, 500)));
+            driver.DeleteFile("/file");
+            driver.SetFileProperties("/folder", new Dictionary<string, object> { { AmigaFloppyDriver.DeleteKey, true } });
+            driver.DeleteDirectory("/folder");
+            Assert.That(driver.ListDirectory("/"), Is.Empty);
+        }
+
+        [Test]
+        public void BootableFloppies_HaveARightChecksum_AndTheOthersDoNot()
+        {
+            AmigaFloppyDriverProvider provider = new AmigaFloppyDriverProvider();
+            Assert.That(provider.BlankLayouts[0].Options, Has.Count.EqualTo(1), "the ready-made one asks only for the name");
+            byte[] ready = provider.CreateBlank(provider.BlankLayouts[0].Id, new Dictionary<string, string> { { "diskName", "Mine" } });
+            Assert.That(BootSum(ready), Is.EqualTo(uint.MaxValue));
+            Assert.That(ready[3], Is.Zero, "OFS");
+            using (AmigaFloppyDriver driver = Mount(ToStream(ready)))
+            {
+                Assert.That(driver.VolumeLabel, Is.EqualTo("Mine"));
+            }
+
+            string[] ids = { "amiga-880k", "amiga-1760k" };
+            for (int i = 0; i < ids.Length; i++)
+            {
+                byte[] plain = provider.CreateBlank(ids[i], new Dictionary<string, string>());
+                byte[] boot = provider.CreateBlank(ids[i], new Dictionary<string, string> { { "bootable", "true" }, { "fileSystem", "3" } });
+                Assert.That(BootSum(plain), Is.Not.EqualTo(uint.MaxValue));
+                Assert.That(BootSum(boot), Is.EqualTo(uint.MaxValue));
+                Assert.That(boot[3], Is.EqualTo(3));
+                Assert.That(boot.AsSpan(8, 1016).SequenceEqual(ready.AsSpan(8, 1016)), Is.True, "the same program");
+            }
+        }
+
+        // The program and the way of adding up, held against disks made by the Amiga itself.
+        [Test]
+        public void BootProgram_IsTheOneOnRealDisks()
+        {
+            string source = Environment.GetEnvironmentVariable("AMIGA_DISKS") ?? string.Empty;
+            if (source.Length == 0)
+            {
+                Assert.Ignore("AMIGA_DISKS is not set");
+            }
+
+            AmigaFloppyDriverProvider provider = new AmigaFloppyDriverProvider();
+            byte[] ours = provider.CreateBlank(provider.BlankLayouts[0].Id, new Dictionary<string, string>());
+            string[] images = Directory.GetFiles(source, "*.adf");
+            int bootable = 0;
+            int same = 0;
+            for (int i = 0; i < images.Length; i++)
+            {
+                byte[] disk = File.ReadAllBytes(images[i]);
+                if (disk[12] != 0 && BootSum(disk) == uint.MaxValue)
+                {
+                    bootable++;
+                    same += disk.AsSpan(12, 1012).SequenceEqual(ours.AsSpan(12, 1012)) ? 1 : 0;
+                }
+            }
+
+            TestContext.Out.WriteLine($"{images.Length} disks, {bootable} bootable, {same} with the same 1,012 bytes");
+            Assert.That(same, Is.GreaterThan(0));
+        }
+
+        private static uint BootSum(byte[] disk)
+        {
+            ulong sum = 0;
+            for (int at = 0; at < 1024; at += 4)
+            {
+                sum += BinaryPrimitives.ReadUInt32BigEndian(disk.AsSpan(at));
+            }
+
+            while (sum > uint.MaxValue)
+            {
+                sum = (sum >> 32) + (sum & uint.MaxValue);
+            }
+
+            return (uint)sum;
+        }
 
         private static byte[] Blank(byte variant, int size = 901120)
         {

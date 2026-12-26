@@ -52,10 +52,17 @@ namespace RetroIO.Storage.Local.Drivers
             get
             {
                 DriverCapabilities caps = DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.Subdirectories
-                    | DriverCapabilities.FileTypes | DriverCapabilities.PetsciiEncoding | DriverCapabilities.FileLocking;
-                return CanWrite ? caps | DriverCapabilities.Write | DriverCapabilities.CreateDirectory : caps;
+                    | DriverCapabilities.FileTypes | DriverCapabilities.PetsciiEncoding | DriverCapabilities.FileLocking | DriverCapabilities.ExtendedAttributes;
+                return CanWrite
+                    ? caps | DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename | FolderChanges
+                    : caps;
             }
         }
+
+        private const DriverCapabilities FolderChanges = DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory | DriverCapabilities.RenameDirectory;
+
+        /// <inheritdoc/>
+        private protected override DriverCapabilities CapabilitiesIn(CbmDosFileSystem files) => files.IsNative ? Capabilities : Capabilities & ~FolderChanges;
 
         /// <inheritdoc/>
         private protected override List<Volume> ReadVolumes(Stream image)

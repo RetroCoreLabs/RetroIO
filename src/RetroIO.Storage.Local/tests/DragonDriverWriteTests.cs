@@ -333,7 +333,7 @@ namespace RetroIO.Storage.Local.Tests
 
         // A disk as Toolshed dskini makes it (the same layout as DecbWriteTests uses): 35 tracks, FAT in sector 2 of track 17,
         // 68 free granules, the directory in sectors 3 to 11 all 0xFF.
-        private static byte[] BlankDecb()
+        internal static byte[] BlankDecb()
         {
             byte[] image = new byte[35 * 18 * 256];
             int fat = ((17 * 18) + 1) * 256;

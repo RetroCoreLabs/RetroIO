@@ -530,7 +530,7 @@ namespace RetroIO.Storage.Local.Tests
         //    and put it at sector 18;
         //  - the root directory gets 8 sectors (the segment allocation size) right after its descriptor;
         //  - map bits past the last sector, and the map bytes past the end of the map in its last sector, are set.
-        private static byte[] BuildEmptyImage(int cylinders, int heads, bool dragon)
+        internal static byte[] BuildEmptyImage(int cylinders, int heads, bool dragon)
         {
             int total = cylinders * heads * SectorsPerTrack;
             int mapBytes = (total + 7) / 8;

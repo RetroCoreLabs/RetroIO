@@ -59,6 +59,63 @@ namespace RetroIO.Storage.Local.Drivers
         public const string Os9AccessKey = "os9.access";
 
         /// <summary>
+        /// What can be done with a disk, the same for all Dragon and Color Computer image types.
+        /// </summary>
+        /// <param name="fileSystem">
+        /// The file system on it, or null when nothing is mounted.
+        /// </param>
+        /// <param name="canWrite">
+        /// Whether the volume can be written.
+        /// </param>
+        /// <returns>
+        /// The flags. Only OS-9 has folders, dates and access rights.
+        /// </returns>
+        internal static DriverCapabilities DiskCapabilities(IBlockFileSystem? fileSystem, bool canWrite)
+        {
+            DriverCapabilities caps = DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.FileTypes
+                | DriverCapabilities.VolumeLabel | DriverCapabilities.BlockRead;
+            if (Capabilities(fileSystem).SupportsExtendedAttributes)
+            {
+                caps |= DriverCapabilities.ExtendedAttributes;
+            }
+
+            if (canWrite)
+            {
+                caps |= DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename | DriverCapabilities.BlockWrite;
+            }
+
+            if (fileSystem is Os9RbfFileSystem)
+            {
+                caps |= DriverCapabilities.Subdirectories | DriverCapabilities.Timestamps | DriverCapabilities.Permissions;
+                if (canWrite)
+                {
+                    caps |= DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory | DriverCapabilities.RenameDirectory;
+                }
+            }
+
+            return caps;
+        }
+
+        /// <summary>
+        /// The file system of a disk that can hold folders.
+        /// </summary>
+        /// <param name="fileSystem">
+        /// The file system on the disk.
+        /// </param>
+        /// <returns>
+        /// The same file system.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for a disk with one level of files.
+        /// </exception>
+        internal static IBlockFileSystem FoldersOf(IBlockFileSystem fileSystem)
+        {
+            return fileSystem is Os9RbfFileSystem
+                ? fileSystem
+                : throw new NotSupportedException("A " + fileSystem.FileSystemType + " disk has one level of files and cannot hold folders; an OS-9 disk can");
+        }
+
+        /// <summary>
         /// Gets the property keys of a mounted file system.
         /// </summary>
         /// <param name="fileSystem">

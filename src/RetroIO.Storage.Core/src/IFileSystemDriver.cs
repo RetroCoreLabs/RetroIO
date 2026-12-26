@@ -45,10 +45,22 @@ namespace RetroIO.Storage.Core
         string VolumeLabel { get; }
 
         /// <summary>
-        /// Gets the driver's capabilities flags.
-        /// Used for runtime capability detection and feature negotiation.
+        /// Gets what can be done with the disk that is open now. A program offers a function when its flag is set, and does
+        /// not have to know the driver: a flag that is set works, and a change without its flag is refused.
         /// </summary>
         DriverCapabilities Capabilities { get; }
+
+        /// <summary>
+        /// Gets what can be done in one folder: with the entries it holds, and with new ones put in it. A disk can differ from place to place,
+        /// for example when only some partitions can hold folders. The default is the answer for the whole disk.
+        /// </summary>
+        /// <param name="path">
+        /// The folder, <c>/</c> for the first level.
+        /// </param>
+        /// <returns>
+        /// The flags; never one that <see cref="Capabilities"/> does not have.
+        /// </returns>
+        DriverCapabilities CapabilitiesAt(string path) => Capabilities;
 
         /// <summary>
         /// Indicates whether this driver supports read operations.
@@ -137,7 +149,8 @@ namespace RetroIO.Storage.Core
         /// Existing file path.
         /// </param>
         /// <param name="newPath">
-        /// New name/path.
+        /// The full new path, folders included. A name alone means a file in the root, so on a disk with folders the file
+        /// would move there.
         /// </param>
         void RenameFile(string oldPath, string newPath)
             => throw new NotSupportedException("Rename is not supported by this driver");
@@ -152,6 +165,17 @@ namespace RetroIO.Storage.Core
         /// </param>
         void CreateDirectory(string path)
             => throw new NotSupportedException("Directory creation is not supported by this driver");
+
+        /// <summary>
+        /// Deletes an empty directory. The default implementation throws <see cref="NotSupportedException"/>;
+        /// drivers that support it override this and report <see cref="DriverCapabilities.DeleteDirectory"/>.
+        /// For NDFS a root-level path (e.g. "/ALICE") deletes a User that has no files.
+        /// </summary>
+        /// <param name="path">
+        /// Directory path to delete. A directory that still holds something is refused, never emptied.
+        /// </param>
+        void DeleteDirectory(string path)
+            => throw new NotSupportedException("Directory deletion is not supported by this driver");
 
         /// <summary>
         /// Lists contents of a directory.

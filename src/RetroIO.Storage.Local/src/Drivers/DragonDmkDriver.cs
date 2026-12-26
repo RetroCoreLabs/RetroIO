@@ -47,9 +47,9 @@ namespace RetroIO.Storage.Local.Drivers
         public string VolumeLabel => _inner.VolumeLabel;
 
         /// <summary>
-        /// Gets the capability flags, the same as the DSK driver.
+        /// Gets what can be done with the mounted disk, as the DSK driver does. An image marked write protected cannot be changed.
         /// </summary>
-        public DriverCapabilities Capabilities => _inner.Capabilities;
+        public DriverCapabilities Capabilities => CanWrite ? _inner.Capabilities : _inner.Capabilities & ~DriverCapabilities.AllChanges;
 
         /// <summary>
         /// Gets <c>true</c>, because this driver reads files.
@@ -207,13 +207,13 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <summary>
-        /// Renames a file on the mounted volume and writes the DMK file back.
+        /// Renames a file, or a folder of an OS-9 disk, and writes the DMK file back.
         /// </summary>
         /// <param name="oldPath">
-        /// Current name of the file.
+        /// Current full path.
         /// </param>
         /// <param name="newPath">
-        /// New name of the file.
+        /// New full path.
         /// </param>
         /// <exception cref="UnauthorizedAccessException">
         /// Thrown when nothing is mounted for writing or the volume cannot be written.
@@ -221,6 +221,45 @@ namespace RetroIO.Storage.Local.Drivers
         public void RenameFile(string oldPath, string newPath)
         {
             _inner.RenameFile(oldPath, newPath);
+            SaveToFile();
+        }
+
+        /// <summary>
+        /// Makes an empty folder on an OS-9 disk and writes the DMK file back.
+        /// </summary>
+        /// <param name="path">
+        /// The new folder. The folder it goes in must exist.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for a DragonDOS or DECB disk, which has one level of files.
+        /// </exception>
+        /// <exception cref="UnauthorizedAccessException">
+        /// Thrown when nothing is mounted, the image is mounted read-only or the volume cannot be written.
+        /// </exception>
+        public void CreateDirectory(string path)
+        {
+            _inner.CreateDirectory(path);
+            SaveToFile();
+        }
+
+        /// <summary>
+        /// Deletes an empty folder on an OS-9 disk and writes the DMK file back.
+        /// </summary>
+        /// <param name="path">
+        /// The folder.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// Thrown for a DragonDOS or DECB disk, which has one level of files.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when the folder is not empty.
+        /// </exception>
+        /// <exception cref="UnauthorizedAccessException">
+        /// Thrown when nothing is mounted, the image is mounted read-only or the volume cannot be written.
+        /// </exception>
+        public void DeleteDirectory(string path)
+        {
+            _inner.DeleteDirectory(path);
             SaveToFile();
         }
 

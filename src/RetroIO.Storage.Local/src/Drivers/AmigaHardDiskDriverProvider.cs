@@ -16,7 +16,7 @@ using RetroIO.Storage.Local.FileSystems;
 namespace RetroIO.Storage.Local.Drivers
 {
     /// <summary>
-    /// Finds Amiga hard disk images (.hdf), and makes new ones of one partition.
+    /// Finds Amiga hard disk images (.hdf), and makes new ones.
     /// </summary>
     public sealed class AmigaHardDiskDriverProvider : FileSystemDriverProviderBase, IBlankImageProvider
     {
@@ -27,26 +27,53 @@ namespace RetroIO.Storage.Local.Drivers
 
         private static readonly string[] KnownExtensions = { ".hdf" };
 
+        // A disk with a partition table: the shape of the worked example in rigid-disk-block.md, with two cylinders for the table.
+        private const string WithTable = "amiga-hd-rdb-";
+        private const uint Heads = 16;
+        private const uint Sectors = 63;
+        private const uint TableCylinders = 2;
+        private const int CylinderBytes = (int)(Heads * Sectors) * SectorSize;
+
+        private static readonly OptionDescription Bootable = AmigaFloppyDriverProvider.BootableOption("true");
+
         private static readonly OptionDescription[] Options = { AmigaFloppyDriverProvider.DiskName, AmigaFloppyDriverProvider.FileSystemOption("1") };
 
         private static readonly BlankImageLayout[] Layouts =
         {
-            Layout("amiga-hd-20m", 20),
-            Layout("amiga-hd-100m", 100),
-            Layout("amiga-hd-500m", 500),
+            DiskLayout(20, 41),
+            DiskLayout(100, 204),
+            DiskLayout(500, 1018),
+            PartitionLayout(20),
+            PartitionLayout(100),
+            PartitionLayout(500),
         };
 
-        private static BlankImageLayout Layout(string id, int megabytes)
+        private static BlankImageLayout DiskLayout(int megabytes, int cylinders)
         {
             return new BlankImageLayout
             {
-                Id = id,
+                Id = WithTable + megabytes + "m",
                 Machine = "Commodore Amiga",
-                Name = megabytes + " MB hard disk, one partition",
+                Name = megabytes + " MB hard disk, bootable - partition table and one partition, DH0",
+                Extension = ".hdf",
+                SizeBytes = (long)cylinders * CylinderBytes,
+                Options = new[] { Options[0], Options[1], Bootable },
+                Details = cylinders + " cylinders, 16 heads, 63 blocks on a track; the first 2 cylinders hold the partition table.\nIt holds no Workbench files.",
+            };
+        }
+
+        // Whether the machine starts from such an image, and in what order, is set in the emulator: there is no place for it in the file.
+        private static BlankImageLayout PartitionLayout(int megabytes)
+        {
+            return new BlankImageLayout
+            {
+                Id = "amiga-hd-" + megabytes + "m",
+                Machine = "Commodore Amiga",
+                Name = megabytes + " MB hard disk, one partition without a table",
                 Extension = ".hdf",
                 SizeBytes = megabytes * Megabyte,
                 Options = Options,
-                Details = "One partition without a partition table: 1 head, 32 blocks on a track, 2 reserved blocks.\nIt has no boot program.",
+                Details = "1 head, 32 blocks on a track, 2 reserved blocks; an emulator has to be told so.\nThe emulator also decides whether the machine starts from it.",
             };
         }
 
@@ -107,9 +134,34 @@ namespace RetroIO.Storage.Local.Drivers
         public void CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options, Stream output)
         {
             ArgumentNullException.ThrowIfNull(output);
-            using BlankBlockDevice device = new BlankBlockDevice(SectorSize, (uint)(SizeOf(layoutId) / SectorSize));
+            long size = SizeOf(layoutId);
             byte variant = (byte)(Options[1].ValueIn(options)[0] - '0');
-            new AmigaDosFileSystem().Format(device, variant, Options[0].ValueIn(options), DateTime.Now);
+            string name = Options[0].ValueIn(options);
+            if (layoutId.StartsWith(WithTable, StringComparison.Ordinal))
+            {
+                uint cylinders = (uint)(size / CylinderBytes);
+                AmigaPartition partition = new AmigaPartition
+                {
+                    Number = 1,
+                    Name = "DH0",
+                    Start = (long)TableCylinders * CylinderBytes,
+                    Size = size - (long)TableCylinders * CylinderBytes,
+                    BlockSize = SectorSize,
+                    ReservedBlocks = AmigaDosFileSystem.FloppyReservedBlocks,
+                    FileSystemType = 0x444F5300u | variant,
+                    IsBootable = Bootable.ValueIn(options) == "true",
+                    BootPriority = 0,
+                    FirstCylinder = TableCylinders,
+                    LastCylinder = cylinders - 1,
+                };
+                using BlankBlockDevice table = new BlankBlockDevice(SectorSize, TableCylinders * Heads * Sectors);
+                AmigaPartitionTable.WriteNew(table, cylinders, Heads, Sectors, new[] { partition });
+                table.WriteTo(output);
+                size = partition.Size;
+            }
+
+            using BlankBlockDevice device = new BlankBlockDevice(SectorSize, (uint)(size / SectorSize));
+            new AmigaDosFileSystem().Format(device, variant, name, DateTime.Now);
             device.WriteTo(output);
         }
 

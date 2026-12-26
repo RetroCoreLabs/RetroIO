@@ -1018,10 +1018,13 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// Thrown when the device is read-only.
         /// </exception>
         /// <exception cref="System.NotSupportedException">
-        /// Thrown when the paths name users, or the new path names a different user.
+        /// Thrown when the paths name users, the new path names a different user, or the file is kept in several versions.
+        /// </exception>
+        /// <exception cref="System.IO.IOException">
+        /// Thrown when the user already has a file with the new name and type.
         /// </exception>
         /// <exception cref="System.ArgumentException">
-        /// Thrown when either path has no file name.
+        /// Thrown when either path has no file name, or the new name is too long.
         /// </exception>
         public void Rename(string oldPath, string newPath)
         {
@@ -1046,43 +1049,48 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             if (string.IsNullOrEmpty(oldFileName) || string.IsNullOrEmpty(newFileName))
                 throw new ArgumentException("Invalid path for file rename");
 
-            // Find the file - NO LINQ
-            ObjectEntry? obj = null;
-            if (!string.IsNullOrEmpty(oldUserName))
-            {
-                obj = _objectFile.FindObject(oldFileName, oldUserName);
-            }
-            else
-            {
-                // Search all users - NO LINQ
-                var objects = _objectFile.GetObjects();
-                for (int i = 0; i < objects.Count; i++)
-                {
-                    var o = objects[i];
-                    var fullName = string.IsNullOrEmpty(o.Type)
-                        ? o.ObjectName
-                        : $"{o.ObjectName}{ExtensionSeparator}{o.Type.TrimEnd('\x27', ' ')}";
-                    if (string.Equals(fullName, oldFileName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        obj = o;
-                        break;
-                    }
-                }
-            }
+            ObjectEntry obj = FindByNameAndType(oldFileName, oldUserName, null) ?? throw new FileNotFoundException($"File not found: {oldPath}");
+            if (!string.IsNullOrEmpty(newUserName) && !string.Equals(newUserName, obj.UserName, StringComparison.OrdinalIgnoreCase))
+                throw new NotSupportedException("Moving files between users is not supported in NDFS");
 
-            if (obj == null)
-                throw new FileNotFoundException($"File not found: {oldPath}");
+            // The versions of a file point at each other and share the name; what SINTRAN does with them on a rename was not looked up.
+            if (obj.ObjectEntryNextVersion != (uint)obj.ObjectIndex)
+                throw new NotSupportedException($"{oldPath} is kept in several versions, and such a file cannot be renamed here");
 
-            // Parse new filename
             var (newObjectName, newFileType) = ParseFileName(newFileName);
+            string shortened = newFileType.Length == 0 ? newObjectName : newObjectName + ExtensionSeparator + newFileType;
+            if (!string.Equals(shortened, NormalizeFileNameForLookup(newFileName), StringComparison.Ordinal))
+                throw new ArgumentException($"A name has at most 16 characters and a type at most 4: {newFileName}", nameof(newPath));
 
-            // Update object entry
-            obj.ObjectName = newObjectName.ToUpper();
-            obj.Type = newFileType.ToUpper();
+            if (FindByNameAndType(newFileName, obj.UserName, obj) != null)
+                throw new IOException($"There is already a file with this name: {newPath}");
+
+            obj.ObjectName = newObjectName.ToUpperInvariant();
+            obj.Type = newFileType.ToUpperInvariant();
 
             // Write just this entry's page
             if (_masterBlock?.ObjectFilePointer != null)
                 _objectFile.WritePageForEntry(_device, _masterBlock.ObjectFilePointer, obj.ObjectIndex);
+        }
+
+        // A:TEXT and A:SYMB are two files, so the type counts. Without a user every user is searched.
+        private ObjectEntry? FindByNameAndType(string fileName, string userName, ObjectEntry? notThis)
+        {
+            string wanted = NormalizeFileNameForLookup(fileName);
+            var objects = _objectFile.GetObjects();
+            for (int i = 0; i < objects.Count; i++)
+            {
+                ObjectEntry o = objects[i];
+                string type = o.Type.TrimEnd('\x27', ' ');
+                string name = type.Length == 0 ? o.ObjectName : o.ObjectName + ExtensionSeparator + type;
+                if (o != notThis && string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase)
+                    && (string.IsNullOrEmpty(userName) || string.Equals(o.UserName, userName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return o;
+                }
+            }
+
+            return null;
         }
 
         // ==================== INdfsFileSystem Implementation ====================

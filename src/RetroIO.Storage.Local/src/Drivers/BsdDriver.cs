@@ -80,6 +80,7 @@ namespace RetroIO.Storage.Local.Drivers
             DriverCapabilities.Subdirectories |
             DriverCapabilities.Permissions |
             DriverCapabilities.Timestamps |
+            DriverCapabilities.ExtendedAttributes |
             DriverCapabilities.VolumeLabel |
             DriverCapabilities.BlockRead |
             DriverCapabilities.Partitions |

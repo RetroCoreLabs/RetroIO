@@ -109,9 +109,8 @@ namespace RetroIO.Storage.Local.Drivers
         /// <summary>
         /// Gets what this driver can do: read and list, and write, delete and rename on a writable mount.
         /// </summary>
-        public DriverCapabilities Capabilities => _readOnly
-            ? DriverCapabilities.Read | DriverCapabilities.ListDirectory
-            : DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename;
+        public DriverCapabilities Capabilities => DriverCapabilities.Read | DriverCapabilities.ListDirectory | DriverCapabilities.ExtendedAttributes
+            | (CanWrite ? DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename : DriverCapabilities.None);
 
         /// <summary>
         /// Gets a value indicating whether files can be read; always <c>true</c>.

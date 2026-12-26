@@ -10,6 +10,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Storage.Local.Amiga.Partitions
 {
@@ -170,6 +171,118 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
 
             return null;
         }
+
+        /// <summary>
+        /// Writes the table of a new disk: the Rigid Disk Block in block 0 and a block for each partition after it.
+        /// </summary>
+        /// <param name="disk">
+        /// The disk, or its first cylinders, in blocks of 512 bytes that are zero.
+        /// </param>
+        /// <param name="cylinders">
+        /// The number of cylinders of the disk.
+        /// </param>
+        /// <param name="heads">
+        /// The number of heads.
+        /// </param>
+        /// <param name="sectors">
+        /// The number of blocks on a track.
+        /// </param>
+        /// <param name="partitions">
+        /// The partitions. The cylinders before the first one are kept for the table.
+        /// </param>
+        internal static void WriteNew(IBlockDevice disk, uint cylinders, uint heads, uint sectors, IReadOnlyList<AmigaPartition> partitions)
+        {
+            uint firstCylinder = cylinders;
+            for (int i = 0; i < partitions.Count; i++)
+            {
+                firstCylinder = Math.Min(firstCylinder, partitions[i].FirstCylinder);
+                uint next = i + 1 < partitions.Count ? (uint)i + 2 : None;
+                disk.WriteBlock(BlockAddress.FromLBA((uint)i + 1), DescribePartition(partitions[i], heads, sectors, next));
+            }
+
+            // The values that nothing on a disk image depends on are those of the worked example in rigid-disk-block.md.
+            byte[] block = NewBlock(RigidDiskId);
+            SetLong(block, 16, SectorSize);
+            SetLong(block, 20, 0x17);                    // the typical flags of ADF FAQ 6.1: the last disk, and the name is filled in
+            block.AsSpan(24, 40).Fill(0xFF);             // no lists
+            SetLong(block, 28, partitions.Count > 0 ? 1 : None);
+            SetLong(block, 64, cylinders);
+            SetLong(block, 68, sectors);
+            SetLong(block, 72, heads);
+            SetLong(block, 76, 1);                       // interleave
+            SetLong(block, 80, cylinders);               // where the heads are parked
+            SetLong(block, 96, cylinders);               // no write precompensation
+            SetLong(block, 100, cylinders);              // no reduced write current
+            SetLong(block, 104, 3);                      // step rate
+            SetLong(block, 132, firstCylinder * heads * sectors - 1);
+            SetLong(block, 136, firstCylinder);
+            SetLong(block, 140, cylinders - 1);
+            SetLong(block, 144, heads * sectors);
+            SetLong(block, 152, (uint)partitions.Count); // the highest block in use
+            Encoding.Latin1.GetBytes("RetroIO ").CopyTo(block, 160);
+            Encoding.Latin1.GetBytes("Disk image      ").CopyTo(block, 168);
+            Encoding.Latin1.GetBytes("1.0 ").CopyTo(block, 184);
+            SetSum(block);
+            disk.WriteBlock(BlockAddress.FromLBA(0), block);
+        }
+
+        private static byte[] DescribePartition(AmigaPartition partition, uint heads, uint sectors, uint next)
+        {
+            byte[] block = NewBlock(PartitionId);
+            SetLong(block, 16, next);
+            SetLong(block, 20, partition.IsBootable ? 1u : 0u);
+            block[36] = (byte)partition.Name.Length;
+            Encoding.Latin1.GetBytes(partition.Name).CopyTo(block, 37);
+            uint[] environment =
+            {
+                16,                                      // longs that follow, up to the file system type
+                SectorSize / 4,
+                0,
+                heads,
+                (uint)(partition.BlockSize / SectorSize),
+                sectors,
+                (uint)partition.ReservedBlocks,
+                0,
+                0,
+                partition.FirstCylinder,
+                partition.LastCylinder,
+                30,                                      // buffers; this and the next three as rdbtool writes them
+                0,                                       // any kind of memory
+                0xFFFFFF,                                // most bytes in one request
+                0x7FFFFFFE,                              // every even address
+                unchecked((uint)partition.BootPriority),
+                partition.FileSystemType,
+            };
+            for (int i = 0; i < environment.Length; i++)
+            {
+                SetLong(block, 128 + 4 * i, environment[i]);
+            }
+
+            SetSum(block);
+            return block;
+        }
+
+        private static byte[] NewBlock(uint id)
+        {
+            byte[] block = new byte[SectorSize];
+            SetLong(block, 0, id);
+            SetLong(block, 4, 64);                       // the sum is over the 256 bytes that are defined
+            SetLong(block, 12, 7);                       // the usual SCSI address of the controller
+            return block;
+        }
+
+        private static void SetSum(byte[] block)
+        {
+            uint sum = 0;
+            for (int i = 0; i < 64; i++)
+            {
+                sum = unchecked(sum + Long(block, 4 * i));
+            }
+
+            SetLong(block, 8, unchecked(0u - sum));
+        }
+
+        private static void SetLong(byte[] block, int at, uint value) => BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(at), value);
 
         private static List<AmigaPartition> ReadPartitions(Stream image, byte[] rigidDisk)
         {

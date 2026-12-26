@@ -23,7 +23,7 @@ namespace RetroIO.Tests
     [TestFixture]
     public class BlankImageRuleTests
     {
-        private static IFileSystemDriverProvider[] AllProviders()
+        internal static IFileSystemDriverProvider[] AllProviders()
         {
             return new IFileSystemDriverProvider[]
             {

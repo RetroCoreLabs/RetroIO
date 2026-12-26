@@ -255,6 +255,11 @@ namespace RetroIO.Storage.Core
         FullDirOps = ListDirectory | Subdirectories | CreateDirectory | DeleteDirectory | RenameDirectory,
 
         /// <summary>
+        /// Everything that changes the disk. A disk that is open read-only has none of these.
+        /// </summary>
+        AllChanges = Write | Delete | Rename | Append | Truncate | CreateDirectory | DeleteDirectory | RenameDirectory | BlockWrite | Format,
+
+        /// <summary>
         /// Full block operations.
         /// </summary>
         FullBlockOps = BlockRead | BlockWrite | Format | BlockAllocationMap,

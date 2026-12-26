@@ -78,6 +78,7 @@ namespace RetroIO.Storage.Local.Drivers
                                           DriverCapabilities.ListDirectory |
                                           DriverCapabilities.Subdirectories |
                                           DriverCapabilities.FileTypes |
+                                          DriverCapabilities.ExtendedAttributes |
                                           DriverCapabilities.VolumeLabel |
                                           DriverCapabilities.BlockRead;
 
@@ -87,15 +88,12 @@ namespace RetroIO.Storage.Local.Drivers
                             DriverCapabilities.Delete |
                             DriverCapabilities.Rename |
                             DriverCapabilities.CreateDirectory |
+                            DriverCapabilities.DeleteDirectory |
+                            DriverCapabilities.RenameDirectory |
                             DriverCapabilities.BlockWrite;
                 }
 
                 return caps;
-                // Note: DeleteDirectory is deliberately not advertised - IFileSystemDriver has no
-                // DeleteDirectory member at all (verified via grep; same gap exists for every
-                // other driver in this codebase, e.g. NdfsDriver only exposes DeleteFile). The
-                // underlying Fat12/16/32FileSystem.DeleteDirectory is real and directly testable,
-                // it's just not reachable through this driver yet, matching existing convention.
             }
         }
 
@@ -612,6 +610,24 @@ namespace RetroIO.Storage.Local.Drivers
         {
             EnsureMounted();
             _filesystem!.CreateDirectory(path);
+        }
+
+        /// <summary>
+        /// Deletes an empty directory.
+        /// </summary>
+        /// <param name="path">
+        /// Path of the directory.
+        /// </param>
+        /// <exception cref="DirectoryNotFoundException">
+        /// Thrown when the directory or its parent does not exist.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// Thrown when the path names a file or the directory is not empty.
+        /// </exception>
+        public void DeleteDirectory(string path)
+        {
+            EnsureMounted();
+            _filesystem!.DeleteDirectory(path);
         }
 
         /// <summary>

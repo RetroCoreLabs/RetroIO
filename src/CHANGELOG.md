@@ -5,6 +5,25 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Folders can be deleted**: `IFileSystemDriver.DeleteDirectory`, for an empty folder on FAT, Amiga, OS-9
+  and native CMD hard disk partitions. On a Norsk Data disk it deletes a user without files.
+  `DriverFileSource.DeleteFolderAsync` uses it.
+- **Dragon and Color Computer disks**: folders can be made and deleted on OS-9 disks, through all three
+  drivers (.vdk, .dsk, .dmk). DragonDOS and DECB disks have one level of files and refuse it.
+- **Norsk Data disks**: files can be renamed (`NdfsDriver.RenameFile`). A name and type in use, another
+  user, a name that is too long and a file kept in several versions are refused.
+- **What a driver reports is what it does**: a program can offer its functions by
+  `IFileSystemDriver.Capabilities` alone. Commodore, CMD hard disk and Dragon drivers now report delete and
+  rename; dates, file properties, folder rename and block writing are reported where they were missing.
+  New `CapabilitiesAt(path)` gives the answer for one folder, for example a CMD hard disk partition that
+  cannot hold folders. `DriverCapabilities.AllChanges` is everything a read-only disk cannot do. Tests:
+  `DriverCapabilityRuleTests`, for the blank disks of every provider that writes.
+- **Bootable Amiga disks**: a ready-made Amiga 500 floppy (880 KB, OFS) that asks only for the name, a
+  bootable option for the other floppies, and new hard disks of 20, 100 and 500 MB with a partition table
+  and one bootable partition, DH0. The floppy boot program is byte for byte the one on real Workbench 2 and
+  3 disks. The disks hold no Workbench files.
+- **Protected Amiga files**: a file or folder whose delete flag is off is no longer deleted, and a file whose
+  write flag is off no longer written over. The message says which one it is.
 - **Amiga hard disks (.hdf)**: new driver `AmigaHardDiskDriver` with `AmigaHardDiskDriverProvider`. On a
   disk with a partition table (Rigid Disk Block) every partition is a folder; in an image of one
   partition the files are on the first level. The table is read (`AmigaPartitionTable`), not changed. New

@@ -96,6 +96,39 @@ namespace RetroIO.Storage.Local.Drivers
         /// <inheritdoc/>
         public abstract DriverCapabilities Capabilities { get; }
 
+        /// <summary>
+        /// Gets what can be done in one folder.
+        /// </summary>
+        /// <param name="path">
+        /// The folder.
+        /// </param>
+        /// <returns>
+        /// The flags of its partition. Where the partitions themselves are listed nothing can be changed, and in a partition
+        /// that cannot be opened nothing can be done at all.
+        /// </returns>
+        public DriverCapabilities CapabilitiesAt(string path)
+        {
+            EnsureMounted();
+            Volume? volume = Find(path, out _);
+            if (volume == null)
+            {
+                return Capabilities & ~DriverCapabilities.AllChanges;
+            }
+
+            return volume.Open == null ? DriverCapabilities.None : CapabilitiesIn(Open(volume));
+        }
+
+        /// <summary>
+        /// Gets what can be done in one partition, when that is not the same in all of them.
+        /// </summary>
+        /// <param name="files">
+        /// The file system in the partition.
+        /// </param>
+        /// <returns>
+        /// The flags.
+        /// </returns>
+        private protected virtual DriverCapabilities CapabilitiesIn(TFiles files) => Capabilities;
+
         /// <inheritdoc/>
         public bool CanRead => true;
 
