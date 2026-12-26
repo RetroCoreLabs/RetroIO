@@ -294,7 +294,13 @@ public static class RetroServerComposition
             {
                 firstIndex = services.Count;
                 services.AddSingleton(dialUpConfig);
-                services.AddSingleton<RetroIO.Server.DialUp.DialUpHostedService>();
+
+                // The module reads dialup-config.json again at each start (with the command-line overrides of the
+                // loader), so a saved change is used at the next start or Restart.
+                services.AddSingleton(sp => new RetroIO.Server.DialUp.DialUpHostedService(
+                    () => ProtocolConfigurationLoader.LoadDialUpConfiguration(retroFsPath, configuration),
+                    sp.GetRequiredService<RetroIO.Identity.IRetroIDP>(),
+                    sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RetroIO.Server.DialUp.DialUpHostedService>>()));
                 services.AddHostedService(sp => sp.GetRequiredService<RetroIO.Server.DialUp.DialUpHostedService>());
                 ProtocolServerSwitchRegistration.Wrap(
                     services, switches, firstIndex, ProtocolServerSwitches.DialUp, dialUpConfig.Enabled, retroFsPath,

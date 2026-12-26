@@ -136,6 +136,26 @@ public sealed class ModuleRestartTests
     }
 
     [Test]
+    public async Task DialUp_SavedPortChange_IsUsedAfterRestart_WithoutRestartingRetroServer()
+    {
+        int first = FreeTcpPort();
+        WriteDialUpConfig(first);
+        await using WebApplication app = await StartServerAsync(dialUp: true);
+        using ManagementApiClient client = MakeClient(app);
+        Assert.That(await WaitUntilAsync(first, true), Is.True, "dial-up listens on the first port");
+
+        int second = FreeTcpPort();
+        WriteDialUpConfig(second);
+        ApiResponse<ProtocolServerStateDto>? answer = await client.RestartProtocolAsync("dialup");
+
+        Assert.That(answer, Is.Not.Null);
+        Assert.That(answer!.Success, Is.True, answer.Error?.Message);
+        Assert.That(answer.Data!.State, Is.EqualTo("Running"));
+        Assert.That(await CanConnectAsync(second), Is.True, "the restarted server listens on the saved port");
+        Assert.That(await CanConnectAsync(first), Is.False, "and no longer on the old one");
+    }
+
+    [Test]
     public async Task AnUnknownProtocol_IsNotRestarted()
     {
         WriteDriveWireConfig(enabled: false, FreeTcpPort());
@@ -158,7 +178,16 @@ public sealed class ModuleRestartTests
         ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.DriveWireConfigurationFileName, config);
     }
 
-    private static async Task<WebApplication> StartServerAsync()
+    private void WriteDialUpConfig(int port)
+    {
+        DialUpServerConfiguration config = DialUpServerConfiguration.GetDefault();
+        config.Enabled = true;
+        config.Port = port;
+        config.BindAddress = "127.0.0.1";
+        ProtocolConfigurationLoader.SaveSettingsFile(_data, ProtocolConfigurationLoader.DialUpConfigurationFileName, config);
+    }
+
+    private static async Task<WebApplication> StartServerAsync(bool dialUp = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -166,9 +195,9 @@ public sealed class ModuleRestartTests
         {
             EnableTnfs = false,
             EnableEconet = false,
-            EnableDriveWire = true,
+            EnableDriveWire = !dialUp,
             EnableXmsgHub = false,
-            EnableDialUp = false,
+            EnableDialUp = dialUp,
             EnableXmsgNode = false,
             EnableManagementApi = true,
             EnableSwagger = false,
