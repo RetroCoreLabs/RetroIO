@@ -40,10 +40,10 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <inheritdoc/>
-        private protected override UnixNode Load(Stream image)
+        private protected override TreeNode Load(Stream image)
         {
             S5FileSystem disk = new S5FileSystem(image);
-            UnixNode root = disk.ReadTree();
+            TreeNode root = disk.ReadTree();
             _disk = disk;
             return root;
         }

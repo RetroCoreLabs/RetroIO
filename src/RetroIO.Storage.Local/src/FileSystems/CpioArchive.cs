@@ -78,7 +78,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new InvalidDataException("This is not a cpio archive of the kind cpio -c writes");
             }
 
-            Root = new UnixNode { Mode = UnixFileProperties.TypeDirectory << 12, Links = 1 };
+            Root = new TreeNode { Mode = UnixFileProperties.TypeDirectory << 12, Links = 1 };
             Damage = ReadAll(at);
             if (!whole && Damage.Length == 0)
             {
@@ -89,7 +89,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <summary>
         /// The root folder.
         /// </summary>
-        internal UnixNode Root { get; }
+        internal TreeNode Root { get; }
 
         /// <summary>
         /// How many files and folders are in the archive.
@@ -143,7 +143,7 @@ namespace RetroIO.Storage.Local.FileSystems
         // Reads all headers. Gives the reason when it stops before the end of the archive.
         private string ReadAll(long at)
         {
-            Dictionary<(uint, uint, uint), UnixNode> linked = new Dictionary<(uint, uint, uint), UnixNode>();
+            Dictionary<(uint, uint, uint), TreeNode> linked = new Dictionary<(uint, uint, uint), TreeNode>();
             byte[] header = new byte[HeaderSize];
             uint[] fields = new uint[FieldCount];
             string name = string.Empty;
@@ -198,11 +198,11 @@ namespace RetroIO.Storage.Local.FileSystems
             return true;
         }
 
-        private void Add(string path, uint[] fields, bool hasSum, long start, bool cut, Dictionary<(uint, uint, uint), UnixNode> linked)
+        private void Add(string path, uint[] fields, bool hasSum, long start, bool cut, Dictionary<(uint, uint, uint), TreeNode> linked)
         {
             uint size = fields[6];
             uint sum = fields[12];
-            UnixNode node = new UnixNode
+            TreeNode node = new TreeNode
             {
                 Mode = (int)(fields[1] & 0xFFFF),
                 Uid = (int)fields[2],
@@ -221,7 +221,7 @@ namespace RetroIO.Storage.Local.FileSystems
             {
                 // Names of one file. Only one of them has the data; on the tapes of Amiga Unix it is always the last.
                 (uint, uint, uint) file = (fields[7], fields[8], fields[0]);
-                if (linked.TryGetValue(file, out UnixNode? known))
+                if (linked.TryGetValue(file, out TreeNode? known))
                 {
                     if (size != 0)
                     {
@@ -242,9 +242,9 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         // Puts a file or folder where its path says, as unpacking in an empty folder would: ".." never leaves the root.
-        private void Place(string path, UnixNode node)
+        private void Place(string path, TreeNode node)
         {
-            List<UnixNode> way = new List<UnixNode> { Root };
+            List<TreeNode> way = new List<TreeNode> { Root };
             string[] names = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
             int last = names.Length - 1;
             while (last >= 0 && names[last] == ".")
@@ -260,11 +260,11 @@ namespace RetroIO.Storage.Local.FileSystems
                 }
                 else if (names[i] != ".")
                 {
-                    UnixNode? next = way[^1].Find(names[i]);
+                    TreeNode? next = way[^1].Find(names[i]);
                     if (next == null || next.Type != UnixFileProperties.TypeDirectory)
                     {
                         // A folder that the archive does not list itself: its rights are not known.
-                        next = new UnixNode { Mode = UnixFileProperties.TypeDirectory << 12, Links = 1, Modified = node.Modified };
+                        next = new TreeNode { Mode = UnixFileProperties.TypeDirectory << 12, Links = 1, Modified = node.Modified };
                         way[^1].Add(names[i], next);
                     }
 
@@ -272,7 +272,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 }
             }
 
-            UnixNode? there = last < 0 ? Root : names[last] == ".." ? way[Math.Max(0, way.Count - 2)] : way[^1].Find(names[last]);
+            TreeNode? there = last < 0 ? Root : names[last] == ".." ? way[Math.Max(0, way.Count - 2)] : way[^1].Find(names[last]);
             if (there != null && there.Type == UnixFileProperties.TypeDirectory && node.Type == UnixFileProperties.TypeDirectory)
             {
                 there.Mode = node.Mode;

@@ -57,7 +57,7 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <inheritdoc/>
-        private protected override UnixNode Load(Stream image)
+        private protected override TreeNode Load(Stream image)
         {
             _archive = new CpioArchive(image);
             return _archive.Root;

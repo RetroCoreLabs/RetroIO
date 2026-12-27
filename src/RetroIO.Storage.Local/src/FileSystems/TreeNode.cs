@@ -11,15 +11,15 @@ using System.Collections.Generic;
 namespace RetroIO.Storage.Local.FileSystems
 {
     /// <summary>
-    /// A file or folder of a Unix disk or archive, as <see cref="Drivers.UnixTreeDriver"/> shows it.
+    /// A file or folder of a disk or archive, as <see cref="Drivers.ReadOnlyTreeDriver"/> shows it.
     /// </summary>
-    internal sealed class UnixNode
+    internal sealed class TreeNode
     {
-        private readonly List<UnixNode> _children = new List<UnixNode>();
-        private readonly Dictionary<string, UnixNode> _byName = new Dictionary<string, UnixNode>(StringComparer.Ordinal);
+        private readonly List<TreeNode> _children = new List<TreeNode>();
+        private readonly Dictionary<string, TreeNode> _byName = new Dictionary<string, TreeNode>(StringComparer.Ordinal);
 
         /// <summary>
-        /// The 16-bit mode: the kind of file in the top four bits, then the permission bits.
+        /// The 16-bit mode, as Unix has it: the kind of file in the top four bits, then the permission bits.
         /// </summary>
         public int Mode { get; set; }
 
@@ -44,9 +44,9 @@ namespace RetroIO.Storage.Local.FileSystems
         public long Size { get; set; }
 
         /// <summary>
-        /// When the contents were last changed, in seconds from the start of 1970.
+        /// When the contents were last changed, in seconds from the start of 1970, or null when that is not kept.
         /// </summary>
-        public uint Modified { get; set; }
+        public uint? Modified { get; set; }
 
         /// <summary>
         /// When the file was last read, or null when that is not kept.
@@ -81,7 +81,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <summary>
         /// The files and folders behind <see cref="Names"/>.
         /// </summary>
-        public IReadOnlyList<UnixNode> Children => _children;
+        public IReadOnlyList<TreeNode> Children => _children;
 
         /// <summary>
         /// Puts a file or folder in this folder. A name that is there already is replaced, as unpacking would do.
@@ -92,7 +92,7 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <param name="child">
         /// The file or folder.
         /// </param>
-        public void Add(string name, UnixNode child)
+        public void Add(string name, TreeNode child)
         {
             if (_byName.TryAdd(name, child))
             {
@@ -114,6 +114,6 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <returns>
         /// It, or null.
         /// </returns>
-        public UnixNode? Find(string name) => _byName.GetValueOrDefault(name);
+        public TreeNode? Find(string name) => _byName.GetValueOrDefault(name);
     }
 }

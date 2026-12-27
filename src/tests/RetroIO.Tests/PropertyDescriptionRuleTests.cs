@@ -40,6 +40,7 @@ namespace RetroIO.Tests
                 new AmigaHardDiskDriverProvider(),
                 new CmdHdDriverProvider(),
                 new CpmDriverProvider(),
+                new AmigaUnixBootDriverProvider(),
                 new CpioDriverProvider(),
                 new CrtDriverProvider(),
                 new DragonDmkDriverProvider(),

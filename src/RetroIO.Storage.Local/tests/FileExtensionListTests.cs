@@ -30,6 +30,7 @@ namespace RetroIO.Storage.Local.Tests
             factory.Register(new AmigaHardDiskDriverProvider());
             factory.Register(new S5DriverProvider());
             factory.Register(new CpioDriverProvider());
+            factory.Register(new AmigaUnixBootDriverProvider());
             factory.Register(new T64DriverProvider());
             factory.Register(new P00DriverProvider());
             factory.Register(new PrgDriverProvider());

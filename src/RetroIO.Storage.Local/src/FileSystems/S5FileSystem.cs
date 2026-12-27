@@ -137,21 +137,21 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <exception cref="InvalidDataException">
         /// Thrown when the root folder is damaged. A damaged folder or file further on says so itself when it is opened.
         /// </exception>
-        internal UnixNode ReadTree()
+        internal TreeNode ReadTree()
         {
-            UnixNode root = ReadInode(RootInode, out uint[] rootBlocks);
+            TreeNode root = ReadInode(RootInode, out uint[] rootBlocks);
             if (root.Type != UnixFileProperties.TypeDirectory)
             {
                 throw new InvalidDataException("The root folder of this s5 file system is damaged");
             }
 
             // A folder is read once. One that is in the tree twice would never end when it holds itself.
-            Dictionary<uint, UnixNode> seen = new Dictionary<uint, UnixNode> { { RootInode, root } };
-            Queue<(UnixNode Folder, uint[] Blocks)> folders = new Queue<(UnixNode, uint[])>();
+            Dictionary<uint, TreeNode> seen = new Dictionary<uint, TreeNode> { { RootInode, root } };
+            Queue<(TreeNode Folder, uint[] Blocks)> folders = new Queue<(TreeNode, uint[])>();
             folders.Enqueue((root, rootBlocks));
             while (folders.Count > 0)
             {
-                (UnixNode folder, uint[] blocks) = folders.Dequeue();
+                (TreeNode folder, uint[] blocks) = folders.Dequeue();
                 try
                 {
                     ReadFolder(folder, blocks, seen, folders);
@@ -165,7 +165,7 @@ namespace RetroIO.Storage.Local.FileSystems
             return root;
         }
 
-        private void ReadFolder(UnixNode folder, uint[] blocks, Dictionary<uint, UnixNode> seen, Queue<(UnixNode Folder, uint[] Blocks)> folders)
+        private void ReadFolder(TreeNode folder, uint[] blocks, Dictionary<uint, TreeNode> seen, Queue<(TreeNode Folder, uint[] Blocks)> folders)
         {
             byte[] data = ReadData(blocks, folder.Size);
             for (int at = 0; at + EntrySize <= data.Length; at += EntrySize)
@@ -179,7 +179,7 @@ namespace RetroIO.Storage.Local.FileSystems
                     continue;
                 }
 
-                if (seen.TryGetValue(number, out UnixNode? known))
+                if (seen.TryGetValue(number, out TreeNode? known))
                 {
                     folder.Add(name, known.Type == UnixFileProperties.TypeDirectory ? Broken(known.Mode, "this folder is in the disk more than once") : known);
                     continue;
@@ -191,7 +191,7 @@ namespace RetroIO.Storage.Local.FileSystems
                     continue;
                 }
 
-                UnixNode node = ReadInode(number, out uint[] itsBlocks);
+                TreeNode node = ReadInode(number, out uint[] itsBlocks);
                 seen.Add(number, node);
                 folder.Add(name, node);
                 if (node.Type == UnixFileProperties.TypeDirectory)
@@ -201,9 +201,9 @@ namespace RetroIO.Storage.Local.FileSystems
             }
         }
 
-        private static UnixNode Broken(int mode, string problem) => new UnixNode { Mode = mode, Problem = problem };
+        private static TreeNode Broken(int mode, string problem) => new TreeNode { Mode = mode, Problem = problem };
 
-        private UnixNode ReadInode(uint number, out uint[] blocks)
+        private TreeNode ReadInode(uint number, out uint[] blocks)
         {
             byte[] inode = new byte[InodeSize];
             _image.Position = FirstInodeBlock * _blockSize + (number - 1) * (long)InodeSize;
@@ -215,7 +215,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 numbers[i] = (uint)(inode[at] << 16 | inode[at + 1] << 8 | inode[at + 2]);
             }
 
-            UnixNode node = new UnixNode
+            TreeNode node = new TreeNode
             {
                 Mode = BinaryPrimitives.ReadUInt16BigEndian(inode),
                 Links = BinaryPrimitives.ReadUInt16BigEndian(inode.AsSpan(2)),

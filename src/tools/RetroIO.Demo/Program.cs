@@ -43,6 +43,7 @@ namespace RetroIO.Demo
             s_drivers.Register(new T64DriverProvider());
             s_drivers.Register(new S5DriverProvider());
             s_drivers.Register(new CpioDriverProvider());
+            s_drivers.Register(new AmigaUnixBootDriverProvider());
             s_drivers.Register(new PcFloppyDriverProvider());
             s_drivers.Register(new DragonVdkDriverProvider());
             s_drivers.Register(new DragonDskDriverProvider());

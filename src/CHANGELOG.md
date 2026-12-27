@@ -11,6 +11,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - **cpio archives are read**: new driver `CpioDriver` with `CpioDriverProvider`, for the "new ASCII" archives of Unix System V
   Release 4, plain, packed with `compress`, and behind a script of 1024 bytes. That opens the files of the install tapes and the
   patch disk of Amiga Unix. Nothing is written. A damaged archive shows the files before the damage and says so. Tests: `CpioTests`.
+- **The boot floppy of Amiga Unix is read**: new driver `AmigaUnixBootDriver` with `AmigaUnixBootDriverProvider`. The floppy has no
+  file system; the programs on it are shown as `loader` and `kernel`, the kernel unpacked. Works for 1.1, 2.01, 2.03 and 2.1.
+  `ReadOnlyTreeDriver` holds what drivers share that only read. Tests: `AmigaUnixBootTests`.
 - **New Commodore disks for GEOS**: the option `geos` ("GEOS disk", off by default) of the 1541, 1571 and 1581 layouts, and
   `CbmImageFactory.CreateBlank` with `geos`. GEOS opens such a disk without asking to convert it. The mark is the one of
   SetGEOSDisk in the GEOS 2.0 source; no GEOS program is on the disk. Tests: `CbmGeosDiskTests`.
