@@ -7,7 +7,9 @@
 
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
+using NUnit.Framework;
 
 namespace RetroIO.Storage.Local.Tests
 {
@@ -68,6 +70,26 @@ namespace RetroIO.Storage.Local.Tests
             }
 
             return Run(start);
+        }
+
+        /// <summary>
+        /// Gives the path of a program that is named in a variable of the computer, or skips the test.
+        /// </summary>
+        /// <param name="variable">
+        /// The variable, see eng/test-env.example.bat.
+        /// </param>
+        /// <returns>
+        /// The program.
+        /// </returns>
+        public static string FromVariable(string variable)
+        {
+            string program = Environment.GetEnvironmentVariable(variable) ?? string.Empty;
+            if (!File.Exists(program))
+            {
+                Assert.Ignore("Set " + variable + " to the program to run this test, see eng/test-env.example.bat");
+            }
+
+            return program;
         }
 
         /// <summary>

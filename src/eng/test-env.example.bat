@@ -33,6 +33,24 @@ set RETROIO_NDIX_DIR=
 rem The VICE c1541 program (full path to c1541.exe)
 set C1541=
 
+rem xdftool of amitools (rdbtool and xdfscan are looked for beside it), checks Amiga disks
+set XDFTOOL=
+
+rem d64-fsck of the Python package d64, checks Commodore disks
+set D64_FSCK=
+
+rem Hst Imager (hst.imager), reads and writes Amiga hard disks
+set HST_IMAGER=
+
+rem The FS-UAE emulator, starts an Amiga from disks made by the tests. Linux with xvfb-run only.
+set FS_UAE=
+
+rem Amiga Unix: folders 1.1, 2.01, 2.03 and 2.1 with amix-VERSION-boot.adf, amix-VERSION-root.adf and tape
+set AMIGA_UNIX=
+
+rem A folder with .lha files, for example WHDLoad installs
+set LHA_ARCHIVES=
+
 rem The x25emu folder as WSL sees it (a Linux path), for the CrossEnvLive tests
 set X25EMU_DIR=
 

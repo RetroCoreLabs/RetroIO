@@ -160,7 +160,7 @@ namespace RetroIO.Storage.Local.Tests
             }
         }
 
-        private static Dictionary<string, object> Relative(int recordLength)
+        internal static Dictionary<string, object> Relative(int recordLength)
         {
             // The number as text, as a .xat file has it.
             return new Dictionary<string, object>
