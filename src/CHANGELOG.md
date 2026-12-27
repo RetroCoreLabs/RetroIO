@@ -5,6 +5,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **`Display3270.LocalAttachment`**: for a display on a local 3274, not on a network. A query that comes after Enter is answered, and
+  the Enter waits behind it (GA23-0061-2 Figure 1-16 part B). Off by default: then the query is refused with X'0871' as before.
 - **Atari ST floppies**: `.st` (plain) and `.msa` (packed) are read and written, with folders, and new disks of 360, 720, 800 KB and
   1.44 MB are made. Providers: `AtariFloppyDriverProvider` and `AtariMsaDriverProvider`; register both. An `.st` file is recognised
   by its name and its contents. Games with a format of their own have no files to show and are not opened. Tests: `AtariFloppyTests`,

@@ -300,6 +300,11 @@ namespace RetroIO.Protocols.Tn3270
         private byte[] _retryRecord = Array.Empty<byte>();
         private int _retryLength;
 
+        // Local attachment only: the record of an enter action that waits behind a query, see
+        // LocalAttachment. Its operation goes on when the host has acknowledged the query.
+        private byte[] _stackedEnter = Array.Empty<byte>();
+        private bool _enterStacked;
+
         // The read state (p. 3-17 to 3-19, Figure 3-1) and INOP (p. 3-19). In either retry state
         // the display has the Enter Inhibit condition: no enter action is accepted from any
         // partition (p. 3-20, 3-21), and a Read Partition is rejected with X'0871' (p. 3-18).
@@ -1350,6 +1355,20 @@ namespace RetroIO.Protocols.Tn3270
         public bool InsertMode { get; private set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the display hangs directly on a channel, as on a
+        /// local 3274, and not on a network. Only what follows depends on it. Default false.
+        /// </summary>
+        /// <remarks>
+        /// The host can send a Read Partition Query or Query List before it has acknowledged an
+        /// enter action. On a network the display refuses it with sense code X'0871'
+        /// (GA23-0059-4 p. 3-18). A local 3274 takes it and stacks the enter data behind it
+        /// (GA23-0061-2 Figure 1-16 part B, "Local Attachment", p. 1-60 and 1-66): the reply to the
+        /// query goes to the host, and when the host acknowledges that, the enter action waits for
+        /// its acknowledgment again. Enter Inhibit stays all that time.
+        /// </remarks>
+        public bool LocalAttachment { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the screen shows colour, as a 3279 does.
         /// </summary>
         /// <remarks>
@@ -2028,15 +2047,34 @@ namespace RetroIO.Protocols.Tn3270
                 return;
             }
 
+            if (_enterStacked)
+            {
+                // The query is acknowledged, the enter action behind it is not (GA23-0061-2
+                // Figure 1-16 part B). Its PWAIT and INPID were not touched by the query.
+                _enterStacked = false;
+                _readState = ReadState.RetryEnter;
+                _inop = Command3270.ReadModified;
+                _retryRecord = _stackedEnter;
+                _retryLength = _stackedEnter.Length;
+                return;
+            }
+
             Partition3270? inbound = PartitionFor(_inboundPid);
             if (inbound != null)
             {
                 inbound.Pwait = false;
             }
 
+            ForgetInbound();
+        }
+
+        // Normal-read state, INOP Read Modified (p. 3-19), nothing kept for a retry and no enter action behind a query.
+        private void ForgetInbound()
+        {
             _readState = ReadState.Normal;
             _inop = Command3270.ReadModified;
             _retryLength = 0;
+            _enterStacked = false;
         }
 
         // Every input inhibit condition and the read state reset: an SSCP-LU message or NVT text
@@ -2057,9 +2095,7 @@ namespace RetroIO.Protocols.Tn3270
                 }
             }
 
-            _readState = ReadState.Normal;
-            _inop = Command3270.ReadModified;
-            _retryLength = 0;
+            ForgetInbound();
             _triggerPending = false;
             _queueCount = 0;
         }
@@ -3450,9 +3486,7 @@ namespace RetroIO.Protocols.Tn3270
             else if (_readState == ReadState.RetryRead)
             {
                 // A new inbound record that is not kept ends the retry of the one before.
-                _readState = ReadState.Normal;
-                _inop = Command3270.ReadModified;
-                _retryLength = 0;
+                ForgetInbound();
             }
         }
 
@@ -4202,7 +4236,8 @@ namespace RetroIO.Protocols.Tn3270
 
             byte pid = field[3];
             byte type = field[4];
-            if (_readState != ReadState.Normal)
+            bool stackEnter = LocalAttachment && _readState == ReadState.RetryEnter && type is 0x02 or 0x03;
+            if (_readState != ReadState.Normal && !stackEnter)
             {
                 // "If the device is in retry state, the Read Partition structured field is rejected
                 // with sense code X'0871'" (p. 3-18; Table B-1 p. B-3: read partition, state
@@ -4317,6 +4352,13 @@ namespace RetroIO.Protocols.Tn3270
         // not used"); it stays as it was, and no partition has PWAIT for it.
         private void EnterRetryRead(byte inop)
         {
+            if (inop == InopQuery && _readState == ReadState.RetryEnter)
+            {
+                // Only with LocalAttachment: without it ReadPartition has refused the query.
+                _stackedEnter = _retryRecord.AsSpan(0, _retryLength).ToArray();
+                _enterStacked = true;
+            }
+
             _inop = inop;
             _readState = ReadState.RetryRead;
             KeepLastInboundForRetry();
@@ -4672,6 +4714,7 @@ namespace RetroIO.Protocols.Tn3270
             {
                 // Implicit partition 0 was the inbound partition, and its destruction
                 // acknowledges (p. 3-23).
+                _enterStacked = false; // it goes with its partition
                 AcknowledgeInbound();
                 Array.Clear(_partitions);
                 _explicitState = true;
@@ -4682,6 +4725,7 @@ namespace RetroIO.Protocols.Tn3270
             {
                 // "Destruction of the inbound partition sets INPID to 0" (p. 3-20); a Create
                 // Partition to the inbound partition is a read acknowledgment (p. 3-23).
+                _enterStacked = false; // it goes with its partition
                 AcknowledgeInbound();
                 _inboundPid = 0;
             }
@@ -5036,6 +5080,7 @@ namespace RetroIO.Protocols.Tn3270
             {
                 // A Destroy Partition to the inbound partition acknowledges (p. 3-23), and "sets
                 // INPID to 0" (p. 3-20).
+                _enterStacked = false; // it goes with its partition
                 AcknowledgeInbound();
                 _inboundPid = 0;
             }
@@ -6138,9 +6183,7 @@ namespace RetroIO.Protocols.Tn3270
             _p.PrimedTrigger = -1;
             _activePid = 0;
             _inboundPid = 0;
-            _retryLength = 0;
-            _readState = ReadState.Normal;
-            _inop = Command3270.ReadModified;
+            ForgetInbound();
             _triggerPending = false;
             _queueCount = 0;
         }

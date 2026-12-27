@@ -171,6 +171,63 @@ namespace RetroIO.Protocols.Tn3270.Tests
             Assert.Single(sent);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OnALocalAttachment_AQueryAfterEnterIsAnswered_AndTheEnterWaitsBehindIt(bool list)
+        {
+            // GA23-0061-2 Figure 1-16 part B, "Local Attachment", and p. 1-66.
+            byte[] query = list
+                ? new byte[] { Command3270.WriteStructuredField, 0x00, 0x06, 0x01, 0xFF, 0x03, 0x80 }
+                : ReadPartition(0xFF, 0x02);
+            var (d, sent, errors) = Create();
+            Assert.False(d.LocalAttachment);
+            d.Type('Z');
+            d.Attention(Aid.Enter);
+            Assert.False(d.ProcessOutbound(query));
+            Assert.Single(errors);
+            Assert.Single(sent);
+
+            errors.Clear();
+            d.LocalAttachment = true;
+            Assert.True(d.ProcessOutbound(query));
+            Assert.Equal(Aid.StructuredField, sent[1][0]);
+            Assert.True(d.EnterInhibit);
+
+            // The query again before it is acknowledged, and a Read Modified: the reply each time.
+            Assert.True(d.ProcessOutbound(query));
+            Assert.True(d.ProcessOutbound(new byte[] { Command3270.ReadModified }));
+            Assert.Equal(sent[1], sent[2]);
+            Assert.Equal(sent[1], sent[3]);
+
+            // A write acknowledges the query; the enter data waits as before.
+            Assert.True(d.ProcessOutbound(new byte[] { Command3270.Write, 0x40 }));
+            Assert.True(d.EnterInhibit);
+            Assert.True(d.ProcessOutbound(new byte[] { Command3270.ReadModified }));
+            Assert.Equal(sent[0], sent[4]);
+
+            // The next write acknowledges that.
+            Assert.True(d.ProcessOutbound(new byte[] { Command3270.Write, Wcc.KeyboardRestore }));
+            Assert.False(d.EnterInhibit);
+            Assert.Equal(KeyboardLock.None, d.Lock);
+            Assert.True(d.Attention(Aid.Enter));
+            Assert.Empty(errors);
+        }
+
+        [Fact]
+        public void OnALocalAttachment_AReadOfAPartitionAfterEnterIsStillRejected_AndAnEnterGoesWithItsPartition()
+        {
+            var (d, _, errors) = TwoPartitions();
+            d.LocalAttachment = true;
+            d.Attention(Aid.Enter);
+            Assert.False(d.ProcessOutbound(ReadPartition(2, Command3270.ReadModified)));
+            Assert.Single(errors);
+
+            Assert.True(d.ProcessOutbound(ReadPartition(0xFF, 0x02)));
+            Assert.True(d.ProcessOutbound(new byte[] { Command3270.EraseWrite, Wcc.Reset | Wcc.KeyboardRestore }));
+            Assert.False(d.EnterInhibit);
+        }
+
         [Fact]
         public void AReadModifiedInRetryEnterStateSendsTheEnterAgainFromTheInboundPartition()
         {
