@@ -956,12 +956,18 @@ namespace RetroIO.Storage.Local.FileSystems
             return boot;
         }
 
+        /// <summary>
+        /// Gets a value indicating whether the second copy of the table is the one to read, when there are two. DOS reads the first and
+        /// TOS the second (EmuTOS, bios/blkdev.c: fatrec). They differ only on disks made so on purpose.
+        /// </summary>
+        internal bool ReadsSecondTable { get; init; }
+
         private void ReadFatTable()
         {
             uint fatSizeBytes = _bootSector!.SectorsPerFAT * _bootSector.BytesPerSector;
             _fatTable = new byte[fatSizeBytes];
 
-            uint fatStart = _bootSector.ReservedSectors;
+            uint fatStart = _bootSector.ReservedSectors + (ReadsSecondTable && _bootSector.NumberOfFATs > 1 ? _bootSector.SectorsPerFAT : 0u);
 
             for (int i = 0; i < _bootSector.SectorsPerFAT; i++)
             {

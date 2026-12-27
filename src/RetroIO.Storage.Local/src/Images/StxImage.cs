@@ -33,6 +33,11 @@ namespace RetroIO.Storage.Local.Images
     /// <para>
     /// Without flag 0 the track has no list of sectors: they follow in order, 512 bytes each.
     /// </para>
+    /// <para>
+    /// A disk for both the Amiga and the Atari (the cover disk of the magazine Zero, issue 14) has sectors of 256 bytes on the first
+    /// track, to leave room for the Amiga. TOS needs only the numbers at the start of the boot sector, and reads the second table of
+    /// files, which is on the next track. So the boot sector may have any size here.
+    /// </para>
     /// </remarks>
     internal sealed class StxImage
     {
@@ -42,24 +47,26 @@ namespace RetroIO.Storage.Local.Images
         private const int DescriptorBytes = 16;
         private const int KnownVersion = 3;
         private const int HasSectorList = 1;
-        private const int SizeOf512 = 2;           // 128 shifted by this
         private const int WeakBits = 0x80;
         private const int NoData = 0x10;
         private const int ChecksumError = 0x08;
 
         // By track, side and number. A sector without data has the reason why.
         private readonly Dictionary<int, Sector> _sectors = new Dictionary<int, Sector>();
+        private readonly byte[] _boot;
         private readonly int _perTrack;
         private readonly int _sides;
 
         private StxImage(byte[] boot)
         {
+            _boot = boot;
             _perTrack = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(24));
             _sides = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(26));
             Sectors = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(19));
         }
 
-        private readonly record struct Sector(byte[]? Data, string Problem);
+        // The data, or why there is none. Start is what a good sector of another size begins with, filled up with zeros.
+        private readonly record struct Sector(byte[]? Data, string Problem, byte[]? Start = null);
 
         /// <summary>
         /// Reads bytes of the file at an offset; gives <see langword="false"/> when they are not there.
@@ -131,6 +138,11 @@ namespace RetroIO.Storage.Local.Images
         /// </exception>
         internal byte[] SectorAt(uint number)
         {
+            if (number == 0)
+            {
+                return _boot;
+            }
+
             int track = (int)(number / (uint)(_perTrack * _sides));
             int side = (int)(number / (uint)_perTrack) % _sides;
             int sector = (int)(number % (uint)_perTrack) + 1;
@@ -152,7 +164,7 @@ namespace RetroIO.Storage.Local.Images
 
                 Dictionary<int, Sector> sectors = new Dictionary<int, Sector>();
                 AddSectors(sectors, ReadTrack(read, tracks[i]));
-                byte[]? boot = sectors.TryGetValue(KeyOf(0, 0, 1), out Sector first) ? first.Data : null;
+                byte[]? boot = sectors.TryGetValue(KeyOf(0, 0, 1), out Sector first) ? first.Data ?? first.Start : null;
                 bool good = boot != null && AtariFloppyLayout.HasFiles(boot, long.MaxValue)
                     && BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(24)) is > 0 and <= 56
                     && BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(26)) is 1 or 2;
@@ -235,10 +247,9 @@ namespace RetroIO.Storage.Local.Images
                 {
                     int status = record[at + 14];
                     Sector sector = (status & NoData) != 0 ? new Sector(null, "has no data")
-                        : (record[at + 11] & 3) != SizeOf512 ? new Sector(null, "has another size than 512 bytes")
                         : (status & ChecksumError) != 0 ? new Sector(null, "has a wrong checksum")
                         : (status & WeakBits) != 0 ? new Sector(null, "has weak bits, which are different each time they are read")
-                        : DataAt(record, data + BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(at)));
+                        : DataAt(record, data + BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(at)), 128 << (record[at + 11] & 3));
                     Add(sectors, KeyOf(track, side, record[at + 10]), sector);
                 }
             }
@@ -253,9 +264,16 @@ namespace RetroIO.Storage.Local.Images
             }
         }
 
-        private static Sector DataAt(byte[] record, long at)
+        private static Sector DataAt(byte[] record, long at, int size = SectorBytes)
         {
-            return at + SectorBytes <= record.Length ? new Sector(record.AsSpan((int)at, SectorBytes).ToArray(), string.Empty) : new Sector(null, "is cut off in the file");
+            if (at + size > record.Length)
+            {
+                return new Sector(null, "is cut off in the file");
+            }
+
+            byte[] data = new byte[SectorBytes];
+            record.AsSpan((int)at, Math.Min(size, SectorBytes)).CopyTo(data);
+            return size == SectorBytes ? new Sector(data, string.Empty) : new Sector(null, "has " + size + " bytes in place of 512", data);
         }
 
         private static int KeyOf(int track, int side, int number) => track << 16 | side << 8 | number;

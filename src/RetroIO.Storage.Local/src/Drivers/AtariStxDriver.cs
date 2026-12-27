@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Local.FileSystems;
 using RetroIO.Storage.Local.Images;
 
 namespace RetroIO.Storage.Local.Drivers
@@ -42,7 +43,8 @@ namespace RetroIO.Storage.Local.Drivers
             return Array.Empty<byte>(); // the sectors are read one by one, because some can be bad
         }
 
-        private protected override void OpenInner(Stream sectors, bool readOnly) => _disk.Open(new Sectors(_image!));
+        private protected override void OpenInner(Stream sectors, bool readOnly) =>
+            _disk.Open(new Sectors(_image!), new Fat12FileSystem { ReadsSecondTable = true });
 
         private protected override byte[]? Pack(byte[] sectors) => null;
 

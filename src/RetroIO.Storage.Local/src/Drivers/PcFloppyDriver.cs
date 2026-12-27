@@ -152,17 +152,17 @@ namespace RetroIO.Storage.Local.Drivers
             // 2. Mount block device with descriptor
             GenericBlockDevice device = new GenericBlockDevice(_descriptor);
             device.Mount(fsStream, readOnly);
-            Open(device);
+
+            // Auto-detect and mount filesystem (FAT12 vs FAT16 vs FAT32)
+            Open(device, DetectFatFilesystem(device));
         }
 
         // Opens the files on a disk that is not a plain stream of sectors, such as one with sectors that cannot be read.
-        internal void Open(IBlockDevice device)
+        internal void Open(IBlockDevice device, FatFileSystem files)
         {
             _blockDevice = device;
-
-            // Auto-detect and mount filesystem (FAT12 vs FAT16 vs FAT32)
-            _filesystem = DetectFatFilesystem(device);
-            _filesystem.Initialize(device);
+            _filesystem = files;
+            files.Initialize(device);
         }
 
         /// <summary>

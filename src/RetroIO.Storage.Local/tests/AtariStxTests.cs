@@ -17,8 +17,8 @@ using RetroIO.Storage.Local.Drivers;
 namespace RetroIO.Storage.Local.Tests
 {
     /// <summary>
-    /// Floppies of the Atari ST with copy protection (.stx). The images are made here from plain disks, in the three ways the format
-    /// has. The emulator Hatari, which reads .stx with its own code, copies a file from each.
+    /// Floppies of the Atari ST with copy protection (.stx). The images are made here from plain disks, in the ways the format has.
+    /// The emulator Hatari, which reads .stx with its own code, copies a file from each.
     /// </summary>
     [TestFixture]
     [Category("Atari")]
@@ -49,6 +49,12 @@ namespace RetroIO.Storage.Local.Tests
             /// With a list that points into the image of the track.
             /// </summary>
             InTheTrack,
+
+            /// <summary>
+            /// As behind the track, but the boot sector and the first table of files have sectors of 256 bytes, and only the second table
+            /// is good. The cover disk of the magazine Zero, issue 14, is so.
+            /// </summary>
+            ShortStart,
         }
 
         /// <summary>
@@ -179,11 +185,17 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(ours.ReadFile("/IN.DAT"), Is.EqualTo(data));
         }
 
-        // Real disks, which are not in the repository: whatever is in them, each file is read or refused with a reason.
+        // Real disks, which are not in the repository: whatever is in them, each file is read or refused with a reason. When the
+        // plain image of the same disk is beside it, with the same name and .st, each file must be the same there.
         [Test]
         public void RealDisks_AreReadOrRefusedWithAReason()
         {
-            string folder = OutsideProgram.FromVariable("STX_DISKS");
+            string folder = Environment.GetEnvironmentVariable("STX_DISKS") ?? string.Empty;
+            if (folder.Length == 0)
+            {
+                Assert.Ignore("Set STX_DISKS to a folder with .stx files to run this test");
+            }
+
             string[] files = Directory.GetFiles(folder, "*.stx");
             Assert.That(files, Is.Not.Empty);
             for (int i = 0; i < files.Length; i++)
@@ -196,7 +208,15 @@ namespace RetroIO.Storage.Local.Tests
                 }
 
                 using IFileSystemDriver driver = Mount(file);
+                string plain = Path.ChangeExtension(files[i], ".st");
+                using PcFloppyDriver? same = File.Exists(plain) ? new PcFloppyDriver() : null;
+                same?.Mount(new MemoryStream(File.ReadAllBytes(plain)), readOnly: true);
                 DirectoryEntry[] entries = driver.ListDirectory("/");
+                if (same != null)
+                {
+                    Assert.That(entries, Has.Length.EqualTo(same.ListDirectory("/").Length), files[i]);
+                }
+
                 for (int j = 0; j < entries.Length; j++)
                 {
                     string result = "folder";
@@ -204,7 +224,13 @@ namespace RetroIO.Storage.Local.Tests
                     {
                         try
                         {
-                            result = driver.ReadFile("/" + entries[j].Name).Length + " bytes";
+                            byte[] data = driver.ReadFile("/" + entries[j].Name);
+                            result = data.Length + " bytes";
+                            if (same != null)
+                            {
+                                Assert.That(data, Is.EqualTo(same.ReadFile("/" + entries[j].Name)), files[i] + " " + entries[j].Name);
+                                result += ", as in the plain image";
+                            }
                         }
                         catch (IOException problem)
                         {
@@ -235,6 +261,15 @@ namespace RetroIO.Storage.Local.Tests
             int perTrack = disk[24] == 0 ? 9 : disk[24];
             int sides = disk[26] == 0 ? 2 : disk[26];
             int tracks = disk.Length / 512 / perTrack / sides;
+            int shortSectors = 0;
+            if (form == Form.ShortStart)
+            {
+                form = Form.BehindTheTrack;
+                shortSectors = 1 + disk[22];
+                disk = (byte[])disk.Clone();
+                disk.AsSpan(512, disk[22] * 512).Clear();
+            }
+
             using MemoryStream file = new MemoryStream();
             file.Write(Encoding.ASCII.GetBytes("RSY\0"));
             file.Write(new byte[] { 3, 0, 1, 0, 0, 0, (byte)(tracks * sides), 0, 1, 0, 0, 0 });
@@ -275,7 +310,7 @@ namespace RetroIO.Storage.Local.Tests
                         entry[8] = (byte)track;
                         entry[9] = (byte)side;
                         entry[10] = (byte)(sector + 1);
-                        entry[11] = 2;
+                        entry[11] = (byte)(number == 0 && sector < shortSectors ? 1 : 2);
                         BinaryPrimitives.WriteUInt16BigEndian(entry.Slice(12), Checksum(entry.Slice(8, 4)));
                         entry[14] = (byte)(track == badTrack && side == 0 && sector == 0 ? status : 0);
                         place++;
