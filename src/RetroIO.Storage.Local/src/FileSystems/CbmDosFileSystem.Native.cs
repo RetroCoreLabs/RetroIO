@@ -54,8 +54,8 @@ namespace RetroIO.Storage.Local.FileSystems
         private byte _nativeHeaderSector = 1;
         private byte _nativeFirstSector;
 
-        // The native layout: such a partition, or a folder in it.
-        internal bool IsNative => _bamTrack == 1;
+        // The native layout: such a partition, or a folder in it. A 1581 partition can start at track 1 too.
+        internal bool IsNative => _bamTrack == 1 && !IsD81;
 
         // A partition of a CMD hard disk. The directory track says its layout: 1 native, 18 or 40 as the disk
         // it stands for.

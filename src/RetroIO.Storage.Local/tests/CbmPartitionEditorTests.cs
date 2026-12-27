@@ -59,6 +59,27 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(again.ReadFile("/SMALL ONE/A"), Is.EqualTo(Content(3, 20000)));
         }
 
+        // The first free room of an empty disk. Its directory is on track 1, as in a native partition of a CMD hard disk.
+        [TestCase(3)]
+        [TestCase(39)]
+        public void PartitionFromTrack1_IsA1581Partition(int tracks)
+        {
+            using MemoryStream stream = Blank();
+            using CommodoreDiskDriver driver = Mount(stream);
+            PartitionTableDescription table = driver.ReadPartitionTable()!;
+            driver.WritePartitions(Plan(table, New(0, tracks * Track, "name", "WORK")));
+            Assert.That(driver.CapabilitiesAt("/WORK"), Is.EqualTo(DriverCapabilities.Format));
+            driver.FormatPartition(1, NoOptions);
+            Assert.That(driver.CapabilitiesAt("/WORK").HasFlag(DriverCapabilities.CreateDirectory), Is.EqualTo(driver.CapabilitiesAt("/").HasFlag(DriverCapabilities.CreateDirectory)));
+            driver.WriteFile("/WORK/A", Content(1, 10000));
+            driver.WriteFile("/WORK/B", Content(2, 3000));
+            driver.DeleteFile("/WORK/A");
+            driver.WriteFile("/ROOT", Content(3, 20000));
+            using CommodoreDiskDriver again = Mount(ToStream(stream.ToArray()));
+            Assert.That(again.ReadFile("/WORK/B"), Is.EqualTo(Content(2, 3000)));
+            Assert.That(again.ReadFile("/ROOT"), Is.EqualTo(Content(3, 20000)));
+        }
+
         [Test]
         public void DeletingEveryPartition_GivesTheDiskBackAsItWas()
         {
@@ -305,8 +326,9 @@ namespace RetroIO.Storage.Local.Tests
         /// c1541 opens a partition that is made here, formats it to the same bytes, writes into it, and counts the same used
         /// blocks when it validates the disk.
         /// </summary>
-        [Test]
-        public void C1541_UsesThePartitions()
+        [TestCase(9, 6)]
+        [TestCase(0, 3)]
+        public void C1541_UsesThePartitions(int before, int tracks)
         {
             string? c1541 = Environment.GetEnvironmentVariable("C1541");
             if (string.IsNullOrEmpty(c1541) || !File.Exists(c1541))
@@ -322,9 +344,13 @@ namespace RetroIO.Storage.Local.Tests
                 using MemoryStream stream = Blank();
                 using (CommodoreDiskDriver driver = Mount(stream))
                 {
-                    driver.WriteFile("/ROOT", Content(1, 30000));
+                    if (before > 0)
+                    {
+                        driver.WriteFile("/ROOT", Content(1, 30000));
+                    }
+
                     PartitionTableDescription table = driver.ReadPartitionTable()!;
-                    driver.WritePartitions(Plan(table, New(9 * Track, 6 * Track, "name", "LOW"), New(40 * Track, 40 * Track, "name", "HIGH")));
+                    driver.WritePartitions(Plan(table, New(before * Track, tracks * Track, "name", "LOW"), New(40 * Track, 40 * Track, "name", "HIGH")));
                     driver.FormatPartition(1, new Dictionary<string, string> { { "diskName", "LOW" }, { "diskId", "01" } });
                     driver.FormatPartition(2, new Dictionary<string, string> { { "diskName", "HIGH" }, { "diskId", "01" } });
                     File.WriteAllBytes(path, stream.ToArray());
@@ -336,16 +362,22 @@ namespace RetroIO.Storage.Local.Tests
                 Run(c1541, folder, "attach part.d81", "@ \"/0:low\"", "@ \"n0:low,01\"");
                 Run(c1541, folder, "attach part.d81", "@ \"/0:high\"", "@ \"n0:high,01\"");
                 byte[] formatted = File.ReadAllBytes(path);
-                for (int track = 10; track <= 41; track += 31)
+                for (int track = before + 1; track <= 41; track += 40 - before)
                 {
                     Assert.That(formatted.AsSpan(Offset(track, 0), 4 * 256).SequenceEqual(made.AsSpan(Offset(track, 0), 4 * 256)), Is.True, "format of track " + track);
                 }
 
                 File.WriteAllBytes(Path.Combine(folder, "theirs.bin"), Content(7, 90000));
                 string text = Run(c1541, folder, "attach part.d81", "@ \"/0:high\"", "write theirs.bin theirs", "dir");
+                File.WriteAllBytes(Path.Combine(folder, "small.bin"), Content(8, 9000));
+                text += Run(c1541, folder, "attach part.d81", "@ \"/0:low\"", "write small.bin small", "dir");
                 using CommodoreDiskDriver after = Mount(ToStream(File.ReadAllBytes(path)));
                 Assert.That(after.ReadFile("/HIGH/THEIRS"), Is.EqualTo(Content(7, 90000)), text);
-                Assert.That(after.ReadFile("/ROOT"), Is.EqualTo(Content(1, 30000)));
+                Assert.That(after.ReadFile("/LOW/SMALL"), Is.EqualTo(Content(8, 9000)), text);
+                if (before > 0)
+                {
+                    Assert.That(after.ReadFile("/ROOT"), Is.EqualTo(Content(1, 30000)));
+                }
             }
             finally
             {
