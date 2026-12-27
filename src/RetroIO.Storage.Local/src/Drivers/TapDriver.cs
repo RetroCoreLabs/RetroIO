@@ -23,6 +23,8 @@ namespace RetroIO.Storage.Local.Drivers
         private const int PulseDataOffset = 0x14;
         private const string EntryName = "TAPE.RAW";
 
+        private readonly MountedImage _image = new MountedImage();
+
         private byte[] _pulses = Array.Empty<byte>();
         private byte _version;
 
@@ -104,6 +106,8 @@ namespace RetroIO.Storage.Local.Drivers
             {
                 throw new ArgumentNullException(nameof(imageStream));
             }
+
+            _image.Take(imageStream);
             byte[] all = new byte[imageStream.Length];
             imageStream.Position = 0;
             imageStream.ReadExactly(all, 0, all.Length);
@@ -252,9 +256,13 @@ namespace RetroIO.Storage.Local.Drivers
         public BlockDeviceInfo? GetBlockDeviceInfo() => null;
 
         /// <summary>
-        /// Drops the pulse data.
+        /// Drops the pulse data and closes the file.
         /// </summary>
-        public void Dispose() => _pulses = Array.Empty<byte>();
+        public void Dispose()
+        {
+            _pulses = Array.Empty<byte>();
+            _image.Dispose();
+        }
 
         private static string Normalize(string path)
             => path != null && path.StartsWith("/") ? path.Substring(1) : (path ?? string.Empty);

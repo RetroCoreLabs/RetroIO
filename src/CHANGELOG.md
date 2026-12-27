@@ -358,8 +358,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
-- **The drivers S5, CPIO, LHA and AMIX-BOOT close their file when they are disposed.** They kept it open, so on Windows the file
-  stayed locked after the archive or disk was closed. The release 0.1.0-alpha.10 has this fault. Tests: `ReadOnlyDriverCloseTests`.
+- **The drivers S5, CPIO, LHA, AMIX-BOOT, T64, TAP, CRT, PRG and P00 close their file when they are disposed.** They kept it
+  open, so on Windows the file stayed locked after the archive or disk was closed. The first four are new in 0.1.0-alpha.10; the
+  drivers for C64 files had this fault before that too. Tests: `ReadOnlyDriverCloseTests`.
 - **Norsk Data disks: same name, different type**: writing `A:SYMB` replaced the contents of `A:TEXT`, and
   deleting `A:PROG` deleted `A:TEXT`. Writing, deleting and making a contiguous file now look at the name
   and the type together. A name without a type is a file of its own.

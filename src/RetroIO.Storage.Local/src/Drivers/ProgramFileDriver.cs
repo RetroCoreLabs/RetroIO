@@ -26,6 +26,7 @@ namespace RetroIO.Storage.Local.Drivers
         private const int P00PayloadOffset = 0x1A;
 
         private byte[] _program = Array.Empty<byte>(); // load address (2) + program bytes
+        private readonly MountedImage _image = new MountedImage();
         private string _name = "PROGRAM";
         private bool _isP00;
         private ushort _loadAddress;
@@ -109,6 +110,7 @@ namespace RetroIO.Storage.Local.Drivers
                 throw new ArgumentNullException(nameof(imageStream));
             }
 
+            _image.Take(imageStream);
             byte[] all = new byte[imageStream.Length];
             imageStream.Position = 0;
             imageStream.ReadExactly(all, 0, all.Length);
@@ -275,11 +277,12 @@ namespace RetroIO.Storage.Local.Drivers
         public BlockDeviceInfo? GetBlockDeviceInfo() => null;
 
         /// <summary>
-        /// Drops the program data.
+        /// Drops the program data and closes the file.
         /// </summary>
         public void Dispose()
         {
             _program = Array.Empty<byte>();
+            _image.Dispose();
         }
 
         private static string Normalize(string path)

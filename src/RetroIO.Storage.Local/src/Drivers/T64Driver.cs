@@ -20,7 +20,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// </summary>
     public sealed class T64Driver : IFileSystemDriver
     {
-        private Stream? _imageStream;
+        private readonly MountedImage _image = new MountedImage();
         private byte[]? _imageData;
         private bool _readOnly;
         private string _volumeLabel = string.Empty;
@@ -95,7 +95,7 @@ namespace RetroIO.Storage.Local.Drivers
                 throw new ArgumentNullException(nameof(imageStream));
             }
 
-            _imageStream = imageStream;
+            _image.Take(imageStream);
             _readOnly = readOnly;
 
             // Read entire image into memory
@@ -317,12 +317,13 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         /// <summary>
-        /// Drops the image data and the entry list.
+        /// Drops the image data and the entry list and closes the file.
         /// </summary>
         public void Dispose()
         {
             _imageData = null;
             _entries = null;
+            _image.Dispose();
         }
 
         private void ParseHeader()

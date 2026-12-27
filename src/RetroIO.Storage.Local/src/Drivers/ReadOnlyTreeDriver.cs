@@ -18,8 +18,8 @@ namespace RetroIO.Storage.Local.Drivers
     /// </summary>
     public abstract class ReadOnlyTreeDriver : IFileSystemDriver
     {
+        private readonly MountedImage _image = new MountedImage();
         private TreeNode? _root;
-        private Stream? _image;
 
         private protected ReadOnlyTreeDriver()
         {
@@ -80,13 +80,7 @@ namespace RetroIO.Storage.Local.Drivers
         public void Mount(Stream imageStream, bool readOnly)
         {
             ArgumentNullException.ThrowIfNull(imageStream);
-            if (_image != imageStream)
-            {
-                _image?.Dispose();
-            }
-
-            // Kept before it is read, so that Dispose closes it also when it is refused.
-            _image = imageStream;
+            _image.Take(imageStream);
             _root = null;
             _root = Load(imageStream);
         }
@@ -168,8 +162,7 @@ namespace RetroIO.Storage.Local.Drivers
         {
             _root = null;
             Close();
-            _image?.Dispose();
-            _image = null;
+            _image.Dispose();
             GC.SuppressFinalize(this);
         }
 

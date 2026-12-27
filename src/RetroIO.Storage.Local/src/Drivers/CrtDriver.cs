@@ -24,6 +24,7 @@ namespace RetroIO.Storage.Local.Drivers
         private static readonly byte[] ChipMagic = Encoding.ASCII.GetBytes("CHIP");
 
         private byte[] _data = Array.Empty<byte>();
+        private readonly MountedImage _image = new MountedImage();
         private string _name = "CARTRIDGE";
         private readonly List<ChipEntry> _chips = new();
 
@@ -105,6 +106,9 @@ namespace RetroIO.Storage.Local.Drivers
             {
                 throw new ArgumentNullException(nameof(imageStream));
             }
+
+            _image.Take(imageStream);
+
             // Read and check into a local first. A stream that is not a cartridge must not replace the
             // data of the cartridge that is already mounted, and a second Mount must not add its chips
             // to the first one's.
@@ -307,9 +311,13 @@ namespace RetroIO.Storage.Local.Drivers
         public BlockDeviceInfo? GetBlockDeviceInfo() => null;
 
         /// <summary>
-        /// Drops the image data.
+        /// Drops the image data and closes the file.
         /// </summary>
-        public void Dispose() => _data = Array.Empty<byte>();
+        public void Dispose()
+        {
+            _data = Array.Empty<byte>();
+            _image.Dispose();
+        }
 
         private ChipEntry? Find(string name)
         {

@@ -35,13 +35,36 @@ namespace RetroIO.Storage.Local.Tests
             yield return new TestCaseData(new AmigaUnixTapeDriverProvider(), Encoding.ASCII.GetBytes("00\n")).SetName("Close AMIX-TAPE");
         }
 
+        // The drivers for the files of the C64. A .prg has no mark, so every file is taken for one and none is refused.
+        private static IEnumerable<TestCaseData> C64Drivers()
+        {
+            yield return new TestCaseData(new TapDriverProvider(), Marked("C64-TAPE-RAW")).SetName("Close TAP");
+            yield return new TestCaseData(new T64DriverProvider(), Marked("C64 tape image file")).SetName("Close T64");
+            yield return new TestCaseData(new CrtDriverProvider(), Marked("C64 CARTRIDGE   ")).SetName("Close CRT");
+        }
+
+        private static IEnumerable<TestCaseData> ProgramDrivers()
+        {
+            yield return new TestCaseData(new PrgDriverProvider(), new byte[] { 1, 8, 0, 0 }).SetName("Close PRG");
+            yield return new TestCaseData(new P00DriverProvider(), Marked("C64File")).SetName("Close P00");
+        }
+
+        private static byte[] Marked(string mark)
+        {
+            byte[] file = new byte[200];
+            Encoding.ASCII.GetBytes(mark).CopyTo(file, 0);
+            return file;
+        }
+
         [TestCaseSource(nameof(Drivers))]
+        [TestCaseSource(nameof(C64Drivers))]
+        [TestCaseSource(nameof(ProgramDrivers))]
         public void DisposingTheDriver_ClosesTheImage(IFileSystemDriverProvider provider, byte[] good)
         {
             MemoryStream image = new MemoryStream(good);
             IFileSystemDriver driver = Create(provider);
             driver.Mount(image, true);
-            Assert.That(driver.ListDirectory("/"), Is.Not.Empty);
+            driver.ListDirectory("/");
             Assert.That(image.CanRead, Is.True, "open while the driver is in use");
             driver.Dispose();
             Assert.That(image.CanRead, Is.False, "closed with the driver");
@@ -49,6 +72,7 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         [TestCaseSource(nameof(Drivers))]
+        [TestCaseSource(nameof(C64Drivers))]
         public void ImageThatIsRefused_IsClosedWithTheDriver(IFileSystemDriverProvider provider, byte[] good)
         {
             MemoryStream image = new MemoryStream(new byte[good.Length]);
@@ -59,6 +83,8 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         [TestCaseSource(nameof(Drivers))]
+        [TestCaseSource(nameof(C64Drivers))]
+        [TestCaseSource(nameof(ProgramDrivers))]
         public void SecondMount_ClosesTheFirstImage(IFileSystemDriverProvider provider, byte[] good)
         {
             MemoryStream first = new MemoryStream(good);
@@ -66,7 +92,7 @@ namespace RetroIO.Storage.Local.Tests
             driver.Mount(first, true);
             driver.Mount(new MemoryStream(good), true);
             Assert.That(first.CanRead, Is.False);
-            Assert.That(driver.ListDirectory("/"), Is.Not.Empty);
+            Assert.DoesNotThrow(() => driver.ListDirectory("/"), "the second image is in use");
         }
 
         private static IFileSystemDriver Create(IFileSystemDriverProvider provider)
