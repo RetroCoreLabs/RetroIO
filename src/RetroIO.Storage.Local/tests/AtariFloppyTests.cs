@@ -290,7 +290,7 @@ namespace RetroIO.Storage.Local.Tests
                 0x487A, Buffer, 0x2F05, 0x3F07, 0x3F3C, 0x40, 0x4E41, 0x4FEF, 12,                    // Fwrite(d7, d5, buffer)
                 0x3F07, 0x3F3C, 0x3E, 0x4E41, 0x588F, 0x4267, 0x4E41,                                // Fclose(d7), Pterm0
             };
-            byte[] names = Encoding.ASCII.GetBytes("A:\\IN.DAT\0A:\\OUT.DAT\0\0");
+            byte[] names = Encoding.ASCII.GetBytes("\\IN.DAT\0\\OUT.DAT\0\0"); // on the drive it started from
             int code = words.Length * 2;
             byte[] program = new byte[28 + code + names.Length];
             Word(program, 0, 0x601A);
@@ -300,7 +300,7 @@ namespace RetroIO.Storage.Local.Tests
             for (int i = 0; i < words.Length; i++)
             {
                 // An address in these instructions counts from the word it stands in.
-                int target = words[i] == Input ? code : words[i] == Output ? code + 10 : code + names.Length;
+                int target = words[i] == Input ? code : words[i] == Output ? code + 8 : code + names.Length;
                 Word(program, 28 + i * 2, words[i] < 0 ? target - i * 2 : words[i]);
             }
 
