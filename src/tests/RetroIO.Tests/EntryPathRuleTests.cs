@@ -28,7 +28,7 @@ namespace RetroIO.Tests
             IFileSystemDriverProvider[] providers =
             {
                 new CommodoreDiskDriverProvider(), new CpmDriverProvider(), new DragonDmkDriverProvider(),
-                new DragonDskDriverProvider(), new DragonVdkDriverProvider(), new PcFloppyDriverProvider(),
+                new DragonDskDriverProvider(), new DragonVdkDriverProvider(), new PcFloppyDriverProvider(), new AtariFloppyDriverProvider(), new AtariMsaDriverProvider(),
                 new NdfsDriverProvider(),
             };
             for (int p = 0; p < providers.Length; p++)

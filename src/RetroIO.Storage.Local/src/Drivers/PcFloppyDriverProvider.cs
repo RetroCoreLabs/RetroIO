@@ -23,7 +23,7 @@ namespace RetroIO.Storage.Local.Drivers
         private static readonly string[] MachineList = new[] { "IBM PC" };
 
         // The volume label of the boot sector and root directory: 11 characters, as FORMAT /V takes it.
-        private static readonly OptionDescription VolumeLabel = new OptionDescription { Id = "volumeLabel", Label = "Volume label", Kind = OptionKind.Text, Default = string.Empty, MaxLength = 11, PrintableAsciiOnly = true };
+        internal static readonly OptionDescription VolumeLabel = new OptionDescription { Id = "volumeLabel", Label = "Volume label", Kind = OptionKind.Text, Default = string.Empty, MaxLength = 11, PrintableAsciiOnly = true };
         private static readonly OptionDescription[] LabelOnly = { VolumeLabel };
 
         // FAT12 floppies with the cluster size and root directory size MS-DOS used (PcImageFactory).
@@ -140,7 +140,9 @@ namespace RetroIO.Storage.Local.Drivers
                 confidence += 0.3f;
             }
 
-            return Math.Min(confidence, 1.0f);
+            // A disk of an Atari ST can be made in the DOS form too. A name that is not one of ours leaves it to the driver whose name
+            // it is.
+            return Math.Min(confidence, HasKnownFileExtension(hints) ? 1.0f : 0.95f);
         }
 
         private static bool HasSaneBpbFields(byte[] header)

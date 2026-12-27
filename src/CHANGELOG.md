@@ -5,6 +5,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Atari ST floppies**: `.st` (plain) and `.msa` (packed) are read and written, with folders, and new disks of 360, 720, 800 KB and
+  1.44 MB are made. Providers: `AtariFloppyDriverProvider` and `AtariMsaDriverProvider`; register both. An `.st` file is recognised
+  by its name and its contents. Games with a format of their own have no files to show and are not opened. Tests: `AtariFloppyTests`,
+  also with the emulator Hatari, which starts from the disks, reads a file and writes one.
 - **Unix System V disks (s5) are read**: new driver `S5Driver` with `S5DriverProvider`, for the root floppies of Amiga Unix 1.1,
   2.01, 2.03 and 2.1. Files, folders, links and devices with their Unix properties; nothing is written. `UnixTreeDriver` holds
   what read-only Unix drivers share. On the four floppies every file is the same as a separate reader gives. Tests: `S5Tests`.

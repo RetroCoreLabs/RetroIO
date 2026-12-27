@@ -48,6 +48,16 @@ namespace RetroIO.Storage.Local.FileSystems
         public required byte MediaDescriptor { get; init; }
 
         /// <summary>
+        /// Gets the sectors of one table, or 0 for as many as the clusters need.
+        /// </summary>
+        public uint SectorsPerFat { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether the boot sector is made as the TOS of an Atari ST does it, and not as DOS does.
+        /// </summary>
+        public bool ForAtari { get; init; }
+
+        /// <summary>
         /// Gets the sectors on a track, or 0 to take it from the disk.
         /// </summary>
         public ushort SectorsPerTrack { get; init; }

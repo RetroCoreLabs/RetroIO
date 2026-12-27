@@ -49,6 +49,11 @@ set HST_IMAGER=
 rem The FS-UAE emulator, starts an Amiga from disks made by the tests. Linux with xvfb-run only.
 set FS_UAE=
 
+rem The Atari ST emulator Hatari, its program hmsa, and the free EmuTOS for an STE (256 KB) that it starts with
+set HATARI=
+set HMSA=
+set EMUTOS=
+
 rem Amiga Unix: folders 1.1, 2.01, 2.03 and 2.1 with amix-VERSION-boot.adf, amix-VERSION-root.adf and tape
 set AMIGA_UNIX=
 

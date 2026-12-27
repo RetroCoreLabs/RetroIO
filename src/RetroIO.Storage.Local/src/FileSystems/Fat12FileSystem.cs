@@ -151,6 +151,17 @@ namespace RetroIO.Storage.Local.FileSystems
             });
         }
 
+        /// <summary>
+        /// Writes an empty FAT12 file system.
+        /// </summary>
+        /// <param name="device">
+        /// The disk, opened for writing.
+        /// </param>
+        /// <param name="format">
+        /// What to write.
+        /// </param>
+        internal static void FormatAs(IBlockDevice device, FatFormat format) => WriteEmpty(device, format);
+
         private protected override int LargestSector => 512;
 
         // Two entries share 3 bytes: the even cluster has the low 12 bits, the odd one the high 12.

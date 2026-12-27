@@ -57,6 +57,8 @@ public sealed class DiskImageOwnerTests
             new DragonDskDriverProvider(),
             new DragonVdkDriverProvider(),
             new PcFloppyDriverProvider(),
+            new AtariFloppyDriverProvider(),
+            new AtariMsaDriverProvider(),
         };
     }
 

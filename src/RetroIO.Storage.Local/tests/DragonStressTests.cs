@@ -1419,7 +1419,13 @@ namespace RetroIO.Storage.Local.Tests
 
             private static object PrivateField(object owner, string name)
             {
-                FieldInfo? field = owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+                // Reflection does not give the private fields of a base class, so each class is asked by itself.
+                FieldInfo? field = null;
+                for (Type? type = owner.GetType(); type != null && field == null; type = type.BaseType)
+                {
+                    field = type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+                }
+
                 if (field == null)
                 {
                     Assert.Fail(owner.GetType().Name + " has no field " + name + ", so the block counter cannot be put in front of its file system");

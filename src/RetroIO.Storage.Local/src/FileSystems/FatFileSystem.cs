@@ -146,7 +146,7 @@ namespace RetroIO.Storage.Local.FileSystems
             const int bytesPerSector = 512;
             bool fat32 = format.EntryBits == 32;
             uint rootDirSectors = ((uint)format.RootEntries * DirEntrySize + bytesPerSector - 1) / bytesPerSector;
-            uint sectorsPerFat = SectorsPerFat(format, rootDirSectors, bytesPerSector);
+            uint sectorsPerFat = format.SectorsPerFat != 0 ? format.SectorsPerFat : SectorsPerFat(format, rootDirSectors, bytesPerSector);
 
             byte[] boot = new byte[bytesPerSector];
             boot[0] = 0xEB; boot[1] = 0x3C; boot[2] = 0x90; // JMP short and NOP, as the boot sectors of DOS start
@@ -194,6 +194,11 @@ namespace RetroIO.Storage.Local.FileSystems
 
             boot[510] = 0x55;
             boot[511] = 0xAA;
+            if (format.ForAtari)
+            {
+                MakeAtariBootSector(boot);
+            }
+
             device.WriteBlock(BlockAddress.FromLBA(0), boot);
 
             // Entry 0 holds the media byte with every other bit set, entry 1 an end mark. FAT32 also has the chain of its top folder.
@@ -231,6 +236,27 @@ namespace RetroIO.Storage.Local.FileSystems
                 first[11] = VolumeLabelAttribute;
                 device.WriteBlock(BlockAddress.FromLBA(folderStart), first);
             }
+        }
+
+        // The fields from 11 to 29 are the same. The rest is different, as EmuTOS (Protobt in bios/floppy.c) and Hatari
+        // (createBlankImage.c) write it: a serial number of 3 bytes at offset 8, by which TOS sees that the disk was changed, nothing
+        // of the longer boot sector of DOS, and at the end a word that makes the sum of all words 1235h. With 1234h TOS would run it.
+        private static void MakeAtariBootSector(byte[] boot)
+        {
+            boot[0] = 0xE9; // DOS wants a jump here
+            boot[1] = 0;
+            boot.AsSpan(2, 6).Fill(0x4E);
+            Put(boot, 8, (uint)Random.Shared.Next(1, 0x1000000), 3);
+            boot.AsSpan(30).Clear();
+            int sum = 0;
+            for (int i = 0; i < 510; i += 2)
+            {
+                sum += boot[i] << 8 | boot[i + 1];
+            }
+
+            int last = 0x1235 - sum;
+            boot[510] = (byte)(last >> 8);
+            boot[511] = (byte)last;
         }
 
         // What the caller says, else what the disk is, else the largest values a PC BIOS can use, as hard disks without a geometry
