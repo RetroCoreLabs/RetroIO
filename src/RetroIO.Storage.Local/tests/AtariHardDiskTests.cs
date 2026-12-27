@@ -141,7 +141,8 @@ namespace RetroIO.Storage.Local.Tests
             // Down to four there is no chain, and with none the disk is still a disk.
             plan = PlanOf(driver.ReadPartitionTable()!, 1, 6);
             driver.WritePartitions(plan);
-            Assert.That(ReadAsLinuxDoes(File.ReadAllBytes(path)), Has.Count.EqualTo(4));
+            // The disk is still open, and Windows refuses File.ReadAllBytes then: it does not let others write.
+            Assert.That(ReadAsLinuxDoes(Part(path, 0, (int)(100 * Megabyte))), Has.Count.EqualTo(4));
             Assert.That(driver.ReadFile("/F/NAME.TXT"), Is.EqualTo(Encoding.ASCII.GetBytes("was H")));
             driver.WritePartitions(PlanOf(driver.ReadPartitionTable()!, 1, 2, 3, 4));
             Assert.That(driver.ListDirectory("/"), Is.Empty);
