@@ -48,6 +48,7 @@ namespace RetroIO.Tests
                 new P00DriverProvider(),
                 new PcFloppyDriverProvider(),
                 new PrgDriverProvider(),
+                new S5DriverProvider(),
                 new T64DriverProvider(),
                 new TapDriverProvider(),
                 new NdfsDriverProvider(),
