@@ -1,0 +1,55 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroIO - Accessing yesterday's data with today's standards
+//
+
+namespace RetroIO.Storage.Local.FileSystems
+{
+    /// <summary>
+    /// What an empty FAT file system is made of, see <see cref="FatFileSystem"/>.
+    /// </summary>
+    internal sealed class FatFormat
+    {
+        /// <summary>
+        /// Gets the bits of one entry in the file allocation table: 12, 16 or 32.
+        /// </summary>
+        public required int EntryBits { get; init; }
+
+        /// <summary>
+        /// Gets the sectors of 512 bytes in the whole file system.
+        /// </summary>
+        public required uint TotalSectors { get; init; }
+
+        /// <summary>
+        /// Gets the sectors in a cluster.
+        /// </summary>
+        public required byte SectorsPerCluster { get; init; }
+
+        /// <summary>
+        /// Gets the sectors before the first table, the boot sector included.
+        /// </summary>
+        public required uint ReservedSectors { get; init; }
+
+        /// <summary>
+        /// Gets the number of copies of the table.
+        /// </summary>
+        public required byte NumberOfFats { get; init; }
+
+        /// <summary>
+        /// Gets the entries in the fixed top folder; 0 for FAT32, which has none.
+        /// </summary>
+        public required ushort RootEntries { get; init; }
+
+        /// <summary>
+        /// Gets the byte that tells the kind of disk.
+        /// </summary>
+        public required byte MediaDescriptor { get; init; }
+
+        /// <summary>
+        /// Gets the volume label, or an empty string for none.
+        /// </summary>
+        public required string VolumeLabel { get; init; }
+    }
+}

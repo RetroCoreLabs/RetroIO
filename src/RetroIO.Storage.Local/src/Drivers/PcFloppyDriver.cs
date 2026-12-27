@@ -28,7 +28,7 @@ namespace RetroIO.Storage.Local.Drivers
     public sealed class PcFloppyDriver : ISpaceReport, IFileSystemDriver, IPartitionProvider, IExtendedAttributeSupport
     {
         private GenericBlockDevice? _blockDevice;
-        private IBlockFileSystem? _filesystem;
+        private FatFileSystem? _filesystem;
         private BlockDeviceDescriptor? _descriptor;
 
         // MBR partition state — set via IPartitionProvider before Mount(), same pattern as
@@ -248,7 +248,7 @@ namespace RetroIO.Storage.Local.Drivers
             return used;
         }
 
-        private IBlockFileSystem DetectFatFilesystem(IBlockDevice device)
+        private FatFileSystem DetectFatFilesystem(IBlockDevice device)
         {
             // Read boot sector
             byte[] bootSector = new byte[512];
@@ -434,12 +434,7 @@ namespace RetroIO.Storage.Local.Drivers
             attributes = Bit(given, HiddenKey, attributes, 0x02);
             attributes = Bit(given, SystemKey, attributes, 0x04);
             attributes = Bit(given, ArchiveKey, attributes, 0x20);
-            switch (_filesystem)
-            {
-                case Fat12FileSystem fat12: fat12.SetFileAttributes(path, (byte)attributes); break;
-                case Fat16FileSystem fat16: fat16.SetFileAttributes(path, (byte)attributes); break;
-                case Fat32FileSystem fat32: fat32.SetFileAttributes(path, (byte)attributes); break;
-            }
+            Fat().SetFileAttributes(path, (byte)attributes);
         }
 
         // One attribute bit: set or cleared when its key is given, kept when not.
@@ -544,12 +539,7 @@ namespace RetroIO.Storage.Local.Drivers
             bool archive = !ExtendedAttributeValues.TryGetBool(propertyBag, ArchiveKey, out bool a) || a;
             _filesystem!.WriteFile(path, data);
             byte attributes = (byte)((readOnly ? 0x01 : 0) | (hidden ? 0x02 : 0) | (system ? 0x04 : 0) | (archive ? 0x20 : 0));
-            switch (_filesystem)
-            {
-                case Fat12FileSystem fat12: fat12.SetFileAttributes(path, attributes); break;
-                case Fat16FileSystem fat16: fat16.SetFileAttributes(path, attributes); break;
-                case Fat32FileSystem fat32: fat32.SetFileAttributes(path, attributes); break;
-            }
+            Fat().SetFileAttributes(path, attributes);
         }
 
         /// <summary>
@@ -571,16 +561,9 @@ namespace RetroIO.Storage.Local.Drivers
             return data;
         }
 
-        private byte Attributes(string path)
-        {
-            return _filesystem switch
-            {
-                Fat12FileSystem fat12 => fat12.GetFileAttributes(path),
-                Fat16FileSystem fat16 => fat16.GetFileAttributes(path),
-                Fat32FileSystem fat32 => fat32.GetFileAttributes(path),
-                _ => throw new InvalidOperationException("Not a FAT file system"),
-            };
-        }
+        private byte Attributes(string path) => Fat().GetFileAttributes(path);
+
+        private FatFileSystem Fat() => _filesystem ?? throw new InvalidOperationException("Not a FAT file system");
 
         /// <summary>
         /// Deletes a file from the mounted FAT file system.
