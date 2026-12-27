@@ -2154,6 +2154,65 @@ namespace RetroIO.Protocols.Tn3270
         }
 
         /// <summary>
+        /// Cut, for one cell of the active partition: a space replaces the character and its
+        /// field is marked changed, when the cell is in a field the operator may type into.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The cut of a selected rectangle, as x3270 does it (x3270\select.c, Cut_xaction, read
+        /// 26 December 2026): every selected position that is not a field attribute and lies in an
+        /// unprotected field - or any position in NVT mode - gets an EBCDIC space, and the MDT of
+        /// its field is set (mdt_set). The space goes in as ctlr_add puts it: the character only,
+        /// with its character set kept (x3270 keeps the cs byte, which also carries the graphic
+        /// escape) and its highlight and colours left as they were; a field attribute is never
+        /// touched. x3270 does not look at the keyboard lock for this, and neither does this.
+        /// </para>
+        /// <para>
+        /// The DBCS steps of Cut_xaction (the cell pairs, SO and SI) are left out: this display has
+        /// no DBCS. The caller copies the selected text first and calls this for each selected cell;
+        /// the order does not matter, since no field attribute changes.
+        /// </para>
+        /// </remarks>
+        /// <param name="address">
+        /// The cell's buffer address in the active partition.
+        /// </param>
+        /// <returns>
+        /// True when the cell was blanked, false when it is a field attribute or in a protected field.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the address is not in the active partition.
+        /// </exception>
+        public bool CutCharacter(int address)
+        {
+            Partition3270 partition = ActivePartition;
+            if (address < 0 || address >= partition.Size)
+            {
+                throw new ArgumentOutOfRangeException(nameof(address), address, "not an address of the active partition");
+            }
+
+            if (partition.IsFieldAttributeAt[address])
+            {
+                return false;
+            }
+
+            // An unformatted screen has no field attribute (-1): as in x3270, whose stand-in
+            // attribute for it is unprotected, the cell is cut and there is no MDT to set.
+            int fa = partition.GetFieldAttributeFor(address);
+            if (!NvtMode && fa >= 0 && FieldAttribute.IsProtected(partition.Buffer[fa]))
+            {
+                return false;
+            }
+
+            partition.Buffer[address] = EbcdicSpace;
+            if (fa >= 0)
+            {
+                partition.Buffer[fa] = (byte)(partition.Buffer[fa] | FieldAttribute.Mdt);
+            }
+
+            return true;
+        }
+
+        /// <summary>
         /// The Delete key: removes the character at the cursor; the rest of the field on the same
         /// row moves one place left and a null fills the end. The cursor stays (GA23-0061-2 p. C-6).
         /// </summary>
