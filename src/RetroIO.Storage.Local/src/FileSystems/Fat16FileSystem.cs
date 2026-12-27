@@ -147,6 +147,20 @@ namespace RetroIO.Storage.Local.FileSystems
             });
         }
 
+        /// <summary>
+        /// Writes an empty FAT16 file system.
+        /// </summary>
+        /// <param name="device">
+        /// The partition, opened for writing.
+        /// </param>
+        /// <param name="format">
+        /// What to write.
+        /// </param>
+        internal static void FormatAs(IBlockDevice device, FatFormat format) => WriteEmpty(device, format);
+
+        // TOS makes the sectors larger instead of the clusters: 8192 bytes for 512 MB. mkfs.fat also makes such disks with 16384.
+        private protected override int LargestSector => 16384;
+
         private protected override uint GetEntry(byte[] table, uint cluster)
         {
             long at = cluster * 2L;

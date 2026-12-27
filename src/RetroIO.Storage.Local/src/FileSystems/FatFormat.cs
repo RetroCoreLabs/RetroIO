@@ -18,7 +18,12 @@ namespace RetroIO.Storage.Local.FileSystems
         public required int EntryBits { get; init; }
 
         /// <summary>
-        /// Gets the sectors of 512 bytes in the whole file system.
+        /// Gets the bytes in a sector of the file system. TOS makes them larger than those of the disk to reach a larger partition.
+        /// </summary>
+        public int BytesPerSector { get; init; } = 512;
+
+        /// <summary>
+        /// Gets the sectors in the whole file system.
         /// </summary>
         public required uint TotalSectors { get; init; }
 

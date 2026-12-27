@@ -393,14 +393,7 @@ namespace RetroIO.Storage.Local.Drivers
         /// </returns>
         public FileSystemCapabilities GetCapabilities()
         {
-            string[] keys = { ReadOnlyKey, HiddenKey, SystemKey, ArchiveKey };
-            return new FileSystemCapabilities
-            {
-                SupportsExtendedAttributes = true,
-                SupportedPropertyKeys = keys,
-                WritablePropertyKeys = (string[])keys.Clone(),
-                PropertyDescriptions = PropertyDescriptionList,
-            };
+            return FatFileProperties.Capabilities();
         }
 
         /// <summary>
@@ -419,72 +412,8 @@ namespace RetroIO.Storage.Local.Drivers
         public void SetFileProperties(string path, IReadOnlyDictionary<string, object> changes)
         {
             EnsureMounted();
-            ExtendedAttributeValues.CheckChanges(GetCapabilities(), changes);
-            int attributes = Attributes(path);
-            Dictionary<string, object> given = new Dictionary<string, object>(StringComparer.Ordinal);
-            using (IEnumerator<KeyValuePair<string, object>> e = changes.GetEnumerator())
-            {
-                while (e.MoveNext())
-                {
-                    given[e.Current.Key] = e.Current.Value;
-                }
-            }
-
-            attributes = Bit(given, ReadOnlyKey, attributes, 0x01);
-            attributes = Bit(given, HiddenKey, attributes, 0x02);
-            attributes = Bit(given, SystemKey, attributes, 0x04);
-            attributes = Bit(given, ArchiveKey, attributes, 0x20);
-            Fat().SetFileAttributes(path, (byte)attributes);
+            FatFileProperties.Change(_filesystem!, path, changes);
         }
-
-        // One attribute bit: set or cleared when its key is given, kept when not.
-        private static int Bit(Dictionary<string, object> given, string key, int attributes, int mask)
-        {
-            if (!ExtendedAttributeValues.TryGetBool(given, key, out bool on))
-            {
-                return attributes;
-            }
-
-            return on ? attributes | mask : attributes & ~mask;
-        }
-
-        // The four attributes of a FAT directory entry, byte 11 (Microsoft FAT specification:
-        // ATTR_READ_ONLY 01h, ATTR_HIDDEN 02h, ATTR_SYSTEM 04h, ATTR_ARCHIVE 20h).
-        private static readonly OptionDescription[] PropertyDescriptionList =
-        {
-            new OptionDescription
-            {
-                Id = ReadOnlyKey,
-                Label = "Read-only",
-                Description = "DOS refuses to change or delete the file.",
-                Kind = OptionKind.Flag,
-                Default = "false",
-            },
-            new OptionDescription
-            {
-                Id = HiddenKey,
-                Label = "Hidden",
-                Description = "DIR does not list the file.",
-                Kind = OptionKind.Flag,
-                Default = "false",
-            },
-            new OptionDescription
-            {
-                Id = SystemKey,
-                Label = "System",
-                Description = "A file of the operating system itself, such as IO.SYS; hidden from DIR like a hidden file.",
-                Kind = OptionKind.Flag,
-                Default = "false",
-            },
-            new OptionDescription
-            {
-                Id = ArchiveKey,
-                Label = "Archive",
-                Description = "Set by DOS whenever the file is written; cleared by a backup program once it has copied the file.",
-                Kind = OptionKind.Flag,
-                Default = "true",
-            },
-        };
 
         /// <summary>
         /// Gets a file's attributes.
@@ -498,23 +427,7 @@ namespace RetroIO.Storage.Local.Drivers
         public IDictionary<string, object>? GetFileProperties(string path)
         {
             EnsureMounted();
-            byte attributes;
-            try
-            {
-                attributes = Attributes(path);
-            }
-            catch (FileNotFoundException)
-            {
-                return null;
-            }
-
-            return new Dictionary<string, object>
-            {
-                { ReadOnlyKey, (attributes & 0x01) != 0 },
-                { HiddenKey, (attributes & 0x02) != 0 },
-                { SystemKey, (attributes & 0x04) != 0 },
-                { ArchiveKey, (attributes & 0x20) != 0 },
-            };
+            return FatFileProperties.Read(_filesystem!, path);
         }
 
         /// <summary>
@@ -533,13 +446,7 @@ namespace RetroIO.Storage.Local.Drivers
         public void WriteFileWithProperties(string path, byte[] data, IDictionary<string, object> propertyBag)
         {
             EnsureMounted();
-            ExtendedAttributeValues.TryGetBool(propertyBag, ReadOnlyKey, out bool readOnly);
-            ExtendedAttributeValues.TryGetBool(propertyBag, HiddenKey, out bool hidden);
-            ExtendedAttributeValues.TryGetBool(propertyBag, SystemKey, out bool system);
-            bool archive = !ExtendedAttributeValues.TryGetBool(propertyBag, ArchiveKey, out bool a) || a;
-            _filesystem!.WriteFile(path, data);
-            byte attributes = (byte)((readOnly ? 0x01 : 0) | (hidden ? 0x02 : 0) | (system ? 0x04 : 0) | (archive ? 0x20 : 0));
-            Fat().SetFileAttributes(path, attributes);
+            FatFileProperties.Write(_filesystem!, path, data, propertyBag);
         }
 
         /// <summary>
@@ -560,10 +467,6 @@ namespace RetroIO.Storage.Local.Drivers
             ExtendedAttributeValues.CopyInto(GetFileProperties(path), propertyBag);
             return data;
         }
-
-        private byte Attributes(string path) => Fat().GetFileAttributes(path);
-
-        private FatFileSystem Fat() => _filesystem ?? throw new InvalidOperationException("Not a FAT file system");
 
         /// <summary>
         /// Deletes a file from the mounted FAT file system.

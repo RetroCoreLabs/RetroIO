@@ -78,6 +78,11 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <inheritdoc/>
         public abstract bool CanHandle(IBlockDevice device);
 
+        /// <summary>
+        /// Gets what comes before the paths of the files: <c>/C</c> for a partition that is shown as a folder, else nothing.
+        /// </summary>
+        internal string PathOfPartition { get; init; } = string.Empty;
+
         // Whether the top folder is a chain of clusters (FAT32) and not a fixed area.
         private protected virtual bool TopFolderIsChain => false;
 
@@ -103,14 +108,14 @@ namespace RetroIO.Storage.Local.FileSystems
         /// Thrown when <paramref name="device"/> is <c>null</c>.
         /// </exception>
         /// <exception cref="InvalidDataException">
-        /// Thrown when the boot sector has bytes per sector other than 512, 1024, 2048 or 4096, sectors per
+        /// Thrown when the boot sector has bytes per sector that are no power of 2 from 512 to 4096 (16384 in FAT16), sectors per
         /// cluster of 0 or over 128, a FAT count other than 1 or 2, or zero sectors per FAT.
         /// </exception>
         public void Initialize(IBlockDevice device)
         {
             _device = device ?? throw new ArgumentNullException(nameof(device));
 
-            byte[] bootSectorData = new byte[512];
+            byte[] bootSectorData = new byte[Math.Max(512, device.BlockSize)];
             device.ReadBlock(BlockAddress.FromLBA(0), bootSectorData);
 
             _bootSector = ParseBootSector(bootSectorData);
@@ -143,15 +148,15 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new ArgumentNullException(nameof(device));
             }
 
-            const int bytesPerSector = 512;
+            int bytesPerSector = format.BytesPerSector;
             bool fat32 = format.EntryBits == 32;
-            uint rootDirSectors = ((uint)format.RootEntries * DirEntrySize + bytesPerSector - 1) / bytesPerSector;
+            uint rootDirSectors = (uint)((format.RootEntries * DirEntrySize + bytesPerSector - 1) / bytesPerSector);
             uint sectorsPerFat = format.SectorsPerFat != 0 ? format.SectorsPerFat : SectorsPerFat(format, rootDirSectors, bytesPerSector);
 
             byte[] boot = new byte[bytesPerSector];
             boot[0] = 0xEB; boot[1] = 0x3C; boot[2] = 0x90; // JMP short and NOP, as the boot sectors of DOS start
             WriteAsciiField(boot, 3, "RETROFS ", 8);
-            Put(boot, 11, bytesPerSector, 2);
+            Put(boot, 11, (uint)bytesPerSector, 2);
             boot[13] = format.SectorsPerCluster;
             Put(boot, 14, format.ReservedSectors, 2);
             boot[16] = format.NumberOfFats;
@@ -1709,13 +1714,13 @@ namespace RetroIO.Storage.Local.FileSystems
 
         // The path of an entry in a folder: the folder's path (any slashes at its ends dropped), a
         // slash, and the name. The root gives "/NAME".
-        private static string ChildPath(string folder, string name)
+        private string ChildPath(string folder, string name)
         {
             string trimmed = (folder ?? string.Empty).Replace((char)0x5C, '/').Trim('/');
-            return trimmed.Length == 0 ? "/" + name : "/" + trimmed + "/" + name;
+            return PathOfPartition + (trimmed.Length == 0 ? "/" + name : "/" + trimmed + "/" + name);
         }
 
-        private static DirectoryEntry[] WithPaths(string folder, DirectoryEntry[] entries)
+        private DirectoryEntry[] WithPaths(string folder, DirectoryEntry[] entries)
         {
             for (int i = 0; i < entries.Length; i++)
             {
