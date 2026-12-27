@@ -229,6 +229,40 @@ public class TnfsSessionFlagsAndNamesTests
         }
     }
 
+    /// <summary>
+    /// The server stops without an error while its connections are ending.
+    /// </summary>
+    /// <remarks>
+    /// The list of connections became shorter between counting it and copying it, and the stop failed on the empty place. It takes
+    /// the right moment, so it is tried many times.
+    /// </remarks>
+    [Test]
+    public async Task TcpTransport_StopsWithoutError_WhileConnectionsEnd()
+    {
+        for (int round = 0; round < 150; round++)
+        {
+            using TcpTransport transport = new TcpTransport(0, NullLogger<TcpTransport>.Instance);
+            using CancellationTokenSource cts = new CancellationTokenSource();
+            Task run = transport.RunAsync(cts.Token);
+            TcpClient[] clients = new TcpClient[16];
+            for (int i = 0; i < clients.Length; i++)
+            {
+                clients[i] = await ConnectAsync(transport.BoundPort);
+            }
+
+            Task closing = Task.Run(() =>
+            {
+                for (int i = 0; i < clients.Length; i++)
+                {
+                    clients[i].Dispose();
+                }
+            });
+            cts.Cancel();
+            await closing;
+            await run.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+    }
+
     // ---- Row 3: open flags -----------------------------------------------------------------------------------
 
     /// <summary>

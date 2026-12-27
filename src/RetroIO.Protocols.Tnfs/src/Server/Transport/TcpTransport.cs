@@ -280,16 +280,20 @@ public sealed class TcpTransport : ITransport
 
             // The connections end on the same stop signal; closing them makes a read that waits return at once. The stop
             // waits for them, so no connection task outlives the run (they were left running before 2026-12-26).
-            TcpConnection[] open = new TcpConnection[_connections.Count];
-            _connections.Values.CopyTo(open, 0);
+            // Connections can end while this runs, so each list is taken in one step: counting first and copying after gave a
+            // list with an empty place when one ended in between.
+            KeyValuePair<int, TcpConnection>[] open = _connections.ToArray();
             for (int i = 0; i < open.Length; i++)
             {
-                open[i].Dispose();
+                open[i].Value.Dispose();
             }
 
-            Task[] running = new Task[_connectionTasks.Count];
-            _connectionTasks.Values.CopyTo(running, 0);
-            await Task.WhenAll(running).ConfigureAwait(false);
+            KeyValuePair<int, Task>[] running = _connectionTasks.ToArray();
+            for (int i = 0; i < running.Length; i++)
+            {
+                await running[i].Value.ConfigureAwait(false);
+            }
+
             _connectionTasks.Clear();
             _logger.LogInformation("TCP transport stopped");
         }
