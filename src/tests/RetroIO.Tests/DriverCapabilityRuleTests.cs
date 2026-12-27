@@ -125,6 +125,91 @@ namespace RetroIO.Tests
             Assert.That(driver.GetMetadata(first) == null, Is.EqualTo(can.HasFlag(DriverCapabilities.Delete)));
         }
 
+        // A program can stop without closing the disk, so each change must be in the image when the call returns.
+        [TestCaseSource(nameof(Layouts))]
+        public void EveryChange_IsInTheImage_BeforeTheDiskIsClosed(IBlankImageProvider provider, string layout)
+        {
+            MemoryStream image = ToStream(provider.CreateBlank(layout, new Dictionary<string, string>()));
+            byte[] atTheEnd;
+            using (IFileSystemDriver driver = provider.Mount(image, false, layout))
+            {
+                string folder = FolderForFiles(driver);
+                byte[] data = SomeData();
+                Saved("write", () => driver.WriteFile(folder + Name(driver, "A"), data));
+                Saved("write again", () => driver.WriteFile(folder + Name(driver, "A"), new byte[] { 9, 8, 7 }));
+                Saved("write another", () => driver.WriteFile(folder + Name(driver, "B"), data));
+                DriverCapabilities can = driver.CapabilitiesAt(folder);
+                string place = PlaceForFolders(driver);
+                if (can.HasFlag(DriverCapabilities.Rename))
+                {
+                    Saved("rename", () => driver.RenameFile(folder + Name(driver, "B"), folder + Name(driver, "C")));
+                }
+
+                if (driver.CapabilitiesAt(place).HasFlag(DriverCapabilities.CreateDirectory))
+                {
+                    Saved("make a folder", () => driver.CreateDirectory(place + "NEWDIR"));
+                }
+
+                if (driver.CapabilitiesAt(place).HasFlag(DriverCapabilities.DeleteDirectory))
+                {
+                    Saved("delete a folder", () => driver.DeleteDirectory(place + "NEWDIR"));
+                }
+
+                if (can.HasFlag(DriverCapabilities.Delete))
+                {
+                    Saved("delete", () => driver.DeleteFile(folder + Name(driver, "A")));
+                }
+
+                atTheEnd = image.ToArray();
+
+                void Saved(string what, Action change)
+                {
+                    change();
+                    using IFileSystemDriver other = provider.Mount(ToStream(image.ToArray()), true, layout);
+                    Assert.That(Contents(other), Is.EqualTo(Contents(driver)), what);
+                }
+            }
+
+            Assert.That(image.ToArray().AsSpan().SequenceEqual(atTheEnd), Is.True, "nothing was left for closing the disk");
+        }
+
+        // Several blocks on every kind of disk.
+        private static byte[] SomeData()
+        {
+            byte[] data = new byte[7000];
+            for (int i = 0; i < data.Length; i++)
+            {
+                data[i] = (byte)(i * 7 + (i >> 8));
+            }
+
+            return data;
+        }
+
+        // Every file and folder with its path; the files with their bytes too.
+        private static List<string> Contents(IFileSystemDriver driver)
+        {
+            List<string> found = new List<string>();
+            Queue<string> folders = new Queue<string>();
+            folders.Enqueue("/");
+            while (folders.Count > 0)
+            {
+                string folder = folders.Dequeue();
+                DirectoryEntry[] entries = driver.ListDirectory(folder);
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    string path = folder + entries[i].Name;
+                    bool isFolder = entries[i].Metadata.IsDirectory;
+                    found.Add(isFolder ? path + "/" : path + " " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(driver.ReadFile(path))));
+                    if (isFolder)
+                    {
+                        folders.Enqueue(path + "/");
+                    }
+                }
+            }
+
+            return found;
+        }
+
         // The block is written back as it was read.
         private static void TryBlocks(IFileSystemDriver driver)
         {

@@ -365,6 +365,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **PC, Atari `.st` and Norsk Data disks save each change at once.** A changed, renamed or deleted file was kept in memory until the disk
+  was closed, so it was lost when the program stopped before that. The Norsk Data functions for users and object blocks had the
+  same fault. A rule test now checks this on the blank disks of every driver.
 - **New PC disks are accepted by other programs**: the boot sector now has the sectors per track, the heads, the sectors before the
   partition, a serial number and the label, and floppies have the media byte of their size. mtools refused every new disk before.
 - **FAT files have dates**: they are shown, set when a file is written, and kept when it is moved. A new file no longer takes over

@@ -387,6 +387,7 @@ namespace RetroIO.Storage.Ndfs.Drivers
         {
             EnsureMounted();
             _blockDevice!.WriteBlock(address, data);
+            _blockDevice!.Flush();
         }
 
         /// <summary>

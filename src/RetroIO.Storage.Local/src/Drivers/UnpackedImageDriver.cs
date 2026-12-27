@@ -180,11 +180,6 @@ namespace RetroIO.Storage.Local.Drivers
         // The whole file with these sectors, or null when they are the ones it has.
         private protected abstract byte[]? Pack(byte[] sectors);
 
-        // Makes the inner driver put every change in its stream.
-        private protected virtual void FlushInner()
-        {
-        }
-
         private IExtendedAttributeSupport Properties => (IExtendedAttributeSupport)_inner;
 
         // A packed disk can become smaller. A file on some servers (TNFS, FTP) cannot be made shorter while it is open. What is left of
@@ -207,7 +202,6 @@ namespace RetroIO.Storage.Local.Drivers
                 return;
             }
 
-            FlushInner();
             byte[]? file = Pack(_sectors.ToArray());
             if (file == null)
             {

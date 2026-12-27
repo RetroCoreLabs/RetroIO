@@ -15,19 +15,15 @@ namespace RetroIO.Storage.Local.Drivers
     /// </summary>
     public sealed class AtariMsaDriver : UnpackedImageDriver
     {
-        private readonly PcFloppyDriver _disk;
         private MsaImage? _image;
 
         /// <summary>
         /// Makes a driver without a disk in it.
         /// </summary>
         public AtariMsaDriver()
-            : this(new PcFloppyDriver())
+            : base(new PcFloppyDriver())
         {
         }
-
-        private AtariMsaDriver(PcFloppyDriver disk)
-            : base(disk) => _disk = disk;
 
         private protected override byte[] Unpack(Stream file, out bool writeProtected)
         {
@@ -45,7 +41,5 @@ namespace RetroIO.Storage.Local.Drivers
         }
 
         private protected override byte[]? Pack(byte[] sectors) => _image!.ToFile(sectors, pack: true);
-
-        private protected override void FlushInner() => _disk.Flush();
     }
 }

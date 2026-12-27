@@ -98,6 +98,10 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             _initialized = true;
         }
 
+        // The block device keeps written blocks in memory. Every change ends with this, so that it is in the image when the program
+        // stops without closing the disk.
+        private void Save() => _device!.Flush();
+
         /// <summary>
         /// Writes the in-memory master block (offset <see cref="NdfsBlockDeviceDescriptor.MASTER_BLOCK_OFFSET"/>
         /// within page 0) back to the disk: name, file pointers and the stored "Unreserved Pages" word
@@ -650,6 +654,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 // Create new file
                 CreateNewFile(objectName, fileType, user, data);
             }
+            Save();
         }
 
         /// <summary>
@@ -741,6 +746,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 // "Unreserved Pages" count so SINTRAN's free-space report stays accurate.
                 PersistMasterBlock();
             }
+            Save();
         }
 
         /// <summary>
@@ -1050,6 +1056,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // Write just this entry's page
             if (_masterBlock?.ObjectFilePointer != null)
                 _objectFile.WritePageForEntry(_device, _masterBlock.ObjectFilePointer, obj.ObjectIndex);
+            Save();
         }
 
         // A:TEXT and A:SYMB are two files, so the type counts. Without a user every user is searched.
@@ -1203,6 +1210,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // GIVE-USER-SPACE n (GIUSE 144662B-144707B): the stored count minus n. Checked above.
             _masterBlock.UnreservedPages -= reservedPages;
             PersistMasterBlock();
+            Save();
 
             return true;
         }
@@ -1331,6 +1339,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             // stored unreserved count. Measured on lane 2 (DST4): 4981 -> 4986 for a user holding 5.
             _masterBlock.UnreservedPages += user.PagesReserved;
             PersistMasterBlock();
+            Save();
 
             return true;
         }
@@ -2931,6 +2940,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                     _bitFile.WriteToDisk(_device, _masterBlock.BitFilePointer);
                 PersistMasterBlock();
             }
+            Save();
 
             return moved;
         }
@@ -3258,6 +3268,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 return;
 
             _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, userIndex);
+            Save();
         }
 
         /// <summary>
@@ -3649,6 +3660,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 _bitFile.WriteToDisk(_device, _masterBlock.BitFilePointer);
 
             PersistMasterBlock();
+            Save();
         }
 
         /// <summary>
@@ -4576,6 +4588,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
 
             if (_masterBlock?.ObjectFilePointer != null)
                 _objectFile.WritePageForEntry(_device, _masterBlock.ObjectFilePointer, written.ObjectIndex);
+            Save();
         }
 
         /// <summary>

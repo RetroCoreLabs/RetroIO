@@ -714,6 +714,7 @@ namespace RetroIO.Storage.Local.Drivers
         {
             EnsureMounted();
             _blockDevice!.WriteBlock(address, data);
+            _blockDevice!.Flush();
         }
 
         /// <summary>
@@ -844,9 +845,6 @@ namespace RetroIO.Storage.Local.Drivers
             _rawStream?.Dispose();
             _rawStream = null;
         }
-
-        // Puts every change in the stream, for a driver that keeps the disk in memory and packs it into a file.
-        internal void Flush() => _blockDevice?.Flush();
 
         private void EnsureMounted()
         {

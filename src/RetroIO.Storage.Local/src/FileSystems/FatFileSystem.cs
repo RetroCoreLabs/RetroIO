@@ -423,7 +423,7 @@ namespace RetroIO.Storage.Local.FileSystems
             int at = entry.Value.Offset + 11;
             sector[at] = (byte)((sector[at] & ~FileAttributeMask) | (attributes & FileAttributeMask));
             _device.WriteBlock(BlockAddress.FromLBA(entry.Value.Lba), sector);
-            _device.Flush();
+            Save();
         }
 
         /// <summary>
@@ -484,12 +484,14 @@ namespace RetroIO.Storage.Local.FileSystems
 
                 uint newStartCluster = data.Length > 0 ? AllocateAndWriteChain(data) : 0;
                 WriteEntryFields(existing.Value.Lba, existing.Value.Offset, newStartCluster, (uint)data.Length, ArchiveAttribute, DateTime.Now);
+                Save();
                 return;
             }
 
             uint startCluster = data.Length > 0 ? AllocateAndWriteChain(data) : 0;
             EntrySlot slot = FindFreeSlot(parent);
             WriteNewEntry(slot, name, ArchiveAttribute, startCluster, (uint)data.Length);
+            Save();
         }
 
         /// <summary>
@@ -530,6 +532,7 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             MarkSlotDeleted(raw.Lba, raw.Offset);
+            Save();
         }
 
         /// <summary>
@@ -660,6 +663,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
             EntrySlot slot = FindFreeSlot(parent);
             WriteNewEntry(slot, name, DirectoryAttribute, newCluster, 0);
+            Save();
         }
 
         /// <summary>
@@ -699,6 +703,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
             FreeChain(raw.Entry.StartCluster);
             MarkSlotDeleted(raw.Lba, raw.Offset);
+            Save();
         }
 
         /// <summary>
@@ -748,6 +753,7 @@ namespace RetroIO.Storage.Local.FileSystems
             if (DirCursorsEqual(oldParent, newParent))
             {
                 WriteEntryName(raw.Lba, raw.Offset, newName);
+                Save();
                 return;
             }
 
@@ -774,7 +780,12 @@ namespace RetroIO.Storage.Local.FileSystems
             {
                 WriteDotDotCluster(raw.Entry.StartCluster, newParent);
             }
+            Save();
         }
+
+        // The block device keeps written blocks in memory. Every change ends with this, so that it is in the image when the program
+        // stops without closing the disk.
+        private void Save() => _device!.Flush();
 
         // ===================================================================
         // PATH RESOLUTION
