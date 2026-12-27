@@ -175,7 +175,7 @@ namespace RetroIO.Storage.Local.Tests
         // ------------------------------------------------------------------ archives made by hand
 
         // One file with its headers, and the zero that ends an archive; Join takes that away again.
-        private static byte[] Entry(string name, string text, int level = 1, string path = "", string method = "-lh0-", byte[]? packed = null, char system = 'A', byte attributes = 0, string note = "")
+        internal static byte[] Entry(string name, string text, int level = 1, string path = "", string method = "-lh0-", byte[]? packed = null, char system = 'A', byte attributes = 0, string note = "")
         {
             byte[] data = packed ?? Encoding.Latin1.GetBytes(text);
             List<byte> added = new List<byte>();

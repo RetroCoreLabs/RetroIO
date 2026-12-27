@@ -163,7 +163,7 @@ namespace RetroIO.Storage.Local.Tests
         // ------------------------------------------------------------------ a disk made by hand
 
         // Inodes: 2 root, 3 etc, 4 etc/profile (and fourteen.chars), 5 big, 6 hole, 7 etc/link, 8 null, 9 old.
-        private static byte[] Disk()
+        internal static byte[] Disk()
         {
             byte[] disk = new byte[Blocks * Block];
             BinaryPrimitives.WriteUInt16BigEndian(disk.AsSpan(512), FirstData);

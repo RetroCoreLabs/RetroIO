@@ -128,7 +128,7 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         // The loader "load" and the kernel "abc", which packed is three codes of 9 bits: 61h, 62h, 63h, lowest bit first.
-        private static byte[] Floppy()
+        internal static byte[] Floppy()
         {
             byte[] floppy = new byte[FloppySize];
             Encoding.ASCII.GetBytes("DOS").CopyTo(floppy, 0);

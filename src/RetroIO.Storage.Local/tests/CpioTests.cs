@@ -143,7 +143,7 @@ namespace RetroIO.Storage.Local.Tests
 
         // ------------------------------------------------------------------ archives made by hand
 
-        private static byte[] Archive()
+        internal static byte[] Archive()
         {
             return Join(
                 Entry("usr", 0x41ED, string.Empty, links: 3),
