@@ -14,6 +14,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - **The boot floppy of Amiga Unix is read**: new driver `AmigaUnixBootDriver` with `AmigaUnixBootDriverProvider`. The floppy has no
   file system; the programs on it are shown as `loader` and `kernel`, the kernel unpacked. Works for 1.1, 2.01, 2.03 and 2.1.
   `ReadOnlyTreeDriver` holds what drivers share that only read. Tests: `AmigaUnixBootTests`.
+- **.lha archives are read**, such as the installs of WHDLoad: new driver `LhaDriver` with `LhaDriverProvider`. Header levels 0, 1
+  and 2, the methods lh0 and lh4 to lh7, and the note and protection bits of the Amiga. Every checksum is checked. Nothing is
+  written. A file packed with another method is listed, and opening it names the method. Tests: `LhaTests`.
 - **New Commodore disks for GEOS**: the option `geos` ("GEOS disk", off by default) of the 1541, 1571 and 1581 layouts, and
   `CbmImageFactory.CreateBlank` with `geos`. GEOS opens such a disk without asking to convert it. The mark is the one of
   SetGEOSDisk in the GEOS 2.0 source; no GEOS program is on the disk. Tests: `CbmGeosDiskTests`.

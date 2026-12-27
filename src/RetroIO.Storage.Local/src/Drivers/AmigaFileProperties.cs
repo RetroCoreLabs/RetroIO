@@ -24,6 +24,12 @@ namespace RetroIO.Storage.Local.Drivers
         private static readonly string[] FlagKeys = { AmigaFloppyDriver.DeleteKey, AmigaFloppyDriver.ExecuteKey, AmigaFloppyDriver.WriteKey, AmigaFloppyDriver.ReadKey, AmigaFloppyDriver.ArchiveKey, AmigaFloppyDriver.PureKey, AmigaFloppyDriver.ScriptKey, AmigaFloppyDriver.HoldKey };
         private const int InvertedFlags = 4;
 
+        /// <summary>
+        /// The names under which a listing carries the protection bits and the note of a file.
+        /// </summary>
+        internal const string ProtectionEntry = "Protection";
+        internal const string CommentEntry = "Comment";
+
         private static readonly OptionDescription[] PropertyDescriptionList =
         {
             new OptionDescription { Id = AmigaFloppyDriver.CommentKey, Label = "Comment", Description = "The note the FileNote command puts on a file.", Kind = OptionKind.Text, MaxLength = AmigaDosFileSystem.LongestComment },
@@ -63,6 +69,50 @@ namespace RetroIO.Storage.Local.Drivers
             };
         }
 
+        // An archive has no user and group and only the first eight protection bits. It is not changed, so nothing is writable.
+        internal static FileSystemCapabilities ArchiveCapabilities()
+        {
+            List<string> keys = new List<string>();
+            List<OptionDescription> descriptions = new List<OptionDescription>();
+            for (int i = 0; i < PropertyDescriptionList.Length; i++)
+            {
+                if (IsInArchive(PropertyDescriptionList[i].Id))
+                {
+                    keys.Add(PropertyDescriptionList[i].Id);
+                    descriptions.Add(PropertyDescriptionList[i]);
+                }
+            }
+
+            return ExtendedAttributeValues.ReadOnly(keys.ToArray(), descriptions.ToArray());
+        }
+
+        private static bool IsInArchive(string key) => key is not (AmigaFloppyDriver.OtherProtectionKey or AmigaFloppyDriver.UserKey or AmigaFloppyDriver.GroupKey);
+
+        internal static IDictionary<string, object>? ReadFromArchive(FileMetadata? metadata)
+        {
+            IDictionary<string, object>? properties = Read(metadata);
+            if (properties == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < PropertyDescriptionList.Length; i++)
+            {
+                if (!IsInArchive(PropertyDescriptionList[i].Id))
+                {
+                    properties.Remove(PropertyDescriptionList[i].Id);
+                }
+            }
+
+            // A file that was not packed on an Amiga has no such bits.
+            for (int i = 0; i < FlagKeys.Length && !metadata!.Properties.ContainsKey(ProtectionEntry); i++)
+            {
+                properties.Remove(FlagKeys[i]);
+            }
+
+            return properties;
+        }
+
         internal static IDictionary<string, object>? Read(FileMetadata? metadata)
         {
             if (metadata == null)
@@ -70,11 +120,11 @@ namespace RetroIO.Storage.Local.Drivers
                 return null;
             }
 
-            uint protection = metadata.GetProperty<uint>("Protection");
+            uint protection = metadata.GetProperty<uint>(ProtectionEntry);
             uint owner = metadata.GetProperty<uint>("Owner");
             Dictionary<string, object> properties = new Dictionary<string, object>
             {
-                { AmigaFloppyDriver.CommentKey, metadata.GetProperty<string>("Comment") ?? string.Empty },
+                { AmigaFloppyDriver.CommentKey, metadata.GetProperty<string>(CommentEntry) ?? string.Empty },
                 { AmigaFloppyDriver.DateKey, metadata.ModifiedTime.HasValue ? metadata.ModifiedTime.Value : string.Empty },
                 { AmigaFloppyDriver.OtherProtectionKey, (long)(protection >> 8) },
                 { AmigaFloppyDriver.UserKey, (long)(owner >> 16) },
@@ -98,7 +148,7 @@ namespace RetroIO.Storage.Local.Drivers
         internal static void Apply(AmigaDosFileSystem files, string path, IDictionary<string, object> given)
         {
             FileMetadata metadata = files.GetMetadata(path) ?? throw new FileNotFoundException("There is no such file: " + path);
-            uint protection = metadata.GetProperty<uint>("Protection");
+            uint protection = metadata.GetProperty<uint>(ProtectionEntry);
             uint owner = metadata.GetProperty<uint>("Owner");
             for (int i = 0; i < FlagKeys.Length; i++)
             {

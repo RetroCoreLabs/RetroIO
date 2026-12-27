@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using RetroIO.Storage.Core;
 
 namespace RetroIO.Storage.Local.FileSystems
 {
@@ -57,6 +58,16 @@ namespace RetroIO.Storage.Local.FileSystems
         /// The major and minor number of a device, or null when they are not known.
         /// </summary>
         public (int Major, int Minor)? Device { get; set; }
+
+        /// <summary>
+        /// The protection bits of an Amiga, or null when they are not known.
+        /// </summary>
+        public uint? Protection { get; set; }
+
+        /// <summary>
+        /// The note an Amiga keeps with a file, or an empty string.
+        /// </summary>
+        public string Comment { get; set; } = string.Empty;
 
         /// <summary>
         /// Gives the contents. It is called each time they are needed.
@@ -115,5 +126,60 @@ namespace RetroIO.Storage.Local.FileSystems
         /// It, or null.
         /// </returns>
         public TreeNode? Find(string name) => _byName.GetValueOrDefault(name);
+
+        /// <summary>
+        /// Puts a file or folder where its path says, as unpacking an archive in this folder would. ".." never leaves this folder.
+        /// </summary>
+        /// <param name="names">
+        /// The names of the folders on the way, and its own name last.
+        /// </param>
+        /// <param name="node">
+        /// The file or folder.
+        /// </param>
+        public void Place(string[] names, TreeNode node)
+        {
+            List<TreeNode> way = new List<TreeNode> { this };
+            int last = names.Length - 1;
+            while (last >= 0 && names[last] == ".")
+            {
+                last--;
+            }
+
+            for (int i = 0; i < last; i++)
+            {
+                if (names[i] == "..")
+                {
+                    way.RemoveRange(Math.Max(1, way.Count - 1), way.Count > 1 ? 1 : 0);
+                }
+                else if (names[i] != ".")
+                {
+                    TreeNode? next = way[^1].Find(names[i]);
+                    if (next == null || next.Type != UnixFileProperties.TypeDirectory)
+                    {
+                        // A folder that the archive does not list itself: its rights are not known.
+                        next = new TreeNode { Mode = UnixFileProperties.TypeDirectory << 12, Links = 1, Modified = node.Modified };
+                        way[^1].Add(names[i], next);
+                    }
+
+                    way.Add(next);
+                }
+            }
+
+            TreeNode? there = last < 0 ? this : names[last] == ".." ? way[Math.Max(0, way.Count - 2)] : way[^1].Find(names[last]);
+            if (there != null && there.Type == UnixFileProperties.TypeDirectory && node.Type == UnixFileProperties.TypeDirectory)
+            {
+                there.Mode = node.Mode;
+                there.Uid = node.Uid;
+                there.Gid = node.Gid;
+                there.Links = node.Links;
+                there.Modified = node.Modified;
+                there.Protection = node.Protection;
+                there.Comment = node.Comment;
+            }
+            else if (last >= 0 && names[last] != "..")
+            {
+                way[^1].Add(names[last], node);
+            }
+        }
     }
 }

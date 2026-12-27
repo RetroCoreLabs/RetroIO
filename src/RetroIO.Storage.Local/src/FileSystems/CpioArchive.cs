@@ -238,53 +238,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 }
             }
 
-            Place(path, node);
-        }
-
-        // Puts a file or folder where its path says, as unpacking in an empty folder would: ".." never leaves the root.
-        private void Place(string path, TreeNode node)
-        {
-            List<TreeNode> way = new List<TreeNode> { Root };
-            string[] names = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            int last = names.Length - 1;
-            while (last >= 0 && names[last] == ".")
-            {
-                last--;
-            }
-
-            for (int i = 0; i < last; i++)
-            {
-                if (names[i] == "..")
-                {
-                    way.RemoveRange(Math.Max(1, way.Count - 1), way.Count > 1 ? 1 : 0);
-                }
-                else if (names[i] != ".")
-                {
-                    TreeNode? next = way[^1].Find(names[i]);
-                    if (next == null || next.Type != UnixFileProperties.TypeDirectory)
-                    {
-                        // A folder that the archive does not list itself: its rights are not known.
-                        next = new TreeNode { Mode = UnixFileProperties.TypeDirectory << 12, Links = 1, Modified = node.Modified };
-                        way[^1].Add(names[i], next);
-                    }
-
-                    way.Add(next);
-                }
-            }
-
-            TreeNode? there = last < 0 ? Root : names[last] == ".." ? way[Math.Max(0, way.Count - 2)] : way[^1].Find(names[last]);
-            if (there != null && there.Type == UnixFileProperties.TypeDirectory && node.Type == UnixFileProperties.TypeDirectory)
-            {
-                there.Mode = node.Mode;
-                there.Uid = node.Uid;
-                there.Gid = node.Gid;
-                there.Links = node.Links;
-                there.Modified = node.Modified;
-            }
-            else if (last >= 0 && names[last] != "..")
-            {
-                way[^1].Add(names[last], node);
-            }
+            Root.Place(path.Split('/', StringSplitOptions.RemoveEmptyEntries), node);
         }
 
         private byte[] ReadData(long start, uint size, uint? sum)
