@@ -14,6 +14,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - **The boot floppy of Amiga Unix is read**: new driver `AmigaUnixBootDriver` with `AmigaUnixBootDriverProvider`. The floppy has no
   file system; the programs on it are shown as `loader` and `kernel`, the kernel unpacked. Works for 1.1, 2.01, 2.03 and 2.1.
   `ReadOnlyTreeDriver` holds what drivers share that only read. Tests: `AmigaUnixBootTests`.
+- **A whole install tape of Amiga Unix opens through its `index.tape`**: new driver `AmigaUnixTapeDriver` with
+  `AmigaUnixTapeDriverProvider`. Each tape file is a folder, in the order of the tape, and is read when its folder is opened. New
+  interface `IImagePathReceiver` in `RetroIO.Storage.Core`: a program that mounts drivers itself calls `SetImagePath` before
+  `Mount` on a driver that has it. Tests: `AmigaUnixTapeTests`.
 - **.lha archives are read**, such as the installs of WHDLoad: new driver `LhaDriver` with `LhaDriverProvider`. Header levels 0, 1
   and 2, the methods lh0 and lh4 to lh7, and the note and protection bits of the Amiga. Every checksum is checked. Nothing is
   written. A file packed with another method is listed, and opening it names the method. Tests: `LhaTests`.

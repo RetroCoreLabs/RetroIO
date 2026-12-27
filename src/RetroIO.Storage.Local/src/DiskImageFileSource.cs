@@ -29,7 +29,8 @@ namespace RetroIO.Storage.Local
     ///  - a partition: <c>raw</c> for the whole image, a letter <c>a</c> to <c>h</c> for a BSD or Sun
     ///    label, a number <c>0</c> to <c>3</c> for an MBR entry; no partition means the whole image;
     ///  - a fixed VHD opened without its footer, so no write can reach it;
-    ///  - the FFS driver told the image path, which it uses to know some fixed disk shapes.
+    ///  - a driver that wants it (<see cref="IImagePathReceiver"/>) told the image path: the FFS driver knows some fixed disk
+    ///    shapes by it, and the Amiga Unix tape finds its files with it.
     /// <para><b>Closing</b></para>
     /// Closing the source disposes the driver and then the image streams, because not every driver
     /// closes the stream it was mounted on.
@@ -114,9 +115,9 @@ namespace RetroIO.Storage.Local
                 : baseStream;
             try
             {
-                if (driver is Drivers.FfsDriver ffs)
+                if (driver is IImagePathReceiver receiver)
                 {
-                    ffs.SetImagePath(imagePath);
+                    receiver.SetImagePath(imagePath);
                 }
 
                 driver.Mount(imageStream, readOnly);

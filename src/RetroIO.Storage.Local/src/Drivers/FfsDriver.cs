@@ -22,7 +22,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// Thin wrapper that composes GenericBlockDevice + FfsFileSystem.
     /// Supports SunOS 3.4 / 4.2BSD filesystem format with BSD Disk Label partitions.
     /// </summary>
-    public sealed class FfsDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider, IVolumeInfoProvider, IPropertyTextForm
+    public sealed class FfsDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IPartitionProvider, IVolumeInfoProvider, IPropertyTextForm, IImagePathReceiver
     {
         private GenericBlockDevice? _blockDevice;
         private FfsFileSystem? _filesystem;

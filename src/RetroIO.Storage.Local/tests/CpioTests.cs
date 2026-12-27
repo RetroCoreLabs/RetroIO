@@ -22,7 +22,7 @@ namespace RetroIO.Storage.Local.Tests
     [Category("Unix")]
     public sealed class CpioTests
     {
-        private const string Trailer = "TRAILER!!!";
+        internal const string Trailer = "TRAILER!!!";
 
         [Test]
         public void Archive_IsRecognised_ByItsContents()
@@ -156,7 +156,7 @@ namespace RetroIO.Storage.Local.Tests
                 Entry(Trailer, 0, string.Empty));
         }
 
-        private static byte[] Entry(string name, int mode, string data, int links = 1, int inode = 1, int major = 0, int minor = 0, int sum = 0)
+        internal static byte[] Entry(string name, int mode, string data, int links = 1, int inode = 1, int major = 0, int minor = 0, int sum = 0)
         {
             int[] fields = { inode, mode, 3, 4, links, 701328819, data.Length, 0, 0, major, minor, name.Length + 1, sum };
             StringBuilder text = new StringBuilder("070701");
@@ -171,7 +171,7 @@ namespace RetroIO.Storage.Local.Tests
             return Encoding.ASCII.GetBytes(text.ToString());
         }
 
-        private static byte[] Join(params byte[][] parts)
+        internal static byte[] Join(params byte[][] parts)
         {
             using MemoryStream all = new MemoryStream();
             for (int i = 0; i < parts.Length; i++)
@@ -190,7 +190,7 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         // What compress does: the longest text that is in the table becomes one code. A full table is cleared when that is allowed.
-        private static byte[] Pack(byte[] data, int longest, bool clear)
+        internal static byte[] Pack(byte[] data, int longest, bool clear)
         {
             using MemoryStream output = new MemoryStream();
             output.Write(new byte[] { 0x1F, 0x9D, (byte)(longest | (clear ? 0x80 : 0)) });

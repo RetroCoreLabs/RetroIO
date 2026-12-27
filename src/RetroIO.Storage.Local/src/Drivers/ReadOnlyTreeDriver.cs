@@ -111,6 +111,7 @@ namespace RetroIO.Storage.Local.Drivers
                 throw new InvalidOperationException("Path is not a directory: " + path);
             }
 
+            Open(folder);
             Check(folder, path);
             string start = "/" + (path ?? string.Empty).Trim('/');
             DirectoryEntry[] entries = new DirectoryEntry[folder.Names.Count];
@@ -157,7 +158,15 @@ namespace RetroIO.Storage.Local.Drivers
         public void Dispose()
         {
             _root = null;
+            Close();
             GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// Lets go of what the driver has opened itself.
+        /// </summary>
+        private protected virtual void Close()
+        {
         }
 
         /// <summary>
@@ -167,6 +176,21 @@ namespace RetroIO.Storage.Local.Drivers
         /// The error.
         /// </returns>
         private protected UnauthorizedAccessException ReadOnly() => new UnauthorizedAccessException(FileSystemType + " is only read, nothing can be changed");
+
+        // A folder that cannot be filled says why when it is listed.
+        private static void Open(TreeNode folder)
+        {
+            Action<TreeNode>? fill = folder.Fill;
+            folder.Fill = null;
+            try
+            {
+                fill?.Invoke(folder);
+            }
+            catch (Exception problem) when (problem is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                folder.Problem = problem.Message;
+            }
+        }
 
         private static void Check(TreeNode node, string? path)
         {
@@ -182,6 +206,7 @@ namespace RetroIO.Storage.Local.Drivers
             string[] names = (path ?? string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < names.Length && node != null; i++)
             {
+                Open(node);
                 node = node.Find(names[i]);
             }
 

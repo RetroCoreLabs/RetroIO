@@ -75,6 +75,11 @@ namespace RetroIO.Storage.Local.FileSystems
         public Func<byte[]> Read { get; set; } = Array.Empty<byte>;
 
         /// <summary>
+        /// Puts the files in a folder when it is opened for the first time, or null when they are there already.
+        /// </summary>
+        public Action<TreeNode>? Fill { get; set; }
+
+        /// <summary>
         /// Why the contents cannot be given, or an empty string.
         /// </summary>
         public string Problem { get; set; } = string.Empty;

@@ -39,6 +39,7 @@ namespace RetroIO.Tests
                 new CmdHdDriverProvider(),
                 new CpmDriverProvider(),
                 new AmigaUnixBootDriverProvider(),
+                new AmigaUnixTapeDriverProvider(),
                 new CpioDriverProvider(),
                 new LhaDriverProvider(),
                 new CrtDriverProvider(),
