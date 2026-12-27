@@ -7,6 +7,14 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ### Added
 - **`Display3270.LocalAttachment`**: for a display on a local 3274, not on a network. A query that comes after Enter is answered, and
   the Enter waits behind it (GA23-0061-2 Figure 1-16 part B). Off by default: then the query is refused with X'0871' as before.
+- **Atari ST hard disks**: disk images with the partition table of Atari (AHDI) are read and written. Each partition is a folder with
+  the letter TOS gives it, `/C`, `/D` and so on. New disks from 6 MB to 1 GB are made, and partitions are made, deleted, moved, resized
+  and formatted through `IPartitionEditor`: from 5 MB to 512 MB each, up to 24. Tables made with the programs of ICD, and damaged ones,
+  are read and not changed. Provider: `AtariHardDiskDriverProvider`, layouts `atari-hd-20m`, `-100m`, `-500m` and `-custom`. An image
+  whose bytes are swapped in pairs, as some IDE disks have it, is not opened. No hard disk driver is put on a new disk: EmuTOS has its
+  own. Tests: `AtariHardDiskTests`, also with Hatari, which starts from the disks and copies a file between partitions.
+- **Partition tables without names**: `PartitionTableDescription.NameSetting` is empty when partitions have no name, and
+  `NumbersByPlace` says that they are numbered by their place on the disk. Both are so for the Atari ST.
 - **Atari ST floppies**: `.st` (plain) and `.msa` (packed) are read and written, with folders, and new disks of 360, 720, 800 KB and
   1.44 MB are made. Providers: `AtariFloppyDriverProvider` and `AtariMsaDriverProvider`; register both. An `.st` file is recognised
   by its name and its contents. Games with a format of their own have no files to show and are not opened. Tests: `AtariFloppyTests`,

@@ -60,6 +60,8 @@ namespace RetroIO.Storage.Core
         /// makes the new partitions count is written last: when writing stops halfway, the disk has the old table or the new one.
         /// A 1581 disk has no such part when its directory is longer than one block. There a stop between two blocks can leave some
         /// of the changes undone, but every partition that keeps its place in the order is still on the disk.
+        /// An Atari disk with more than four partitions has a list that goes from partition to partition. A stop while that is written
+        /// can hide partitions from the fourth on, but no files are overwritten.
         /// Where files are moved (<see cref="PartitionCheck.MovesFiles"/>) the partitions are moved one after another. A stop then
         /// damages the partition that is just being moved, when its old and its new place overlap; the others are whole.
         /// <para>
@@ -158,7 +160,8 @@ namespace RetroIO.Storage.Core
         public required IReadOnlyList<OptionDescription> Settings { get; init; }
 
         /// <summary>
-        /// Gets the id of the setting that names a partition. Two partitions cannot be given the same name.
+        /// Gets the id of the setting that names a partition. Two partitions cannot be given the same name. It is empty when partitions
+        /// have no name, such as those of an Atari ST, which gives them letters.
         /// </summary>
         public required string NameSetting { get; init; }
 
@@ -183,6 +186,12 @@ namespace RetroIO.Storage.Core
         /// number. Otherwise the partitions are numbered from 1 in the order of the plan.
         /// </summary>
         public bool NumbersStay { get; init; }
+
+        /// <summary>
+        /// Gets a value indicating whether the partitions are numbered from 1 by their place on the disk, whatever their order in the
+        /// plan. A new partition before another one then gives that one a higher number.
+        /// </summary>
+        public bool NumbersByPlace { get; init; }
 
         /// <summary>
         /// Gets a value indicating whether partitions are moved together, with their files, when places change. The plan is made with

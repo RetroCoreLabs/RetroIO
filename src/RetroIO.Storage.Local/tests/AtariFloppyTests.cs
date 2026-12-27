@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
@@ -239,79 +238,21 @@ namespace RetroIO.Storage.Local.Tests
         [TestCase("atari-msa-720k")]
         public void Atari_StartsFromTheDisk_ReadsAFile_AndWritesOne(string layout)
         {
-            string hatari = OutsideProgram.FromVariable("HATARI");
-            string tos = OutsideProgram.FromVariable("EMUTOS");
+            AtariEmulator.Require();
             string path = NewFile(layout);
             byte[] data = AmigaHardDiskTests.Content(4, 20000);
             using (IFileSystemDriver driver = Open(path, readOnly: false))
             {
                 driver.CreateDirectory("/AUTO");
-                driver.WriteFile("/AUTO/COPY.PRG", CopyProgram(data.Length));
+                driver.WriteFile("/AUTO/COPY.PRG", AtariEmulator.CopyProgram(data.Length, "\\IN.DAT", "\\OUT.DAT"));
                 driver.WriteFile("/IN.DAT", data);
             }
 
-            // Hatari writes a changed floppy into its file only when it ends by itself. Its debugger ends it after 1200 pictures: 24
-            // seconds for the Atari, about 5 here.
-            File.WriteAllText(Path.Combine(_folder, "end.ini"), "q\n");
-            File.WriteAllText(Path.Combine(_folder, "start.ini"), "b VBL > 1200 :once :file " + Path.Combine(_folder, "end.ini") + "\n");
-            ProcessStartInfo start = new ProcessStartInfo(hatari) { WorkingDirectory = _folder };
-            start.Environment["HOME"] = _folder; // not the settings of the user
-            start.Environment["SDL_VIDEODRIVER"] = "dummy";
-            start.Environment["SDL_AUDIODRIVER"] = "dummy";
-            string[] arguments =
-            {
-                "--machine", "ste", "--tos", tos, "--disk-a", path, "--protect-floppy", "off", "--sound", "off", "--fast-forward", "on",
-                "--confirm-quit", "off", "--parse", Path.Combine(_folder, "start.ini"),
-            };
-            for (int i = 0; i < arguments.Length; i++)
-            {
-                start.ArgumentList.Add(arguments[i]);
-            }
-
-            OutsideProgram.Result result = OutsideProgram.Run(start, 60_000);
+            string output = AtariEmulator.Run(_folder, "--disk-a", path, "--protect-floppy", "off");
             using IFileSystemDriver after = Open(path, readOnly: true);
-            Assert.That(after.GetMetadata("/OUT.DAT"), Is.Not.Null, "written by the Atari; " + result.Output);
+            Assert.That(after.GetMetadata("/OUT.DAT"), Is.Not.Null, "written by the Atari; " + output);
             Assert.That(after.ReadFile("/OUT.DAT"), Is.EqualTo(data));
             Assert.That(after.ReadFile("/IN.DAT"), Is.EqualTo(data));
-        }
-
-        // A program for the Atari: Fopen, Fread, Fcreate, Fwrite, Fclose, Pterm0. The numbers are those of GEMDOS (trap #1).
-        private static byte[] CopyProgram(int length)
-        {
-            const int Input = -1;
-            const int Output = -2;
-            const int Buffer = -3;
-            int[] words =
-            {
-                0x3F3C, 0, 0x487A, Input, 0x3F3C, 0x3D, 0x4E41, 0x508F, 0x3C00,                      // d6 = Fopen(input, read)
-                0x487A, Buffer, 0x2F3C, length >> 16, length & 0xFFFF, 0x3F06, 0x3F3C, 0x3F, 0x4E41, // Fread(d6, length, buffer)
-                0x4FEF, 12, 0x2A00,                                                                  // d5 = what it read
-                0x3F3C, 0, 0x487A, Output, 0x3F3C, 0x3C, 0x4E41, 0x508F, 0x3E00,                     // d7 = Fcreate(output, 0)
-                0x487A, Buffer, 0x2F05, 0x3F07, 0x3F3C, 0x40, 0x4E41, 0x4FEF, 12,                    // Fwrite(d7, d5, buffer)
-                0x3F07, 0x3F3C, 0x3E, 0x4E41, 0x588F, 0x4267, 0x4E41,                                // Fclose(d7), Pterm0
-            };
-            byte[] names = Encoding.ASCII.GetBytes("\\IN.DAT\0\\OUT.DAT\0\0"); // on the drive it started from
-            int code = words.Length * 2;
-            byte[] program = new byte[28 + code + names.Length];
-            Word(program, 0, 0x601A);
-            Word(program, 4, code + names.Length);
-            Word(program, 12, length); // memory for the buffer, behind the program
-            Word(program, 26, 1);      // no addresses to change
-            for (int i = 0; i < words.Length; i++)
-            {
-                // An address in these instructions counts from the word it stands in.
-                int target = words[i] == Input ? code : words[i] == Output ? code + 8 : code + names.Length;
-                Word(program, 28 + i * 2, words[i] < 0 ? target - i * 2 : words[i]);
-            }
-
-            names.CopyTo(program, 28 + code);
-            return program;
-        }
-
-        private static void Word(byte[] data, int at, int value)
-        {
-            data[at] = (byte)(value >> 8);
-            data[at + 1] = (byte)value;
         }
 
         private static IEnumerable<string> AllLayouts()

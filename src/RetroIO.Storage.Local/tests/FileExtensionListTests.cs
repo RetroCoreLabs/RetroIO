@@ -29,6 +29,7 @@ namespace RetroIO.Storage.Local.Tests
             factory.Register(new AmigaFloppyDriverProvider());
             factory.Register(new AtariFloppyDriverProvider());
             factory.Register(new AtariMsaDriverProvider());
+            factory.Register(new AtariHardDiskDriverProvider());
             factory.Register(new AmigaHardDiskDriverProvider());
             factory.Register(new S5DriverProvider());
             factory.Register(new CpioDriverProvider());

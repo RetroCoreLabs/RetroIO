@@ -161,7 +161,9 @@ namespace RetroIO.Storage.Local.Tests
                 // The test's own child, stopped by its handle and never by name.
                 process.Kill(true);
                 string arguments = start.ArgumentList.Count > 0 ? string.Join(' ', start.ArgumentList) : start.Arguments;
-                throw new TimeoutException($"{start.FileName} {arguments} did not finish in {limit / 1000} seconds");
+                Task.WaitAll(new Task[] { output, error }, 1000);
+                string said = (output.IsCompletedSuccessfully ? output.Result : string.Empty) + (error.IsCompletedSuccessfully ? error.Result : string.Empty);
+                throw new TimeoutException($"{start.FileName} {arguments} did not finish in {limit / 1000} seconds. It wrote:\n{said}");
             }
 
             return new Result(process.ExitCode, output.Result, error.Result);

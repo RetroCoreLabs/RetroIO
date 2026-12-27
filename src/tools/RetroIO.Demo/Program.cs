@@ -49,6 +49,7 @@ namespace RetroIO.Demo
             s_drivers.Register(new PcFloppyDriverProvider());
             s_drivers.Register(new AtariFloppyDriverProvider());
             s_drivers.Register(new AtariMsaDriverProvider());
+            s_drivers.Register(new AtariHardDiskDriverProvider());
             s_drivers.Register(new DragonVdkDriverProvider());
             s_drivers.Register(new DragonDskDriverProvider());
             s_drivers.Register(new DragonDmkDriverProvider());

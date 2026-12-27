@@ -39,6 +39,9 @@ set XDFTOOL=
 rem d64-fsck of the Python package d64, checks Commodore disks
 set D64_FSCK=
 
+rem GNU parted, reads the partition table of Atari hard disks
+set PARTED=
+
 rem mtools and fsck.fat of dosfstools, use and check PC disks
 set MTOOLS=
 set FSCK_FAT=

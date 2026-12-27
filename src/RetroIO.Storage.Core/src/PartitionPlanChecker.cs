@@ -161,6 +161,28 @@ namespace RetroIO.Storage.Core
             return places;
         }
 
+        /// <summary>
+        /// Gives the partitions of a plan in the order they have on the disk.
+        /// </summary>
+        /// <param name="plan">
+        /// The plan.
+        /// </param>
+        /// <returns>
+        /// The places in the plan, the partition with the lowest start first.
+        /// </returns>
+        public static int[] OrderOnDisk(PartitionPlan plan)
+        {
+            ArgumentNullException.ThrowIfNull(plan);
+            int[] order = new int[plan.Partitions.Count];
+            for (int i = 0; i < order.Length; i++)
+            {
+                order[i] = i;
+            }
+
+            Array.Sort(order, (a, b) => plan.Partitions[a].Start != plan.Partitions[b].Start ? plan.Partitions[a].Start.CompareTo(plan.Partitions[b].Start) : a.CompareTo(b));
+            return order;
+        }
+
         private static bool AllAreOnTheDisk(PartitionPlan plan)
         {
             for (int i = 0; i < plan.Partitions.Count; i++)
@@ -177,6 +199,17 @@ namespace RetroIO.Storage.Core
         private static int[] NumbersAfter(PartitionTableDescription table, PartitionPlan plan, HashSet<int> kept)
         {
             int[] numbers = new int[plan.Partitions.Count];
+            if (table.NumbersByPlace)
+            {
+                int[] order = OrderOnDisk(plan);
+                for (int i = 0; i < order.Length; i++)
+                {
+                    numbers[order[i]] = i + 1;
+                }
+
+                return numbers;
+            }
+
             int free = 1;
             for (int i = 0; i < numbers.Length; i++)
             {
@@ -516,10 +549,10 @@ namespace RetroIO.Storage.Core
                 string otherName = NameOf(table, other, otherNow);
                 if ((moved || otherMoved) && wanted.Start < other.Start + other.Size && other.Start < wanted.Start + wanted.Size)
                 {
-                    Add(problems, index, PartitionProblem.StartSetting, "The partition overlaps " + otherName);
+                    Add(problems, index, PartitionProblem.StartSetting, "The partition overlaps " + (otherName.Length != 0 ? otherName : "another one, from byte " + other.Start));
                 }
 
-                if (string.Equals(name, otherName, StringComparison.OrdinalIgnoreCase)
+                if (table.NameSetting.Length != 0 && string.Equals(name, otherName, StringComparison.OrdinalIgnoreCase)
                     && (now == null || otherNow == null || name != NameOnDisk(table, now) || otherName != NameOnDisk(table, otherNow)))
                 {
                     Add(problems, index, table.NameSetting, "There is another partition with the name " + name);

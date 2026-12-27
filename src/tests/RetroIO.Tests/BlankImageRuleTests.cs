@@ -32,6 +32,7 @@ namespace RetroIO.Tests
                 new AmigaFloppyDriverProvider(),
                 new AtariFloppyDriverProvider(),
                 new AtariMsaDriverProvider(),
+                new AtariHardDiskDriverProvider(),
                 new AmigaHardDiskDriverProvider(),
                 new CmdHdDriverProvider(),
                 new CpmDriverProvider(),
@@ -172,7 +173,7 @@ namespace RetroIO.Tests
         // A window shows the size while the options are being chosen: each choice, flag and lowest number in turn.
         private static void SizeIsKnownBeforehand(IBlankImageProvider provider, BlankImageLayout layout)
         {
-            if (layout.SizeBytes > 25 * 1024 * 1024 && layout.Id != "amiga-hd-custom" && layout.Id != "amiga-hd-rdb-custom")
+            if (layout.SizeBytes > 25 * 1024 * 1024 && layout.Id != "amiga-hd-custom" && layout.Id != "atari-hd-custom" && layout.Id != "amiga-hd-rdb-custom")
             {
                 return; // the large disks have the same options as the small ones and only take longer
             }
