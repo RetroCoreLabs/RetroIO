@@ -93,9 +93,43 @@ namespace RetroIO.Storage.Local.FileSystems
         /// <see cref="Fat12FileSystem.Format"/> for the shared design notes (this must not be
         /// called on an already-Initialize'd instance; construct a fresh instance afterwards).
         /// </summary>
+        /// <param name="device">
+        /// The disk or partition, opened for writing.
+        /// </param>
+        /// <param name="totalSectors">
+        /// The sectors of 512 bytes in it.
+        /// </param>
+        /// <param name="sectorsPerCluster">
+        /// The sectors in a cluster.
+        /// </param>
+        /// <param name="reservedSectors">
+        /// The sectors before the first table, the boot sector included.
+        /// </param>
+        /// <param name="numberOfFats">
+        /// The copies of the table.
+        /// </param>
+        /// <param name="rootEntryCount">
+        /// The entries in the top folder.
+        /// </param>
+        /// <param name="mediaDescriptor">
+        /// The byte that tells the kind of disk: F8h for a hard disk, for a floppy the one of its size.
+        /// </param>
+        /// <param name="volumeLabel">
+        /// The label, or an empty string.
+        /// </param>
+        /// <param name="sectorsPerTrack">
+        /// The sectors on a track; 0 takes it from <paramref name="device"/>.
+        /// </param>
+        /// <param name="heads">
+        /// The number of heads; 0 takes it from <paramref name="device"/>.
+        /// </param>
+        /// <param name="hiddenSectors">
+        /// The sectors on the disk before this partition.
+        /// </param>
         public static void Format(IBlockDevice device, uint totalSectors, byte sectorsPerCluster = 4,
             ushort reservedSectors = 1, byte numberOfFats = 2, ushort rootEntryCount = 512,
-            byte mediaDescriptor = 0xF8, string volumeLabel = "")
+            byte mediaDescriptor = 0xF8, string volumeLabel = "",
+            ushort sectorsPerTrack = 0, ushort heads = 0, uint hiddenSectors = 0)
         {
             WriteEmpty(device, new FatFormat
             {
@@ -107,6 +141,9 @@ namespace RetroIO.Storage.Local.FileSystems
                 RootEntries = rootEntryCount,
                 MediaDescriptor = mediaDescriptor,
                 VolumeLabel = volumeLabel,
+                SectorsPerTrack = sectorsPerTrack,
+                Heads = heads,
+                HiddenSectors = hiddenSectors,
             });
         }
 

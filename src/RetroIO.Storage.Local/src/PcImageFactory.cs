@@ -105,7 +105,7 @@ namespace RetroIO.Storage.Local
             GenericBlockDevice device = new GenericBlockDevice(descriptor);
             device.Mount(ms, readOnly: false);
             Fat12FileSystem.Format(device, descriptor.TotalBlocks, sectorsPerCluster, reservedSectors: 1,
-                numberOfFats: 2, rootEntryCount: rootEntryCount, volumeLabel: volumeLabel ?? string.Empty);
+                numberOfFats: 2, rootEntryCount: rootEntryCount, mediaDescriptor: MediaDescriptorFor(size), volumeLabel: volumeLabel ?? string.Empty);
             device.Dispose(); // flushes the formatted image back to the stream
 
             return ms.ToArray();
@@ -160,12 +160,14 @@ namespace RetroIO.Storage.Local
 
                 if (useFat16)
                 {
-                    Fat16FileSystem.Format(device, partitionSectors, volumeLabel: volumeLabel ?? string.Empty);
+                    Fat16FileSystem.Format(device, partitionSectors, volumeLabel: volumeLabel ?? string.Empty,
+                        sectorsPerTrack: (ushort)descriptor.UniformSectorsPerTrack, heads: (ushort)descriptor.Heads, hiddenSectors: partitionStart);
                 }
                 else
                 {
                     Fat12FileSystem.Format(device, partitionSectors, sectorsPerCluster: 8,
-                        rootEntryCount: 512, volumeLabel: volumeLabel ?? string.Empty);
+                        rootEntryCount: 512, volumeLabel: volumeLabel ?? string.Empty,
+                        sectorsPerTrack: (ushort)descriptor.UniformSectorsPerTrack, heads: (ushort)descriptor.Heads, hiddenSectors: partitionStart);
                 }
 
                 device.Dispose(); // flushes into partitionStream, which writes through into ms
@@ -208,6 +210,18 @@ namespace RetroIO.Storage.Local
                 PcFloppySize.Size1_44M => ((byte)1, (ushort)224),
                 PcFloppySize.Size2_88M => ((byte)2, (ushort)240),
                 _ => throw new ArgumentOutOfRangeException(nameof(size))
+            };
+        }
+
+        // The media bytes that DOS gives floppies of these sizes; mformat of mtools 4.0.49 writes the same.
+        private static byte MediaDescriptorFor(PcFloppySize size)
+        {
+            return size switch
+            {
+                PcFloppySize.Size360K => 0xFD,
+                PcFloppySize.Size720K => 0xF9,
+                PcFloppySize.Size1_2M => 0xF9,
+                _ => 0xF0,
             };
         }
 

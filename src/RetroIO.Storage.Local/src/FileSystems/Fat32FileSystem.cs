@@ -102,8 +102,39 @@ namespace RetroIO.Storage.Local.FileSystems
         /// not write an FSInfo sector — it's an optional performance hint per the FAT32 spec, not
         /// required for a volume to be valid, and this reader never consults one).
         /// </summary>
+        /// <param name="device">
+        /// The disk or partition, opened for writing.
+        /// </param>
+        /// <param name="totalSectors">
+        /// The sectors of 512 bytes in it.
+        /// </param>
+        /// <param name="sectorsPerCluster">
+        /// The sectors in a cluster.
+        /// </param>
+        /// <param name="reservedSectors">
+        /// The sectors before the first table, the boot sector included.
+        /// </param>
+        /// <param name="numberOfFats">
+        /// The copies of the table.
+        /// </param>
+        /// <param name="mediaDescriptor">
+        /// The byte that tells the kind of disk: F8h for a hard disk, for a floppy the one of its size.
+        /// </param>
+        /// <param name="volumeLabel">
+        /// The label, or an empty string.
+        /// </param>
+        /// <param name="sectorsPerTrack">
+        /// The sectors on a track; 0 takes it from <paramref name="device"/>.
+        /// </param>
+        /// <param name="heads">
+        /// The number of heads; 0 takes it from <paramref name="device"/>.
+        /// </param>
+        /// <param name="hiddenSectors">
+        /// The sectors on the disk before this partition.
+        /// </param>
         public static void Format(IBlockDevice device, uint totalSectors, byte sectorsPerCluster = 8,
-            uint reservedSectors = 32, byte numberOfFats = 2, byte mediaDescriptor = 0xF8, string volumeLabel = "")
+            uint reservedSectors = 32, byte numberOfFats = 2, byte mediaDescriptor = 0xF8, string volumeLabel = "",
+            ushort sectorsPerTrack = 0, ushort heads = 0, uint hiddenSectors = 0)
         {
             WriteEmpty(device, new FatFormat
             {
@@ -115,6 +146,9 @@ namespace RetroIO.Storage.Local.FileSystems
                 RootEntries = 0,
                 MediaDescriptor = mediaDescriptor,
                 VolumeLabel = volumeLabel,
+                SectorsPerTrack = sectorsPerTrack,
+                Heads = heads,
+                HiddenSectors = hiddenSectors,
             });
         }
 

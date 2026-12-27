@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using RetroIO.Storage.Core;
@@ -167,17 +168,29 @@ namespace RetroIO.Storage.Local.FileSystems
                 Put(boot, 19, format.TotalSectors, 2);
             }
 
+            // mtools refuses a disk without a geometry, and DOS needs it to read a floppy.
+            BlockDeviceInfo disk = device.GetBlockDeviceInfo();
+            Put(boot, 24, Geometry(format.SectorsPerTrack, disk.SectorsPerTrack, 63), 2);
+            Put(boot, 26, Geometry(format.Heads, disk.HeadCount, 255), 2);
+            Put(boot, 28, format.HiddenSectors, 4);
+
+            int longer = 36; // the longer boot sector of DOS 4: drive, mark, serial number, label and kind
             if (fat32)
             {
                 Put(boot, 36, sectorsPerFat, 4);
                 Put(boot, 44, FirstDataCluster, 4); // where the top folder starts
-                WriteAsciiField(boot, 0x52, "FAT32   ", 8);
+                longer = 64;
             }
             else
             {
                 Put(boot, 22, sectorsPerFat, 2);
-                WriteAsciiField(boot, 0x36, format.EntryBits == 12 ? "FAT12   " : "FAT16   ", 8);
             }
+
+            boot[longer] = format.MediaDescriptor == 0xF8 ? (byte)0x80 : (byte)0; // the number of the drive for the BIOS
+            boot[longer + 2] = 0x29; // the three fields after this are there
+            Put(boot, longer + 3, (uint)Random.Shared.NextInt64(1, uint.MaxValue), 4); // tells one disk from the next in the same drive
+            WriteAsciiField(boot, longer + 7, string.IsNullOrEmpty(format.VolumeLabel) ? "NO NAME" : format.VolumeLabel.ToUpperInvariant(), 11);
+            WriteAsciiField(boot, longer + 18, "FAT" + format.EntryBits.ToString(CultureInfo.InvariantCulture), 8);
 
             boot[510] = 0x55;
             boot[511] = 0xAA;
@@ -218,6 +231,13 @@ namespace RetroIO.Storage.Local.FileSystems
                 first[11] = VolumeLabelAttribute;
                 device.WriteBlock(BlockAddress.FromLBA(folderStart), first);
             }
+        }
+
+        // What the caller says, else what the disk is, else the largest values a PC BIOS can use, as hard disks without a geometry
+        // of their own have them.
+        private static uint Geometry(ushort given, byte ofDisk, uint normal)
+        {
+            return given != 0 ? given : ofDisk != 0 ? ofDisk : normal;
         }
 
         // The table must hold an entry for each cluster, and a larger table leaves less room for clusters: tried until it fits.
@@ -437,7 +457,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 }
 
                 uint newStartCluster = data.Length > 0 ? AllocateAndWriteChain(data) : 0;
-                WriteEntryFields(existing.Value.Lba, existing.Value.Offset, newStartCluster, (uint)data.Length, ArchiveAttribute);
+                WriteEntryFields(existing.Value.Lba, existing.Value.Offset, newStartCluster, (uint)data.Length, ArchiveAttribute, DateTime.Now);
                 return;
             }
 
@@ -607,6 +627,8 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw new IOException($"'{name}' already exists");
             }
 
+            // Room for its cluster and for its entry, before anything changes.
+            EnsureRoomForWrite(path, parent, _bootSector!.SectorsPerCluster * _bootSector.BytesPerSector, null);
             uint newCluster = AllocateSingleZeroedCluster();
             WriteDotEntries(newCluster, parent);
 
@@ -703,9 +725,23 @@ namespace RetroIO.Storage.Local.FileSystems
                 return;
             }
 
-            MarkSlotDeleted(raw.Lba, raw.Offset);
+            if (raw.Entry.IsDirectory && IsInside(newPath, oldPath))
+            {
+                throw new IOException($"'{oldPath}' cannot be moved into itself");
+            }
+
+            // The new entry comes first: a full folder throws here, and the file is still where it was. It is a copy of the old
+            // one, so the dates stay.
             EntrySlot slot = FindFreeSlot(newParent);
-            WriteNewEntry(slot, newName, raw.Entry.Attributes, raw.Entry.StartCluster, raw.Entry.FileSize);
+            byte[] entry = new byte[_bootSector!.BytesPerSector];
+            _device!.ReadBlock(BlockAddress.FromLBA(raw.Lba), entry);
+            byte[] sector = new byte[_bootSector.BytesPerSector];
+            _device.ReadBlock(BlockAddress.FromLBA(slot.Lba), sector);
+            entry.AsSpan(raw.Offset, DirEntrySize).CopyTo(sector.AsSpan(slot.Offset));
+            WriteNameBytes(sector, slot.Offset, newName);
+            _device.WriteBlock(BlockAddress.FromLBA(slot.Lba), sector);
+            EndAfter(slot);
+            MarkSlotDeleted(raw.Lba, raw.Offset);
 
             // A moved directory still names its old parent in its dot-dot entry: repoint it.
             if (raw.Entry.IsDirectory)
@@ -787,6 +823,22 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             return FindEntryInDirectory(cursor, segments[segments.Length - 1]);
+        }
+
+        // Whether a path goes through a folder. Names are the same in capitals and small letters.
+        private static bool IsInside(string path, string folder)
+        {
+            string[] parts = SplitPath(path);
+            string[] outer = SplitPath(folder);
+            for (int i = 0; i < outer.Length; i++)
+            {
+                if (i >= parts.Length || !string.Equals(parts[i], outer[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return parts.Length > outer.Length;
         }
 
         private static string[] SplitPath(string path)
@@ -1121,8 +1173,21 @@ namespace RetroIO.Storage.Local.FileSystems
 
             List<uint> result = new List<uint>();
             uint cluster = StartOf(dir);
+            uint clusters = GetTotalDataClusters();
+            if (cluster < FirstDataCluster || cluster >= clusters + FirstDataCluster)
+            {
+                throw new InvalidDataException($"The folder is damaged: it starts at cluster {cluster}, which is not on the disk");
+            }
+
+            uint count = 0;
             while (cluster >= FirstDataCluster && cluster < _firstReserved)
             {
+                // Without this a chain that comes back to itself takes all memory.
+                if (++count > clusters)
+                {
+                    throw new InvalidDataException("The folder is damaged: its chain of clusters is a loop");
+                }
+
                 uint lba = ClusterToLBA(cluster);
                 for (int s = 0; s < _bootSector!.SectorsPerCluster; s++)
                 {
@@ -1227,7 +1292,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 {
                     if (sectorData[i] == EndOfDirectoryMarker || sectorData[i] == DeletedEntryMarker)
                     {
-                        return new EntrySlot { Lba = lbas[s], Offset = i };
+                        return new EntrySlot { Lba = lbas[s], Offset = i, EndsFolder = sectorData[i] == EndOfDirectoryMarker, NextLba = s + 1 < lbas.Length ? lbas[s + 1] : 0 };
                     }
                 }
             }
@@ -1319,6 +1384,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 Attributes = attributes,
                 StartCluster = startCluster,
                 FileSize = Get(data, offset + 28, 4),
+                Modified = GetModified(data, offset),
                 IsDirectory = (attributes & DirectoryAttribute) != 0
             };
         }
@@ -1329,9 +1395,40 @@ namespace RetroIO.Storage.Local.FileSystems
             _device!.ReadBlock(BlockAddress.FromLBA(slot.Lba), sector);
             WriteRawEntryBytes(sector, slot.Offset, name, attributes, startCluster, fileSize);
             _device.WriteBlock(BlockAddress.FromLBA(slot.Lba), sector);
+            EndAfter(slot);
         }
 
-        private void WriteEntryFields(uint lba, int offset, uint startCluster, uint fileSize, byte attributes)
+        // An entry that was never used ends the folder, whatever comes after it. When it is taken, the next one must end it.
+        private void EndAfter(EntrySlot slot)
+        {
+            if (!slot.EndsFolder)
+            {
+                return;
+            }
+
+            uint lba = slot.Lba;
+            int offset = slot.Offset + DirEntrySize;
+            if (offset == _bootSector!.BytesPerSector)
+            {
+                if (slot.NextLba == 0)
+                {
+                    return; // the last entry there is room for
+                }
+
+                lba = slot.NextLba;
+                offset = 0;
+            }
+
+            byte[] sector = new byte[_bootSector.BytesPerSector];
+            _device!.ReadBlock(BlockAddress.FromLBA(lba), sector);
+            if (sector[offset] != EndOfDirectoryMarker)
+            {
+                sector[offset] = EndOfDirectoryMarker;
+                _device.WriteBlock(BlockAddress.FromLBA(lba), sector);
+            }
+        }
+
+        private void WriteEntryFields(uint lba, int offset, uint startCluster, uint fileSize, byte attributes, DateTime modified)
         {
             byte[] sector = new byte[_bootSector!.BytesPerSector];
             _device!.ReadBlock(BlockAddress.FromLBA(lba), sector);
@@ -1339,6 +1436,7 @@ namespace RetroIO.Storage.Local.FileSystems
             sector[offset + 11] = attributes;
             PutStartCluster(sector, offset, startCluster);
             Put(sector, offset + 28, fileSize, 4);
+            PutModified(sector, offset, modified);
 
             _device.WriteBlock(BlockAddress.FromLBA(lba), sector);
         }
@@ -1372,10 +1470,40 @@ namespace RetroIO.Storage.Local.FileSystems
 
         private void WriteRawEntryBytes(byte[] sector, int offset, string name, byte attributes, uint startCluster, uint fileSize)
         {
+            // Nothing of a deleted file that was here may stay: its dates, or parts of a long name.
+            sector.AsSpan(offset, DirEntrySize).Clear();
             WriteNameBytes(sector, offset, name);
             sector[offset + 11] = attributes;
             PutStartCluster(sector, offset, startCluster);
             Put(sector, offset + 28, fileSize, 4);
+            PutModified(sector, offset, DateTime.Now);
+        }
+
+        // Time at offset 22: hours, minutes, and seconds in steps of two. Date at offset 24: years from 1980, month, day.
+        private static void PutModified(byte[] sector, int offset, DateTime time)
+        {
+            int year = Math.Clamp(time.Year - 1980, 0, 127);
+            Put(sector, offset + 22, (uint)(time.Hour << 11 | time.Minute << 5 | time.Second / 2), 2);
+            Put(sector, offset + 24, (uint)(year << 9 | time.Month << 5 | time.Day), 2);
+        }
+
+        // Null when there is no date (0) or one that cannot be.
+        private static DateTime? GetModified(byte[] data, int offset)
+        {
+            int time = (int)Get(data, offset + 22, 2);
+            int date = (int)Get(data, offset + 24, 2);
+            int year = 1980 + (date >> 9);
+            int month = date >> 5 & 15;
+            int day = date & 31;
+            int hour = time >> 11;
+            int minute = time >> 5 & 63;
+            int second = (time & 31) * 2;
+            if (month < 1 || month > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 59)
+            {
+                return null;
+            }
+
+            return new DateTime(year, month, day, hour, minute, second);
         }
 
         private static void WriteNameBytes(byte[] sector, int offset, string name)
@@ -1438,6 +1566,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 Path = "/" + entry.FileName,
                 IsDirectory = entry.IsDirectory,
                 Size = entry.FileSize,
+                ModifiedTime = entry.Modified,
                 FileType = entry.IsDirectory ? "DIR" : "FILE",
                 Attributes = entry.Attributes.ToString("X2"),
                 UrnIdentifier = UrnIdentifier.Encode(entry.FileName)
@@ -1495,6 +1624,7 @@ namespace RetroIO.Storage.Local.FileSystems
             public byte Attributes { get; set; }
             public uint StartCluster { get; set; }
             public uint FileSize { get; set; }
+            public DateTime? Modified { get; set; }
             public bool IsDirectory { get; set; }
         }
 
@@ -1536,6 +1666,8 @@ namespace RetroIO.Storage.Local.FileSystems
         {
             public uint Lba { get; init; }
             public int Offset { get; init; }
+            public bool EndsFolder { get; init; } // no entry was ever here
+            public uint NextLba { get; init; } // the sector of the folder after this one, or 0
         }
 
         // The path of an entry in a folder: the folder's path (any slashes at its ends dropped), a

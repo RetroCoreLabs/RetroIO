@@ -397,6 +397,12 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(DiskImageConverter.TryDetectGeometry(sector, disk.Length / 512, out _), Is.False);
             string path = Path.Combine(_dir, "FILLER.img");
             File.WriteAllBytes(path, disk);
+            Assert.That(DiskImageConverter.TryDetectGeometry(path, out DiskGeometry g), Is.True, "from the boot sector of the partition");
+            Assert.That(g.ToString(), Is.EqualTo("615/4/17"));
+
+            // A disk made before 27 December 2026 has no geometry there either.
+            disk.AsSpan(17 * 512 + 24, 4).Clear();
+            File.WriteAllBytes(path, disk);
             Assert.That(DiskImageConverter.TryDetectGeometry(path, out _), Is.False);
         }
 

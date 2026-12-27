@@ -48,6 +48,21 @@ namespace RetroIO.Storage.Local.FileSystems
         public required byte MediaDescriptor { get; init; }
 
         /// <summary>
+        /// Gets the sectors on a track, or 0 to take it from the disk.
+        /// </summary>
+        public ushort SectorsPerTrack { get; init; }
+
+        /// <summary>
+        /// Gets the number of heads, or 0 to take it from the disk.
+        /// </summary>
+        public ushort Heads { get; init; }
+
+        /// <summary>
+        /// Gets the sectors on the disk before this file system: where its partition starts, or 0.
+        /// </summary>
+        public uint HiddenSectors { get; init; }
+
+        /// <summary>
         /// Gets the volume label, or an empty string for none.
         /// </summary>
         public required string VolumeLabel { get; init; }

@@ -39,6 +39,10 @@ set XDFTOOL=
 rem d64-fsck of the Python package d64, checks Commodore disks
 set D64_FSCK=
 
+rem mtools and fsck.fat of dosfstools, use and check PC disks
+set MTOOLS=
+set FSCK_FAT=
+
 rem Hst Imager (hst.imager), reads and writes Amiga hard disks
 set HST_IMAGER=
 

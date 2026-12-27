@@ -339,6 +339,7 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - X.25 switch, end-to-end interrupt confirmation (X.25 4.3.7, X.75 3.3.5): `X25Config.ConfirmInterruptsFromFarEnd`, `X25Layer.ConfirmInterrupt`, `ISwitchPort.InterruptConfirmed` / `ConfirmInterrupt`. The switch passes the far end's confirmation back across the call instead of confirming at once; a second interrupt before it is a procedure error (reset, diagnostic 44).
 
 ### Changed
+- **FAT12, FAT16 and FAT32 share one class**, `FatFileSystem`. The attribute text of FAT12 files is now hexadecimal, as for the others.
 - The XMSG node's single link choice `Link` / `HdlcMode` (added earlier in this release) is
   replaced by the three switches above. A file or command line that still says `Link` and
   `HdlcMode` keeps its one link; the management API no longer has the two fields.
@@ -358,6 +359,13 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **New PC disks are accepted by other programs**: the boot sector now has the sectors per track, the heads, the sectors before the
+  partition, a serial number and the label, and floppies have the media byte of their size. mtools refused every new disk before.
+- **FAT files have dates**: they are shown, set when a file is written, and kept when it is moved. A new file no longer takes over
+  the date of a deleted one.
+- **FAT files are not lost when a folder is full**: moving a file into a full folder deleted it, and making a folder there lost a
+  cluster. A folder cannot be moved into itself, and a folder whose chain is a loop is refused; it took all memory before.
+  Disks made by earlier versions open as before. Tests: `FatDiskRepairTests`.
 - **The drivers S5, CPIO, LHA, AMIX-BOOT, T64, TAP, CRT, PRG and P00 close their file when they are disposed.** They kept it
   open, so on Windows the file stayed locked after the archive or disk was closed. The first four are new in 0.1.0-alpha.10; the
   drivers for C64 files had this fault before that too. Tests: `ReadOnlyDriverCloseTests`.
