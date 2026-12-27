@@ -13,6 +13,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   are read and not changed. Provider: `AtariHardDiskDriverProvider`, layouts `atari-hd-20m`, `-100m`, `-500m` and `-custom`. An image
   whose bytes are swapped in pairs, as some IDE disks have it, is not opened. No hard disk driver is put on a new disk: EmuTOS has its
   own. Tests: `AtariHardDiskTests`, also with Hatari, which starts from the disks and copies a file between partitions.
+- **Atari ST floppies with copy protection are read**: `.stx` images of the program Pasti, when the disk has normal files. Nothing is
+  written and no new ones are made. A file with a sector that cannot be read gives an error with the place and the reason (no data,
+  wrong checksum, weak bits); the other files are not affected. A game that loads itself from the tracks has no files and is not
+  opened. Provider: `AtariStxDriverProvider`. Tests: `AtariStxTests`, with images made in the test, which Hatari reads too. It was
+  not tried with images of real disks yet; the variable `STX_DISKS` names a folder with some for the test.
 - **Partition tables without names**: `PartitionTableDescription.NameSetting` is empty when partitions have no name, and
   `NumbersByPlace` says that they are numbered by their place on the disk. Both are so for the Atari ST.
 - **Atari ST floppies**: `.st` (plain) and `.msa` (packed) are read and written, with folders, and new disks of 360, 720, 800 KB and

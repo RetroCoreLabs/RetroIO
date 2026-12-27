@@ -39,6 +39,7 @@ namespace RetroIO.Tests
                 new AmigaFloppyDriverProvider(),
                 new AtariFloppyDriverProvider(),
                 new AtariMsaDriverProvider(),
+                new AtariStxDriverProvider(),
                 new AtariHardDiskDriverProvider(),
                 new AmigaHardDiskDriverProvider(),
                 new CmdHdDriverProvider(),

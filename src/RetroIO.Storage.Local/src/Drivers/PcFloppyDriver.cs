@@ -27,7 +27,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// </summary>
     public sealed class PcFloppyDriver : ISpaceReport, IFileSystemDriver, IPartitionProvider, IExtendedAttributeSupport
     {
-        private GenericBlockDevice? _blockDevice;
+        private IBlockDevice? _blockDevice;
         private FatFileSystem? _filesystem;
         private BlockDeviceDescriptor? _descriptor;
 
@@ -150,12 +150,19 @@ namespace RetroIO.Storage.Local.Drivers
             _descriptor = DetectDescriptor(fsStream.Length);
 
             // 2. Mount block device with descriptor
-            _blockDevice = new GenericBlockDevice(_descriptor);
-            _blockDevice.Mount(fsStream, readOnly);
+            GenericBlockDevice device = new GenericBlockDevice(_descriptor);
+            device.Mount(fsStream, readOnly);
+            Open(device);
+        }
 
-            // 3. Auto-detect and mount filesystem (FAT12 vs FAT16 vs FAT32)
-            _filesystem = DetectFatFilesystem(_blockDevice);
-            _filesystem.Initialize(_blockDevice);
+        // Opens the files on a disk that is not a plain stream of sectors, such as one with sectors that cannot be read.
+        internal void Open(IBlockDevice device)
+        {
+            _blockDevice = device;
+
+            // Auto-detect and mount filesystem (FAT12 vs FAT16 vs FAT32)
+            _filesystem = DetectFatFilesystem(device);
+            _filesystem.Initialize(device);
         }
 
         /// <summary>

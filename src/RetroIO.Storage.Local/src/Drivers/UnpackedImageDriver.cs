@@ -69,7 +69,7 @@ namespace RetroIO.Storage.Local.Drivers
             byte[] sectors = Unpack(imageStream, out bool writeProtected);
             _writable = !readOnly && !writeProtected && imageStream.CanWrite && imageStream.CanSeek;
             _sectors = new MemoryStream(sectors, _writable);
-            _inner.Mount(_sectors, !_writable);
+            OpenInner(_sectors, !_writable);
             _file = imageStream;
         }
 
@@ -173,6 +173,9 @@ namespace RetroIO.Storage.Local.Drivers
             _file = null;
             GC.SuppressFinalize(this);
         }
+
+        // Opens the sectors that Unpack gave. A disk with sectors that cannot be read does it in its own way.
+        private protected virtual void OpenInner(Stream sectors, bool readOnly) => _inner.Mount(sectors, readOnly);
 
         // The plain sectors in the file, and whether the disk itself says that it may not be written.
         private protected abstract byte[] Unpack(Stream file, out bool writeProtected);

@@ -55,6 +55,7 @@ Two design decisions shape the whole package, and both were corrections:
 | Amiga floppy | `AmigaFloppyDriver` | `AmigaDosFileSystem` (OFS, FFS and their variants) | read/write — ADF, 880 KB and 1.76 MB |
 | Amiga hard disk | `AmigaHardDiskDriver` | `AmigaDosFileSystem` in each partition | read/write — HDF, with or without a Rigid Disk Block; partitions can be changed |
 | Atari ST floppy | `PcFloppyDriver` (.st), `AtariMsaDriver` (.msa, packed) | `Fat12FileSystem` | read/write — 360, 720, 800 KB and 1.44 MB |
+| Atari ST floppy with copy protection | `AtariStxDriver` (.stx) | `Fat12FileSystem` | read-only — disks that have normal files |
 | Atari ST hard disk | `AtariHardDiskDriver` | `Fat16FileSystem` in each partition | read/write — images with the partition table of Atari (AHDI); partitions can be changed |
 | Commodore tape archive | `T64Driver` | container, no track/sector | read |
 | Commodore tape signal | `TapDriver` | one blob, presented as `TAPE.RAW` | read |
