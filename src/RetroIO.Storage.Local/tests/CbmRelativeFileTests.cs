@@ -140,16 +140,7 @@ namespace RetroIO.Storage.Local.Tests
                 string image = Path.Combine(folder, type == CbmDiskType.D81 ? "rel.d81" : "rel.d64");
                 File.WriteAllBytes(source, data);
                 File.WriteAllBytes(image, CbmImageFactory.CreateBlank(type, "TESTDISK", "01"));
-                ProcessStartInfo start = new ProcessStartInfo(c1541) { RedirectStandardOutput = true, UseShellExecute = false };
-                string[] arguments = { "-attach", image, "-write", source, "data,l," + RecordLength };
-                for (int i = 0; i < arguments.Length; i++)
-                {
-                    start.ArgumentList.Add(arguments[i]);
-                }
-
-                using Process process = Process.Start(start)!;
-                process.StandardOutput.ReadToEnd();
-                process.WaitForExit();
+                OutsideProgram.Run(c1541, folder, "-attach", image, "-write", source, "data,l," + RecordLength);
 
                 byte[] theirs = File.ReadAllBytes(image);
                 Assert.That(SideSectors(ours.ToArray(), type), Is.EqualTo(SideSectors(theirs, type)));

@@ -172,10 +172,10 @@ namespace RetroIO.Storage.Local.Tests
                 File.WriteAllBytes(image, disk);
                 File.WriteAllBytes(Path.Combine(folder, "theirs.bin"), Content(7, 3000));
 
-                Run(c1541, folder, "attach part.d81", "@ \"/0:sub\"", "@ \"n0:sub,01\"");
+                OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "@ \"/0:sub\"", "@ \"n0:sub,01\"");
                 Assert.That(File.ReadAllBytes(image).AsSpan(Offset(start, 0), 4 * BlockSize).ToArray(), Is.EqualTo(ourFormat), "the test's own format");
 
-                Run(c1541, folder, "attach part.d81", "@ \"/0:sub\"", "write theirs.bin theirs");
+                OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "@ \"/0:sub\"", "write theirs.bin theirs");
                 using (FileStream stream = new FileStream(image, FileMode.Open, FileAccess.ReadWrite))
                 {
                     using CommodoreDiskDriver driver = Mount(stream);
@@ -183,7 +183,7 @@ namespace RetroIO.Storage.Local.Tests
                     driver.WriteFile("/SUB/OURS", Content(8, 4000));
                 }
 
-                string text = Run(c1541, folder, "attach part.d81", "@ \"/0:sub\"", "dir", "read ours ours.bin", "validate", "dir");
+                string text = OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "@ \"/0:sub\"", "dir", "read ours ours.bin", "validate", "dir");
                 Assert.That(File.ReadAllBytes(Path.Combine(folder, "ours.bin")), Is.EqualTo(Content(8, 4000)), text);
                 string left = (BlocksInside - 12 - 16) + " blocks free";
                 Assert.That(text.Split(left), Has.Length.EqualTo(3), "the same number free before and after validate\n" + text);
@@ -192,25 +192,6 @@ namespace RetroIO.Storage.Local.Tests
             {
                 Directory.Delete(folder, recursive: true);
             }
-        }
-
-        internal static string Run(string c1541, string folder, params string[] commands)
-        {
-            ProcessStartInfo start = new ProcessStartInfo(c1541)
-            {
-                RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, WorkingDirectory = folder,
-            };
-            using Process process = Process.Start(start)!;
-            for (int i = 0; i < commands.Length; i++)
-            {
-                process.StandardInput.WriteLine(commands[i]);
-            }
-
-            process.StandardInput.WriteLine("quit");
-            process.StandardInput.Close();
-            string text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return text;
         }
 
         internal static string Names(CommodoreDiskDriver driver, string path)

@@ -61,20 +61,9 @@ namespace RetroIO.Storage.Local.Tests
                 try
                 {
                     File.WriteAllBytes(temp, image);
-                    ProcessStartInfo psi = new ProcessStartInfo
-                    {
-                        FileName = c1541,
-                        Arguments = $"-attach \"{temp}\" -list",
-                        RedirectStandardOutput = true,
-                        RedirectStandardError = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using Process p = Process.Start(psi)!;
-                    string listing = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(15000);
-                    Assert.That(p.ExitCode, Is.EqualTo(0), "c1541 accepts the factory image");
-                    Assert.That(listing, Does.Contain($"{freshFree} blocks free"), "c1541 agrees on the free count");
+                    OutsideProgram.Result result = OutsideProgram.Run(c1541, string.Empty, "-attach", temp, "-list");
+                    Assert.That(result.ExitCode, Is.EqualTo(0), "c1541 accepts the factory image");
+                    Assert.That(result.Output, Does.Contain($"{freshFree} blocks free"), "c1541 agrees on the free count");
                 }
                 finally
                 {

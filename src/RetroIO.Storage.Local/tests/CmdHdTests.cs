@@ -308,7 +308,7 @@ namespace RetroIO.Storage.Local.Tests
                 byte[] disk = Disk().ToArray();
                 disk.AsSpan(NativeStart * 512, NativeTracks * 65536).Clear();
                 File.WriteAllBytes(image, disk);
-                string made = Run(c1541, folder, "attach disk.dhd", "@ \"cp1\"", "@ \"n:fresh,hd\"", "write one one", "@ \"md:sub\"", "@ \"cd:sub\"", "write two two");
+                string made = OutsideProgram.RunC1541(c1541, folder, "attach disk.dhd", "@ \"cp1\"", "@ \"n:fresh,hd\"", "write one one", "@ \"md:sub\"", "@ \"cd:sub\"", "write two two");
                 Assert.That(made, Does.Not.Contain("ERR = 7"), "c1541 made the disk without an error");
 
                 using (CmdHdDriver driver = new CmdHdDriver())
@@ -328,7 +328,7 @@ namespace RetroIO.Storage.Local.Tests
                 }
 
                 int free = FreeBits(File.ReadAllBytes(image));
-                string text = Run(c1541, folder, "attach disk.dhd", "@ \"cp1\"", "list", "@ \"cd:mine\"", "read last last.out",
+                string text = OutsideProgram.RunC1541(c1541, folder, "attach disk.dhd", "@ \"cp1\"", "list", "@ \"cd:mine\"", "read last last.out",
                     "@ \"cd//\"", "@ \"cd:sub\"", "list", "read f11 f11.out", "@ \"cp3\"", "read fortyone 41.out");
                 Assert.That(text, Does.Contain(free + " blocks free"));
                 Assert.That(text, Does.Contain("\"mine\"").And.Contain("\"f11\""));
@@ -363,25 +363,6 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(Names(driver, "/EMU1581"), Is.EqualTo("HELLO81"));
             Assert.That(driver.ReadFile("/NATIVE1/HELLO"), Is.EqualTo(driver.ReadFile("/EMU1581/HELLO81")).And.Length.EqualTo(47));
             Assert.That(driver.GetMetadata("/NATIVE1/HELLO")!.ModifiedTime, Is.EqualTo(new DateTime(1993, 3, 1, 8, 16, 0)));
-        }
-
-        internal static string Run(string c1541, string folder, params string[] commands)
-        {
-            ProcessStartInfo start = new ProcessStartInfo(c1541)
-            {
-                RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, WorkingDirectory = folder,
-            };
-            using Process process = Process.Start(start)!;
-            for (int i = 0; i < commands.Length; i++)
-            {
-                process.StandardInput.WriteLine(commands[i]);
-            }
-
-            process.StandardInput.WriteLine("quit");
-            process.StandardInput.Close();
-            string text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return text;
         }
 
         internal static CmdHdDriver Mount(MemoryStream stream)

@@ -476,31 +476,8 @@ namespace RetroIO.Storage.Local.Tests
 
         private static string RunNative(string program, params string[] arguments)
         {
-            ProcessStartInfo info = new ProcessStartInfo(program)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            for (int i = 0; i < arguments.Length; i++)
-            {
-                info.ArgumentList.Add(arguments[i]);
-            }
-
-            using (Process process = Process.Start(info)!)
-            {
-                System.Threading.Tasks.Task<string> error = process.StandardError.ReadToEndAsync();
-                string output = process.StandardOutput.ReadToEnd();
-                if (!process.WaitForExit(120000))
-                {
-                    // Our own child process: killed by its handle, not by name.
-                    process.Kill(true);
-                    throw new TimeoutException(program + " did not finish in 120 seconds");
-                }
-
-                return output + error.Result;
-            }
+            OutsideProgram.Result result = OutsideProgram.Run(program, string.Empty, arguments);
+            return result.Output + result.Error;
         }
 
         // Reads a JV3 file as dmk2jv3 writes it: a header block of 2901 entries (track, sector, flags; FFH in the track means unused) and a write

@@ -19,20 +19,15 @@ namespace RetroIO.Storage.Local.Tests
         public static string Run(string folder, string commands)
         {
             string wslFolder = "/mnt/" + char.ToLowerInvariant(folder[0]) + folder.Substring(2).Replace('\\', '/');
-            System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo("wsl")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
+            System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo("wsl");
             start.ArgumentList.Add("-e");
             start.ArgumentList.Add("sh");
             start.ArgumentList.Add("-c");
             start.ArgumentList.Add("command -v cpmcp >/dev/null || exit 99; cd '" + wslFolder + "' && " + commands);
-            System.Diagnostics.Process? process;
+            OutsideProgram.Result result;
             try
             {
-                process = System.Diagnostics.Process.Start(start);
+                result = OutsideProgram.Run(start);
             }
             catch (System.ComponentModel.Win32Exception)
             {
@@ -40,15 +35,13 @@ namespace RetroIO.Storage.Local.Tests
                 return string.Empty;
             }
 
-            using System.Diagnostics.Process running = process!;
-            string output = running.StandardOutput.ReadToEnd() + running.StandardError.ReadToEnd();
-            running.WaitForExit();
-            if (running.ExitCode == 99)
+            string output = result.Output + result.Error;
+            if (result.ExitCode == 99)
             {
                 Assert.Ignore("cpmtools is not installed in WSL (apt install cpmtools).");
             }
 
-            Assert.That(running.ExitCode, Is.EqualTo(0), "cpmtools failed: " + output);
+            Assert.That(result.ExitCode, Is.EqualTo(0), "cpmtools failed: " + output);
             return output;
         }
     }

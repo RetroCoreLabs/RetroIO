@@ -237,16 +237,7 @@ namespace RetroIO.Storage.Local.Tests
                     driver.WriteFile("/NOTES", file); // c1541 takes no small letters in a GEOS name
                 }
 
-                ProcessStartInfo start = new ProcessStartInfo(c1541) { RedirectStandardOutput = true, UseShellExecute = false };
-                string[] arguments = { "-attach", image, "-geosread", "NOTES", output };
-                for (int i = 0; i < arguments.Length; i++)
-                {
-                    start.ArgumentList.Add(arguments[i]);
-                }
-
-                using Process process = Process.Start(start)!;
-                string text = process.StandardOutput.ReadToEnd();
-                process.WaitForExit();
+                string text = OutsideProgram.Run(c1541, folder, "-attach", image, "-geosread", "NOTES", output).Output;
                 Assert.That(File.Exists(output), Is.True, text);
                 Assert.That(File.ReadAllBytes(output).AsSpan(DataPerBlock).ToArray(), Is.EqualTo(file.AsSpan(DataPerBlock).ToArray()));
             }

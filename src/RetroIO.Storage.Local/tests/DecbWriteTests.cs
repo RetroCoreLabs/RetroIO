@@ -926,25 +926,11 @@ namespace RetroIO.Storage.Local.Tests
                     info.ArgumentList.Add(arguments[i]);
                 }
 
-                info.RedirectStandardOutput = true;
-                info.RedirectStandardError = true;
-                info.UseShellExecute = false;
-                info.CreateNoWindow = true;
-                using (Process? process = Process.Start(info))
-                {
-                    if (process == null)
-                    {
-                        return -999;
-                    }
-
-                    string standardOutput = process.StandardOutput.ReadToEnd();
-                    string standardError = process.StandardError.ReadToEnd();
-                    process.WaitForExit();
-                    output = standardOutput + standardError;
-                    return process.ExitCode;
-                }
+                OutsideProgram.Result result = OutsideProgram.Run(info);
+                output = result.Output + result.Error;
+                return result.ExitCode;
             }
-            catch (Exception)
+            catch (System.ComponentModel.Win32Exception)
             {
                 return -999;
             }

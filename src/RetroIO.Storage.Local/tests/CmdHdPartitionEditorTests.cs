@@ -263,7 +263,7 @@ namespace RetroIO.Storage.Local.Tests
                 byte[] made = stream.ToArray();
                 string path = Path.Combine(folder, "disk.dhd");
                 File.WriteAllBytes(path, made);
-                Run(c1541, folder, "attach disk.dhd", "@ \"cp1\"", "@ \"n:fresh,hd\"", "@ \"cp3\"", "@ \"n:fresh,hd\"");
+                OutsideProgram.RunC1541(c1541, folder, "attach disk.dhd", "@ \"cp1\"", "@ \"n:fresh,hd\"", "@ \"cp3\"", "@ \"n:fresh,hd\"");
                 Assert.That(File.ReadAllBytes(path).AsSpan().SequenceEqual(made), Is.True, "c1541 formats to the same bytes");
 
                 driver.FormatPartition(2, options);
@@ -272,7 +272,7 @@ namespace RetroIO.Storage.Local.Tests
                 driver.WritePartitions(Plan(table, Same(table, 1), Same(table, 3)));
                 File.WriteAllBytes(path, stream.ToArray());
                 File.WriteAllBytes(Path.Combine(folder, "theirs"), Content(6, 90000));
-                string text = Run(c1541, folder, "attach disk.dhd", "@ \"cp3\"", "read ours ours", "@ \"cp1\"", "write theirs theirs", "dir");
+                string text = OutsideProgram.RunC1541(c1541, folder, "attach disk.dhd", "@ \"cp3\"", "read ours ours", "@ \"cp1\"", "write theirs theirs", "dir");
                 Assert.That(File.ReadAllBytes(Path.Combine(folder, "ours")), Is.EqualTo(Content(5, 50000)), text);
                 using CmdHdDriver after = Mount(ToStream(File.ReadAllBytes(path)));
                 Assert.That(after.ReadFile("/BIG/THEIRS"), Is.EqualTo(Content(6, 90000)), text);

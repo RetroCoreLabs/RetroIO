@@ -560,17 +560,9 @@ namespace RetroIO.Storage.Local.Tests
 
         internal static string Run(string program, string folder, params string[] arguments)
         {
-            ProcessStartInfo start = new ProcessStartInfo(program) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true };
-            for (int i = 0; i < arguments.Length; i++)
-            {
-                start.ArgumentList.Add(arguments[i]);
-            }
-
-            using Process process = Process.Start(start)!;
-            System.Threading.Tasks.Task<string> errors = process.StandardError.ReadToEndAsync();
-            string text = process.StandardOutput.ReadToEnd() + errors.GetAwaiter().GetResult();
-            process.WaitForExit();
-            Assert.That(process.ExitCode, Is.Zero, string.Join(' ', arguments) + "\n" + text);
+            OutsideProgram.Result result = OutsideProgram.Run(program, folder, arguments);
+            string text = result.Output + result.Error;
+            Assert.That(result.ExitCode, Is.Zero, string.Join(' ', arguments) + "\n" + text);
             return text;
         }
     }

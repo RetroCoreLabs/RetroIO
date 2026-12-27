@@ -357,10 +357,10 @@ namespace RetroIO.Storage.Local.Tests
                 }
 
                 byte[] made = stream.ToArray();
-                Run(c1541, folder, "attach part.d81", "validate");
+                OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "validate");
                 Assert.That(File.ReadAllBytes(path).AsSpan().SequenceEqual(made), Is.True, "validate finds nothing to correct");
-                Run(c1541, folder, "attach part.d81", "@ \"/0:low\"", "@ \"n0:low,01\"");
-                Run(c1541, folder, "attach part.d81", "@ \"/0:high\"", "@ \"n0:high,01\"");
+                OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "@ \"/0:low\"", "@ \"n0:low,01\"");
+                OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "@ \"/0:high\"", "@ \"n0:high,01\"");
                 byte[] formatted = File.ReadAllBytes(path);
                 for (int track = before + 1; track <= 41; track += 40 - before)
                 {
@@ -368,9 +368,9 @@ namespace RetroIO.Storage.Local.Tests
                 }
 
                 File.WriteAllBytes(Path.Combine(folder, "theirs.bin"), Content(7, 90000));
-                string text = Run(c1541, folder, "attach part.d81", "@ \"/0:high\"", "write theirs.bin theirs", "dir");
+                string text = OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "@ \"/0:high\"", "write theirs.bin theirs", "dir");
                 File.WriteAllBytes(Path.Combine(folder, "small.bin"), Content(8, 9000));
-                text += Run(c1541, folder, "attach part.d81", "@ \"/0:low\"", "write small.bin small", "dir");
+                text += OutsideProgram.RunC1541(c1541, folder, "attach part.d81", "@ \"/0:low\"", "write small.bin small", "dir");
                 using CommodoreDiskDriver after = Mount(ToStream(File.ReadAllBytes(path)));
                 Assert.That(after.ReadFile("/HIGH/THEIRS"), Is.EqualTo(Content(7, 90000)), text);
                 Assert.That(after.ReadFile("/LOW/SMALL"), Is.EqualTo(Content(8, 9000)), text);

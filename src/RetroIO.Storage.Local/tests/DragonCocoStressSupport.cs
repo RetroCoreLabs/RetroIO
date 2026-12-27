@@ -64,13 +64,7 @@ namespace RetroIO.Storage.Local.Tests
                 return null;
             }
 
-            ProcessStartInfo info = new ProcessStartInfo("wsl.exe")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
+            ProcessStartInfo info = new ProcessStartInfo("wsl.exe");
             info.ArgumentList.Add("-d");
             info.ArgumentList.Add("Ubuntu");
             info.ArgumentList.Add("--exec");
@@ -80,48 +74,29 @@ namespace RetroIO.Storage.Local.Tests
                 info.ArgumentList.Add(arguments[i]);
             }
 
-            Process? process;
+            OutsideProgram.Result result;
             try
             {
-                process = Process.Start(info);
+                result = OutsideProgram.Run(info, timeoutMilliseconds);
             }
             catch (System.ComponentModel.Win32Exception)
             {
                 return null;
             }
 
-            if (process == null)
+            string all = result.Output + result.Error;
+
+            // wsl.exe prints its OWN messages (such as a missing distribution) in UTF-16, while the program inside prints UTF-8. Read as UTF-8,
+            // UTF-16 text has a NUL after every character, so "There is no distribution" never matched and the CI runner (wsl.exe present, no
+            // Ubuntu) failed five tests instead of skipping the Toolshed check. The NULs are dropped for the test only; the text returned is unchanged.
+            string plain = all.Replace("\0", string.Empty);
+            if (plain.Contains("execvpe(" + program + ") failed") || plain.Contains("Command '" + program + "' not found")
+                || plain.Contains("There is no distribution with the supplied name"))
             {
                 return null;
             }
 
-            using (process)
-            {
-                // Both streams are read in the background. Reading standard output to the end here first would wait until the program exits,
-                // so a program that hangs (Toolshed "os9 dir" on a disk whose sector 0 is all 0xFF does) would never reach the timeout below.
-                System.Threading.Tasks.Task<string> error = process.StandardError.ReadToEndAsync();
-                System.Threading.Tasks.Task<string> output = process.StandardOutput.ReadToEndAsync();
-                if (!process.WaitForExit(timeoutMilliseconds))
-                {
-                    // Our own child process: killed by its handle, not by name.
-                    process.Kill(true);
-                    throw new TimeoutException(program + " did not finish in " + (timeoutMilliseconds / 1000) + " seconds");
-                }
-
-                string all = output.Result + error.Result;
-
-                // wsl.exe prints its OWN messages (such as a missing distribution) in UTF-16, while the program inside prints UTF-8. Read as UTF-8,
-                // UTF-16 text has a NUL after every character, so "There is no distribution" never matched and the CI runner (wsl.exe present, no
-                // Ubuntu) failed five tests instead of skipping the Toolshed check. The NULs are dropped for the test only; the text returned is unchanged.
-                string plain = all.Replace("\0", string.Empty);
-                if (plain.Contains("execvpe(" + program + ") failed") || plain.Contains("Command '" + program + "' not found")
-                    || plain.Contains("There is no distribution with the supplied name"))
-                {
-                    return null;
-                }
-
-                return all;
-            }
+            return all;
         }
 
         /// <summary>

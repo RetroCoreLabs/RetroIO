@@ -303,21 +303,9 @@ namespace RetroIO.Storage.Local.Tests
 
         private static string RunC1541(string program, params string[] arguments)
         {
-            ProcessStartInfo start = new ProcessStartInfo(program)
-            {
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            foreach (string argument in arguments)
-            {
-                start.ArgumentList.Add(argument);
-            }
-
-            using Process process = Process.Start(start)!;
-            string text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            Assert.That(process.ExitCode, Is.EqualTo(0), "c1541 " + string.Join(' ', arguments) + "\n" + text);
+            OutsideProgram.Result result = OutsideProgram.Run(program, string.Empty, arguments);
+            string text = result.Output;
+            Assert.That(result.ExitCode, Is.EqualTo(0), "c1541 " + string.Join(' ', arguments) + "\n" + text);
             return text;
         }
     }

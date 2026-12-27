@@ -1940,30 +1940,11 @@ namespace RetroIO.Storage.Local.Tests
                         info.ArgumentList.Add(arguments[i]);
                     }
 
-                    info.RedirectStandardOutput = true;
-                    info.RedirectStandardError = true;
-                    info.UseShellExecute = false;
-                    info.CreateNoWindow = true;
-                    using (Process? process = Process.Start(info))
-                    {
-                        if (process == null)
-                        {
-                            return -999;
-                        }
-
-                        System.Threading.Tasks.Task<string> error = process.StandardError.ReadToEndAsync();
-                        string standardOutput = process.StandardOutput.ReadToEnd();
-                        if (!process.WaitForExit(120000))
-                        {
-                            process.Kill(true);
-                            return -998;
-                        }
-
-                        output = standardOutput + error.Result;
-                        return process.ExitCode;
-                    }
+                    OutsideProgram.Result result = OutsideProgram.Run(info);
+                    output = result.Output + result.Error;
+                    return result.ExitCode;
                 }
-                catch (Exception)
+                catch (System.ComponentModel.Win32Exception)
                 {
                     return -999;
                 }

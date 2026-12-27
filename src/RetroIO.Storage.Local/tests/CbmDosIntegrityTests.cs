@@ -72,19 +72,8 @@ namespace RetroIO.Storage.Local.Tests
 
         private static (int exitCode, string stdout) RunC1541(string exe, string args)
         {
-            ProcessStartInfo psi = new ProcessStartInfo
-            {
-                FileName = exe,
-                Arguments = args,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            using Process p = Process.Start(psi)!;
-            string outText = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(20000);
-            return (p.ExitCode, outText);
+            OutsideProgram.Result result = OutsideProgram.Run(new ProcessStartInfo(exe, args));
+            return (result.ExitCode, result.Output);
         }
 
         // Distinct, position-dependent content per file so cross-file corruption or offset bugs show.

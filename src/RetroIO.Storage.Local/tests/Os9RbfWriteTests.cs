@@ -293,13 +293,7 @@ namespace RetroIO.Storage.Local.Tests
         // Runs "os9 <arguments>" in WSL Ubuntu and returns everything it printed. Skips the test when WSL or os9 is missing.
         private static string Os9(params string[] arguments)
         {
-            ProcessStartInfo info = new ProcessStartInfo("wsl.exe")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
+            ProcessStartInfo info = new ProcessStartInfo("wsl.exe");
             info.ArgumentList.Add("-d");
             info.ArgumentList.Add("Ubuntu");
             info.ArgumentList.Add("--exec");
@@ -309,10 +303,10 @@ namespace RetroIO.Storage.Local.Tests
                 info.ArgumentList.Add(arguments[i]);
             }
 
-            Process? process;
+            OutsideProgram.Result result;
             try
             {
-                process = Process.Start(info);
+                result = OutsideProgram.Run(info);
             }
             catch (System.ComponentModel.Win32Exception)
             {
@@ -320,26 +314,13 @@ namespace RetroIO.Storage.Local.Tests
                 return string.Empty;
             }
 
-            Process started = process!;
-            using (started)
+            string all = result.Output + result.Error;
+            if (all.Contains("execvpe(os9) failed") || all.Contains("Command 'os9' not found"))
             {
-                System.Threading.Tasks.Task<string> error = started.StandardError.ReadToEndAsync();
-                string output = started.StandardOutput.ReadToEnd();
-                if (!started.WaitForExit(120000))
-                {
-                    started.Kill(true);
-                    Assert.Fail("os9 did not finish in 120 seconds");
-                }
-
-                string errors = error.Result;
-                string all = output + errors;
-                if (all.Contains("execvpe(os9) failed") || all.Contains("Command 'os9' not found"))
-                {
-                    Assert.Ignore("Toolshed os9 is not installed in WSL Ubuntu");
-                }
-
-                return all;
+                Assert.Ignore("Toolshed os9 is not installed in WSL Ubuntu");
             }
+
+            return all;
         }
 
         // The image path in the form "<image>,<path inside the image>" that os9 takes.
