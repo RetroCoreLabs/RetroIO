@@ -5,6 +5,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **New Commodore disks for GEOS**: the option `geos` ("GEOS disk", off by default) of the 1541, 1571 and 1581 layouts, and
+  `CbmImageFactory.CreateBlank` with `geos`. GEOS opens such a disk without asking to convert it. The mark is the one of
+  SetGEOSDisk in the GEOS 2.0 source; no GEOS program is on the disk. Tests: `CbmGeosDiskTests`.
 - **Partitions of a CMD hard disk (.dhd) can be changed**: native, 1541, 1571 and 1581 partitions are made, deleted,
   resized, renamed and formatted. A partition keeps its number. When one is deleted, the later ones move down with their
   files, as CMD's HD-TOOLS does it; a check says which (`PartitionCheck.MovesFiles`), and `WritePartitions` reports its

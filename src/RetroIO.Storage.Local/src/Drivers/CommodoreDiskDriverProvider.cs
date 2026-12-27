@@ -25,13 +25,14 @@ namespace RetroIO.Storage.Local.Drivers
         // them ("N:name,id"). The drive does a full format only when the ID is given, two characters.
         internal static readonly OptionDescription DiskName = new OptionDescription { Id = "diskName", Label = "Disk name", Kind = OptionKind.Text, Default = "BLANK", MaxLength = 16, PrintableAsciiOnly = true };
         internal static readonly OptionDescription DiskId = new OptionDescription { Id = "diskId", Label = "Disk ID", Kind = OptionKind.Text, Default = "00", MinLength = 2, MaxLength = 2, PrintableAsciiOnly = true };
-        private static readonly OptionDescription[] NameAndId = { DiskName, DiskId };
+        private static readonly OptionDescription GeosDisk = new OptionDescription { Id = "geos", Label = "GEOS disk", Description = "GEOS opens the disk without asking to convert it. No GEOS program is put on it, and one block is used.", Kind = OptionKind.Flag, Default = "false" };
+        private static readonly OptionDescription[] DiskOptions = { DiskName, DiskId, GeosDisk };
 
         private static readonly BlankImageLayout[] Layouts =
         {
-            new BlankImageLayout { Id = "cbm-d64", Machine = "Commodore 1541", Name = "D64 - 35 tracks, 170 KB", Extension = ".d64", SizeBytes = 174848, Options = NameAndId },
-            new BlankImageLayout { Id = "cbm-d71", Machine = "Commodore 1571", Name = "D71 - 70 tracks, double-sided, 340 KB", Extension = ".d71", SizeBytes = 349696, Options = NameAndId },
-            new BlankImageLayout { Id = "cbm-d81", Machine = "Commodore 1581", Name = "D81 - 80 tracks, 800 KB", Extension = ".d81", SizeBytes = 819200, Options = NameAndId },
+            new BlankImageLayout { Id = "cbm-d64", Machine = "Commodore 1541", Name = "D64 - 35 tracks, 170 KB", Extension = ".d64", SizeBytes = 174848, Options = DiskOptions },
+            new BlankImageLayout { Id = "cbm-d71", Machine = "Commodore 1571", Name = "D71 - 70 tracks, double-sided, 340 KB", Extension = ".d71", SizeBytes = 349696, Options = DiskOptions },
+            new BlankImageLayout { Id = "cbm-d81", Machine = "Commodore 1581", Name = "D81 - 80 tracks, 800 KB", Extension = ".d81", SizeBytes = 819200, Options = DiskOptions },
         };
 
         // The one extension list for this format: detection below uses it, and programs read it
@@ -106,7 +107,7 @@ namespace RetroIO.Storage.Local.Drivers
         public byte[] CreateBlank(string layoutId, IReadOnlyDictionary<string, string> options)
         {
             CbmDiskType type = TypeOf(layoutId);
-            return CbmImageFactory.CreateBlank(type, DiskName.ValueIn(options), DiskId.ValueIn(options));
+            return CbmImageFactory.CreateBlank(type, DiskName.ValueIn(options), DiskId.ValueIn(options), GeosDisk.ValueIn(options) == "true");
         }
 
         /// <inheritdoc/>

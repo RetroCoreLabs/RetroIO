@@ -40,7 +40,27 @@ namespace RetroIO.Storage.Local
         /// <summary>
         /// Returns a freshly-formatted blank disk image of the given type.
         /// </summary>
-        public static byte[] CreateBlank(CbmDiskType type, string diskName, string diskId)
+        public static byte[] CreateBlank(CbmDiskType type, string diskName, string diskId) => CreateBlank(type, diskName, diskId, geos: false);
+
+        /// <summary>
+        /// Returns a freshly-formatted blank disk image of the given type.
+        /// </summary>
+        /// <param name="type">
+        /// The kind of disk.
+        /// </param>
+        /// <param name="diskName">
+        /// The disk name.
+        /// </param>
+        /// <param name="diskId">
+        /// The two characters of the disk ID.
+        /// </param>
+        /// <param name="geos">
+        /// Whether it gets the mark of a GEOS disk, so GEOS opens it without asking to convert it.
+        /// </param>
+        /// <returns>
+        /// The image.
+        /// </returns>
+        public static byte[] CreateBlank(CbmDiskType type, string diskName, string diskId, bool geos)
         {
             BlockDeviceDescriptor descriptor;
             int directoryTrack;
@@ -79,6 +99,11 @@ namespace RetroIO.Storage.Local
             CbmDosFileSystem fs = new CbmDosFileSystem(directoryTrack, bamTrack);
             fs.Initialize(device);
             fs.Format(diskName ?? string.Empty, diskId ?? string.Empty);
+            if (geos)
+            {
+                fs.MarkAsGeosDisk();
+            }
+
             device.Dispose(); // flushes the formatted image back to the stream
 
             return ms.ToArray();
