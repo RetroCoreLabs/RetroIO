@@ -26,13 +26,13 @@ namespace RetroIO.Storage.Local.Drivers
     ///  - A partition of another kind, or one that was never formatted, is listed as a file and cannot be opened.
     ///  - The system partition is not listed.
     ///
-    /// The partition table is not changed: no partition is made, deleted or renamed. A partition is read
-    /// into memory when it is first used, so a large disk with many partitions opens quickly.
+    /// Partitions are made, changed and deleted as <see cref="CmdHdTableEditor"/> says. A partition is read into memory when it
+    /// is first used, so a large disk with many partitions opens quickly.
     /// </remarks>
     public sealed class CmdHdDriver : PartitionedDiskDriver<CbmDosFileSystem>
     {
         private const int BlockSize = 256;
-        private const int NativeTrackSectors = 128; // disk sectors of 512 bytes in a track of 256 blocks
+        internal const int NativeTrackSectors = 128; // disk sectors of 512 bytes in a track of 256 blocks
 
         /// <summary>
         /// Gets the file system type: <c>CMD-HD</c>.
@@ -47,7 +47,10 @@ namespace RetroIO.Storage.Local.Drivers
         /// <summary>
         /// Gets the capability flags. Writing and making folders are added for a disk mounted read-write.
         /// </summary>
-        public override DriverCapabilities Capabilities
+        public override DriverCapabilities Capabilities => FileCapabilities | PartitionCapabilities;
+
+        // What can be done with files in some partition.
+        private DriverCapabilities FileCapabilities
         {
             get
             {
@@ -62,7 +65,7 @@ namespace RetroIO.Storage.Local.Drivers
         private const DriverCapabilities FolderChanges = DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory | DriverCapabilities.RenameDirectory;
 
         /// <inheritdoc/>
-        private protected override DriverCapabilities CapabilitiesIn(CbmDosFileSystem files) => files.IsNative ? Capabilities : Capabilities & ~FolderChanges;
+        private protected override DriverCapabilities CapabilitiesIn(CbmDosFileSystem files) => files.IsNative ? FileCapabilities : FileCapabilities & ~FolderChanges;
 
         /// <inheritdoc/>
         private protected override List<Volume> ReadVolumes(Stream image)
@@ -105,24 +108,37 @@ namespace RetroIO.Storage.Local.Drivers
             };
         }
 
-        // The table does not say whether a partition was ever formatted, so its header is looked at.
-        private static bool IsFormatted(CmdHdPartition partition, Stream image)
+        // Where the header block is on the disk, in bytes; -1 for a partition that holds no files.
+        internal static long HeaderPlace(CmdHdPartition partition)
         {
-            int track = DirectoryTrack(partition.Type);
             BlockDeviceDescriptor? layout = LayoutOf(partition);
-            if (layout == null || (partition.StartSector + (long)partition.SectorCount) * 512 > image.Length)
+            if (layout == null)
             {
-                return false;
+                return -1;
             }
 
+            int track = DirectoryTrack(partition.Type);
             long block = track == 1 ? 1 : 0; // the header of a native partition is in sector 1
             for (int t = 1; t < track; t++)
             {
                 block += layout.GetSectorsPerTrack(t);
             }
 
+            return partition.StartSector * 512L + block * BlockSize;
+        }
+
+        // The table does not say whether a partition was ever formatted, so its header is looked at.
+        private static bool IsFormatted(CmdHdPartition partition, Stream image)
+        {
+            int track = DirectoryTrack(partition.Type);
+            long place = HeaderPlace(partition);
+            if (place < 0 || (partition.StartSector + (long)partition.SectorCount) * 512 > image.Length)
+            {
+                return false;
+            }
+
             byte[] header = new byte[BlockSize];
-            image.Position = partition.StartSector * 512L + block * BlockSize;
+            image.Position = place;
             image.ReadExactly(header, 0, header.Length);
             return track switch
             {
@@ -134,7 +150,7 @@ namespace RetroIO.Storage.Local.Drivers
 
         // The layout of the blocks, or null when the size does not fit it. A 1541 partition is one block longer than
         // the disk, because it takes whole sectors of two blocks.
-        private static BlockDeviceDescriptor? LayoutOf(CmdHdPartition partition)
+        internal static BlockDeviceDescriptor? LayoutOf(CmdHdPartition partition)
         {
             BlockDeviceDescriptor layout;
             switch (DirectoryTrack(partition.Type))
@@ -171,12 +187,59 @@ namespace RetroIO.Storage.Local.Drivers
 
         private CbmDosFileSystem OpenPartition(CmdHdPartition partition, Stream image, string path)
         {
-            GenericBlockDevice device = new GenericBlockDevice(LayoutOf(partition)!);
-            device.Mount(new PartitionStream(image, partition.StartSector, partition.SectorCount), IsReadOnly);
-            return new CbmDosFileSystem(device, DirectoryTrack(partition.Type), path);
+            return new CbmDosFileSystem(DeviceOf(partition, image, IsReadOnly), DirectoryTrack(partition.Type), path);
         }
 
-        private static string TypeName(CmdHdPartitionType type)
+        private static GenericBlockDevice DeviceOf(CmdHdPartition partition, Stream image, bool readOnly)
+        {
+            GenericBlockDevice device = new GenericBlockDevice(LayoutOf(partition)!);
+            device.Mount(new PartitionStream(image, partition.StartSector, partition.SectorCount), readOnly);
+            return device;
+        }
+
+        /// <summary>
+        /// Makes an empty file system in a partition.
+        /// </summary>
+        /// <param name="partition">
+        /// The partition, of a kind that has a file system.
+        /// </param>
+        /// <param name="image">
+        /// The disk that <see cref="CmdHdPartition.StartSector"/> counts in.
+        /// </param>
+        /// <param name="options">
+        /// The disk name and the id.
+        /// </param>
+        internal static void Format(CmdHdPartition partition, Stream image, IReadOnlyDictionary<string, string> options)
+        {
+            string name = CommodoreDiskDriverProvider.DiskName.ValueIn(options);
+            string id = CommodoreDiskDriverProvider.DiskId.ValueIn(options);
+            CbmDosFileSystem.FormatDevice(DeviceOf(partition, image, readOnly: false), DirectoryTrack(partition.Type), name, id);
+        }
+
+        /// <inheritdoc/>
+        private protected override PartitionTableDescription? DescribeTable(Stream image, Func<int, bool> hasFileSystem) => CmdHdTableEditor.Read(image)?.Describe(hasFileSystem);
+
+        /// <inheritdoc/>
+        private protected override void WriteTable(Stream image, PartitionPlan plan, PartitionTableDescription table, PartitionCheck check, IProgress<double>? progress)
+        {
+            CmdHdTableEditor.Read(image)!.Write(plan, table, check, progress);
+        }
+
+        /// <inheritdoc/>
+        private protected override void FormatInTable(Stream image, int number, IReadOnlyDictionary<string, string> options)
+        {
+            CmdHdTableEditor editor = CmdHdTableEditor.Read(image)!;
+            CmdHdPartition partition = editor.Find(number) ?? throw new ArgumentException($"There is no partition {number} on this disk", nameof(number));
+            string problem = editor.WhyNotFormatted(partition);
+            if (problem.Length != 0)
+            {
+                throw new IOException(problem);
+            }
+
+            Format(partition, image, options);
+        }
+
+        internal static string TypeName(CmdHdPartitionType type)
         {
             return type switch
             {

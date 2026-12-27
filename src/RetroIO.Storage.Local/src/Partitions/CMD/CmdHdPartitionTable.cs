@@ -117,14 +117,23 @@ namespace RetroIO.Storage.Local.Cmd.Partitions
         /// </summary>
         public const int SignatureOffset = 0x5F0;
 
-        private const int SectorSize = 512;
-        private const int BlockSize = 256;
+        internal const int SectorSize = 512;
+        internal const int BlockSize = 256;
+        internal const int EntriesInBlock = 8;
+        internal const int MostBlocks = 32;
+        internal const int TablePlaceOffset = 0x5E6;
+
+        // Places in an entry.
+        internal const int TypeAt = 2;
+        internal const int NameAt = 5;
+        internal const int NameLength = 16;
+        internal const int StartAt = 21;
+        internal const int SizeAt = 29;
+
         private const int EntrySize = 32;
-        private const int MostBlocks = 32;
-        private const int TablePlaceOffset = 0x5E6;
 
         // "CMD HD  " and eight bytes of 6502 code.
-        private static readonly byte[] s_signature = { 0x43, 0x4D, 0x44, 0x20, 0x48, 0x44, 0x20, 0x20, 0x8D, 0x03, 0x88, 0x8E, 0x02, 0x88, 0xEA, 0x60 };
+        internal static readonly byte[] s_signature = { 0x43, 0x4D, 0x44, 0x20, 0x48, 0x44, 0x20, 0x20, 0x8D, 0x03, 0x88, 0x8E, 0x02, 0x88, 0xEA, 0x60 };
 
         /// <summary>
         /// Whether these bytes are the signature of a system area.
@@ -155,21 +164,123 @@ namespace RetroIO.Storage.Local.Cmd.Partitions
             long kept = image.Position;
             try
             {
-                long system = FindSystemArea(image);
-                if (system < 0)
-                {
-                    return null;
-                }
-
-                byte[] place = new byte[2];
-                ReadAt(image, system + TablePlaceOffset, place);
-                long table = system + BinaryPrimitives.ReadUInt16BigEndian(place) * BlockSize;
-                return ReadEntries(image, table);
+                Blocks? blocks = ReadBlocks(image);
+                return blocks == null ? null : EntriesOf(blocks);
             }
             finally
             {
                 image.Position = kept;
             }
+        }
+
+        /// <summary>
+        /// The table as it is on the disk.
+        /// </summary>
+        internal sealed class Blocks
+        {
+            /// <summary>
+            /// Where the system area starts, in bytes.
+            /// </summary>
+            public required long SystemArea { get; init; }
+
+            /// <summary>
+            /// Where each block is, in bytes, in the order of the partition numbers.
+            /// </summary>
+            public List<long> Places { get; } = new List<long>();
+
+            /// <summary>
+            /// The blocks.
+            /// </summary>
+            public List<byte[]> Data { get; } = new List<byte[]>();
+
+            /// <summary>
+            /// Gives the entry of a partition.
+            /// </summary>
+            /// <param name="number">
+            /// The partition number.
+            /// </param>
+            /// <returns>
+            /// Its 32 bytes; the first two are the link of the block in every eighth entry.
+            /// </returns>
+            public Span<byte> Entry(int number) => Data[number / EntriesInBlock].AsSpan(number % EntriesInBlock * EntrySize, EntrySize);
+        }
+
+        /// <summary>
+        /// Reads the blocks of the table.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk.
+        /// </param>
+        /// <returns>
+        /// The blocks, or null when the disk has no system area.
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// Thrown when the table is outside the disk or its blocks are linked wrongly.
+        /// </exception>
+        internal static Blocks? ReadBlocks(Stream image)
+        {
+            long system = FindSystemArea(image);
+            if (system < 0)
+            {
+                return null;
+            }
+
+            byte[] place = new byte[2];
+            ReadAt(image, system + TablePlaceOffset, place);
+            long table = system + BinaryPrimitives.ReadUInt16BigEndian(place) * BlockSize;
+            Blocks blocks = new Blocks { SystemArea = system };
+            int next = 0;
+            while (blocks.Data.Count < MostBlocks)
+            {
+                if (next >= MostBlocks || table + (next + 1) * BlockSize > image.Length)
+                {
+                    throw new InvalidDataException("The partition table of this CMD hard disk leads to a block that is not in it. The disk is damaged.");
+                }
+
+                byte[] block = new byte[BlockSize];
+                blocks.Places.Add(table + next * BlockSize);
+                blocks.Data.Add(block);
+                ReadAt(image, table + next * BlockSize, block);
+                if (block[0] == 0)
+                {
+                    break;
+                }
+
+                next = block[1];
+            }
+
+            return blocks;
+        }
+
+        /// <summary>
+        /// Reads the entries that are in use.
+        /// </summary>
+        /// <param name="blocks">
+        /// The table.
+        /// </param>
+        /// <returns>
+        /// The partitions by number, the system partition too.
+        /// </returns>
+        internal static List<CmdHdPartition> EntriesOf(Blocks blocks)
+        {
+            List<CmdHdPartition> partitions = new List<CmdHdPartition>();
+            for (int number = 0; number < blocks.Data.Count * EntriesInBlock; number++)
+            {
+                Span<byte> entry = blocks.Entry(number);
+                if (entry[TypeAt] != 0)
+                {
+                    partitions.Add(new CmdHdPartition
+                    {
+                        Number = number,
+                        Type = (CmdHdPartitionType)entry[TypeAt],
+                        Name = entry.Slice(NameAt, NameLength).ToArray(),
+                        StartSector = ReadThree(entry.Slice(StartAt)),
+                        SectorCount = ReadThree(entry.Slice(SizeAt)),
+                    });
+                }
+            }
+
+            return partitions;
         }
 
         private static long FindSystemArea(Stream image)
@@ -187,49 +298,16 @@ namespace RetroIO.Storage.Local.Cmd.Partitions
             return -1;
         }
 
-        private static List<CmdHdPartition> ReadEntries(Stream image, long table)
+        internal static uint ReadThree(ReadOnlySpan<byte> bytes) => (uint)(bytes[0] << 16 | bytes[1] << 8 | bytes[2]);
+
+        internal static void WriteThree(Span<byte> bytes, uint value)
         {
-            List<CmdHdPartition> partitions = new List<CmdHdPartition>();
-            byte[] block = new byte[BlockSize];
-            int number = 0;
-            int next = 0;
-            for (int blocks = 0; blocks < MostBlocks; blocks++)
-            {
-                if (next >= MostBlocks || table + (next + 1) * BlockSize > image.Length)
-                {
-                    throw new InvalidDataException("The partition table of this CMD hard disk leads to a block that is not in it. The disk is damaged.");
-                }
-
-                ReadAt(image, table + next * BlockSize, block);
-                for (int at = 0; at < BlockSize; at += EntrySize, number++)
-                {
-                    if (block[at + 2] != 0)
-                    {
-                        partitions.Add(new CmdHdPartition
-                        {
-                            Number = number,
-                            Type = (CmdHdPartitionType)block[at + 2],
-                            Name = block.AsSpan(at + 5, 16).ToArray(),
-                            StartSector = ReadThree(block, at + 21),
-                            SectorCount = ReadThree(block, at + 29),
-                        });
-                    }
-                }
-
-                if (block[0] == 0)
-                {
-                    return partitions;
-                }
-
-                next = block[1];
-            }
-
-            return partitions;
+            bytes[0] = (byte)(value >> 16);
+            bytes[1] = (byte)(value >> 8);
+            bytes[2] = (byte)value;
         }
 
-        private static uint ReadThree(byte[] block, int at) => (uint)(block[at] << 16 | block[at + 1] << 8 | block[at + 2]);
-
-        private static void ReadAt(Stream image, long offset, byte[] buffer)
+        internal static void ReadAt(Stream image, long offset, byte[] buffer)
         {
             image.Position = offset;
             image.ReadExactly(buffer, 0, buffer.Length);

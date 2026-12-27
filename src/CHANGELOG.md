@@ -5,6 +5,12 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Partitions of a CMD hard disk (.dhd) can be changed**: native, 1541, 1571 and 1581 partitions are made, deleted,
+  resized, renamed and formatted. A partition keeps its number. When one is deleted, the later ones move down with their
+  files, as CMD's HD-TOOLS does it; a check says which (`PartitionCheck.MovesFiles`), and `WritePartitions` reports its
+  progress. Tests: `CmdHdPartitionEditorTests`, with c1541 and a copy of a disk made by HD-TOOLS.
+- **New CMD hard disk**: layout `cmd-hd`, 2 MB to 2 GB, with one native partition. It holds no HD DOS, so a CMD HD cannot
+  start from it until CMD's REWRITE DOS has put it there; files can be written to it at once.
 - **Partitions of a 1581 floppy (.d81) can be changed**: made, deleted, moved, resized, renamed and formatted, beside the
   files on the disk. Same `IPartitionEditor`; new `PartitionPiece.IsTaken` for room that files use, and
   `PartitionTableDescription.NamesInUse`. Only partitions that a 1581 can open are made. Checked with c1541, which finds
@@ -56,12 +62,12 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - **CMD hard disks (.dhd)**: new driver `CmdHdDriver` with `CmdHdDriverProvider`. Every partition is a
   folder: native ones, with their own folders, and those laid out as a 1541, 1571 or 1581. Files are
   listed, read, written, renamed and deleted with type, record length and date; folders in a native
-  partition are made too. Making, deleting or formatting a partition is not supported. Checked both
+  partition are made too. Checked both
   ways with c1541 of VICE 3.9 and with disks written by HD DOS 1.92. Tests: `CmdHdTests`.
 - Commodore .d81 disks: **1581 partitions formatted as sub-directories are opened as folders**: files
   in `/PART/FILE` are listed, read, written, renamed and deleted, in a partition inside a partition too.
   A partition that was never formatted is listed as a file of type CBM, no longer as a folder, and is
-  not opened. Making or deleting a partition is not supported yet. Tests: `CbmPartitionTests`.
+  not opened. Tests: `CbmPartitionTests`.
 - Commodore disks: **REL files (relative files) are copied with their record length** and written with
   their side sectors, on a D81 with the super side sector; a delete frees them. Until now a delete
   left the side sectors marked used and a copy stopped with an error or lost the record length. New

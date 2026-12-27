@@ -12,6 +12,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using RetroIO.Storage.Core;
+using RetroIO.Storage.Local.Partitions;
 using static RetroIO.Storage.Local.Amiga.Partitions.AmigaPartitionTable;
 
 namespace RetroIO.Storage.Local.Amiga.Partitions
@@ -244,7 +245,7 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
                 MinimumSize = (SmallestBlocks * SectorSize + step - 1) / step * step,
                 FirstByte = first,
                 EndByte = end,
-                Settings = DescribeSettings(),
+                Settings = DescribeSettings(partitions),
                 NameSetting = DeviceName,
                 SettingsThatLoseFiles = new[] { FileSystem },
                 FormatOptions = new[] { Drivers.AmigaFloppyDriverProvider.DiskName },
@@ -254,7 +255,7 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
         // Boot blocks, root block, bitmap block, and room for one small file.
         private const long SmallestBlocks = 8;
 
-        private OptionDescription[] DescribeSettings()
+        private OptionDescription[] DescribeSettings(List<PartitionPiece> partitions)
         {
             // The types that can be formatted here, then those the disk brings itself: in a partition, or as a program in the table.
             List<string> types = new List<string> { "DOS\\0", "DOS\\1", "DOS\\2", "DOS\\3", "DOS\\4", "DOS\\5" };
@@ -272,30 +273,11 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
             return new[]
             {
                 // 32 bytes in the block, the first of which is the length; a colon ends a device name, and a slash is part of a path.
-                new OptionDescription { Id = DeviceName, Label = "Device name", Kind = OptionKind.Text, Default = FreeName(), MinLength = 1, MaxLength = 30, PrintableAsciiOnly = true, ForbiddenCharacters = ":/ ", Hint = "DH0" },
+                new OptionDescription { Id = DeviceName, Label = "Device name", Kind = OptionKind.Text, Default = PartitionPlanChecker.FreeName("DH", 0, partitions, DeviceName, Array.Empty<string>()), MinLength = 1, MaxLength = 30, PrintableAsciiOnly = true, ForbiddenCharacters = ":/ ", Hint = "DH0" },
                 new OptionDescription { Id = FileSystem, Label = "File system", Kind = OptionKind.Choice, Default = "DOS\\1", Choices = types, ChoiceLabels = labels },
                 new OptionDescription { Id = Bootable, Label = "The machine can start from it", Kind = OptionKind.Flag, Default = "false" },
                 new OptionDescription { Id = BootPriority, Label = "Boot priority", Kind = OptionKind.Number, Default = "0", Minimum = -128, Maximum = 127, Description = "The bootable partition with the highest number is tried first." },
             };
-        }
-
-        // The first of DH0, DH1 and so on that is not in use.
-        private string FreeName()
-        {
-            for (int i = 0; ; i++)
-            {
-                string name = "DH" + i.ToString(CultureInfo.InvariantCulture);
-                bool used = false;
-                for (int j = 0; j < _partitions.Count; j++)
-                {
-                    used |= string.Equals(_partitions[j].Name, name, StringComparison.OrdinalIgnoreCase);
-                }
-
-                if (!used)
-                {
-                    return name;
-                }
-            }
         }
 
         /// <summary>
@@ -389,17 +371,7 @@ namespace RetroIO.Storage.Local.Amiga.Partitions
         }
 
         // The partition blocks must be on the disk before the block that points at them.
-        private void Flush()
-        {
-            if (_image is FileStream file)
-            {
-                file.Flush(true);
-            }
-            else
-            {
-                _image.Flush();
-            }
-        }
+        private void Flush() => PartitionStream.FlushToDisk(_image);
 
         private byte[] BlockOf(PlannedPartition wanted, PartitionTableDescription table)
         {

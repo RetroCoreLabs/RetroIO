@@ -151,7 +151,7 @@ namespace RetroIO.Tests
         private static string FolderForFiles(IFileSystemDriver driver) => driver is NdfsDriver ? FirstFolder(driver) : PlaceForFolders(driver);
 
         // On a disk with a partition table the first level holds the partitions.
-        private static string PlaceForFolders(IFileSystemDriver driver) => driver is AmigaHardDiskDriver && driver.VolumeLabel.Length == 0 ? FirstFolder(driver) : "/";
+        private static string PlaceForFolders(IFileSystemDriver driver) => driver is CmdHdDriver || (driver is AmigaHardDiskDriver && driver.VolumeLabel.Length == 0) ? FirstFolder(driver) : "/";
 
         private static string FirstFolder(IFileSystemDriver driver) => "/" + driver.ListDirectory("/")[0].Name + "/";
 

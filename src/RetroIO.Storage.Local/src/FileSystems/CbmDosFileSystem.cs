@@ -562,7 +562,11 @@ namespace RetroIO.Storage.Local.FileSystems
             }
             string name = diskName ?? string.Empty;
             string id = diskId ?? string.Empty;
-            if (IsD81)
+            if (IsNative)
+            {
+                FormatNative(name, id);
+            }
+            else if (IsD81)
             {
                 FormatD81(name, id);
             }
@@ -593,15 +597,13 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         // Writes the 16-byte disk name (0xA0-padded) at the given offset.
-        private static void WriteDiskName(byte[] buffer, int offset, string name)
+        private static void WriteDiskName(byte[] buffer, int offset, string name) => WriteDiskName(buffer.AsSpan(offset), name);
+
+        internal static void WriteDiskName(Span<byte> field, string name)
         {
             for (int i = 0; i < 16; i++)
             {
-                buffer[offset + i] = 0xA0;
-            }
-            for (int i = 0; i < name.Length && i < 16; i++)
-            {
-                buffer[offset + i] = AsciiToPetscii(name[i]);
+                field[i] = i < name.Length ? AsciiToPetscii(name[i]) : (byte)0xA0;
             }
         }
 

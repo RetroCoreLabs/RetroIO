@@ -56,6 +56,24 @@ namespace RetroIO.Storage.Local.Partitions
         }
 
         /// <summary>
+        /// Makes sure that everything written so far is on the disk, before something is written that depends on it.
+        /// </summary>
+        /// <param name="image">
+        /// The disk image.
+        /// </param>
+        internal static void FlushToDisk(Stream image)
+        {
+            if (image is FileStream file)
+            {
+                file.Flush(true);
+            }
+            else
+            {
+                image.Flush();
+            }
+        }
+
+        /// <summary>
         /// Gets whether the base stream can be read.
         /// </summary>
         public override bool CanRead => _baseStream.CanRead;

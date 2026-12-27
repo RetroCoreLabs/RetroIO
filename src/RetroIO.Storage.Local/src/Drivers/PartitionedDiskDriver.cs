@@ -22,7 +22,7 @@ namespace RetroIO.Storage.Local.Drivers
     /// <typeparam name="TFiles">
     /// The file system in the partitions.
     /// </typeparam>
-    public abstract class PartitionedDiskDriver<TFiles> : IFileSystemDriver, IExtendedAttributeSupport
+    public abstract class PartitionedDiskDriver<TFiles> : IFileSystemDriver, IExtendedAttributeSupport, IPartitionEditor
         where TFiles : class, IBlockFileSystem
     {
         private Stream? _image;
@@ -119,16 +119,142 @@ namespace RetroIO.Storage.Local.Drivers
             return rest == "/" && !volume.IsWholeDisk ? files | PartitionChanges(volume) : files;
         }
 
+        // Found when the table is read, because a window asks for them each time it shows a folder.
+        private bool _canChangeTable;
+        private readonly HashSet<int> _formattable = new HashSet<int>();
+        private readonly HashSet<int> _withFiles = new HashSet<int>();
+
+        // What can be done with one partition, or with the table when volume is null.
+        private DriverCapabilities PartitionChanges(Volume? volume)
+        {
+            if (volume == null)
+            {
+                return _canChangeTable ? DriverCapabilities.ChangePartitions : DriverCapabilities.None;
+            }
+
+            return _formattable.Contains(volume.Number) ? DriverCapabilities.Format : DriverCapabilities.None;
+        }
+
         /// <summary>
-        /// Gets what can be done with the partitions themselves.
+        /// Gets what can be done with the partitions themselves, somewhere on this disk.
         /// </summary>
-        /// <param name="volume">
-        /// One partition, or null for the table.
+        private protected DriverCapabilities PartitionCapabilities => PartitionChanges(null) | (_formattable.Count > 0 ? DriverCapabilities.Format : DriverCapabilities.None);
+
+        private void ReadWhatCanBeChanged(Stream image)
+        {
+            _formattable.Clear();
+            _withFiles.Clear();
+            for (int i = 0; i < _volumes.Length; i++)
+            {
+                if (_volumes[i].Open != null)
+                {
+                    _withFiles.Add(_volumes[i].Number);
+                }
+            }
+
+            PartitionTableDescription? table = DescribeTable(image, _withFiles.Contains);
+            for (int i = 0; table != null && !IsReadOnly && i < table.Pieces.Count; i++)
+            {
+                if (table.Pieces[i].CanFormat)
+                {
+                    _formattable.Add(table.Pieces[i].Number);
+                }
+            }
+
+            _canChangeTable = table != null && !IsReadOnly && table.WhyNotChangeable.Length == 0;
+        }
+
+        // ===================================================================
+        // PARTITIONS
+        // ===================================================================
+
+        /// <summary>
+        /// Describes the partition table.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk.
+        /// </param>
+        /// <param name="hasFileSystem">
+        /// Says whether the partition with a number can be opened.
         /// </param>
         /// <returns>
-        /// <see cref="DriverCapabilities.ChangePartitions"/> and <see cref="DriverCapabilities.Format"/>, or neither.
+        /// The description, or null when the disk has no table.
         /// </returns>
-        private protected virtual DriverCapabilities PartitionChanges(Volume? volume) => DriverCapabilities.None;
+        private protected abstract PartitionTableDescription? DescribeTable(Stream image, Func<int, bool> hasFileSystem);
+
+        /// <summary>
+        /// Writes a plan that has no problems.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk.
+        /// </param>
+        /// <param name="plan">
+        /// The plan.
+        /// </param>
+        /// <param name="table">
+        /// The table it was checked against.
+        /// </param>
+        /// <param name="check">
+        /// What the plan costs.
+        /// </param>
+        /// <param name="progress">
+        /// Gets the part that is done, when files are moved.
+        /// </param>
+        private protected abstract void WriteTable(Stream image, PartitionPlan plan, PartitionTableDescription table, PartitionCheck check, IProgress<double>? progress);
+
+        /// <summary>
+        /// Makes an empty file system in a partition, or throws as <see cref="IPartitionEditor.FormatPartition"/> says.
+        /// </summary>
+        /// <param name="image">
+        /// The whole disk, which is not read-only.
+        /// </param>
+        /// <param name="number">
+        /// The number of the partition.
+        /// </param>
+        /// <param name="options">
+        /// The values of the options.
+        /// </param>
+        private protected abstract void FormatInTable(Stream image, int number, IReadOnlyDictionary<string, string> options);
+
+        /// <inheritdoc/>
+        public PartitionTableDescription? ReadPartitionTable()
+        {
+            EnsureMounted();
+            return DescribeTable(Image, _withFiles.Contains);
+        }
+
+        /// <inheritdoc/>
+        public PartitionCheck CheckPartitions(PartitionPlan plan) => PartitionPlanChecker.Check(RequireTable(), plan);
+
+        /// <inheritdoc/>
+        public void WritePartitions(PartitionPlan plan, IProgress<double>? progress = null)
+        {
+            ArgumentNullException.ThrowIfNull(plan);
+            EnsureWritable();
+            PartitionTableDescription table = RequireTable();
+            WriteTable(Image, plan, table, PartitionPlanChecker.Require(table, plan), progress);
+            LoadVolumes(Image);
+        }
+
+        /// <inheritdoc/>
+        public void FormatPartition(int number, IReadOnlyDictionary<string, string> options)
+        {
+            EnsureWritable();
+            RequireTable();
+            FormatInTable(Image, number, options);
+            LoadVolumes(Image);
+        }
+
+        private PartitionTableDescription RequireTable() => ReadPartitionTable() ?? throw new IOException("This disk has no partition table");
+
+        private void EnsureWritable()
+        {
+            EnsureMounted();
+            if (IsReadOnly)
+            {
+                throw new IOException("The disk is open read-only");
+            }
+        }
 
         /// <summary>
         /// Gets what can be done in one partition, when that is not the same in all of them.
@@ -200,12 +326,6 @@ namespace RetroIO.Storage.Local.Drivers
         /// </summary>
         private protected Stream Image => _image ?? throw new InvalidOperationException("Disk image not mounted");
 
-        /// <summary>
-        /// Reads the partition table again, after it was changed. The file systems that were open are opened again when needed;
-        /// they hold nothing that is not on the disk, because each operation ends with a flush.
-        /// </summary>
-        private protected void ReloadVolumes() => LoadVolumes(Image);
-
         private void LoadVolumes(Stream image)
         {
             List<Volume> volumes = ReadVolumes(image);
@@ -215,6 +335,7 @@ namespace RetroIO.Storage.Local.Drivers
             }
 
             _volumes = volumes.ToArray();
+            ReadWhatCanBeChanged(image);
         }
 
         // The machine goes by the number or the place of a partition, so two can have the same name, or none.

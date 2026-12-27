@@ -64,19 +64,20 @@ namespace RetroIO.Storage.Local.Tests
         {
             const DriverCapabilities FolderChanges = DriverCapabilities.CreateDirectory | DriverCapabilities.DeleteDirectory | DriverCapabilities.RenameDirectory;
             const DriverCapabilities FileChanges = DriverCapabilities.Write | DriverCapabilities.Delete | DriverCapabilities.Rename;
+            const DriverCapabilities TableChanges = DriverCapabilities.ChangePartitions | DriverCapabilities.Format;
             using CmdHdDriver driver = Mount(Disk());
-            Assert.That(driver.Capabilities & DriverCapabilities.AllChanges, Is.EqualTo(FileChanges | FolderChanges));
-            Assert.That(driver.CapabilitiesAt("/") & DriverCapabilities.AllChanges, Is.EqualTo(DriverCapabilities.None), "partitions");
+            Assert.That(driver.Capabilities & DriverCapabilities.AllChanges, Is.EqualTo(FileChanges | FolderChanges | TableChanges));
+            Assert.That(driver.CapabilitiesAt("/") & DriverCapabilities.AllChanges, Is.EqualTo(DriverCapabilities.ChangePartitions), "partitions");
             Assert.That(driver.CapabilitiesAt("/OTHER"), Is.EqualTo(DriverCapabilities.None), "cannot be opened");
             string[] floppies = { "/EMU81", "/EMU41", "/EMU71" };
             for (int i = 0; i < floppies.Length; i++)
             {
-                Assert.That(driver.CapabilitiesAt(floppies[i]) & DriverCapabilities.AllChanges, Is.EqualTo(FileChanges), floppies[i]);
+                Assert.That(driver.CapabilitiesAt(floppies[i]) & DriverCapabilities.AllChanges, Is.EqualTo(FileChanges | DriverCapabilities.Format), floppies[i]);
                 Assert.Throws<NotSupportedException>(() => driver.CreateDirectory(floppies[i] + "/SUB"));
             }
 
             driver.CreateDirectory("/NATIVE/SUB");
-            Assert.That(driver.CapabilitiesAt("/NATIVE/SUB"), Is.EqualTo(driver.Capabilities));
+            Assert.That(driver.CapabilitiesAt("/NATIVE/SUB"), Is.EqualTo(driver.Capabilities & ~TableChanges));
         }
 
         [Test]
@@ -364,7 +365,7 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(driver.GetMetadata("/NATIVE1/HELLO")!.ModifiedTime, Is.EqualTo(new DateTime(1993, 3, 1, 8, 16, 0)));
         }
 
-        private static string Run(string c1541, string folder, params string[] commands)
+        internal static string Run(string c1541, string folder, params string[] commands)
         {
             ProcessStartInfo start = new ProcessStartInfo(c1541)
             {
@@ -383,14 +384,14 @@ namespace RetroIO.Storage.Local.Tests
             return text;
         }
 
-        private static CmdHdDriver Mount(MemoryStream stream)
+        internal static CmdHdDriver Mount(MemoryStream stream)
         {
             CmdHdDriver driver = new CmdHdDriver();
             driver.Mount(stream, readOnly: false);
             return driver;
         }
 
-        private static string Names(CmdHdDriver driver, string path)
+        internal static string Names(CmdHdDriver driver, string path)
         {
             DirectoryEntry[] entries = driver.ListDirectory(path);
             string[] names = new string[entries.Length];
@@ -420,7 +421,7 @@ namespace RetroIO.Storage.Local.Tests
             return free;
         }
 
-        private static MemoryStream Disk()
+        internal static MemoryStream Disk()
         {
             byte[] disk = new byte[DiskSectors * 512];
             int system = System * 512;

@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using RetroIO.Storage.Core;
@@ -31,6 +30,9 @@ namespace RetroIO.Storage.Local.FileSystems
     /// </remarks>
     public partial class CbmDosFileSystem
     {
+        // Characters that a C64 cannot type without Shift, and those the drive or a path here takes for something else.
+        internal const string NotInPartitionNames = ",=*?:$/\"@[\\]^_`{|}~";
+
         private const string PartitionName = "name";
         private const int BlocksD81 = 80 * SectorsPerTrackD81;
         private const int EntriesInSector = 8;
@@ -301,8 +303,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 EndByte = BlocksD81 * BlockBytes,
                 Settings = new[]
                 {
-                    // What a C64 can type without Shift, less what the drive or a path here takes for something else.
-                    new OptionDescription { Id = PartitionName, Label = "Name", Kind = OptionKind.Text, Default = FreePartitionName(table), MinLength = 1, MaxLength = 16, PrintableAsciiOnly = true, ForbiddenCharacters = ",=*?:$/\"@[\\]^_`{|}~" },
+                    new OptionDescription { Id = PartitionName, Label = "Name", Kind = OptionKind.Text, Default = PartitionPlanChecker.FreeName("PART", 1, pieces, PartitionName, table.FileNames), MinLength = 1, MaxLength = 16, PrintableAsciiOnly = true, ForbiddenCharacters = NotInPartitionNames },
                 },
                 NameSetting = PartitionName,
                 NamesInUse = table.FileNames,
@@ -350,24 +351,6 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             return Convert.ToHexString(hash.GetHashAndReset());
-        }
-
-        // The first of PART1, PART2 and so on that is not in use.
-        private static string FreePartitionName(PartitionTable table)
-        {
-            HashSet<string> names = new HashSet<string>(table.FileNames, StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < table.Partitions.Count; i++)
-            {
-                names.Add(EntryName(table.Entry(table.Partitions[i])));
-            }
-
-            int number = 1;
-            while (names.Contains("PART" + number.ToString(CultureInfo.InvariantCulture)))
-            {
-                number++;
-            }
-
-            return "PART" + number.ToString(CultureInfo.InvariantCulture);
         }
 
         // The directory entry of a partition in the plan. What is not changed stays, such as the lock.

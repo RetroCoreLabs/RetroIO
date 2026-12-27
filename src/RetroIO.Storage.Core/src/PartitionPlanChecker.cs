@@ -257,6 +257,48 @@ namespace RetroIO.Storage.Core
         }
 
         /// <summary>
+        /// Gives a name that is not in use, for a new partition.
+        /// </summary>
+        /// <param name="prefix">
+        /// What the name starts with; a number follows.
+        /// </param>
+        /// <param name="first">
+        /// The first number that is tried.
+        /// </param>
+        /// <param name="pieces">
+        /// The partitions there are.
+        /// </param>
+        /// <param name="nameSetting">
+        /// The id of the setting that names them.
+        /// </param>
+        /// <param name="otherNames">
+        /// Other names that are in use.
+        /// </param>
+        /// <returns>
+        /// The name.
+        /// </returns>
+        public static string FreeName(string prefix, int first, IReadOnlyList<PartitionPiece> pieces, string nameSetting, IReadOnlyList<string> otherNames)
+        {
+            ArgumentNullException.ThrowIfNull(pieces);
+            HashSet<string> used = new HashSet<string>(otherNames, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                if (pieces[i].Settings.TryGetValue(nameSetting, out string? name))
+                {
+                    used.Add(name);
+                }
+            }
+
+            int number = first;
+            while (used.Contains(prefix + number.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            {
+                number++;
+            }
+
+            return prefix + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
         /// Finds a partition by its number.
         /// </summary>
         /// <param name="table">

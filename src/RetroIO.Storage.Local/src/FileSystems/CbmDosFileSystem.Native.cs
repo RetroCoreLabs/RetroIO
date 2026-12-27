@@ -158,15 +158,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
             byte[] bam = new byte[_disk.BlockSize];
             _disk.ReadBlock(BlockAddress.FromTrackSector(1, 2), bam);
-            byte[] header = new byte[_disk.BlockSize];
-            header[0] = track;
-            header[1] = (byte)(sector + 1);
-            header[2] = NativeFormat;
-            WriteDiskName(header, 4, name);
-            byte[] tail = { 0xA0, 0xA0, bam[4], bam[5], 0xA0, (byte)'1', NativeFormat, 0xA0, 0xA0 };
-            tail.CopyTo(header, 20);
-            header[32] = track;
-            header[33] = sector;
+            byte[] header = NativeHeader(track, (byte)(sector + 1), name, bam[4], bam[5], track, sector);
             header[34] = _nativeHeaderTrack;
             header[35] = _nativeHeaderSector;
             header[36] = entryTrack;
@@ -183,6 +175,69 @@ namespace RetroIO.Storage.Local.FileSystems
             StampDate(entry);
             WriteDirectoryEntry(entry);
             _disk.Flush();
+        }
+
+        // The header of a folder: where its first block is, its name, the disk id, and its own place.
+        private byte[] NativeHeader(byte firstTrack, byte firstSector, string name, byte id0, byte id1, byte track, byte sector)
+        {
+            byte[] header = new byte[_disk!.BlockSize];
+            header[0] = firstTrack;
+            header[1] = firstSector;
+            header[2] = NativeFormat;
+            WriteDiskName(header, 4, name);
+            byte[] tail = { 0xA0, 0xA0, id0, id1, 0xA0, (byte)'1', NativeFormat, 0xA0, 0xA0 };
+            tail.CopyTo(header, 20);
+            header[32] = track;
+            header[33] = sector;
+            return header;
+        }
+
+        /// <summary>
+        /// Formats a partition of a CMD hard disk, also one that has no file system yet.
+        /// </summary>
+        /// <param name="device">
+        /// The blocks of the partition.
+        /// </param>
+        /// <param name="directoryTrack">
+        /// Its layout: 1 native, 18 or 40 as the disk it stands for.
+        /// </param>
+        /// <param name="name">
+        /// The name.
+        /// </param>
+        /// <param name="id">
+        /// The two characters of the id.
+        /// </param>
+        internal static void FormatDevice(IBlockDevice device, int directoryTrack, string name, string id)
+        {
+            new CbmDosFileSystem(directoryTrack, directoryTrack) { _disk = device }.Format(name, id);
+        }
+
+        // An empty native partition. HD-TOOLS and c1541 of VICE 3.9 write the same bytes: the BAM always covers 255 tracks, and
+        // byte 8 says how many there are. The other blocks are left as they are.
+        private void FormatNative(string diskName, string diskId)
+        {
+            byte id0 = diskId.Length > 0 ? AsciiToPetscii(diskId[0]) : (byte)0xA0;
+            byte id1 = diskId.Length > 1 ? AsciiToPetscii(diskId[1]) : (byte)0xA0;
+            for (int sector = 2; sector < FirstRootBlock; sector++)
+            {
+                byte[] bam = new byte[_disk!.BlockSize];
+                Array.Fill(bam, (byte)0xFF);
+                if (sector == 2)
+                {
+                    // Sectors 0 to 34 are used: 0 and 1, the BAM, and the first block of the root folder.
+                    Array.Clear(bam, 0, BamBytesPerTrack + 5);
+                    byte[] start = { 0, 0, NativeFormat, 0xFF ^ NativeFormat, id0, id1, 0xC0, 0, (byte)Math.Min((int)_disk.GetBlockDeviceInfo().TrackCount, 255) };
+                    start.CopyTo(bam, 0);
+                    bam[BamBytesPerTrack + 4] = 0x1F;
+                }
+
+                _disk.WriteBlock(BlockAddress.FromTrackSector(1, (byte)sector), bam);
+            }
+
+            byte[] root = new byte[_disk!.BlockSize];
+            root[1] = 0xFF;
+            _disk.WriteBlock(BlockAddress.FromTrackSector(1, FirstRootBlock), root);
+            _disk.WriteBlock(BlockAddress.FromTrackSector(1, 1), NativeHeader(1, FirstRootBlock, diskName, id0, id1, 1, 1));
         }
 
         /// <summary>
