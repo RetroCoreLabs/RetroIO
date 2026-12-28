@@ -8,9 +8,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - **Commodore 1541 disks with raw tracks are read**: `.g64` images. `G64Image` gives each track and half track as it is in the file,
   with its length and its speed zone, or the speed of each byte, for a drive in an emulator. Files on tracks in the normal format are
   listed and read as on a `.d64`. A sector that cannot be read gives an error with its place and the reason (not on the disk, no data
-  block, wrong checksum, bits that are no data); the other files are not affected. Nothing is written, and images of the 1571 are not
-  opened. Provider: `G64DriverProvider`; register it beside `CommodoreDiskDriverProvider`. Tests: `G64Tests`, also with VICE's
+  block, wrong checksum, bits that are no data); the other files are not affected. The file driver writes nothing, and images of the
+  1571 are not opened. Provider: `G64DriverProvider`; register it beside `CommodoreDiskDriverProvider`. Tests: `G64Tests`, also with VICE's
   `c1541` in both directions, and with the disks in the folder `G64_DISKS`.
+- **Raw tracks of a `.g64` are written**: `G64Image.WriteTrack` puts a track or half track in its old place, or behind the end of the
+  file when it has none or does not fit there, and `G64Image.Save` writes the file. For a drive in an emulator.
 - **`Display3270.LocalAttachment`**: for a display on a local 3274, not on a network. A query that comes after Enter is answered, and
   the Enter waits behind it (GA23-0061-2 Figure 1-16 part B). Off by default: then the query is refused with X'0871' as before.
 - **Atari ST hard disks**: disk images with the partition table of Atari (AHDI) are read and written. Each partition is a folder with

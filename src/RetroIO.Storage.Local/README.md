@@ -51,7 +51,7 @@ Two design decisions shape the whole package, and both were corrections:
 | Family | Driver | Filesystem | Read / write |
 |---|---|---|---|
 | Commodore disk | `CommodoreDiskDriver` | `CbmDosFileSystem` (2.x, 3.0, 10.0) | read/write — D64, D71, D81 |
-| Commodore 1541 disk with raw tracks | `CommodoreDiskDriver` (.g64) | `CbmDosFileSystem` | read-only — files on tracks in the normal format; `G64Image` gives the raw tracks |
+| Commodore 1541 disk with raw tracks | `CommodoreDiskDriver` (.g64) | `CbmDosFileSystem` | read-only — files on tracks in the normal format; `G64Image` reads and writes the raw tracks |
 | CMD hard disk | `CmdHdDriver` | `CbmDosFileSystem` in each partition (native, 1541, 1571, 1581) | read/write — DHD; partitions can be changed |
 | Amiga floppy | `AmigaFloppyDriver` | `AmigaDosFileSystem` (OFS, FFS and their variants) | read/write — ADF, 880 KB and 1.76 MB |
 | Amiga hard disk | `AmigaHardDiskDriver` | `AmigaDosFileSystem` in each partition | read/write — HDF, with or without a Rigid Disk Block; partitions can be changed |

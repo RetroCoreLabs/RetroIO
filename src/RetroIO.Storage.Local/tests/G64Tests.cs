@@ -231,6 +231,111 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(() => G64Image.Read(g64.AsSpan(0, g64.Length - 1)), Throws.TypeOf<InvalidDataException>().With.Message.Contains("speed map of track 2"));
         }
 
+        [TestCase(5000)]
+        [TestCase(7692)]
+        [TestCase(LargestTrack)]
+        public void WrittenTrack_GoesToItsOldPlace_AndTheRestStays(int length)
+        {
+            byte[] g64 = ToG64(Disk(new byte[10], new byte[10]), 0);
+            byte[] data = CbmTestDisk.Content(6, length);
+            byte[] expected = (byte[])g64.Clone();
+            expected.AsSpan(FirstData + 4 * (LargestTrack + 2), LargestTrack + 2).Clear();
+            PutTrack(expected, 4, data, 2);
+            G64Image image = G64Image.Read(g64);
+            image.WriteTrack(4, data, 2);
+            Assert.That(image.TrackAt(4)!.Data.ToArray(), Is.EqualTo(data));
+            Assert.That(image.TrackAt(4)!.SpeedZone, Is.EqualTo(2));
+            Assert.That(Saved(image), Is.EqualTo(expected));
+        }
+
+        // As the drive does when a program writes to track 36 or to a half track of a disk that has none there.
+        [Test]
+        public void NewTrack_GoesBehindTheEnd_AndIsThenWrittenInPlace()
+        {
+            byte[] g64 = ToG64(Disk(new byte[10], new byte[10]), 0);
+            G64Image image = G64Image.Read(g64);
+            image.WriteTrack(70, CbmTestDisk.Content(6, 100), 0);
+            image.WriteTrack(70, CbmTestDisk.Content(7, 6250), 1);
+            byte[] saved = Saved(image);
+            Assert.That(saved, Has.Length.EqualTo(g64.Length + LargestTrack + 2));
+            Assert.That(saved.AsSpan(FirstData, g64.Length - FirstData).SequenceEqual(g64.AsSpan(FirstData)), Is.True);
+            G64Image again = G64Image.Read(saved);
+            Assert.That(again.TrackAt(70)!.Data.ToArray(), Is.EqualTo(CbmTestDisk.Content(7, 6250)));
+            Assert.That(again.TrackAt(70)!.SpeedZone, Is.EqualTo(1));
+            Assert.That(again.TrackAt(71), Is.Null);
+        }
+
+        // Two tracks without room between them, and a third entry that points to the second.
+        [Test]
+        public void TracksWithoutRoom_OrWithSharedData_AreNotDamaged([Values(0, 2, 4)] int place, [Values(50, 200)] int length)
+        {
+            byte[] g64 = new byte[FirstData + 2 * 102];
+            Empty().AsSpan(0, FirstData).CopyTo(g64);
+            byte[][] data = { CbmTestDisk.Content(1, 100), CbmTestDisk.Content(2, 100), CbmTestDisk.Content(2, 100) };
+            for (int i = 0; i < 3; i++)
+            {
+                int at = FirstData + Math.Min(i, 1) * 102;
+                BinaryPrimitives.WriteInt32LittleEndian(g64.AsSpan(12 + i * 2 * 4), at);
+                g64[at] = 100;
+                data[i].CopyTo(g64, at + 2);
+            }
+
+            G64Image image = G64Image.Read(g64);
+            data[place / 2] = CbmTestDisk.Content(9, length);
+            image.WriteTrack(place, data[place / 2], 3);
+            G64Image again = G64Image.Read(Saved(image));
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.That(again.TrackAt(i * 2)!.Data.ToArray(), Is.EqualTo(data[i]), "place " + i * 2);
+                Assert.That(again.TrackAt(i * 2)!.SpeedZone, Is.EqualTo(i * 2 == place ? 3 : 0));
+            }
+        }
+
+        [Test]
+        public void LastTrackOfAFileWithoutRoom_CanBecomeLonger()
+        {
+            byte[] g64 = new byte[FirstData + 102];
+            Empty().AsSpan(0, FirstData).CopyTo(g64);
+            BinaryPrimitives.WriteInt32LittleEndian(g64.AsSpan(12), FirstData);
+            g64[FirstData] = 100;
+            G64Image image = G64Image.Read(g64);
+            image.WriteTrack(0, CbmTestDisk.Content(9, 7000), 3);
+            byte[] saved = Saved(image);
+            Assert.That(saved, Has.Length.EqualTo(FirstData + 7002));
+            Assert.That(G64Image.Read(saved).TrackAt(0)!.Data.ToArray(), Is.EqualTo(CbmTestDisk.Content(9, 7000)));
+        }
+
+        [Test]
+        public void SpeedOfEachByte_IsWritten()
+        {
+            byte[] first = CbmTestDisk.Content(5, LargestTrack / 4);
+            byte[] second = CbmTestDisk.Content(6, LargestTrack / 4);
+            G64Image image = G64Image.Read(Empty());
+            image.WriteTrack(2, new byte[7000], first);
+            int length = Saved(image).Length;
+            image.WriteTrack(2, new byte[7000], second);
+            Assert.That(Saved(image), Has.Length.EqualTo(length)); // the map is written in place
+            G64Track track = G64Image.Read(Saved(image)).TrackAt(2)!;
+            Assert.That(track.SpeedMap.ToArray(), Is.EqualTo(second));
+            Assert.That(track.SpeedZone, Is.Null);
+            image.WriteTrack(2, new byte[7000], 1);
+            Assert.That(G64Image.Read(Saved(image)).TrackAt(2)!.SpeedZone, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void WrongTrack_IsRefused_AndNothingChanges()
+        {
+            byte[] g64 = ToG64(Disk(new byte[10], new byte[10]), 0);
+            G64Image image = G64Image.Read(g64);
+            Assert.That(() => image.WriteTrack(0, Array.Empty<byte>(), 3), Throws.ArgumentException);
+            Assert.That(() => image.WriteTrack(0, new byte[LargestTrack + 1], 3), Throws.ArgumentException);
+            Assert.That(() => image.WriteTrack(0, new byte[10], 4), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => image.WriteTrack(0, new byte[10], new byte[10]), Throws.ArgumentException);
+            Assert.That(() => image.WriteTrack(Places, new byte[10], 3), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => image.WriteTrack(Places, new byte[10], new byte[LargestTrack / 4]), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(Saved(image), Is.EqualTo(g64));
+        }
+
         [Test]
         public void DamagedFile_IsRefusedWithTheReason()
         {
@@ -271,8 +376,19 @@ namespace RetroIO.Storage.Local.Tests
 
                 File.WriteAllBytes(Path.Combine(folder, "ours.g64"), ToG64(Disk(big, other), 2503));
                 OutsideProgram.RunC1541(c1541, folder, "attach ours.g64", "read big big.out", "read small small.out");
-                Assert.That(File.ReadAllBytes(Path.Combine(folder, "big.out")), Is.EqualTo(big));
-                Assert.That(File.ReadAllBytes(Path.Combine(folder, "small.out")), Is.EqualTo(other));
+                CheckRead(folder, big, other);
+
+                // Every track of the disk is written over with one of another disk.
+                G64Image changed = G64Image.Read(ToG64(Disk(new byte[1], new byte[1]), 0));
+                G64Image source = G64Image.Read(ToG64(Disk(other, big), 5));
+                for (int track = 0; track < 35; track++)
+                {
+                    changed.WriteTrack(track * 2, source.TrackAt(track * 2)!.Data.Span, source.TrackAt(track * 2)!.SpeedZone!.Value);
+                }
+
+                File.WriteAllBytes(Path.Combine(folder, "ours.g64"), Saved(changed));
+                OutsideProgram.RunC1541(c1541, folder, "attach ours.g64", "read small big.out", "read big small.out");
+                CheckRead(folder, big, other);
             }
             finally
             {
@@ -344,6 +460,23 @@ namespace RetroIO.Storage.Local.Tests
 
             Assert.That(data, Is.EqualTo(File.ReadAllBytes(output)), name);
             return data.Length + " bytes, as c1541 reads it";
+        }
+
+        // The files that c1541 took out, which are then removed so that the next check does not see them.
+        private static void CheckRead(string folder, byte[] big, byte[] small)
+        {
+            Assert.That(File.ReadAllBytes(Path.Combine(folder, "big.out")), Is.EqualTo(big));
+            Assert.That(File.ReadAllBytes(Path.Combine(folder, "small.out")), Is.EqualTo(small));
+            File.Delete(Path.Combine(folder, "big.out"));
+            File.Delete(Path.Combine(folder, "small.out"));
+        }
+
+        // Over a longer file, of which nothing may be left.
+        private static byte[] Saved(G64Image image)
+        {
+            MemoryStream stream = CbmTestDisk.ToStream(Filled(2000000, 0xEE));
+            image.Save(stream);
+            return stream.ToArray();
         }
 
         private static void Refused(byte[] file, string reason)

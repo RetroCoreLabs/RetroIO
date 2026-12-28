@@ -27,7 +27,11 @@ namespace RetroIO.Storage.Local.Images
     /// <item><term>After it</term><description>For each half track its speed zone, 4 bytes, or the offset of a map with the speed of each byte when it is over 3</description></item>
     /// </list>
     /// <para>
-    /// The data of a track begins with its length, 2 bytes. Nothing is written by this class.
+    /// The data of a track begins with its length, 2 bytes. The blocks can be in any order.
+    /// </para>
+    /// <para>
+    /// A track that is written goes to its old place, or behind the end of the file when it has none or does not fit there. The rest of
+    /// the file stays as it was. Nothing reaches the disk of the computer before <see cref="Save"/>.
     /// </para>
     /// </remarks>
     public sealed class G64Image
@@ -36,9 +40,11 @@ namespace RetroIO.Storage.Local.Images
         private const int EntryBytes = 4;
         private const int LastZone = 3;
         private readonly G64Track?[] _tracks;
+        private byte[] _file;
 
-        private G64Image(G64Track?[] tracks, int largestTrack)
+        private G64Image(byte[] file, G64Track?[] tracks, int largestTrack)
         {
+            _file = file;
             _tracks = tracks;
             LargestTrackBytes = largestTrack;
         }
@@ -133,7 +139,7 @@ namespace RetroIO.Storage.Local.Images
                 }
             }
 
-            return new G64Image(tracks, largest);
+            return new G64Image(file.ToArray(), tracks, largest);
         }
 
         /// <summary>
@@ -155,6 +161,93 @@ namespace RetroIO.Storage.Local.Images
             return _tracks[halfTrack];
         }
 
+        /// <summary>
+        /// Puts a track with one speed in the place of the old one, or where there was none.
+        /// </summary>
+        /// <param name="halfTrack">
+        /// Its place, as for <see cref="TrackAt"/>.
+        /// </param>
+        /// <param name="data">
+        /// The bytes of one turn, up to <see cref="LargestTrackBytes"/>.
+        /// </param>
+        /// <param name="speedZone">
+        /// The speed, 0 to 3.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the file has no such half track, or there is no such speed.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the track is empty or too long for the file.
+        /// </exception>
+        public void WriteTrack(int halfTrack, ReadOnlySpan<byte> data, int speedZone)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(speedZone);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(speedZone, LastZone);
+            PutData(halfTrack, data);
+            SetEntry(SpeedEntry(halfTrack), speedZone);
+            _tracks[halfTrack] = new G64Track(data.ToArray(), speedZone, null);
+        }
+
+        /// <summary>
+        /// Puts a track whose speed changes in the place of the old one, or where there was none.
+        /// </summary>
+        /// <param name="halfTrack">
+        /// Its place, as for <see cref="TrackAt"/>.
+        /// </param>
+        /// <param name="data">
+        /// The bytes of one turn, up to <see cref="LargestTrackBytes"/>.
+        /// </param>
+        /// <param name="speedMap">
+        /// The speed of each byte as in <see cref="G64Track.SpeedMap"/>, always for a track of <see cref="LargestTrackBytes"/>.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the file has no such half track.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the track is empty or too long for the file, or the map has another length.
+        /// </exception>
+        public void WriteTrack(int halfTrack, ReadOnlySpan<byte> data, ReadOnlySpan<byte> speedMap)
+        {
+            int length = MapBytes(LargestTrackBytes);
+            if (speedMap.Length != length)
+            {
+                throw new ArgumentException("The speed map has " + speedMap.Length + " bytes, and this file needs " + length, nameof(speedMap));
+            }
+
+            PutData(halfTrack, data);
+            uint at = EntryAt(SpeedEntry(halfTrack));
+            if (at <= LastZone || IsShared(at))
+            {
+                at = Append(length);
+                SetEntry(SpeedEntry(halfTrack), (int)at);
+            }
+
+            speedMap.CopyTo(_file.AsSpan((int)at));
+            _tracks[halfTrack] = new G64Track(data.ToArray(), 0, speedMap.ToArray());
+        }
+
+        /// <summary>
+        /// Writes the whole file.
+        /// </summary>
+        /// <param name="file">
+        /// Where to write it, from the start. What was there is replaced. It stays open.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="file"/> is null.
+        /// </exception>
+        public void Save(Stream file)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            file.Position = 0;
+            file.Write(_file);
+            if (file.Length > _file.Length)
+            {
+                file.SetLength(_file.Length);
+            }
+
+            file.Flush();
+        }
+
         private static string NameOf(int halfTrack) => (halfTrack / 2 + 1) + (halfTrack % 2 == 0 ? string.Empty : ".5");
 
         private static G64Track ReadTrack(ReadOnlySpan<byte> file, uint offset, uint speed, int largest, string name)
@@ -165,9 +258,81 @@ namespace RetroIO.Storage.Local.Images
                 throw new InvalidDataException("The .g64 file is damaged: " + name + " has " + length + " bytes, and the largest track " + largest);
             }
 
-            // The map covers the largest track: 1982 bytes for 7928.
-            byte[]? map = speed > LastZone ? Part(file, speed, (largest + 3) / 4, "speed map of " + name).ToArray() : null;
+            byte[]? map = speed > LastZone ? Part(file, speed, MapBytes(largest), "speed map of " + name).ToArray() : null;
             return new G64Track(Part(file, (long)offset + 2, length, name).ToArray(), (int)speed, map);
+        }
+
+        // The map always covers the largest track: 1982 bytes for 7928.
+        private static int MapBytes(int largest) => (largest + 3) / 4;
+
+        private static int TrackEntry(int halfTrack) => HeaderBytes + halfTrack * EntryBytes;
+
+        private int SpeedEntry(int halfTrack) => TrackEntry(_tracks.Length + halfTrack);
+
+        private uint EntryAt(int entry) => BinaryPrimitives.ReadUInt32LittleEndian(_file.AsSpan(entry));
+
+        private void SetEntry(int entry, int value) => BinaryPrimitives.WriteInt32LittleEndian(_file.AsSpan(entry), value);
+
+        private void PutData(int halfTrack, ReadOnlySpan<byte> data)
+        {
+            G64Track? old = TrackAt(halfTrack);
+            if (data.Length == 0 || data.Length > LargestTrackBytes)
+            {
+                throw new ArgumentException("A track of this file has 1 to " + LargestTrackBytes + " bytes, and not " + data.Length, nameof(data));
+            }
+
+            // Some programs leave no room between the tracks, and entries can point to the same data. Nothing of another track may change.
+            uint at = EntryAt(TrackEntry(halfTrack));
+            int needed = 2 + Math.Max(data.Length, old?.Length ?? 0);
+            if (old == null || IsShared(at) || IsUsedAfter(at, needed))
+            {
+                at = Append(2 + LargestTrackBytes);
+                SetEntry(TrackEntry(halfTrack), (int)at);
+            }
+            else if (at + needed > _file.Length)
+            {
+                Append((int)at + needed - _file.Length);
+            }
+
+            Span<byte> block = _file.AsSpan((int)at, needed);
+            BinaryPrimitives.WriteUInt16LittleEndian(block, (ushort)data.Length);
+            data.CopyTo(block.Slice(2));
+            block.Slice(2 + data.Length).Clear(); // the end of a longer old track
+        }
+
+        // Makes the file longer with zeros, and gives the place where they begin.
+        private uint Append(int count)
+        {
+            int end = _file.Length;
+            Array.Resize(ref _file, end + count);
+            return (uint)end;
+        }
+
+        // Whether more than one entry points to a block.
+        private bool IsShared(uint at)
+        {
+            int found = 0;
+            for (int i = 0; i < _tracks.Length * 2; i++)
+            {
+                found += EntryAt(TrackEntry(i)) == at ? 1 : 0;
+            }
+
+            return found > 1;
+        }
+
+        // Whether another block begins in the bytes from here.
+        private bool IsUsedAfter(uint at, int count)
+        {
+            for (int i = 0; i < _tracks.Length * 2; i++)
+            {
+                uint other = EntryAt(TrackEntry(i));
+                if (other > at && other < at + count)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static ReadOnlySpan<byte> Part(ReadOnlySpan<byte> file, long offset, int length, string name)
