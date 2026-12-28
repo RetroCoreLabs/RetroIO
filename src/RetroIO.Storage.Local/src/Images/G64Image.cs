@@ -40,11 +40,13 @@ namespace RetroIO.Storage.Local.Images
         private const int EntryBytes = 4;
         private const int LastZone = 3;
         private readonly G64Track?[] _tracks;
+        private readonly string[] _problems;
         private byte[] _file;
 
-        private G64Image(byte[] file, G64Track?[] tracks, int largestTrack)
+        private G64Image(byte[] file, G64Track?[] tracks, string[] problems, int largestTrack)
         {
             _file = file;
+            _problems = problems;
             _tracks = tracks;
             LargestTrackBytes = largestTrack;
         }
@@ -83,7 +85,7 @@ namespace RetroIO.Storage.Local.Images
         /// Thrown when <paramref name="file"/> is null.
         /// </exception>
         /// <exception cref="InvalidDataException">
-        /// Thrown when the file is of another kind or is damaged.
+        /// Thrown when the file is of another kind, or its header or its lists are damaged.
         /// </exception>
         public static G64Image Read(Stream file)
         {
@@ -110,7 +112,7 @@ namespace RetroIO.Storage.Local.Images
         /// The disk.
         /// </returns>
         /// <exception cref="InvalidDataException">
-        /// Thrown when the file is of another kind or is damaged.
+        /// Thrown when the file is of another kind, or its header or its lists are damaged.
         /// </exception>
         public static G64Image Read(ReadOnlySpan<byte> file)
         {
@@ -130,16 +132,18 @@ namespace RetroIO.Storage.Local.Images
             ReadOnlySpan<byte> offsets = Part(file, HeaderBytes, count * EntryBytes, "list of tracks");
             ReadOnlySpan<byte> speeds = Part(file, HeaderBytes + count * EntryBytes, count * EntryBytes, "list of speeds");
             G64Track?[] tracks = new G64Track?[count];
+            string[] problems = new string[count];
             for (int i = 0; i < count; i++)
             {
                 uint offset = BinaryPrimitives.ReadUInt32LittleEndian(offsets.Slice(i * EntryBytes));
+                problems[i] = string.Empty;
                 if (offset != 0)
                 {
-                    tracks[i] = ReadTrack(file, offset, BinaryPrimitives.ReadUInt32LittleEndian(speeds.Slice(i * EntryBytes)), largest, "track " + NameOf(i));
+                    tracks[i] = ReadTrack(file, offset, BinaryPrimitives.ReadUInt32LittleEndian(speeds.Slice(i * EntryBytes)), largest, out problems[i]);
                 }
             }
 
-            return new G64Image(file.ToArray(), tracks, largest);
+            return new G64Image(file.ToArray(), tracks, problems, largest);
         }
 
         /// <summary>
@@ -149,7 +153,7 @@ namespace RetroIO.Storage.Local.Images
         /// Its place, from 0: 0 is track 1, 1 is track 1.5, 2 is track 2, and 34 is track 18.
         /// </param>
         /// <returns>
-        /// The track, or <see langword="null"/> when the file has none there.
+        /// The track, or <see langword="null"/> when the file has none there, or one that cannot be read; <see cref="ProblemAt"/> tells which.
         /// </returns>
         /// <exception cref="ArgumentOutOfRangeException">
         /// Thrown when the place is not below <see cref="HalfTracks"/>.
@@ -159,6 +163,25 @@ namespace RetroIO.Storage.Local.Images
             ArgumentOutOfRangeException.ThrowIfNegative(halfTrack);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(halfTrack, _tracks.Length);
             return _tracks[halfTrack];
+        }
+
+        /// <summary>
+        /// Tells why a half track that is in the file cannot be read. The other tracks are not affected.
+        /// </summary>
+        /// <param name="halfTrack">
+        /// Its place, as for <see cref="TrackAt"/>.
+        /// </param>
+        /// <returns>
+        /// The reason, or an empty string when the track was read or the file has none there.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when the place is not below <see cref="HalfTracks"/>.
+        /// </exception>
+        public string ProblemAt(int halfTrack)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(halfTrack);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(halfTrack, _problems.Length);
+            return _problems[halfTrack];
         }
 
         /// <summary>
@@ -185,6 +208,7 @@ namespace RetroIO.Storage.Local.Images
             ArgumentOutOfRangeException.ThrowIfGreaterThan(speedZone, LastZone);
             PutData(halfTrack, data);
             SetEntry(SpeedEntry(halfTrack), speedZone);
+            _problems[halfTrack] = string.Empty;
             _tracks[halfTrack] = new G64Track(data.ToArray(), speedZone, null);
         }
 
@@ -223,6 +247,7 @@ namespace RetroIO.Storage.Local.Images
             }
 
             speedMap.CopyTo(_file.AsSpan((int)at));
+            _problems[halfTrack] = string.Empty;
             _tracks[halfTrack] = new G64Track(data.ToArray(), 0, speedMap.ToArray());
         }
 
@@ -248,18 +273,23 @@ namespace RetroIO.Storage.Local.Images
             file.Flush();
         }
 
-        private static string NameOf(int halfTrack) => (halfTrack / 2 + 1) + (halfTrack % 2 == 0 ? string.Empty : ".5");
-
-        private static G64Track ReadTrack(ReadOnlySpan<byte> file, uint offset, uint speed, int largest, string name)
+        // Some files have tracks with a wrong length, and good ones beside them.
+        private static G64Track? ReadTrack(ReadOnlySpan<byte> file, uint offset, uint speed, int largest, out string problem)
         {
-            int length = BinaryPrimitives.ReadUInt16LittleEndian(Part(file, offset, 2, name));
-            if (length == 0 || length > largest)
+            bool isThere = (long)offset + 2 <= file.Length;
+            int length = isThere ? BinaryPrimitives.ReadUInt16LittleEndian(file.Slice((int)offset)) : 0;
+            bool hasMap = speed > LastZone;
+            problem = isThere && (length == 0 || length > largest) ? "the file gives it " + length + " bytes, and the largest track has " + largest
+                : !isThere || (long)offset + 2 + length > file.Length ? "it is not all in the file"
+                : hasMap && (long)speed + MapBytes(largest) > file.Length ? "its speed map is not all in the file"
+                : string.Empty;
+            if (problem.Length > 0)
             {
-                throw new InvalidDataException("The .g64 file is damaged: " + name + " has " + length + " bytes, and the largest track " + largest);
+                return null;
             }
 
-            byte[]? map = speed > LastZone ? Part(file, speed, MapBytes(largest), "speed map of " + name).ToArray() : null;
-            return new G64Track(Part(file, (long)offset + 2, length, name).ToArray(), (int)speed, map);
+            byte[]? map = hasMap ? file.Slice((int)speed, MapBytes(largest)).ToArray() : null;
+            return new G64Track(file.Slice((int)offset + 2, length).ToArray(), (int)speed, map);
         }
 
         // The map always covers the largest track: 1982 bytes for 7928.

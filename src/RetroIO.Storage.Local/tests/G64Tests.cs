@@ -228,7 +228,9 @@ namespace RetroIO.Storage.Local.Tests
             Assert.That(track.SpeedMap.ToArray(), Is.EqualTo(map));
             Assert.That(new[] { track.SpeedZoneAt(0), track.SpeedZoneAt(1), track.SpeedZoneAt(2), track.SpeedZoneAt(3) }, Is.EqualTo(new[] { 3, 2, 1, 0 }));
             Assert.That(track.SpeedZoneAt(6999), Is.EqualTo(map[6999 / 4] & 3));
-            Assert.That(() => G64Image.Read(g64.AsSpan(0, g64.Length - 1)), Throws.TypeOf<InvalidDataException>().With.Message.Contains("speed map of track 2"));
+            G64Image cut = G64Image.Read(g64.AsSpan(0, g64.Length - 1));
+            Assert.That(cut.TrackAt(2), Is.Null);
+            Assert.That(cut.ProblemAt(2), Is.EqualTo("its speed map is not all in the file"));
         }
 
         [TestCase(5000)]
@@ -346,12 +348,38 @@ namespace RetroIO.Storage.Local.Tests
             Refused(good.AsSpan(0, 10).ToArray(), "its header is not all there");
             Refused(good.AsSpan(0, 100).ToArray(), "its list of tracks is not all there");
             Refused(good.AsSpan(0, 400).ToArray(), "its list of speeds is not all there");
-            Refused(good.AsSpan(0, FirstData + 3 * (LargestTrack + 2) + 7001).ToArray(), "its track 2.5 is not all there");
             Refused(Changed(good, 8, 1), "has version 1");
-            Refused(Changed(good, 12 + 3 * 4 + 3, 0xFF), "its track 2.5 is not all there"); // an offset over 2 GB
-            Refused(Changed(good, FirstData + 3 * (LargestTrack + 2) + 1, 0xFF), "track 2.5 has");
-            byte[] none = Changed(good, FirstData + 3 * (LargestTrack + 2), 0);
-            Refused(Changed(none, FirstData + 3 * (LargestTrack + 2) + 1, 0), "track 2.5 has 0 bytes");
+        }
+
+        // As the disk Sextett of the archive ftp.funet.fi, where tracks 23 to 42 have the length 5555h.
+        [Test]
+        public void TrackThatCannotBeRead_HasTheReason_AndTheOthersStay()
+        {
+            const int At = FirstData + 3 * (LargestTrack + 2);
+            byte[] good = Empty();
+            PutTrack(good, 0, new byte[7692], 3);
+            PutTrack(good, 3, new byte[7000], 2);
+            Bad(good.AsSpan(0, At + 7001).ToArray(), "it is not all in the file");
+            Bad(good.AsSpan(0, At + 1).ToArray(), "it is not all in the file");
+            Bad(Changed(good, 12 + 3 * 4 + 3, 0xFF), "it is not all in the file"); // an offset over 2 GB
+            Bad(Changed(Changed(good, At, 0x55), At + 1, 0x55), "the file gives it 21845 bytes, and the largest track has 7928");
+            Bad(Changed(Changed(good, At, 0), At + 1, 0), "the file gives it 0 bytes, and the largest track has 7928");
+            Assert.That(G64Image.Read(good).ProblemAt(3), Is.Empty);
+            Assert.That(G64Image.Read(good).ProblemAt(5), Is.Empty, "no track is no problem");
+        }
+
+        [Test]
+        public void FilesOnOtherTracks_AreRead_WhenATrackIsBad()
+        {
+            byte[] small = CbmTestDisk.Content(2, 10);
+            byte[] g64 = ToG64(Disk(CbmTestDisk.Content(1, 30000), small), 0);
+            using CommodoreDiskDriver whole = (CommodoreDiskDriver)Mount(g64);
+            int track = whole.GetMetadata("/BIG")!.GetProperty<byte>("StartTrack");
+            Assert.That(whole.GetMetadata("/SMALL")!.GetProperty<byte>("StartTrack"), Is.Not.EqualTo(track));
+            g64[FirstData + (track - 1) * 2 * (LargestTrack + 2) + 1] = 0xFF;
+            using IFileSystemDriver driver = Mount(g64);
+            Assert.That(driver.ReadFile("/SMALL"), Is.EqualTo(small));
+            Assert.That(() => driver.ReadFile("/BIG"), Throws.TypeOf<IOException>().With.Message.Contains($"of track {track} cannot be read, like the whole track: the file gives it"));
         }
 
         // VICE's own program makes a disk for the driver, and reads one that is made here.
@@ -423,7 +451,7 @@ namespace RetroIO.Storage.Local.Tests
                     TestContext.Out.WriteLine(Path.GetFileName(files[i]) + ": " + driver.VolumeLabel + ", " + driver.GetBlockDeviceInfo()!.TrackCount + " tracks");
                     for (int j = 0; j < entries.Length; j++)
                     {
-                        TestContext.Out.WriteLine("  " + entries[j].Name + ": " + ReadAndCompare(driver, entries[j].Name, c1541, folder));
+                        TestContext.Out.WriteLine("  " + entries[j].Name + ": " + ReadAndCompare(driver, entries[j].Metadata, c1541, folder));
                     }
                 }
             }
@@ -433,22 +461,30 @@ namespace RetroIO.Storage.Local.Tests
             }
         }
 
-        private static string ReadAndCompare(IFileSystemDriver driver, string name, string c1541, string folder)
+        private static string ReadAndCompare(IFileSystemDriver driver, FileMetadata file, string c1541, string folder)
         {
             byte[] data;
             try
             {
-                data = driver.ReadFile("/" + name);
+                data = driver.ReadFile(file.Path);
             }
             catch (IOException problem)
             {
                 Assert.That(problem.Message, Does.StartWith("Sector "));
                 return problem.Message;
             }
+            catch (InvalidDataException problem)
+            {
+                Assert.That(problem.Message, Does.StartWith("66, ILLEGAL TRACK OR SECTOR"));
+                return problem.Message;
+            }
 
             string output = Path.Combine(folder, "out");
             File.Delete(output);
-            if (File.Exists(c1541))
+            string name = file.Name;
+
+            // c1541 takes the first file of that name, and a question mark for any character.
+            if (File.Exists(c1541) && file.Path == "/" + name && name.IndexOfAny(new[] { '?', '*', '"' }) < 0)
             {
                 OutsideProgram.RunC1541(c1541, folder, "attach disk.g64", "read \"" + name.ToLowerInvariant() + "\" out");
             }
@@ -477,6 +513,18 @@ namespace RetroIO.Storage.Local.Tests
             MemoryStream stream = CbmTestDisk.ToStream(Filled(2000000, 0xEE));
             image.Save(stream);
             return stream.ToArray();
+        }
+
+        // Track 2.5 is bad, and track 1 is there.
+        private static void Bad(byte[] file, string reason)
+        {
+            G64Image image = G64Image.Read(file);
+            Assert.That(image.TrackAt(3), Is.Null);
+            Assert.That(image.ProblemAt(3), Is.EqualTo(reason));
+            Assert.That(image.TrackAt(0)!.Length, Is.EqualTo(7692));
+            image.WriteTrack(3, new byte[6000], 1);
+            Assert.That(image.ProblemAt(3), Is.Empty);
+            Assert.That(G64Image.Read(Saved(image)).TrackAt(3)!.Length, Is.EqualTo(6000));
         }
 
         private static void Refused(byte[] file, string reason)

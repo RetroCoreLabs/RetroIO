@@ -22,7 +22,9 @@ namespace RetroIO.Storage.Local.BlockDevices
     internal sealed class G64BlockDevice : IBlockDevice
     {
         private const int NormalTracks = 35;
+        private const int DriveTracks = 42; // the 1541 can step to it
         private readonly Dictionary<int, GcrSectors.Sector>[] _tracks; // by track number, from 1
+        private readonly string[] _problems = new string[DriveTracks + 1];
         private readonly BlockDeviceDescriptor _layout;
         private Stream? _file;
 
@@ -39,11 +41,12 @@ namespace RetroIO.Storage.Local.BlockDevices
         {
             G64Image image = G64Image.Read(file);
             int last = NormalTracks;
-            _tracks = new Dictionary<int, GcrSectors.Sector>[43]; // the 1541 can step to track 42
+            _tracks = new Dictionary<int, GcrSectors.Sector>[DriveTracks + 1];
             for (int track = 1; track < _tracks.Length; track++)
             {
                 int place = (track - 1) * 2;
                 G64Track? raw = place < image.HalfTracks ? image.TrackAt(place) : null;
+                _problems[track] = place < image.HalfTracks ? image.ProblemAt(place) : string.Empty;
                 _tracks[track] = raw == null ? new Dictionary<int, GcrSectors.Sector>() : GcrSectors.Find(raw.Data.Span, track);
                 last = _tracks[track].Count > 0 ? Math.Max(last, track) : last;
             }
@@ -84,6 +87,11 @@ namespace RetroIO.Storage.Local.BlockDevices
             if (sector >= GetBlocksPerTrack(track))
             {
                 throw new ArgumentOutOfRangeException(nameof(address), "Track " + track + " has no sector " + sector);
+            }
+
+            if (_problems[track].Length > 0)
+            {
+                throw new IOException($"Sector {sector} of track {track} cannot be read, like the whole track: {_problems[track]}");
             }
 
             GcrSectors.Sector found = _tracks[track].TryGetValue(sector, out GcrSectors.Sector there) ? there : new GcrSectors.Sector(null, "is not on the disk");
