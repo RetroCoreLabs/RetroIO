@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using RetroIO.Storage.Core;
@@ -164,36 +165,12 @@ namespace RetroIO.Storage.Local.FileSystems
 
             List<DirectoryEntry> entries = new List<DirectoryEntry>();
 
-            // Directory starts at:
-            // - D64/D71: Track 18, Sector 1
-            // - D81: Track 40, Sector 3 (sectors 0-2 are BAM)
-            byte track = (byte)_directoryTrack;
-            byte sector = FirstDirSector;
-
-            byte[] sectorData = new byte[_disk!.BlockSize];
-
-            while (track != 0)
+            List<CbmDirectoryEntry> files = ReadEntries();
+            for (int i = 0; i < files.Count; i++)
             {
-                ReadLinkedBlock(track, sector, sectorData);
-
-                for (int i = 0; i < EntriesPerDirectorySectorValue; i++)
-                {
-                    int offset = 2 + (i * DirectoryEntrySizeValue);
-                    byte typeFlags = sectorData[offset];
-
-                    // Check if entry is valid (bit 7 SET = closed/valid, bit 7 CLEAR = scratched/unclosed/empty)
-                    if ((typeFlags & 0x80) == 0)
-                    {
-                        continue; // Skip unclosed, scratched, or empty entries
-                    }
-
-                    DirectoryEntry entry = ParseDirectoryEntry(sectorData, offset, entries.Count);
-                    entries.Add(entry);
-                }
-
-                // Get next directory sector
-                track = sectorData[0];
-                sector = sectorData[1];
+                FileMetadata metadata = MetadataOf(files[i]);
+                metadata.SetProperty("DirectoryIndex", i);
+                entries.Add(new DirectoryEntry { Name = files[i].FileName, Metadata = metadata });
             }
 
             return entries.ToArray();
@@ -229,16 +206,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 return inside.ReadFile(rest);
             }
 
-            if (path.StartsWith("/"))
-            {
-                path = path.Substring(1);
-            }
-
-            CbmDirectoryEntry? entry = FindEntry(path);
-            if (entry == null)
-            {
-                throw new FileNotFoundException($"File not found: {path}");
-            }
+            CbmDirectoryEntry entry = EntryAt(path);
 
             RefuseDirectory(entry);
             if (IsGeos(entry))
@@ -307,20 +275,21 @@ namespace RetroIO.Storage.Local.FileSystems
                 return;
             }
 
-            string name = NewFileName(path);
-
-            // A file with this name is replaced, as CBM "save-and-replace" does.
-            CbmDirectoryEntry? old = FindEntry(name);
+            // A file with this name is replaced, as CBM "save-and-replace" does. It keeps its name as it is on the disk.
+            CbmDirectoryEntry? old = FindPath(path);
             if (old != null)
             {
                 RefuseDirectory(old);
             }
 
+            bool keepsName = old != null && !HasGeosFields(old.Raw); // a GEOS name is in ASCII
+            string name = keepsName ? old!.FileName : NewFileName(old?.FileName ?? path);
+
             GeosConvertFile? geos = null;
             byte[] geosName = Array.Empty<byte>();
             if (unpackGeos && GeosConvertFile.TryParse(data, out geos))
             {
-                geosName = GeosNameField(geos, path);
+                geosName = GeosNameField(geos, old?.FileName ?? path);
             }
 
             BlockChain plain = geos == null ? BlockChain.FromBytes(data) : default;
@@ -362,11 +331,6 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw;
             }
 
-            if (old != null)
-            {
-                ScratchEntry(name); // leaves a free slot, so the new entry always has a place
-            }
-
             byte[] entry;
             if (geos != null)
             {
@@ -376,6 +340,11 @@ namespace RetroIO.Storage.Local.FileSystems
             {
                 WriteChain(plain, chainTracks, chainSectors, 0);
                 entry = ProgramEntry(name, chainTracks[0], chainSectors[0], blockCount);
+                if (keepsName)
+                {
+                    old!.Raw.AsSpan(GeosConvertFile.EntryNameOffset, RawNameLength).CopyTo(entry.AsSpan(GeosConvertFile.EntryNameOffset));
+                }
+
                 if (recordLength != 0)
                 {
                     WriteSideSectors(chainTracks, chainSectors, plain.Blocks, recordLength);
@@ -388,7 +357,16 @@ namespace RetroIO.Storage.Local.FileSystems
                 StampDate(entry);
             }
 
-            WriteDirectoryEntry(entry);
+            // In the place of the old one, because the place is part of the path of a file whose name is there more than once.
+            if (old != null)
+            {
+                ChangeEntry(old, entry);
+            }
+            else
+            {
+                WriteDirectoryEntry(entry);
+            }
+
             _disk!.Flush();
         }
 
@@ -424,13 +402,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 return;
             }
 
-            string name = NormalizeFileName(path);
-            CbmDirectoryEntry? entry = FindEntry(name);
-            if (entry == null)
-            {
-                throw new FileNotFoundException($"File not found: {name}");
-            }
-
+            CbmDirectoryEntry entry = EntryAt(path);
             RefuseDirectory(entry);
             byte[][] bamBefore = ReadBam();
             try
@@ -444,7 +416,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 throw;
             }
 
-            ScratchEntry(name);
+            ScratchEntry(entry);
             _disk!.Flush();
         }
 
@@ -466,17 +438,20 @@ namespace RetroIO.Storage.Local.FileSystems
         }
 
         // Marks the directory entry of a file as scratched (type 0). The file's blocks are not touched.
-        private void ScratchEntry(string name)
+        private void ScratchEntry(CbmDirectoryEntry entry)
         {
-            if (!LocateDirSlot(name, out byte dirTrack, out byte dirSector, out int slot))
-            {
-                throw new FileNotFoundException($"File not found: {name}");
-            }
+            entry.Raw[0] = 0;
+            ChangeEntry(entry, entry.Raw);
+        }
 
+        // Writes the 30 bytes of an entry, from the type byte, in the place where it was read.
+        private void ChangeEntry(CbmDirectoryEntry entry, ReadOnlySpan<byte> bytes)
+        {
             byte[] sec = new byte[_disk!.BlockSize];
-            _disk!.ReadBlock(BlockAddress.FromTrackSector(dirTrack, dirSector), sec);
-            sec[slot * 32 + 2] = 0x00;
-            _disk!.WriteBlock(BlockAddress.FromTrackSector(dirTrack, dirSector), sec);
+            BlockAddress place = BlockAddress.FromTrackSector(entry.Place.Track, entry.Place.Sector);
+            _disk.ReadBlock(place, sec);
+            bytes.CopyTo(sec.AsSpan(entry.Place.Slot * DirectoryEntrySizeValue + 2));
+            _disk.WriteBlock(place, sec);
         }
 
         // A 1581 partition (type CBM) is a range of blocks, not a chain of linked ones. Following its
@@ -1282,44 +1257,6 @@ namespace RetroIO.Storage.Local.FileSystems
             return entry;
         }
 
-        // Locates a live directory entry by name, returning its sector and slot.
-        private bool LocateDirSlot(string name, out byte dirTrack, out byte dirSector, out int slot)
-        {
-            dirTrack = 0;
-            dirSector = 0;
-            slot = 0;
-
-            byte track = (byte)_directoryTrack;
-            byte sector = FirstDirSector;
-            byte[] sec = new byte[_disk!.BlockSize];
-            int guard = 0;
-
-            while (track != 0 && guard < 4096)
-            {
-                guard++;
-                ReadLinkedBlock(track, sector, sec);
-                for (int i = 0; i < 8; i++)
-                {
-                    int off = i * 32;
-                    if ((sec[off + 2] & 0x80) == 0)
-                    {
-                        continue;
-                    }
-                    string entryName = EntryName(sec.AsSpan(off + 2, GeosConvertFile.EntryLength));
-                    if (string.Equals(entryName, name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        dirTrack = track;
-                        dirSector = sector;
-                        slot = i;
-                        return true;
-                    }
-                }
-                track = sec[0];
-                sector = sec[1];
-            }
-            return false;
-        }
-
         // Converts a host filename character to its PETSCII byte for on-disk storage: the byte a C64
         // stores when the name is typed in its start-up character set. Letter keys typed without
         // Shift give 0x41-0x5A, shown there as capitals; 0xC1-0xDA are the shifted keys, shown there
@@ -1382,21 +1319,16 @@ namespace RetroIO.Storage.Local.FileSystems
                 return inside.GetMetadata(rest);
             }
 
-            if (path.StartsWith("/"))
-            {
-                path = path.Substring(1);
-            }
+            CbmDirectoryEntry? entry = FindPath(path);
+            return entry == null ? null : MetadataOf(entry);
+        }
 
-            CbmDirectoryEntry? entry = FindEntry(path);
-            if (entry == null)
-            {
-                return null;
-            }
-
+        private FileMetadata MetadataOf(CbmDirectoryEntry entry)
+        {
             FileMetadata metadata = new FileMetadata
             {
                 Name = entry.FileName,
-                Path = _path + "/" + entry.FileName,
+                Path = _path + "/" + entry.PathName,
                 IsDirectory = IsSubdirectory(entry.Raw),
                 Size = entry.Blocks * 254, // Approximate size (each block has 2 overhead bytes)
                 FileType = entry.FileType,
@@ -1601,130 +1533,119 @@ namespace RetroIO.Storage.Local.FileSystems
                 return;
             }
 
-            string oldName = NormalizeFileName(oldPath);
-            string newName = NewFileName(newPath);
-            if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase))
+            CbmDirectoryEntry entry = EntryAt(oldPath);
+            CbmDirectoryEntry? inUse = FindPath(newPath);
+            if (inUse != null && inUse.Number == entry.Number)
             {
                 return; // no-op
             }
-            if (FindEntry(newName) != null)
+            string newName = inUse?.FileName ?? NewFileName(newPath);
+            if (inUse != null)
             {
                 throw new IOException($"Target name already exists: {newName}");
             }
-            if (!LocateDirSlot(oldName, out byte dirTrack, out byte dirSector, out int slot))
-            {
-                throw new FileNotFoundException($"File not found: {oldName}");
-            }
 
             // Rewrite the 16-byte name field in place (data chain and file type are unchanged).
-            byte[] sec = new byte[_disk!.BlockSize];
-            _disk!.ReadBlock(BlockAddress.FromTrackSector(dirTrack, dirSector), sec);
-            int off = slot * 32;
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < RawNameLength; i++)
             {
-                sec[off + 5 + i] = i < newName.Length ? AsciiToPetscii(newName[i]) : (byte)0xA0;
+                entry.Raw[GeosConvertFile.EntryNameOffset + i] = i < newName.Length ? AsciiToPetscii(newName[i]) : (byte)0xA0;
             }
 
-            StampDate(sec.AsSpan(off + 2, GeosConvertFile.EntryLength));
-            _disk!.WriteBlock(BlockAddress.FromTrackSector(dirTrack, dirSector), sec);
+            StampDate(entry.Raw);
+            ChangeEntry(entry, entry.Raw);
             _disk!.Flush();
         }
 
-        /// <summary>
-        /// Parses a directory entry from sector data.
-        ///
-        /// Directory Entry Structure (32 bytes per spec, but we skip 2-byte t/s link):
-        /// Spec byte 00-01: T/S link (at sector start, we skip this)
-        /// Spec byte 02:    File type        ← offset+0 in our code
-        /// Spec byte 03-04: Start T/S        ← offset+1,2
-        /// Spec byte 05-14: Filename         ← offset+3 to 18
-        /// Spec byte 15-17: REL info         ← offset+13 to 15
-        /// Spec byte 18-1D: Unused           ← offset+16 to 27
-        /// Spec byte 1E-1F: File size blocks ← offset+28,29 (0x1E-2=28, 0x1F-2=29)
-        ///
-        /// Note: Offset points to file type byte (sector[2] for first entry).
-        /// Spec file size is at entry byte 1E-1F (30-31 dec), but since offset skips
-        /// the 2-byte t/s link, we read at offset+28-29 instead of offset+30-31.
-        /// </summary>
-        private DirectoryEntry ParseDirectoryEntry(byte[] sectorData, int offset, int directoryIndex)
+        // The files in the directory, in its order. An entry (from its type byte) has: 0 the type, with 80h for a closed file and 40h for
+        // a locked one; 1 and 2 the first block; 3 to 18 the name; 28 and 29 the number of blocks. An entry without 80h was deleted,
+        // never closed, or is empty.
+        //
+        // Many PETSCII characters are shown as a question mark, and names can be really the same, so the shown name does not always
+        // lead to one file. The path then has the number of the entry's place in the directory too, from 1: NAME{5}. The place
+        // stays the same when other files are deleted; a count of the files with that name would not, and the next delete
+        // would take the wrong file. A name that is empty, or itself ends like that, also gets the number.
+        private List<CbmDirectoryEntry> ReadEntries()
         {
-            byte typeFlags = sectorData[offset];
-            byte startTrack = sectorData[offset + 1];
-            byte startSector = sectorData[offset + 2];
-            string fileName = EntryName(sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
-            ushort blocks = (ushort)(sectorData[offset + 28] | (sectorData[offset + 29] << 8));
-
-            byte fileType = (byte)(typeFlags & 0x07);
-            string fileTypeStr = TypeName(fileType);
-
-            FileMetadata metadata = new FileMetadata
+            List<SlotPlace> slots = ReadSlots(circleIsEnd: true);
+            List<CbmDirectoryEntry> entries = new List<CbmDirectoryEntry>();
+            Dictionary<string, int> count = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < slots.Count; i++)
             {
-                Name = fileName,
-                Path = _path + "/" + fileName,
-                IsDirectory = IsSubdirectory(sectorData.AsSpan(offset, GeosConvertFile.EntryLength)),
-                Size = blocks * 254,
-                FileType = fileTypeStr,
-                Attributes = (typeFlags & 0x40) != 0 ? "L" : "",
-                UrnIdentifier = UrnIdentifier.Encode(fileName)
-            };
+                byte[] raw = slots[i].Body;
+                if ((raw[0] & 0x80) != 0)
+                {
+                    string name = EntryName(raw);
+                    count[name] = count.GetValueOrDefault(name) + 1;
+                    entries.Add(new CbmDirectoryEntry
+                    {
+                        Raw = raw,
+                        Place = slots[i],
+                        Number = i + 1,
+                        StartTrack = raw[1],
+                        StartSector = raw[2],
+                        FileName = name,
+                        Blocks = (ushort)BlocksOf(raw),
+                        FileType = TypeName((byte)(raw[0] & 0x07)),
+                        Locked = (raw[0] & 0x40) != 0,
+                    });
+                }
+            }
 
-            metadata.SetProperty("StartTrack", startTrack);
-            metadata.SetProperty("StartSector", startSector);
-            metadata.SetProperty("Blocks", blocks);
-            metadata.SetProperty("DirectoryIndex", directoryIndex);
-            SetGeosProperties(metadata, sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
-            SetRecordLength(metadata, sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
-            SetDate(metadata, sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
+            for (int i = 0; i < entries.Count; i++)
+            {
+                string name = entries[i].FileName;
+                bool plain = name.Length > 0 && count[name] == 1 && !HasNumber(name, out _, out _);
+                entries[i].PathName = plain ? name : name + "{" + entries[i].Number.ToString(CultureInfo.InvariantCulture) + "}";
+            }
 
-            return new DirectoryEntry { Name = fileName, Metadata = metadata };
+            return entries;
         }
 
-        /// <summary>
-        /// Finds a directory entry by filename.
-        /// </summary>
-        private CbmDirectoryEntry? FindEntry(string fileName)
+        // Takes NAME{5} apart.
+        private static bool HasNumber(string text, out string name, out int number)
         {
-            byte track = (byte)_directoryTrack;
-            byte sector = FirstDirSector;
+            int open = text.LastIndexOf('{');
+            number = 0;
+            name = open < 0 ? text : text.Substring(0, open);
+            return open >= 0 && text[^1] == '}' && int.TryParse(text.AsSpan(open + 1, text.Length - open - 2), NumberStyles.None, CultureInfo.InvariantCulture, out number);
+        }
 
-            byte[] sectorData = new byte[_disk!.BlockSize];
-
-            while (track != 0)
+        // Finds a file by the last part of its path, or by its name: of files with the same name, that is the first one.
+        private CbmDirectoryEntry? FindEntry(string name)
+        {
+            List<CbmDirectoryEntry> entries = ReadEntries();
+            if (HasNumber(name, out string before, out int number))
             {
-                ReadLinkedBlock(track, sector, sectorData);
-
-                for (int i = 0; i < EntriesPerDirectorySectorValue; i++)
+                for (int i = 0; i < entries.Count; i++)
                 {
-                    int offset = 2 + (i * DirectoryEntrySizeValue);
-                    byte typeFlags = sectorData[offset];
-
-                    if ((typeFlags & 0x80) == 0)
+                    if (entries[i].Number == number && string.Equals(entries[i].FileName, before, StringComparison.OrdinalIgnoreCase))
                     {
-                        continue;
-                    }
-
-                    string entryName = EntryName(sectorData.AsSpan(offset, GeosConvertFile.EntryLength));
-                    if (string.Equals(entryName, fileName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return new CbmDirectoryEntry
-                        {
-                            Raw = sectorData.AsSpan(offset, GeosConvertFile.EntryLength).ToArray(),
-                            StartTrack = sectorData[offset + 1],
-                            StartSector = sectorData[offset + 2],
-                            FileName = entryName,
-                            Blocks = (ushort)(sectorData[offset + 28] | (sectorData[offset + 29] << 8)),
-                            FileType = TypeName((byte)(typeFlags & 0x07)),
-                            Locked = (typeFlags & 0x40) != 0
-                        };
+                        return entries[i];
                     }
                 }
+            }
 
-                track = sectorData[0];
-                sector = sectorData[1];
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (string.Equals(entries[i].FileName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entries[i];
+                }
             }
 
             return null;
         }
+
+        // Finds a file of this directory by its path. Spaces around the name are left out when there is no such name with them.
+        private CbmDirectoryEntry? FindPath(string? path)
+        {
+            string name = path ?? string.Empty;
+            name = name.StartsWith('/') ? name.Substring(1) : name;
+            string trimmed = name.Trim();
+            return trimmed.Length == 0 ? null : FindEntry(name) ?? (trimmed.Length < name.Length ? FindEntry(trimmed) : null);
+        }
+
+        private CbmDirectoryEntry EntryAt(string path) => FindPath(path) ?? throw new FileNotFoundException($"File not found: {path}");
 
         /// <summary>
         /// Reads file data by following track/sector chain.
@@ -1900,6 +1821,9 @@ namespace RetroIO.Storage.Local.FileSystems
         private sealed class CbmDirectoryEntry
         {
             public byte[] Raw { get; set; } = Array.Empty<byte>(); // the 30 bytes from the type byte
+            public SlotPlace Place { get; set; }
+            public int Number { get; set; } // of its place in the directory, from 1
+            public string PathName { get; set; } = string.Empty; // the last part of its path
             public byte StartTrack { get; set; }
             public byte StartSector { get; set; }
             public string FileName { get; set; } = string.Empty;

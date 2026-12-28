@@ -89,7 +89,7 @@ namespace RetroIO.Storage.Local.FileSystems
                     throw new IOException($"{entry.FileName} is a 1581 partition that is not formatted as a directory");
                 }
 
-                directory = new CbmDosFileSystem(_disk!, entry.StartTrack, LastTrack(entry.Raw), _path + "/" + entry.FileName, _dated);
+                directory = new CbmDosFileSystem(_disk!, entry.StartTrack, LastTrack(entry.Raw), _path + "/" + entry.PathName, _dated);
                 rest = name.Substring(slash);
                 return true;
             }

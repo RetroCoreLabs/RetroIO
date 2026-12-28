@@ -404,25 +404,16 @@ namespace RetroIO.Storage.Local.FileSystems
                 return;
             }
 
-            string name = NormalizeFileName(path);
-            CbmDirectoryEntry? entry = FindEntry(name);
-            if (entry == null || !LocateDirSlot(name, out byte dirTrack, out byte dirSector, out int slot))
-            {
-                throw new FileNotFoundException("File not found: " + name);
-            }
-
+            CbmDirectoryEntry entry = EntryAt(path);
             RefuseDirectory(entry);
             if (IsRelative(entry) != (type == RelativeType))
             {
-                throw new ArgumentException($"{name} is a {entry.FileType} file and cannot become {fileType}: a REL file has side sectors, other files have none", nameof(fileType));
+                throw new ArgumentException($"{entry.FileName} is a {entry.FileType} file and cannot become {fileType}: a REL file has side sectors, other files have none", nameof(fileType));
             }
 
-            byte[] sec = new byte[_disk!.BlockSize];
-            BlockAddress address = BlockAddress.FromTrackSector(dirTrack, dirSector);
-            _disk.ReadBlock(address, sec);
-            sec[(slot * 32) + 2] = (byte)(0x80 | (locked ? 0x40 : 0) | type);
-            _disk.WriteBlock(address, sec);
-            _disk.Flush();
+            entry.Raw[0] = (byte)(0x80 | (locked ? 0x40 : 0) | type);
+            ChangeEntry(entry, entry.Raw);
+            _disk!.Flush();
         }
 
         // Where the disk name and id are in the header sector: 1541/1571 at 90h and A2h of 18/0,
@@ -454,19 +445,24 @@ namespace RetroIO.Storage.Local.FileSystems
             EnsureWritableFormat();
         }
 
-        // Every slot of the directory chain, in order, with a copy of its 30 entry bytes.
-        private List<SlotPlace> ReadSlots()
+        // Every slot of the directory chain, in order, with a copy of its 30 entry bytes. The last sector can lead back to an earlier
+        // one, on a damaged disk or on purpose; for reading that is the end.
+        private List<SlotPlace> ReadSlots(bool circleIsEnd = false)
         {
             List<SlotPlace> slots = new List<SlotPlace>();
+            HashSet<int> seen = new HashSet<int>();
             byte track = (byte)_directoryTrack;
             byte sector = FirstDirSector;
             byte[] sec = new byte[_disk!.BlockSize];
-            int guard = 0;
             while (track != 0)
             {
-                guard++;
-                if (guard > 256)
+                if (!seen.Add(track << 8 | sector))
                 {
+                    if (circleIsEnd)
+                    {
+                        break;
+                    }
+
                     throw new InvalidDataException("The directory chain loops back on itself.");
                 }
 

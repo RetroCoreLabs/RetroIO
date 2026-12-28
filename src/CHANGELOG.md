@@ -390,6 +390,14 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **Commodore files that are listed with the same name are told apart.** Names with graphics characters are all shown with question marks,
+  and some disks have the same name more than once; reading, renaming or deleting then took the first of them. `FileMetadata.Path` of
+  such a file now ends with its place in the directory, as in `/NAME{5}`, which stays the same when other files are deleted. The
+  name that is shown, and the path of a name that is there once, are as before. Files with such names can now also be renamed,
+  deleted and changed. A file that is written over keeps its place and its name on the disk. A directory that goes in a circle is
+  listed once, and does not take all memory. For D64, D71, D81, G64 and CMD hard disks. Tests: `CbmSameNameTests`.
+- **A `.g64` disk with a bad track opens**: `G64Image.TrackAt` gives nothing for that track, `G64Image.ProblemAt` says why, and only files
+  on it cannot be read. Before, the whole disk was refused.
 - **PC, Atari `.st` and Norsk Data disks save each change at once.** A changed, renamed or deleted file was kept in memory until the disk
   was closed, so it was lost when the program stopped before that. The Norsk Data functions for users and object blocks had the
   same fault. A rule test now checks this on the blank disks of every driver.

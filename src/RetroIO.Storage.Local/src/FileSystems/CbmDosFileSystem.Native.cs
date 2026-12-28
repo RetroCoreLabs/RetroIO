@@ -82,7 +82,7 @@ namespace RetroIO.Storage.Local.FileSystems
 
         private CbmDosFileSystem EnterNative(CbmDirectoryEntry entry)
         {
-            return new CbmDosFileSystem(this, entry.StartTrack, entry.StartSector, _path + "/" + entry.FileName);
+            return new CbmDosFileSystem(this, entry.StartTrack, entry.StartSector, _path + "/" + entry.PathName);
         }
 
         private void ParseHeaderNative()
@@ -283,7 +283,7 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             FreeChain(entry.StartTrack, entry.StartSector); // the header links to the directory blocks
-            ScratchEntry(entry.FileName);
+            ScratchEntry(entry);
             _disk!.Flush();
         }
 
