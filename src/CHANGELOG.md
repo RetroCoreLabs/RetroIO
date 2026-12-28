@@ -5,6 +5,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Active FTP from a guest works through the built-in NAT** (`RetroIO.Network.Nat`): on a connection to port 21 the commands `PORT` and
+  `EPRT` get an address and a port of this computer, and the server's data connection goes on to the guest. Only the server may
+  connect, once. `NatRouter.FtpDataConnections` counts them. Before, `get` and `ls` of an old FTP client got no data. Tests: `NatFtpTests`.
 - **Commodore 1541 disks with raw tracks are read**: `.g64` images. `G64Image` gives each track and half track as it is in the file,
   with its length and its speed zone, or the speed of each byte, for a drive in an emulator. Files on tracks in the normal format are
   listed and read as on a `.d64`. A sector that cannot be read gives an error with its place and the reason (not on the disk, no data

@@ -19,6 +19,17 @@ It takes two kinds of guest:
 `hostloopback=off`); the name server address reaches the host's name server, or the host's own
 name lookups when the host has none.
 
+## Active FTP
+
+An old FTP client asks the server to connect back to it (`PORT`, or `EPRT` for IPv4), and names an
+address that exists only inside the emulator. On a connection from the guest to port 21 the NAT
+opens a free port of this computer, on the address that connection uses, and puts it in the command.
+The server's data connection goes on to the guest. Only the server may connect, once; the port is
+closed after that, with the control connection, or after two minutes. A command that names another
+address than the guest's own passes as it is. `PASV` needs none of this and is not changed.
+
+A server on the internet reaches the port only when this computer's own router and firewall let it.
+
 ## With RetroIO.Network.Router
 
 For dial-up with many callers, the router passes their packets and the NAT takes what goes
@@ -52,6 +63,7 @@ nat.Start();
 | `NatPortForward`, `NatForwardBinding`, `NatUdpForwardSession` | Port forward rules (`tcp:2323:23`, ranges, a listen address) and what they open. |
 | `NatNameResolver` | Answers name lookups from the host's own resolver when the host has no name server address. |
 | `NatTcpConnection`, `NatUdpMapping` | One guest TCP connection and one UDP mapping. |
+| `NatFtpCommands`, `NatFtpPort` | Active FTP, see below. |
 | `NatPacket` | Building and reading the headers and checksums. |
 
 The design is RetroCore's host networking design (host-networking-design.md in the RetroCore

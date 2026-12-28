@@ -107,6 +107,9 @@ namespace RetroIO.Network.Nat
         /// </summary>
         public const int FirstGatewayPort = 49152;
 
+        // The most ports that wait for the server of one FTP control connection. A client asks for one at a time.
+        internal const int MaxFtpPorts = 4;
+
         private const int FrameBytes = 1514;
 
         private const int MaxUdpData = FrameBytes - NatPacket.EthernetHeaderBytes - NatPacket.Ipv4HeaderBytes - NatPacket.UdpHeaderBytes;
@@ -150,6 +153,8 @@ namespace RetroIO.Network.Nat
         private readonly List<NatForwardBinding> _forwardsToRemove = new List<NatForwardBinding>();
 
         private readonly object _forwardGate = new object();
+
+        private readonly List<NatFtpPort> _ftpPorts = new List<NatFtpPort>();
 
         private readonly List<NatUdpForwardSession> _udpForwards = new List<NatUdpForwardSession>();
 
@@ -209,6 +214,16 @@ namespace RetroIO.Network.Nat
         /// Gets a value indicating whether the gateway address reaches the host's 127.0.0.1.
         /// </summary>
         public bool HostLoopback { get; }
+
+        /// <summary>
+        /// Gets or sets the port of the FTP control connections whose PORT and EPRT commands are changed. A test cannot listen on 21.
+        /// </summary>
+        internal int FtpControlPort { get; set; } = 21;
+
+        /// <summary>
+        /// Gets or sets how long a port waits for the data connection of an FTP server, in host milliseconds.
+        /// </summary>
+        internal int FtpWaitMilliseconds { get; set; } = 120000;
 
         /// <summary>
         /// Gets the host name server in use, or <c>null</c> when the host has none.
@@ -311,6 +326,11 @@ namespace RetroIO.Network.Nat
         public long ForwardNoGuest { get; private set; }
 
         /// <summary>
+        /// Gets the data connections of FTP servers passed on to a guest (active mode).
+        /// </summary>
+        public long FtpDataConnections { get; private set; }
+
+        /// <summary>
         /// Gets datagrams that came in through a UDP port forward and went to the guest.
         /// </summary>
         public long ForwardDatagramsToGuest { get; private set; }
@@ -403,6 +423,7 @@ namespace RetroIO.Network.Nat
             _polls = polls;
             TakeForwardChanges();
             ExpireUdp();
+            CloseOldFtpPorts();
             TakeNameAnswers();
 
             _readList.Clear();
@@ -419,6 +440,10 @@ namespace RetroIO.Network.Nat
                 {
                     _readList.Add(sockets[j]);
                 }
+            }
+            for (int i = 0; i < _ftpPorts.Count; i++)
+            {
+                _readList.Add(_ftpPorts[i].Listener);
             }
             for (int i = 0; i < _tcp.Count; i++)
             {
@@ -477,7 +502,7 @@ namespace RetroIO.Network.Nat
                 for (int i = 0; i < _readList.Count; i++)
                 {
                     Socket s = _readList[i];
-                    if (ServeForward(s))
+                    if (ServeForward(s) || ServeFtpPort(s))
                     {
                         continue;
                     }
@@ -550,6 +575,11 @@ namespace RetroIO.Network.Nat
                 _forwards[i].Close();
             }
             _forwards.Clear();
+            for (int i = 0; i < _ftpPorts.Count; i++)
+            {
+                _ftpPorts[i].Listener.Close();
+            }
+            _ftpPorts.Clear();
             _resolver?.Stop();
         }
 
@@ -1212,15 +1242,28 @@ namespace RetroIO.Network.Nat
             }
             if (sequence == c.ReceiveNext && !c.GuestFinished)
             {
-                int take = data.Length < c.FreeToHost ? data.Length : c.FreeToHost;
+                int room = c.Ftp == null ? c.FreeToHost : c.Ftp.Takes(c.FreeToHost);
+                int take = data.Length < room ? data.Length : room;
                 if (take > 0)
                 {
-                    data.Slice(0, take).CopyTo(c.ToHost.AsSpan(c.ToHostCount));
-                    c.ToHostCount += take;
+                    Span<byte> free = c.ToHost.AsSpan(c.ToHostCount, c.FreeToHost);
+                    if (c.Ftp != null)
+                    {
+                        c.ToHostCount += c.Ftp.Pass(data.Slice(0, take), free);
+                    }
+                    else
+                    {
+                        data.Slice(0, take).CopyTo(free);
+                        c.ToHostCount += take;
+                    }
                     c.ReceiveNext += (uint)take;
                 }
                 if (fin && take == data.Length)
                 {
+                    if (c.Ftp != null)
+                    {
+                        c.ToHostCount += c.Ftp.Release(c.ToHost.AsSpan(c.ToHostCount, c.FreeToHost));
+                    }
                     c.ReceiveNext++;
                     c.GuestFinished = true;
                 }
@@ -1254,6 +1297,10 @@ namespace RetroIO.Network.Nat
             host.Blocking = false;
             host.NoDelay = true;
             c.Host = host;
+            if (destinationPort == FtpControlPort)
+            {
+                c.Ftp = new NatFtpCommands(source, port => OpenFtpPort(c, port));
+            }
             try
             {
                 host.Connect(target);
@@ -1673,14 +1720,8 @@ namespace RetroIO.Network.Nat
                     accepted.Close();
                     continue;
                 }
-                accepted.Blocking = false;
-                accepted.NoDelay = true;
                 byte[]? mac = MacFor(guest);
-                NatTcpConnection c = new NatTcpConnection(mac ?? new byte[6], guest, b.GuestPorts[index], _plan.Gateway, NextGatewayPort(),
-                    0, DefaultGuestMss, (uint)_random.Next());
-                c.Host = accepted;
-                c.RetransmitPolls = PollsPerSecond;
-                _tcp.Add(c);
+                NatTcpConnection c = AddFromHost(accepted, mac ?? new byte[6], guest, b.GuestPorts[index], _plan.Gateway, NextGatewayPort());
                 ForwardConnections++;
                 if (mac == null)
                 {
@@ -1692,6 +1733,131 @@ namespace RetroIO.Network.Nat
                 else
                 {
                     SendSyn(c);
+                }
+            }
+        }
+
+        // A connection that came in on this computer and goes on to the guest.
+        private NatTcpConnection AddFromHost(Socket accepted, byte[] mac, uint guest, ushort guestPort, uint remote, ushort remotePort)
+        {
+            accepted.Blocking = false;
+            accepted.NoDelay = true;
+            NatTcpConnection c = new NatTcpConnection(mac, guest, guestPort, remote, remotePort, 0, DefaultGuestMss, (uint)_random.Next());
+            c.Host = accepted;
+            c.RetransmitPolls = PollsPerSecond;
+            _tcp.Add(c);
+            return c;
+        }
+
+        // ── Private methods: active FTP ──
+
+        // Opens a port for the server's data connection, on the address its control connection uses: the server can reach that one.
+        private IPEndPoint? OpenFtpPort(NatTcpConnection control, ushort guestPort)
+        {
+            Socket listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                listener.Bind(new IPEndPoint(((IPEndPoint)control.Host!.LocalEndPoint!).Address, 0));
+                listener.Listen(1);
+                listener.Blocking = false;
+            }
+            catch (SocketException)
+            {
+                // Without a port the command goes on as the guest wrote it, and the server says that it cannot connect.
+                listener.Close();
+                return null;
+            }
+
+            int open = 0;
+            for (int i = _ftpPorts.Count - 1; i >= 0; i--)
+            {
+                if (_ftpPorts[i].Control == control && ++open >= MaxFtpPorts)
+                {
+                    CloseFtpPort(i);
+                }
+            }
+            _ftpPorts.Add(new NatFtpPort(listener, control, guestPort, Environment.TickCount64 + FtpWaitMilliseconds));
+            return (IPEndPoint)listener.LocalEndPoint!;
+        }
+
+        private void CloseFtpPort(int index)
+        {
+            _ftpPorts[index].Listener.Close();
+            _ftpPorts.RemoveAt(index);
+        }
+
+        private void CloseOldFtpPorts()
+        {
+            long now = Environment.TickCount64;
+            for (int i = _ftpPorts.Count - 1; i >= 0; i--)
+            {
+                if (now >= _ftpPorts[i].ClosesAt || _ftpPorts[i].Control.State != NatTcpState.Established)
+                {
+                    CloseFtpPort(i);
+                }
+            }
+        }
+
+        // The server connects for the data. False when the socket is not a port of an FTP connection.
+        private bool ServeFtpPort(Socket s)
+        {
+            for (int i = 0; i < _ftpPorts.Count; i++)
+            {
+                NatFtpPort port = _ftpPorts[i];
+                if (ReferenceEquals(port.Listener, s))
+                {
+                    if (AcceptFtpData(port))
+                    {
+                        CloseFtpPort(i);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // True when the server came, and the port is not needed any more.
+        private bool AcceptFtpData(NatFtpPort port)
+        {
+            NatTcpConnection control = port.Control;
+            Socket? accepted = null;
+            try
+            {
+                accepted = port.Listener.Accept();
+                IPEndPoint from = (IPEndPoint)accepted.RemoteEndPoint!;
+                if (control.Host == null || !from.Address.Equals(((IPEndPoint)control.Host.RemoteEndPoint!).Address))
+                {
+                    accepted.Close(); // only the server may use the port
+                    return false;
+                }
+                ForgetEnded(control.GuestAddress, port.GuestPort, control.RemoteAddress, (ushort)from.Port);
+                if (_tcp.Count >= MaxTcpConnections)
+                {
+                    RefusedOverLimit++;
+                    accepted.Close();
+                    return true;
+                }
+                SendSyn(AddFromHost(accepted, control.GuestMac, control.GuestAddress, port.GuestPort, control.RemoteAddress, (ushort)from.Port));
+                FtpDataConnections++;
+                return true;
+            }
+            catch (SocketException)
+            {
+                accepted?.Close(); // it went away before it was served
+                return false;
+            }
+        }
+
+        // A server can use port 20 for every data connection, and a guest its own port again. The one before is then still remembered
+        // in TIME-WAIT, and would take the packets of the new one.
+        private void ForgetEnded(uint guest, ushort guestPort, uint remote, ushort remotePort)
+        {
+            for (int i = _tcp.Count - 1; i >= 0; i--)
+            {
+                if (_tcp[i].Matches(guest, guestPort, remote, remotePort))
+                {
+                    _tcp[i].Release();
+                    _tcp.RemoveAt(i);
                 }
             }
         }

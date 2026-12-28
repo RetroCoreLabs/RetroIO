@@ -8,7 +8,7 @@
     and it also takes bare IP packets, for dial-up over SLIP and RetroIO.Network.Router.
 
     Specifications: RFC 768 (UDP), RFC 791 (IPv4), RFC 792 (ICMP), RFC 826 (ARP), RFC 951
-    (BOOTP), RFC 1035 (DNS), RFC 2131 (DHCP), RFC 4787 (NAT behaviour for UDP), RFC 9293 (TCP).
+    (BOOTP), RFC 959 and 2428 (FTP), RFC 1035 (DNS), RFC 2131 (DHCP), RFC 4787 (NAT behaviour for UDP), RFC 9293 (TCP).
   -->
   <PropertyGroup>
     <PackageId>RetroIO.Network.Nat</PackageId>

@@ -280,6 +280,11 @@ namespace RetroIO.Network.Nat
         /// </summary>
         public int FreeToHost => BufferBytes - ToHostCount;
 
+        /// <summary>
+        /// Gets or sets what changes the guest's commands when this is an FTP control connection, otherwise <c>null</c>.
+        /// </summary>
+        internal NatFtpCommands? Ftp { get; set; }
+
         // ── Public methods ──
 
         /// <summary>
