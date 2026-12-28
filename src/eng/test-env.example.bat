@@ -60,6 +60,9 @@ set EMUTOS=
 rem A folder with .stx images of real Atari ST disks
 set STX_DISKS=
 
+rem A folder with .g64 images of Commodore 1541 disks, also in folders inside it
+set G64_DISKS=
+
 rem Amiga Unix: folders 1.1, 2.01, 2.03 and 2.1 with amix-VERSION-boot.adf, amix-VERSION-root.adf and tape
 set AMIGA_UNIX=
 

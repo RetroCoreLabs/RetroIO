@@ -40,6 +40,7 @@ namespace RetroIO.Demo
         {
             s_drivers = new DriverFactory();
             s_drivers.Register(new CommodoreDiskDriverProvider());
+            s_drivers.Register(new G64DriverProvider());
             s_drivers.Register(new T64DriverProvider());
             s_drivers.Register(new S5DriverProvider());
             s_drivers.Register(new CpioDriverProvider());

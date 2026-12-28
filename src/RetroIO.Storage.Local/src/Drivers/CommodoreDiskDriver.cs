@@ -11,19 +11,19 @@ using System.IO;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.BlockDevices;
 using RetroIO.Storage.Local.FileSystems;
+using RetroIO.Storage.Local.Images;
 
 namespace RetroIO.Storage.Local.Drivers
 {
     /// <summary>
-    /// Unified driver for Commodore disk images (D64, D71, D81).
-    /// Thin wrapper that composes GenericBlockDevice + CbmDosFileSystem.
+    /// Unified driver for Commodore disk images (D64, D71, D81, and G64, which is only read).
+    /// Thin wrapper that composes a block device + CbmDosFileSystem.
     /// Replaces separate D64Driver, D71Driver, and D81Driver classes.
     /// </summary>
     public sealed class CommodoreDiskDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport, IRawDirectoryNames, IPartitionEditor
     {
-        private GenericBlockDevice? _blockDevice;
+        private IBlockDevice? _blockDevice;
         private CbmDosFileSystem? _filesystem;
-        private BlockDeviceDescriptor? _descriptor;
 
         /// <summary>
         /// Gets the file system type of the mounted CBM DOS file system, or <c>CBM-DOS</c> when nothing is mounted.
@@ -110,9 +110,9 @@ namespace RetroIO.Storage.Local.Drivers
         // Writable when mounted read-write. D64, D71 and D81 write paths are all implemented and
         // validated against c1541.
         /// <summary>
-        /// Gets true when the image is mounted read-write.
+        /// Gets true when the image is mounted read-write. A G64 image never is.
         /// </summary>
-        public bool CanWrite => _blockDevice != null && !_blockDevice.IsReadOnly && _descriptor != null;
+        public bool CanWrite => _blockDevice != null && !_blockDevice.IsReadOnly;
 
         /// <summary>
         /// Gets <c>true</c>, because this driver can read and write raw blocks of the image.
@@ -132,7 +132,7 @@ namespace RetroIO.Storage.Local.Drivers
         /// Thrown when <paramref name="imageStream"/> is null.
         /// </exception>
         /// <exception cref="InvalidDataException">
-        /// Thrown when the image size matches no D64, D71 or D81 size.
+        /// Thrown when the image size matches no D64, D71 or D81 size, or when a G64 image is damaged.
         /// </exception>
         public void Mount(Stream imageStream, bool readOnly)
         {
@@ -141,11 +141,22 @@ namespace RetroIO.Storage.Local.Drivers
                 throw new ArgumentNullException(nameof(imageStream));
             }
 
+            // The raw tracks of a G64 begin with a signature; its size says nothing.
+            byte[] start = new byte[8];
+            imageStream.Position = 0;
+            if (imageStream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && G64Image.IsG64(start))
+            {
+                _blockDevice = new G64BlockDevice(imageStream);
+                _filesystem = new CbmDosFileSystem(18, 18);
+                _filesystem.Initialize(_blockDevice);
+                return;
+            }
+
             // 1. Detect descriptor from image size
-            _descriptor = DetectDescriptor(imageStream.Length);
+            BlockDeviceDescriptor descriptor = DetectDescriptor(imageStream.Length);
 
             // 2. Mount block device with descriptor
-            _blockDevice = new GenericBlockDevice(_descriptor);
+            _blockDevice = new GenericBlockDevice(descriptor);
             _blockDevice.Mount(imageStream, readOnly);
 
             // 3. Determine directory/BAM track based on format
@@ -153,7 +164,7 @@ namespace RetroIO.Storage.Local.Drivers
             int directoryTrack;
             int bamTrack;
 
-            if (_descriptor.Name.Contains("D81"))
+            if (descriptor.Name.Contains("D81"))
             {
                 directoryTrack = 40;
                 bamTrack = 40;
