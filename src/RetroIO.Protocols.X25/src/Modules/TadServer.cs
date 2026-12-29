@@ -544,7 +544,7 @@ namespace RetroIO.Protocols.X25.Modules
         /// What is sent back to the terminal; empty when parameter 2 turns echo off.
         /// </returns>
         /// <remarks>
-        /// Changed 2026-11-21 (BUGS 44). Before, the padding after CR and LF was SPACES and the linefeed was inserted
+        /// Changed 2026-11-21. Before, the padding after CR and LF was SPACES and the linefeed was inserted
         /// for any non-zero parameter 13 and ahead of the CR's padding. Now, by the spec:
         ///  - X.28 3.5.20: the padding character is NUL.
         ///  - X.28 4.12: parameter 9 padding characters after each CR echoed.

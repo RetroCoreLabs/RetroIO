@@ -165,7 +165,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         /// The test.
         /// </returns>
         /// <remarks>
-        /// Measured 2026-12-13 on a D100 copy (RetroIO BUGS, XMSG error 27): a DISC sent before D100 had acknowledged
+        /// Measured 2026-12-13 on a D100 copy: a DISC sent before D100 had acknowledged
         /// our last I frames was followed by D100's XMSG dying at the next link kill. The node's own close sent its
         /// DISC at once. Here the dialled machine's answers are held back by a line in the middle, so its
         /// acknowledgement of the relayed datagram cannot reach the node until the test lets it go.

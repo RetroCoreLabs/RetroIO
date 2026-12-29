@@ -236,7 +236,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// then not sent again until the file changes on the PC side, and once it changes it is sent.
         /// </summary>
         /// <remarks>
-        /// MEASURED 2026-12-12 on a D100 copy (BUGS row "a create the machine refuses for good"): user
+        /// MEASURED 2026-12-12 on a D100 copy: user
         /// SYSTEM held its 256 files, the create was refused with 63, and the sync sent it again about
         /// every 5 s for ever. Ronny decided 2026-12-13: wait for a change, and write a warning; and
         /// 2026-12-14: three retries with a growing wait first. The time is the one passed to Pump, so

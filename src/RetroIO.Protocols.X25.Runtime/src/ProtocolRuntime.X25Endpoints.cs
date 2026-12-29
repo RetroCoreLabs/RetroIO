@@ -163,7 +163,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 endpoint.Layer.RestartOccurred += OnEndpointRestart;
                 endpoint.Layer.RestartTimedOut += OnEndpointRestartTimedOut;
 
-                // Used only by a call joined between two lines (ProtocolRuntime.CallJoin.cs, 2026-11-21, BUGS 32): the
+                // Used only by a call joined between two lines (ProtocolRuntime.CallJoin.cs, 2026-11-21): the
                 // whole packet sequences it passes on, the window that lets a held side go, and interrupts.
                 endpoint.Layer.MessageReceived += OnEndpointMessage;
                 endpoint.Layer.WindowOpened += OnEndpointWindowOpened;
@@ -735,7 +735,7 @@ namespace RetroIO.Protocols.X25.Runtime
             }
 
             // The route points at another line: a call is placed there and joined to this one
-            // (ProtocolRuntime.CallJoin.cs; decided by Ronny 2026-11-21, BUGS 32). This call waits, unanswered, until
+            // (ProtocolRuntime.CallJoin.cs; decided by Ronny 2026-11-21). This call waits, unanswered, until
             // the far call is connected or cleared. Until 2026-11-21 the router never answered Forward here.
             if (decision.Action == X25CallAction.Forward)
             {
@@ -964,7 +964,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 return;
             }
 
-            // The far call of a join is connected: the waiting incoming call is accepted (CallJoin.cs, BUGS 32).
+            // The far call of a join is connected: the waiting incoming call is accepted (CallJoin.cs).
             if (TryJoinOf(endpoint, lci, out CallJoin join, out bool isIncoming))
             {
                 if (!isIncoming)
@@ -995,7 +995,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 return;
             }
 
-            // A joined circuit passes whole packet sequences on from MessageReceived (CallJoin.cs, BUGS 32), so the
+            // A joined circuit passes whole packet sequences on from MessageReceived (CallJoin.cs), so the
             // single packets reported here are not used for it.
             if (TryJoinOf(endpoint, lci, out _, out _))
             {
@@ -1054,7 +1054,7 @@ namespace RetroIO.Protocols.X25.Runtime
             // ran out): a late AcceptCall or RejectCall for it must find nothing.
             ForgetOfferedCalls(endpoint, lci);
 
-            // One side of a join was cleared: the other side is cleared with the same cause (CallJoin.cs, BUGS 32).
+            // One side of a join was cleared: the other side is cleared with the same cause (CallJoin.cs).
             if (TryJoinOf(endpoint, lci, out CallJoin join, out bool isIncoming))
             {
                 JoinCleared(join, isIncoming, cause, diagnostic);
@@ -1211,7 +1211,7 @@ namespace RetroIO.Protocols.X25.Runtime
             _logger.LogWarning("X.25 circuit reset on {Name} channel {Lci} (local LCN {Local}): cause 0x{Cause:X2} diag 0x{Diag:X2}",
                 endpoint.Name, lci, localLcn, cause, diagnostic);
 
-            // One side of a join was reset: the other side is reset too (CallJoin.cs, BUGS 32).
+            // One side of a join was reset: the other side is reset too (CallJoin.cs).
             if (TryJoinOf(endpoint, lci, out CallJoin join, out bool isIncoming))
             {
                 JoinReset(join, isIncoming, cause, diagnostic);

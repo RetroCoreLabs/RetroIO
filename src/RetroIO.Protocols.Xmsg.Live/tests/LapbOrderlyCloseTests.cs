@@ -20,7 +20,7 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
     /// until a time limit runs out, and the layer says which of the two it was.
     /// </summary>
     /// <remarks>
-    /// Measured 2026-12-13 on a D100 copy (RetroIO BUGS, XMSG error 27): our close sent the DISC
+    /// Measured 2026-12-13 on a D100 copy: our close sent the DISC
     /// 2 ms after our last two I frames, before D100 had acknowledged them, and D100's XMSG died at
     /// the next link kill with one receive buffer still counted. A SINTRAN XMSG link never sends a
     /// DISC of its own and drops one it receives in RUN (NDInsight

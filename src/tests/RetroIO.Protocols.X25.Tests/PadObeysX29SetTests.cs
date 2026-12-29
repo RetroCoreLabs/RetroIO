@@ -749,7 +749,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// feature will consider reselection and reselection with TOA/NPI PAD messages as invalid"; 3.5.2 a) answers an
         /// invalid message code with an error PAD message, Table 4 case b (00000010), octet 3 the code received. Table 4
         /// case g (unauthorized reselection) is only for a PAD that does reselect (3.6 a to c). Until 2026-11-21 the
-        /// PAD sent nothing and only logged it (RetroIO BUGS 46, RetroX25 PLAN H2).
+        /// PAD sent nothing and only logged it (RetroX25 PLAN H2).
         /// </remarks>
         /// <param name="code">
         /// The message code: 0x07 reselection, 0x08 reselection with TOA/NPI.

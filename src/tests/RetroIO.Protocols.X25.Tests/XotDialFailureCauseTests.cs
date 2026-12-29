@@ -24,7 +24,7 @@ namespace RetroIO.Protocols.X25.Tests
     /// X.25 (10/96) Table C.3 a) item 30, "Called DTE out of order", is cause Out of order with diagnostic #0; item 31,
     /// "No logical channel available", is Number busy #71. A far end that refuses the TCP connection is out of order,
     /// not busy (our reading: the text does not name XOT). Before 2026-11-20 the switch said Number busy #71 whenever
-    /// the dialling port still had another connection up (RetroIO BUGS 33, RetroX25 PLAN H3-6).
+    /// the dialling port still had another connection up (RetroX25 PLAN H3-6).
     /// </remarks>
     [TestFixture]
     public class XotDialFailureCauseTests

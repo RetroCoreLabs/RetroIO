@@ -13,7 +13,7 @@ namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
     /// The terminal server's echo pads with NUL (X.28 3.5.20), parameter 9 after a CR (4.12), parameter 14 after an LF
-    /// (4.16), and puts the linefeed in the echo only for parameter 13 value 4 (X.3 3.13). Added 2026-11-21, BUGS 44:
+    /// (4.16), and puts the linefeed in the echo only for parameter 13 value 4 (X.3 3.13). Added 2026-11-21:
     /// before, it padded with spaces, inserted the LF for any non-zero parameter 13 and ahead of the CR's padding.
     /// </summary>
     [TestFixture]

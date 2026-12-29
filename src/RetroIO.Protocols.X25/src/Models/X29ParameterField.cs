@@ -18,7 +18,7 @@ namespace RetroIO.Protocols.X25.Models
     /// The one place both X.29 message readers (<see cref="X29Messages"/> and the X29 protocol class) take the field
     /// apart, so the two cannot read it differently again. Until 2026-11-21 each had its own loop: one dropped every
     /// pair whose value it judged invalid, neither knew the error bit, the extension or the separator, and both read a
-    /// read message as bare references (RetroIO BUGS 45).
+    /// read message as bare references.
     /// </para>
     /// <para>
     /// The rules, X.29 (12/97) 4.4.5:

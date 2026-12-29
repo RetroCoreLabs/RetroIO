@@ -87,7 +87,7 @@ namespace RetroIO.Protocols.X25.Protocols
         /// Each reference goes with a value of zero: X.29 (12/97) 4.4.5.3, "Value fields in read PAD messages are coded
         /// as all binary 0s". The references are sorted (4.4.5.1 allows any order; sorted keeps the message the same for
         /// the same set). Until 2026-11-21 they were sent bare (04 02 03), which a PAD reads as parameter 2 with the
-        /// value 3 ignored (RetroIO BUGS 45).
+        /// value 3 ignored.
         /// </remarks>
         /// <param name="parameterNumbers">
         /// The X.3 references to read; empty or null reads every parameter.
@@ -273,7 +273,7 @@ namespace RetroIO.Protocols.X25.Protocols
                         // with zero values (4.4.5.3); only an indication has the error bit (4.4.5.2); nothing is dropped,
                         // what to do with a value is the receiver's business (AnswerHostPadMessage for the PAD). Until
                         // 2026-11-21 a read was taken as bare references and a pair whose value looked invalid was
-                        // dropped (RetroIO BUGS 45).
+                        // dropped.
                         X29ParameterField.Read(data, 1, data[0] == (byte)X29MessageType.ParameterIndication,
                             message.ParameterNumbers, message.Parameters, message.ParametersInError);
                         _logger?.LogTrace("X.29: Parsed {MessageType} with {Count} parameters",
@@ -353,7 +353,7 @@ namespace RetroIO.Protocols.X25.Protocols
         public static string GetErrorTypeName(byte errorType)
         {
             // The words of X.29 Table 4, from the one list (X29ErrorCodeExtensions.GetDescription). Until 2026-11-21
-            // this named five codes that are not in Table 4 (RetroIO BUGS 45).
+            // this named five codes that are not in Table 4.
             if (Enum.IsDefined(typeof(X29ErrorCode), errorType))
             {
                 return ((X29ErrorCode)errorType).GetDescription();
@@ -467,7 +467,7 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         /// <remarks>
         /// Each takes its value from <see cref="X29ErrorCode"/>, so the table is written down once. Until 2026-11-21
-        /// the enum held made-up codes and this class was the only correct copy (RetroIO BUGS 45).
+        /// the enum held made-up codes and this class was the only correct copy.
         /// </remarks>
         public static class ErrorType
         {
@@ -581,7 +581,7 @@ namespace RetroIO.Protocols.X25.Protocols
                     // reselection with TOA/NPI PAD messages as invalid", and 3.5.2 a) answers an invalid message code
                     // with an error PAD message: Table 4 case b (00000010), octet 3 the code. Not case g (unauthorized
                     // reselection): that is for a PAD that does reselect and refuses this one (3.6 a to c). Until
-                    // 2026-11-21 nothing was sent (RetroIO BUGS 46).
+                    // 2026-11-21 nothing was sent.
                     return new byte[] { (byte)X29MessageType.Error, ErrorType.UnrecognizedMessageCode, code };
 
                 default:
@@ -770,7 +770,7 @@ namespace RetroIO.Protocols.X25.Protocols
                 X29MessageType.InvitationToClear => CreateInvitationToClearEnum(),
                 X29MessageType.IndicationOfBreak => CreateIndicationOfBreakEnum(),
                 // X.29 Table 4 has no general error code; until 2026-11-21 a missing code became the made-up 05
-                // "system error" (RetroIO BUGS 45). The caller must name the Table 4 case.
+                // "system error". The caller must name the Table 4 case.
                 X29MessageType.Error => CreateErrorEnum(errorCode ?? throw new ArgumentNullException(nameof(errorCode), "an error PAD message needs its X.29 Table 4 error type"), errorData),
                 X29MessageType.SetAndReadParameters => CreateSetAndReadParametersEnum(parameters ?? new Dictionary<byte, byte>(), parameterNumbers ?? Array.Empty<byte>()),
                 _ => throw new ArgumentException($"Unknown X.29 message type: {messageType}")
@@ -834,7 +834,7 @@ namespace RetroIO.Protocols.X25.Protocols
         public byte[] CreateReadParametersEnum(params byte[] parameterNumbers)
         {
             // The same message as CreateReadParameters; one builder, so the two cannot differ again (until 2026-11-21
-            // both sent bare references, RetroIO BUGS 45).
+            // both sent bare references).
             return CreateReadParameters(parameterNumbers);
         }
 

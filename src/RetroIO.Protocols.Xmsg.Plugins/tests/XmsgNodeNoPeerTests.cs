@@ -53,9 +53,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         private static readonly TimeSpan SwitchWait = TimeSpan.FromSeconds(20);
 
         /// <summary>
-        /// How long one listing may take before the test stops waiting for it.
+        /// How long a listing may take after the switch-off, when a conversation that was already open gets no answer.
         /// </summary>
-        private static readonly TimeSpan AskLimit = TimeSpan.FromSeconds(5);
+        /// <remarks>
+        /// Only for that step. A listing that is answered takes many questions and answers, and the first one also reads
+        /// the node's whole name table; with this limit on them too, a slow computer ran out of time before the file
+        /// server was asked (GitHub build 52546778838, 2026-12-29).
+        /// </remarks>
+        private static readonly TimeSpan DeadConversationLimit = TimeSpan.FromSeconds(5);
 
         private readonly ITestOutputHelper _output;
         private readonly List<string> _lines = new List<string>();
@@ -118,13 +123,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             {
                 await service.StartAsync(CancellationToken.None);
                 using IFileSource source = await OpenClient(cable, folders).WaitAsync(TimeSpan.FromSeconds(30));
-                Assert.Equal(Answer.Refused, await Lists(source));
+                Assert.Equal(Answer.Refused, await Lists(source, SwitchWait));
 
                 Volatile.Write(ref switchedOn, packs);
-                Assert.True(await WaitForLists(source, Answer.Listed), "the file server switched on while the node runs was not served within " + SwitchWait.TotalSeconds + " s");
+                Assert.True(await WaitForLists(source, Answer.Listed, SwitchWait), "the file server switched on while the node runs was not served within " + SwitchWait.TotalSeconds + " s");
 
                 Volatile.Write(ref switchedOn, null);
-                Assert.True(await WaitForLists(source, Answer.Refused), "the file server switched off while the node runs was still served after " + SwitchWait.TotalSeconds + " s");
+                Assert.True(await WaitForLists(source, Answer.Refused, DeadConversationLimit), "the file server switched off while the node runs was still served after " + SwitchWait.TotalSeconds + " s");
             }
             finally
             {
@@ -280,13 +285,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         // True when the node's files can be listed now: its file server answers.
-        // Each ask may take AskLimit. A conversation that was open when the file server was switched off gets no
-        // answer at all (RetroIO BUGS, the row on the file server switched off while the node runs) and the client
+        // The ask is given up after the limit. A conversation that was open when the file server was switched off gets no
+        // answer at all (measured 2026-12-25) and the client
         // would wait its own 120 s; cancelling puts that conversation down, so the next ask opens a new one, and a new
         // connect letter is what this test checks is refused.
-        private async Task<Answer> Lists(IFileSource source)
+        private async Task<Answer> Lists(IFileSource source, TimeSpan askLimit)
         {
-            using CancellationTokenSource limit = new CancellationTokenSource(AskLimit);
+            using CancellationTokenSource limit = new CancellationTokenSource(askLimit);
             try
             {
                 IReadOnlyList<FileMetadata> files = await source.ListAsync("/" + NodeMachine, limit.Token);
@@ -300,18 +305,18 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
             }
             catch (OperationCanceledException)
             {
-                Add("[test] listing got no answer in " + AskLimit.TotalSeconds + " s");
+                Add("[test] listing got no answer in " + askLimit.TotalSeconds + " s");
                 return Answer.None;
             }
         }
 
         // Asks again until the listing gives the wanted answer or the time is up; each ask is a real round trip.
-        private async Task<bool> WaitForLists(IFileSource source, Answer wanted)
+        private async Task<bool> WaitForLists(IFileSource source, Answer wanted, TimeSpan askLimit)
         {
             DateTime giveUp = DateTime.UtcNow + SwitchWait;
             while (DateTime.UtcNow < giveUp)
             {
-                if (await Lists(source) == wanted)
+                if (await Lists(source, askLimit) == wanted)
                 {
                     // Only an answer that came in time counts.
                     return DateTime.UtcNow <= giveUp;

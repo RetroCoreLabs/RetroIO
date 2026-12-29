@@ -73,7 +73,7 @@ namespace RetroIO.Protocols.X25.Models
     /// <remarks>
     /// Until 2026-11-21 this enum held five made-up codes (01 parameter unavailable, 02 parameter value invalid, 03
     /// message too long, 04 procedure error, 05 system error): 01, 03 and 05 do not exist in Table 4, and 02 and 04 mean
-    /// other things there (RetroIO BUGS 45). A parameter that cannot be set or read is not an error PAD message at all:
+    /// other things there. A parameter that cannot be set or read is not an error PAD message at all:
     /// Table 1 answers it with a parameter indication whose reference has the error bit (4.4.5.2).
     /// </remarks>
     public enum X29ErrorCode : byte

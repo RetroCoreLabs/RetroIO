@@ -634,7 +634,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             {
                 // No peer number: the hub connection only, and a link for each machine that addresses us (below).
                 // Nothing is sent to a machine until it has spoken first, because the node has no list of the
-                // machines on the segment yet (RetroIO PLAN, "Ethernet: the machines reachable on the segment").
+                // machines on the segment yet.
                 hub.Start();
             }
 
@@ -2324,7 +2324,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// </param>
         /// <remarks>
         /// <para>
-        /// Found 2026-12-25 (RetroIO BUGS): the node asked for its packs only when it started, so a file server switched
+        /// Found 2026-12-25: the node asked for its packs only when it started, so a file server switched
         /// on in RetroAdmin while the node ran was not answered until the node was switched off and on again, and one
         /// switched off kept serving. Asked once a second, on the node's own loop, the one thread that touches the node.
         /// </para>

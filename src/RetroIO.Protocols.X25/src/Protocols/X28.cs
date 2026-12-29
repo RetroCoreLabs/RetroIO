@@ -1695,7 +1695,7 @@ namespace RetroIO.Protocols.X25.Protocols
             char shown = echo >= 32 && echo <= 126 ? (char)echo : c;
             CharacterEcho?.Invoke(this, new CharacterEchoEventArgs(shown, EchoType.Normal));
 
-            // X.28 4.12 (added 2026-11-21, BUGS 44; before, an echoed CR or LF had no padding at all): parameter 9
+            // X.28 4.12 (added 2026-11-21; before, an echoed CR or LF had no padding at all): parameter 9
             // padding characters "after each character 0/13 (CR) transmitted or echoed". X.28 4.16: parameter 14 after
             // each LF "transmitted or echoed ... during the data transfer state". The padding character is NUL (3.5.20).
             if (shown == '\r')
@@ -1879,7 +1879,7 @@ namespace RetroIO.Protocols.X25.Protocols
         ///  - 1: the character 1/0, DLE (Ctrl-P).
         ///  - 32 to 126: "graphic character defined by the user", the character whose T.50 code is that value (43 is '+').
         /// Until 2026-11-21 only value 1 recalled: <see cref="X3.IsValidParameter"/> accepted 32 to 126 and the PAD then
-        /// never recalled on that character (RetroIO BUGS 47).
+        /// never recalled on that character.
         /// </remarks>
         /// <param name="c">
         /// The character from the terminal.

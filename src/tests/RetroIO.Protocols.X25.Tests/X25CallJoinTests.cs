@@ -27,7 +27,7 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Decided by Ronny 2026-11-21 (RetroIO BUGS 32): the runtime joins the two lines itself, instead of handing such
+    /// Decided by Ronny 2026-11-21: the runtime joins the two lines itself, instead of handing such
     /// calls to the switch or refusing them. Until then an incoming call was delivered to a local service or refused,
     /// whatever line its route named.
     /// </para>

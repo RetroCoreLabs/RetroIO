@@ -23,7 +23,7 @@ using Xunit.Abstractions;
 namespace RetroIO.Protocols.Xmsg.Node.Tests
 {
     /// <summary>
-    /// The COSMOS file server reaches another user's files by rights (PLAN item 3(d), Ronny 2026-11-30):
+    /// The COSMOS file server reaches another user's files by rights (Ronny, 2026-11-30):
     /// <c>(BOB)FILE</c> asked by ALICE is checked as ALICE, who is BOB's owner, friend or public, by the
     /// rights check in front of the pack's storage. A refusal is SINTRAN's own number for it: 73 NOT READ
     /// ACCESS, 70 NOT WRITE ACCESS, 56 NOT DIRECTORY ACCESS (SintranErrors, from NDIX release 3

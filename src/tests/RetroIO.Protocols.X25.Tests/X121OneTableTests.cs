@@ -134,7 +134,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// X.121 (10/2000) 7.9: an escape code "indicates that the following digits represent a number from a
         /// different numbering plan" and "has to be carried forward through the originating network"; it is "part of
         /// the international X.121 format", and Figure 2 shows that format dialled behind the prefix P. Table 2: 8 is
-        /// F.69, 9 and 0 are E.164. Before 2026-11-21 such a number became 2422 plus the number (RetroIO BUGS 37).
+        /// F.69, 9 and 0 are E.164. Before 2026-11-21 such a number became 2422 plus the number.
         /// </remarks>
         [TestCase("947221234567")]
         [TestCase("047221234567")]

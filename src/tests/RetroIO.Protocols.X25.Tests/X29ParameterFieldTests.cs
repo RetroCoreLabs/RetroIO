@@ -24,7 +24,7 @@ namespace RetroIO.Protocols.X25.Tests
     /// error, as given in Table 3". 4.4.5.1: reference 127 means the reference goes on in the next octet as the X.3
     /// reference minus 127. 4.4.5.4: reference 0 with value 0 is the separator, after which come national
     /// parameters. Until 2026-11-21 a read was sent as bare references (04 02 03, which a real PAD reads as parameter 2
-    /// only), and a parameter in error was read as a parameter whose number had 128 added (RetroIO BUGS 45, RetroX25
+    /// only), and a parameter in error was read as a parameter whose number had 128 added (RetroX25
     /// PLAN H2).
     /// </remarks>
     [TestFixture]
@@ -82,7 +82,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// The error type enum holds exactly the seven codes of X.29 Table 4.
         /// </summary>
         /// <remarks>
-        /// Until 2026-11-21 it held 01 to 05, of which 01, 03 and 05 are not in Table 4 (RetroIO BUGS 45).
+        /// Until 2026-11-21 it held 01 to 05, of which 01, 03 and 05 are not in Table 4.
         /// </remarks>
         [Test]
         public void TheErrorTypes_AreTheCodesOfTable4()

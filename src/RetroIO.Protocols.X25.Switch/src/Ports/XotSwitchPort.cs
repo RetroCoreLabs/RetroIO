@@ -836,7 +836,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// When the call is not placed (0 returned): the cause to clear the caller with. Out of order #0 when the far
         /// end cannot be reached (X.25 Table C.3 a) item 30: no peer, or the dial failed); Number busy #71 when it was
         /// reached but no logical channel is left (item 31). Null when the call was placed. Before 2026-11-20 the
-        /// switch called every failure on a port with a connection up busy (RetroIO BUGS 33).
+        /// switch called every failure on a port with a connection up busy.
         /// </param>
         /// <returns>
         /// The engine's logical channel for the call, or 0 when it was not placed.

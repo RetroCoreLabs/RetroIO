@@ -1443,7 +1443,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// <summary>
         /// A piece of a sequence sent with "more follows" ends with M = 1, and a length that is not whole packets is
         /// refused (X.25 4.3.4, 4.3.5: every M = 1 packet is full). Added 2026-11-21 for the call joined between two
-        /// lines (RetroIO BUGS 32).
+        /// lines.
         /// </summary>
         [Test]
         public void R21_SendMessage_WithMoreFollows_LeavesTheSequenceOpen()

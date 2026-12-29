@@ -527,7 +527,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Added 2026-11-21 for a call joined between two lines (RetroIO BUGS 32): the receiving line hands a long
+        /// Added 2026-11-21 for a call joined between two lines: the receiving line hands a long
         /// sequence on in pieces (<see cref="X25LayerBase.MessageReceived"/> with "more data"), and each piece must go
         /// out as part of ONE sequence on the other line, not as a sequence of its own. X.25 4.3.4 and 4.3.5: every
         /// packet with the M bit set must be full ("a full data packet", category A), so a piece that leaves the
@@ -599,7 +599,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// </summary>
         /// <remarks>
         /// Added 2026-11-21 so a call joined between two lines can hold back the sending side while the other side's
-        /// queue is full, instead of letting the queue grow without end (RetroIO BUGS 32).
+        /// queue is full, instead of letting the queue grow without end.
         /// </remarks>
         /// <param name="lci">
         /// Logical channel.

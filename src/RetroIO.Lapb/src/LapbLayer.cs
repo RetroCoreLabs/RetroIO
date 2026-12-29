@@ -699,7 +699,7 @@ namespace RetroIO.Protocols.Xmsg.Live
         /// <para>
         /// Why: measured 2026-12-13 on a D100 copy, our close sent the DISC 2 ms after our last two I
         /// frames and before D100 had acknowledged them; D100's XMSG then died with error 27 at the
-        /// next link kill, one receive buffer still counted (RetroIO BUGS). A SINTRAN XMSG link drops
+        /// next link kill, one receive buffer still counted. A SINTRAN XMSG link drops
         /// a DISC it receives in RUN and never answers it (NDInsight
         /// SINTRAN/XMSG/DOC/HDLC-LINK-BRINGUP-STATES-2026-11-10.md, read from the 076-S3XMK code), so
         /// the DISC does not end anything there; leaving no I frame half way is what we can do.

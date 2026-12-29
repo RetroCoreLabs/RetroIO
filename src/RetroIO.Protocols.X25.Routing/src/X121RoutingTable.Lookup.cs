@@ -62,7 +62,7 @@ namespace RetroIO.Protocols.X25.Routing
 
             // No prefix: a national data number, whatever its first digit. An escape code (8, 9 or 0, X.121 7.9) is
             // part of the international X.121 format and is dialled behind the prefix (Figure 2), where the branch
-            // above keeps it. From 2026-11-21 (BUGS 37) until the fix the same day, a national number starting with
+            // above keeps it. From 2026-11-21 until the fix the same day, a national number starting with
             // 8, 9 or 0 was also taken as an escape code and lost its DNIC, so 9001 (an echo service) was not
             // obtainable.
             if (_ownDnics.Count > 0 && called.Length > 0)

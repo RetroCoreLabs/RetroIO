@@ -374,7 +374,7 @@ namespace RetroIO.Protocols.X25.Models
         /// <remarks>
         /// Each reference goes with a value of zero: X.29 (12/97) 4.4.5.3, "Value fields in read PAD messages are coded
         /// as all binary 0s". Until 2026-11-21 the references were sent bare (04 02 03), which a PAD reads as parameter
-        /// 2 with the value 3 ignored (RetroIO BUGS 45).
+        /// 2 with the value 3 ignored.
         /// </remarks>
         /// <param name="parameterNumbers">
         /// The X.3 references to read.
@@ -450,7 +450,7 @@ namespace RetroIO.Protocols.X25.Models
                     // One reader for the field (X29ParameterField, X.29 4.4.5). A read is pairs with zero values
                     // (4.4.5.3), so its references come out of the same loop; only an indication has the error bit
                     // (4.4.5.2). Until 2026-11-21 a read was taken as bare references and the error bit was read as
-                    // part of the reference (RetroIO BUGS 45).
+                    // part of the reference.
                     X29ParameterField.Read(data, 1, data[0] == PARAMETER_INDICATION, message.ParameterNumbers, message.Parameters, message.ParametersInError);
                     break;
 

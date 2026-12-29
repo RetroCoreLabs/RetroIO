@@ -3476,7 +3476,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 {
                     if (!_lcnBindings.ContainsKey(lcn) && !_lcnServiceBindings.ContainsKey(lcn)
                         && !_circuitByLocalLcn.ContainsKey(lcn) && !_routerCalls.ContainsKey(lcn)
-                        // A channel reserved for a call joined between two lines (CallJoin.cs, 2026-11-21, BUGS 32).
+                        // A channel reserved for a call joined between two lines (CallJoin.cs, 2026-11-21).
                         && !_joins.ContainsKey(lcn))
                     {
                         return lcn;
