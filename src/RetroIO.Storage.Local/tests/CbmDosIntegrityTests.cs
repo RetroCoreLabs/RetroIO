@@ -11,6 +11,7 @@ using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Local.BlockDevices;
+using RetroIO.Storage.Local.Drivers;
 using RetroIO.Storage.Local.FileSystems;
 
 namespace RetroIO.Storage.Local.Tests
@@ -207,6 +208,32 @@ namespace RetroIO.Storage.Local.Tests
             {
                 File.Delete(temp);
             }
+        }
+
+        // Measured with the ROM 251968-03 of the 1541-II in VICE 3.9: the drive gives all 254 bytes of such a block, and then goes on with the
+        // block before it, without end. The file DATA.TABLE of a Sky Travel disk ends like this.
+        [Test]
+        public void LastBlockWithTheMarkZero_IsReadWhole([Values(1, 3)] int blocks)
+        {
+            byte[] data = CbmTestDisk.Content(1, blocks * CbmTestDisk.DataPerBlock);
+            MemoryStream stream = CbmTestDisk.Blank(CbmDiskType.D64);
+            using CommodoreDiskDriver driver = CbmTestDisk.Mount(stream);
+            driver.WriteFile("/FILE", data);
+            byte[] disk = stream.ToArray();
+            int last = disk.AsSpan().IndexOf(data.AsSpan((blocks - 1) * CbmTestDisk.DataPerBlock)) - 2;
+            Assert.That(disk.AsSpan(last, 2).ToArray(), Is.EqualTo(new byte[] { 0, 0xFF }));
+            disk[last + 1] = 0;
+            using CommodoreDiskDriver changed = CbmTestDisk.Mount(CbmTestDisk.ToStream(disk));
+            Assert.That(changed.ReadFile("/FILE"), Is.EqualTo(data));
+        }
+
+        // An empty file has a block with the mark 1.
+        [Test]
+        public void EmptyFile_StaysEmpty()
+        {
+            using CommodoreDiskDriver driver = CbmTestDisk.Mount(CbmTestDisk.Blank(CbmDiskType.D64));
+            driver.WriteFile("/EMPTY", Array.Empty<byte>());
+            Assert.That(driver.ReadFile("/EMPTY"), Is.Empty);
         }
 
         [Test]

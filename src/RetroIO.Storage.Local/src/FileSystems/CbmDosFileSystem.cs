@@ -1664,11 +1664,10 @@ namespace RetroIO.Storage.Local.FileSystems
 
                 if (nextTrack == 0)
                 {
-                    // Last block: byte 1 (nextSector) is the INDEX of the last used data byte, so the
-                    // data occupies indices 2..lastUsed inclusive (count = lastUsed - 1). The previous
-                    // code read "2 + byteCount" bytes, which over-read and could index past the
-                    // 256-byte sector (IndexOutOfRange). Bound-check defends against malformed images.
-                    int lastUsed = nextSector;
+                    // Last block: byte 1 is the place of the last byte in use, so the data is at 2 up to and including that place.
+                    // With 0 there, a 1541 gives the whole block, because its ROM keeps 0 in the same place for a block that is not
+                    // the last one, and then goes on with the block before it, without end. Here the file ends after the block.
+                    int lastUsed = nextSector == 0 ? block.Length - 1 : nextSector;
                     for (int i = 2; i <= lastUsed && i < block.Length; i++)
                     {
                         fileData.Add(block[i]);

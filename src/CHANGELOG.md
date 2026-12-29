@@ -390,6 +390,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **The last block of a Commodore file is no longer left out when its end mark is 0.** All 254 bytes of the block are given, as a 1541
+  does; the drive then repeats blocks without end, and here the file ends. Found on a Sky Travel disk. Empty files stay empty.
 - **File servers give the right one of files with the same name** on a Commodore disk. The list made by `FileSourceFileSystemBackend` (TNFS,
   Econet, COSMOS) now has the last part of each file's path, such as `NAME{5}`, where it had the shown name twice; the first file was
   read for both. Names that are there once are as before. Tests: `ServedSameNamesTests`.
