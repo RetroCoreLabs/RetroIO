@@ -5,6 +5,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **.zip archives are read**: new driver `ZipDriver` with `ZipDriverProvider`. Folders, times, and names of DOS or in UTF-8; every size
+  and checksum is checked. Nothing is written. A file with a password, or packed with a method that .NET does not read (those of
+  PKZIP 1: Shrink, Reduce, Implode), is listed, and opening it says why it cannot be read. A `.zip` file is recognised without asking;
+  other files with the same contents, such as `.docx` and `.jar`, only get a score of 0.7. Tests: `ZipTests`, also with
+  real archives in the folder `ZIP_ARCHIVES`.
 - **Active FTP from a guest works through the built-in NAT** (`RetroIO.Network.Nat`): on a connection to port 21 the commands `PORT` and
   `EPRT` get an address and a port of this computer, and the server's data connection goes on to the guest. Only the server may
   connect, once. `NatRouter.FtpDataConnections` counts them. Before, `get` and `ls` of an old FTP client got no data. Tests: `NatFtpTests`.

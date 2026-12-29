@@ -31,6 +31,7 @@ namespace RetroIO.Storage.Local.Tests
             yield return new TestCaseData(new CpioDriverProvider(), CpioTests.Archive()).SetName("Close CPIO");
             yield return new TestCaseData(new CpioDriverProvider(), CpioTests.Pack(CpioTests.Archive(), 16, true)).SetName("Close CPIO, packed");
             yield return new TestCaseData(new LhaDriverProvider(), LhaTests.Entry("a", "text")).SetName("Close LHA");
+            yield return new TestCaseData(new ZipDriverProvider(), ZipTests.Archive(("a", "text"))).SetName("Close ZIP");
             yield return new TestCaseData(new AmigaUnixBootDriverProvider(), AmigaUnixBootTests.Floppy()).SetName("Close AMIX-BOOT");
             yield return new TestCaseData(new AmigaUnixTapeDriverProvider(), Encoding.ASCII.GetBytes("00\n")).SetName("Close AMIX-TAPE");
         }

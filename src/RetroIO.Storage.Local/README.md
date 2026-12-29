@@ -58,6 +58,7 @@ Two design decisions shape the whole package, and both were corrections:
 | Atari ST floppy | `PcFloppyDriver` (.st), `AtariMsaDriver` (.msa, packed) | `Fat12FileSystem` | read/write — 360, 720, 800 KB and 1.44 MB |
 | Atari ST floppy with copy protection | `AtariStxDriver` (.stx) | `Fat12FileSystem` | read-only — disks that have normal files |
 | Atari ST hard disk | `AtariHardDiskDriver` | `Fat16FileSystem` in each partition | read/write — images with the partition table of Atari (AHDI); partitions can be changed |
+| ZIP archive | `ZipDriver` | container, folders | read-only — not with a password, nor files packed with the methods of PKZIP 1 |
 | Commodore tape archive | `T64Driver` | container, no track/sector | read |
 | Commodore tape signal | `TapDriver` | one blob, presented as `TAPE.RAW` | read |
 | Commodore cartridge | `CrtDriver` | each CHIP packet as an entry | read |

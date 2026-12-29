@@ -36,6 +36,7 @@ namespace RetroIO.Storage.Local.Tests
             factory.Register(new S5DriverProvider());
             factory.Register(new CpioDriverProvider());
             factory.Register(new LhaDriverProvider());
+            factory.Register(new ZipDriverProvider());
             factory.Register(new AmigaUnixBootDriverProvider());
             factory.Register(new AmigaUnixTapeDriverProvider());
             factory.Register(new T64DriverProvider());
@@ -61,7 +62,7 @@ namespace RetroIO.Storage.Local.Tests
             string[] expected =
             {
                 ".adf", ".bsd", ".cpio", ".crt", ".d64", ".d71", ".d81", ".dhd", ".dmk", ".dsk", ".ffs", ".flp", ".g64", ".hdd", ".hdf",
-                ".ima", ".img", ".jvc", ".lha", ".lzh", ".msa", ".p00", ".prg", ".st", ".stx", ".t64", ".tap", ".tape", ".ufs", ".vdk", ".vfd", ".vhd"
+                ".ima", ".img", ".jvc", ".lha", ".lzh", ".msa", ".p00", ".prg", ".st", ".stx", ".t64", ".tap", ".tape", ".ufs", ".vdk", ".vfd", ".vhd", ".zip"
             };
             Assert.That(extensions, Is.EqualTo(expected));
         }
