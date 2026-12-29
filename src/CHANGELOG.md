@@ -390,6 +390,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **File servers give the right one of files with the same name** on a Commodore disk. The list made by `FileSourceFileSystemBackend` (TNFS,
+  Econet, COSMOS) now has the last part of each file's path, such as `NAME{5}`, where it had the shown name twice; the first file was
+  read for both. Names that are there once are as before. Tests: `ServedSameNamesTests`.
 - **Commodore files that are listed with the same name are told apart.** Names with graphics characters are all shown with question marks,
   and some disks have the same name more than once; reading, renaming or deleting then took the first of them. `FileMetadata.Path` of
   such a file now ends with its place in the directory, as in `/NAME{5}`, which stays the same when other files are deleted. The

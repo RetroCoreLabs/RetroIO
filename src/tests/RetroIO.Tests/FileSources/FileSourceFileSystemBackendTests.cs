@@ -53,15 +53,23 @@ namespace RetroIO.Tests.FileSources
             image.Write(provider.CreateBlank("kaypro2", new Dictionary<string, string>()));
             _disk = new DriverFileSource(provider.Mount(image, false, "kaypro2"), "blank", string.Empty, false);
             await _disk.WriteAsync("/HELLO.TXT", new MemoryStream(Encoding.ASCII.GetBytes("Hello CP/M")));
-            FileSourceFileSystemBackend backend = new FileSourceFileSystemBackend(_disk, _root, _temp);
-            _host = Host.CreateDefaultBuilder()
+            _host = Server(new FileSourceFileSystemBackend(_disk, _root, _temp), _root, Port);
+            await _host.StartAsync();
+        }
+
+        /// <summary>
+        /// Makes a TNFS server for one storage; the caller starts and stops it.
+        /// </summary>
+        internal static IHost Server(IFileSystemBackend backend, string root, int port)
+        {
+            return Host.CreateDefaultBuilder()
                 .ConfigureServices((context, services) =>
                 {
-                    services.AddSingleton<IFileSystemBackend>(backend);
+                    services.AddSingleton(backend);
                     services.AddSingleton<SessionManager>(sp => new SessionManager(sp.GetRequiredService<ILogger<SessionManager>>(), TimeSpan.FromMinutes(10), maxSessionsPerIP: 50));
                     services.AddSingleton<SessionCommandHandler>(sp =>
                     {
-                        SessionCommandHandler mount = new SessionCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<SessionCommandHandler>>(), _root, sp.GetRequiredService<IFileSystemBackend>());
+                        SessionCommandHandler mount = new SessionCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<SessionCommandHandler>>(), root, sp.GetRequiredService<IFileSystemBackend>());
                         // Since 2026-12-01 a mount with no user name is read-only; this test writes, so it
                         // logs in by name and this stand-in user store lets it in.
                         mount.OnAuthenticationRequest += request => TnfsAuthenticationResponse.Success(Guid.NewGuid(), request.Username);
@@ -69,12 +77,11 @@ namespace RetroIO.Tests.FileSources
                     });
                     services.AddSingleton<DirectoryCommandHandler>(sp => new DirectoryCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<DirectoryCommandHandler>>(), sp.GetRequiredService<IFileSystemBackend>()));
                     services.AddSingleton<FileCommandHandler>(sp => new FileCommandHandler(sp.GetRequiredService<SessionManager>(), sp.GetRequiredService<ILogger<FileCommandHandler>>(), sp.GetRequiredService<IFileSystemBackend>()));
-                    services.AddSingleton<ITransport>(sp => new TcpTransport(Port, sp.GetRequiredService<ILogger<TcpTransport>>()));
+                    services.AddSingleton<ITransport>(sp => new TcpTransport(port, sp.GetRequiredService<ILogger<TcpTransport>>()));
                     services.AddHostedService<TnfsServerService>();
                     services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Warning));
                 })
                 .Build();
-            await _host.StartAsync();
         }
 
         [OneTimeTearDown]
@@ -90,7 +97,7 @@ namespace RetroIO.Tests.FileSources
         [Test]
         public async Task ACpmDisk_ServedOverTnfs_ListsReadsWritesAndDeletes()
         {
-            using IFileSource client = await OpenAsync();
+            using IFileSource client = await OpenAsync(Port);
             IReadOnlyList<FileMetadata> list = await client.ListAsync("/");
             Assert.That(Names(list), Does.Contain("HELLO.TXT"));
             Assert.That(await ReadText(client, "/HELLO.TXT"), Does.StartWith("Hello CP/M"));
@@ -134,13 +141,13 @@ namespace RetroIO.Tests.FileSources
         }
 
         // Opens through the kind, retrying while the server is still starting to listen.
-        private static async Task<IFileSource> OpenAsync()
+        internal static async Task<IFileSource> OpenAsync(int port)
         {
             TnfsFileSourceKind kind = new TnfsFileSourceKind();
             Dictionary<string, string> options = new Dictionary<string, string>
             {
                 { ConnectionSettings.HostId, "127.0.0.1" },
-                { ConnectionSettings.PortId, Port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                { ConnectionSettings.PortId, port.ToString(System.Globalization.CultureInfo.InvariantCulture) },
                 { ConnectionSettings.UserId, "tester" },
                 { ConnectionSettings.PasswordId, "word" },
             };

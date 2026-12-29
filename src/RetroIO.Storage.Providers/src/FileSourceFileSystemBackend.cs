@@ -119,12 +119,27 @@ public sealed class FileSourceFileSystemBackend : IFileSystemBackend
     {
         IReadOnlyList<FileMetadata> entries = Run(_source.ListAsync(ToSource(path)));
         string[] result = new string[entries.Count];
+        string folder = ToSource(path).TrimEnd('/') + "/";
+        if (entries.Count > 0 && !IsIn(folder, entries[0]))
+        {
+            // The caller may name the folder in another way than the source does, such as by a name that two folders have.
+            folder = (Entry(path)?.Path ?? string.Empty).TrimEnd('/') + "/";
+        }
+
         for (int i = 0; i < entries.Count; i++)
         {
-            result[i] = CombinePath(path, entries[i].Name);
+            // The last part of the path, not the shown name: a Commodore disk can have more files with one name, and only their
+            // paths tell them apart (NAME{5}).
+            result[i] = CombinePath(path, IsIn(folder, entries[i]) ? entries[i].Path.Substring(folder.Length) : entries[i].Name);
         }
 
         return result;
+    }
+
+    // The folder ends with a slash.
+    private static bool IsIn(string folder, FileMetadata entry)
+    {
+        return entry.Path.Length > folder.Length && entry.Path.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <inheritdoc/>
