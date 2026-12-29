@@ -212,7 +212,7 @@ In the runtime (`X25Router.DecideIncomingCall`), in this order:
    for its Accept or Reject. One that is not answered is cleared by the line's X.25 engine when T11 runs out,
    180 s (X.25 4.1.4, Table D.1), with diagnostic 49; the cause is Local procedure error 0x13 at a DCE and
    DTE originated 0x00 at a DTE. On an X.75 link (an STE) there is no such timer: X.75 Annex D has only
-   T30-T33, and the calling side's T31 clears an unanswered call (decided 2026-11-23).
+   T30-T33, and the calling side's T31 clears an unanswered call.
 4. **Automatic answering** (the default): the local service that takes the number answers it; if none
    does, Not obtainable 67.
 
@@ -402,9 +402,9 @@ routes in this order and has a box to test a number.
 
 Also done: the transit list on X.75 links and internal trunks, the loop check and the four-link limit
 (2026-11-18), `[switch] max_hops` inside the network (2026-11-21), and a transit network that refuses a call
-adds its own DNIC to the list in the refusal (X.75 5.3.1, decided 2026-11-23). Section 6 has the causes.
+adds its own DNIC to the list in the refusal (X.75 5.3.1). Section 6 has the causes.
 
-Still open, each one in `src/BUGS.md` by name:
+Not done, or with a known fault:
 
 - **The loop check runs only where a call enters from another network** (`RetroIO.Protocols.X25.Switch`), as
   in x25emu; inside the network `max_hops` is what stops a circle.

@@ -32,8 +32,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// <para>
     /// <c>/</c> lists the machines the nearest machine's name table names as systems (the rows
     /// <c>LIST-NAMES</c> shows with port word 1). <c>/D100</c> lists the files of the user logged
-    /// in on D100, named <c>NAME:TYPE</c>; COSMOS gives no way to list a machine's users (see
-    /// FILE-SOURCES.md, item 2c), so the user is chosen by logging in, not by a folder.
+    /// in on D100, named <c>NAME:TYPE</c>; COSMOS gives no way to list a machine's users,
+    /// so the user is chosen by logging in, not by a folder.
     /// </para>
     /// <para><b>Logging in as another user on one machine</b></para>
     /// <para>

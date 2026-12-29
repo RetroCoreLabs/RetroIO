@@ -31,7 +31,7 @@ Three problems this package solves that are easy to underestimate:
   app supports it.
 - **Opening anything with files in it the same way**: `IFileSource`, with each kind
   (`IFileSourceKind`) describing its own settings in a `FileSourceKindRegistry`, so a program builds its
-  windows from the descriptions. The design is in [FILE-SOURCES.md](FILE-SOURCES.md).
+  windows from the descriptions.
 - Copying between any two sources with their properties: `FileCopy`, and a side file
   (`NAME.EXT.xat`, `SideFile`) where the target cannot hold them.
 - Detecting a format and its partitions in **one call** (`DiskImageDetector`).

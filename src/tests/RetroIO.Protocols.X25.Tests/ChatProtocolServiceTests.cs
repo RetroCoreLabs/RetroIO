@@ -462,7 +462,7 @@ namespace RetroIO.Protocols.X25.Tests
             for (int r = 0; r < Users; r++)
             {
                 // The message names the missing lines and keeps what the user got: the one failure seen so far
-                // (2026-12-25, under 20 test runs at once, see BUGS.md) said only "user 39 got 77 lines of 78".
+                // (2026-12-25, under 20 test runs at once) said only "user 39 got 77 lines of 78".
                 int reader = r;
                 Assert.That(users[r].WaitForCount(" says: ", (Users - 1) * Lines, 20000), Is.True,
                     () => "user " + reader + " got " + Count(users[reader].Text, " says: ") + " lines of " + ((Users - 1) * Lines)

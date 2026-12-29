@@ -791,7 +791,7 @@ namespace RetroIO.Protocols.Xmsg.Node
                         + " with " + DescribeNetworkError(incoming.Header.Flags2));
 
                     // Tell the servers which of their frames was refused, so a secure message comes
-                    // back to the task that sent it (RetroIO BUGS.md, kernel bridge, part 1). Flags 2
+                    // back to the task that sent it. Flags 2
                     // is the negative XMSG error number (XEIMA = 0xFFED = -19).
                     ServerHost?.NotifyRejected(
                         incoming.Header.SourceNode,

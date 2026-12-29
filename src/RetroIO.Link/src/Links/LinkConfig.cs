@@ -54,7 +54,7 @@ namespace RetroIO.Link
         /// Which end of the X.25 packet layer this side of the link is.
         /// </summary>
         /// <remarks>
-        /// Added 2026-11-21 (RetroIO BUGS.md, "DTE cause on a link manager link"; decided by Ronny: a setting per link,
+        /// Added 2026-11-21 (a setting per link,
         /// DTE when it is left out, which is what every link was before). The role decides the end the engine takes free
         /// channels from (X.25 Annex A), which side wins a call collision (4.1.3), and which clearing causes may be sent
         /// (Table 5-7 note a: a DTE sends 0 or a cause with bit 8 set). X.25 does not tie it to who opens the TCP

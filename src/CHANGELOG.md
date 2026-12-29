@@ -177,8 +177,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   `HdlcTcpEnabled`, `HdlcTcpMode` (`tcp_client`, `tcp_server`), `HdlcSerialEnabled`, `HdlcHost`,
   `HdlcPort`, `SerialPort`, `SerialSpeed` in `xmsgnode-config.json`, `--XmsgNode:*` and the
   management API. With no link on the node does not start. They apply at the next start.
-- `RetroIO.Storage.Core`: **`IFileSource`, one shape for anything with files in it** (see
-  FILE-SOURCES.md): describe, list, read, write, delete, rename, folders, and properties read and
+- `RetroIO.Storage.Core`: **`IFileSource`, one shape for anything with files in
+  it**: describe, list, read, write, delete, rename, folders, and properties read and
   changed as text; every failure is one `FileSourceException` that keeps its cause.
   `DriverFileSource` puts any mounted disk driver behind it.
 - `RetroIO.Storage.Core`: **file property descriptions** (`FileSystemCapabilities.PropertyDescriptions`)
@@ -235,7 +235,7 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   `WritablePropertyKeys`, for NDFS the access word and the created, last read and last written
   dates, from another disk or from a side file. The disk's own write rules still apply (where the
   file goes, its size, its owner from the folder). A side file now holds only the keys the source
-  names. Decided by Ronny, 2026-11-29.
+  names.
 - `RetroIO.Storage.Ndfs`: a write with properties takes the readable form back (a date as text, or
   the stored number); a date word with no exact date form (hour 24, say) is shown as its number, so
   a copy keeps every stored word unchanged.
@@ -459,7 +459,7 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - `RetroIO.Storage.Ndfs`: **new files get a date.** The write paths stamped
   `ToNdDateOrUnset(DateTime.Now)`, which is 0 from 2014 on, so SINTRAN showed every file RetroIO
   wrote as created `?0, 1950`. New `NdDateTime.FitNdRange` and `NdDateTime.Now` move a date into
-  the 1950-2013 range by Ronny Hansen's rule: before 1950 becomes the same day in 1950, after 2013
+  the 1950-2013 range: before 1950 becomes the same day in 1950, after 2013
   moves back 30 years until it fits (2026-11-07 becomes 1996-11-07). A contiguous file now gets
   only the creation date, as `@CREATE-FILE` gives it (measured); it also got a last-write date.
 - `RetroIO.Protocols.Xmsg.Ndfs`: the COSMOS file server's listing dates use the same rule

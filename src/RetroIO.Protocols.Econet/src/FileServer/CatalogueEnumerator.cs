@@ -55,7 +55,7 @@ internal static class CatalogueEnumerator
 
         // A Level 3 folder holds at most 255 entries (MAXDIR in Uade02 is the end of a folder of 255
         // entries). A folder made outside the Econet file server can hold more; Econet sees the first
-        // 255 in sorted order and no others (decided by Ronny, 2026-12-01, BUGS.md).
+        // 255 in sorted order and no others (since 2026-12-01).
         if (names.Count > MostEntries)
             names.RemoveRange(MostEntries, names.Count - MostEntries);
 

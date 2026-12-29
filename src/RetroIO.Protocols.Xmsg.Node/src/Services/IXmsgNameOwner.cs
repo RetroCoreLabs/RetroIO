@@ -19,7 +19,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
     /// its names in an XROUT name table of its own, not in the node's server list. A bridge server
     /// that carries those tasks implements this, so a letter from a machine on the wire, addressed
     /// to one of those names, is handed to the bridge. Without it the node finds only names in its
-    /// own server list (RetroIO BUGS.md, the <c>XmsgKernelServer.Deliver</c> entry, 2026-11-10).
+    /// own server list.
     /// </remarks>
     public interface IXmsgNameOwner
     {
@@ -36,7 +36,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
 
         /// <summary>
         /// Adds one LIST-NAMES row for every name this server answers, so a machine that walks our
-        /// name table sees them (RetroIO BUGS.md, kernel bridge, part 3, 2026-11-10).
+        /// name table sees them.
         /// </summary>
         /// <param name="rows">
         /// The rows being built; add to it, never remove.

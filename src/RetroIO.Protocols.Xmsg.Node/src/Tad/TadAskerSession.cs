@@ -79,7 +79,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
 
         /// <summary>
         /// A strategy 7 table of all ones (every character breaks). A table of all zeros breaks on
-        /// none; a mixed table needs the bit order, which is not known (BUGS.md).
+        /// none; a mixed table needs the bit order, which is not known.
         /// </summary>
         private bool _breakTableAll;
 
@@ -338,7 +338,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// is refused with BEL. At the command prompt (strategy 1) a line goes whole up to its CR.
         /// S3-CONFIG's screen letter first sets strategy 7 with BRKMAX 1 and a table of all ones.
         /// BRKMAX limits one BDAT for strategies 3 and up. Strategies 2 to 6, 8 and a mixed 7 table
-        /// are not implemented: they are logged and input is cut only at BRKMAX (BUGS.md).
+        /// are not implemented: they are logged and input is cut only at BRKMAX.
         /// </remarks>
         /// <param name="text">
         /// The typed text, as 7-bit ASCII; bit 7 carries even parity unless <see cref="KeystrokeParity"/> is off.

@@ -22,7 +22,7 @@ namespace RetroIO.Tests.TNFS;
 public class TnfsHeaderTests
 {
     /// <summary>
-    /// BUGS.md found two public TnfsHeader structs in one package (Protocol and Server). Two copies drift apart,
+    /// There were two public TnfsHeader structs in one package (Protocol and Server). Two copies drift apart,
     /// and a caller that imports both namespaces cannot name either. One must remain: the protocol layer one,
     /// which does not depend on the server core.
     /// </summary>

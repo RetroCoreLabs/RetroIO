@@ -1589,7 +1589,7 @@ namespace RetroIO.Protocols.Xmsg.Live
                     // of this comment cited frmr-on-innak frames 24..39 and verify-conversation-word frames
                     // 1181..1237; those numbers were wrong, corrected 2026-12-09.) So the poll this used to send
                     // could never recover a lost I-frame, and one frame lost by the emulated HDLC card left
-                    // the line dead until N2 ran out (found by the retroio session, RetroIO BUGS.md, 2026-12-09).
+                    // the line dead until N2 ran out (found 2026-12-09).
                     // Only the oldest frame goes again, as the recording shows; the rest follow from the
                     // peer's N(R) or REJ once it has it. NOT MEASURED: a peer that stays completely silent
                     // (in both recordings each resend drew a FRMR), and whether SINTRAN's own limit of 5 is fixed.

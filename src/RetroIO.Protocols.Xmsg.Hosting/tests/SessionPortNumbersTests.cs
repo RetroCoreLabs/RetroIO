@@ -22,7 +22,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
     /// Measured 2026-12-13 on a private D100 copy: every live test started its ports at 0x0211 again,
     /// so the listing that D100's file server ended early (0788 ... 002C) ran on 0x0212, the same port
     /// word the cancelled listing just before it had used. D100's per-connection clean-up keys on our
-    /// node and a second word (BUGS.md, the 002C row).
+    /// node and a second word.
     /// </remarks>
     public sealed class SessionPortNumbersTests
     {

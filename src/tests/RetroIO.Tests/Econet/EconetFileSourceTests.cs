@@ -329,7 +329,7 @@ public sealed class EconetFileSourceTests
     public async Task FileSource_AFolderIsAFolder_AndATwoByteFileIsAFile()
     {
         // The examine entry says "directory" in bit 5 of the access byte (RISC OS PRM volume 2,
-        // chapter 48, Attributes; bits 0 to 4 measured on Level 3 1.25, bit 5 not yet, BUGS.md);
+        // chapter 48, Attributes; bits 0 to 4 measured on Level 3 1.25, bit 5 not yet);
         // the length is three bytes of its own. A two-byte file once read as a folder, because
         // the low length byte was tested for 2.
         _fileSystem.AddDirectory(EconetSampleCatalogFixture.UserDirectory + "/GAMES");

@@ -23,7 +23,7 @@ namespace RetroIO.Tests.Econet;
 /// <summary>
 /// The client against what Acorn's Level 3 file server 1.25 was measured to do under BeebEm
 /// (2026-11-30): the real Examine reply in Fixtures/level3-1.25-examine.bin, and a scripted server
-/// that answers the way the real one did on the wire (BUGS.md, the Level 3 rows).
+/// that answers the way the real one did on the wire.
 /// </summary>
 [TestFixture]
 [Category("Unit")]

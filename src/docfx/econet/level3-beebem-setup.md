@@ -173,7 +173,7 @@ argument 0, 20 entries) on `D` and writes the reply to its work folder. Run it w
 dotnet test tests/RetroIO.Tests/RetroIO.Tests.csproj --filter "FullyQualifiedName~Level3ExamineCaptureTests"
 ```
 
-It is red today: see `BUGS.md`.
+This test fails today.
 
 ## Problems and fixes
 
@@ -204,10 +204,10 @@ Quickload (load the quick-save state), and keypad `/` is Quicksave. Type `*` fro
 
 **RetroIO's client gets every reply one step late after saving an empty file.** Level 3 answers a
 Save of 0 bytes with two replies (the first, then a final one); the client reads only the first.
-In `BUGS.md`.
+This is a known fault of the client.
 
 **The first data block of a Save gets no answer.** Sent at once after the Save's first reply, it is
-not taken; sent again, or sent after a 500 ms wait, it is. In `BUGS.md`.
+not taken; sent again, or sent after a 500 ms wait, it is.
 
 **BeebEm closes itself (Windows error 0xC0000409) during a capture.** It happened every time a
 300-byte file's data was sent (also in 256 and 128-byte blocks), and also after it answered an

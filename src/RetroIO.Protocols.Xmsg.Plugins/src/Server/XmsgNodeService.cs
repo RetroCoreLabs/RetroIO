@@ -54,7 +54,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// for the line's own loop, the one thread its LAPB may be touched from.
     /// </para>
     /// <para>
-    /// LIMITS, named in RetroIO <c>src/BUGS.md</c>: one peer only (the Ethernet link binds one, and an HDLC line has one; every link that is on reaches that same peer), and
+    /// LIMITS: one peer only (the Ethernet link binds one, and an HDLC line has one; every link that is on reaches that same peer), and
     /// the bridge's ports come from a second port allocator beside the TAD server's.
     /// </para>
     /// </remarks>

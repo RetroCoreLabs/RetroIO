@@ -42,8 +42,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// until it goes down (no switching back, so frames are never split over two links while both
     /// work); a frame arriving on ANY link is taken; and when the sending link goes down, the frames
     /// still waiting for it here move to the next link that is up. Frames already handed to LAPB on
-    /// a line that drops are not moved (LAPB keeps them inside). Written up as unmeasured in RetroIO
-    /// <c>src/BUGS.md</c>.
+    /// a line that drops are not moved (LAPB keeps them inside). What happens to them then is
+    /// not measured.
     /// </para>
     /// <para><b>Threads</b></para>
     /// <para>

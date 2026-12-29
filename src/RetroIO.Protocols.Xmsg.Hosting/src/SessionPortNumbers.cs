@@ -22,7 +22,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
     /// test used the same port words as the one before. The listing that D100's file server ended
     /// early (0788 ... 002C) ran on 0x0212, which the cancelled listing just before it had used too.
     /// D100's per-connection clean-up (routine 21352 of COS-FA-SERV-E04) releases every entry whose
-    /// key matches our node and a second word (BUGS.md, the 002C row). That the second word is our
+    /// key matches our node and a second word. That the second word is our
     /// port word, and that this is the cause of the early end, is NOT proven; ports that repeat are
     /// wrong on their own, because the kernel keeps them from repeating (below).
     /// <para><b>The shape is kept</b></para>

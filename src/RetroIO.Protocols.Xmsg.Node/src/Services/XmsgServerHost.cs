@@ -559,7 +559,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         /// 2 (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md, section 3): the datagram
         /// after its own 19h went out after the 13h. Without the hold, a letter sent at once was given
         /// up when the exchange completed and came back to the program as XERNA, although the peer
-        /// had served it (BUGS.md, the xmsg-sync pull test, CI build 51877091544).
+        /// had served it (seen in an xmsg-sync pull test).
         /// </remarks>
         public void ExpectReachabilityAnswer(ushort remoteNode)
         {

@@ -63,7 +63,6 @@ Invoke-RestMethod -Uri "http://localhost:5000/api/v1/tnfs/statistics" -Method Ge
 ### TNFS Monitoring
 
 - `GET /api/v1/tnfs/statistics` - Get TNFS server statistics
-- `GET /api/v1/tnfs/sessions` - Get active TNFS sessions (TODO)
 
 ## Response Format
 
@@ -153,28 +152,6 @@ Production mode:
 - Swagger UI disabled
 - Generic error messages
 - CORS configured for specific origins
-
-## Next Steps
-
-### TODO: Additional Endpoints
-- [ ] User management (CRUD)
-- [ ] Group management (CRUD)
-- [ ] Firewall rules management
-- [ ] Volume operations
-- [ ] Log streaming
-- [ ] Settings management
-
-### TODO: Security
-- [ ] Authentication middleware
-- [ ] JWT token support
-- [ ] Rate limiting
-- [ ] API key management
-
-### TODO: Features
-- [ ] WebSocket for real-time updates
-- [ ] Health check endpoint
-- [ ] Metrics endpoint (Prometheus format)
-- [ ] API versioning
 
 ## Architecture
 

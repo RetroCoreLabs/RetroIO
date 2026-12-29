@@ -55,7 +55,7 @@ HDLC over TCP, HDLC serial, and it stays on that link until it goes down. Frames
 the sending link goes down, frames still waiting for it move to the next link that is up. ND's own XMSG keeps one
 datagram sequence per remote system and moves waiting datagrams to an alternative HDLC link when the main one fails
 (X-MESSAGE L release notes, ND-210373L); the order between Ethernet and HDLC, and taking frames on every link, are
-RetroIO's own rule and not measured on a real machine (BUGS.md).
+RetroIO's own rule and not measured on a real machine.
 
 **RetroServer keeps no settings for programs.** A program tells RetroServer what it needs when it connects: the name
 to claim, the seats, the ports. The token is the only thing the two must agree on.

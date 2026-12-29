@@ -117,7 +117,7 @@ namespace RetroIO.Storage.Core.FileSources
     /// holds properties, in a side file beside it when it does not.
     /// </summary>
     /// <remarks>
-    /// <para><b>The rule (agreed with RetroCommander, FILE-SOURCES.md part 5)</b></para>
+    /// <para><b>The rule (agreed with RetroCommander)</b></para>
     /// Whether a source holds properties is its own declaration (<see cref="FileSourceDescription.Properties"/>:
     /// <see cref="FileSystemCapabilities.SupportsExtendedAttributes"/> with keys named). No format is named here.
     ///  - From a source that holds properties, they are read from the file; from one that does not,

@@ -407,7 +407,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         /// <summary>
         /// A SECURE message the far node refuses with an error frame comes back to the port that
         /// sent it as a returned message (XMTRE), with the refusal's error and the unreachable port
-        /// as its sender - what SINTRAN does (RetroIO BUGS.md, kernel bridge, part 1).
+        /// as its sender - what SINTRAN does.
         /// </summary>
         [Fact]
         public void RefusedSecureMessage_ComesBackToTheSender()

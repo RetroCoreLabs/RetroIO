@@ -57,7 +57,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// </summary>
         /// <remarks>
         /// Until 2026-11-21 these tests used the fixed ports 55600 to 55613, so a run beside another program or another
-        /// test run on one of them failed for a reason that had nothing to do with the code (RetroIO BUGS.md item 36).
+        /// test run on one of them failed for a reason that had nothing to do with the code.
         /// </remarks>
         /// <returns>
         /// The port number.

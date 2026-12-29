@@ -21,7 +21,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
 {
     /// <summary>
     /// Names claimed by tasks behind the kernel bridge show in the node's LIST-NAMES table, at the
-    /// magic number they were claimed with (RetroIO BUGS.md, kernel bridge, part 3, 2026-11-10).
+    /// magic number they were claimed with.
     /// </summary>
     public sealed class KernelNamesInListNamesTests
     {

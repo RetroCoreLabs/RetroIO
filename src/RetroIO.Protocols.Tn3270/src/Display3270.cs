@@ -632,15 +632,14 @@ namespace RetroIO.Protocols.Tn3270
             // the manual defines field, extended field and character mode (p. 5-61, 5-62) and
             // nothing called "allow all selections"; the selections it speaks of are operator
             // attribute selections, which RetroIO does not have. Which reply mode that means is
-            // not known, so the mode is left as it was rather than guessed (BUGS.md, Q group,
-            // "Tn3270 Unbind reply mode"). The next BIND resets it to field mode (ApplyBind).
+            // not known, so the mode is left as it was rather than guessed.
+            // The next BIND resets it to field mode (ApplyBind).
             // Note 17 is printed for Partitions but p. C-2 has no note 17; p. 5-13 note 2 says
             // "Any explicitly created partitions are destroyed by BIND, UNBIND, ...", so they are,
             // and implicit partition 0 is made again at the model's size below, keeping the reply
             // mode it had (note 13 above). INPID/INOP NR: a later action sets them; only when an
             // explicit partition is destroyed does INPID go to 0 with it (p. 3-20). Note 8 (the last write stays on the screen while unowned) is not
-            // what this method does: it clears the screen as x3270 does (see remarks); that
-            // difference is in the same BUGS.md entry.
+            // what this method does: it clears the screen as x3270 does (see remarks).
             SscpLuMode = false;
             NvtMode = false;
             _sessionRows = _defaultRows;

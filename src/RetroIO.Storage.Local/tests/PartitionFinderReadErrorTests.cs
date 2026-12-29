@@ -19,7 +19,7 @@ namespace RetroIO.Storage.Local.Tests
     /// that simply has no table of theirs as no partitions.
     /// </summary>
     /// <remarks>
-    /// BUGS.md, "partition finders hide read errors" (2026-12-24): each finder caught every
+    /// Until 2026-12-24 each finder caught every
     /// exception and returned an empty list, so an image held open by another program read as
     /// "no partitions" and the caller went on as if the disk were blank.
     /// </remarks>

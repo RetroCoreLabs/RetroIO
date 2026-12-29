@@ -38,7 +38,7 @@ namespace RetroIO.Storage.Core
 
         /// <summary>
         /// SINTRAN common access: several users may have the file open at once. It is stored and shown
-        /// but not enforced (see BUGS.md), because what it does on a real machine is not measured.
+        /// but not enforced, because what it does on a real machine is not measured.
         /// </summary>
         Common = 1 << 3,
 

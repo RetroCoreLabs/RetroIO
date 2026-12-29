@@ -17,7 +17,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 {
     /// <summary>
     /// What the live D100 tests change at the close of the file source, for the XMSG error 27
-    /// measurement (BUGS.md): which of our two close events starts D100's link kill.
+    /// measurement: which of our two close events starts D100's link kill.
     /// </summary>
     public enum LiveD100CloseVariant
     {

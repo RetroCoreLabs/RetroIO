@@ -70,7 +70,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
         /// The test.
         /// </returns>
         /// <remarks>
-        /// BUGS.md, "xmsg-sync push of an empty file leaves the file open" (2026-12-13): the push made the file, then
+        /// A push of an empty file left the file open until 2026-12-13: the push made the file, then
         /// threw while building the end-of-file request (there is no last byte to name), before any close was sent.
         /// On D100 the file then stayed open: a later pull was refused with SINTRAN error 78.
         /// </remarks>
@@ -101,7 +101,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
         /// The test.
         /// </returns>
         /// <remarks>
-        /// RED ON PURPOSE (BUGS.md, "FaServer quoted open of an existing file", 2026-12-09): the program sends the
+        /// RED ON PURPOSE (2026-12-09): the program sends the
         /// quoted name, but RetroIO's own file server, which stands in for the machine here, ignores the quotes and
         /// opens the existing file. The test is right and the server is wrong.
         /// </remarks>

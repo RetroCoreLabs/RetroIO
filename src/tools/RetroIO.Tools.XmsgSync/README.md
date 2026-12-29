@@ -113,4 +113,4 @@ NOT VERIFIED on a real machine: a program's messages leave the node with frame f
 `src/tools/RetroIO.Tools.XmsgSync.Tests`: two RetroIO nodes on one hub, the program on node A, node B's own file
 server as the machine, including a run over TLS with login from a non-loopback address. One live test class,
 `XmsgSyncLiveD100Tests`, runs a test only when `RETROIO_RUN_ON_D100` names it (port in
-`RETROIO_D100_HDLC_PORT`, 10362 when not set). Known problems are in `src/BUGS.md`.
+`RETROIO_D100_HDLC_PORT`, 10362 when not set).

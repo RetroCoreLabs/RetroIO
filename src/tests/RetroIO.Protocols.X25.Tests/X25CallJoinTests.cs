@@ -479,7 +479,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// same caller is placed and connects.
         /// </summary>
         /// <remarks>
-        /// Written 2026-12-18 for the item left from the X.25 demo-network work of September 2026 (PLAN.md item 4): a
+        /// Written 2026-12-18 for a fault seen in the X.25 demo network in September 2026: a
         /// failed call through the C# runtime was never cleared, so one failure made the later calls in a run fail.
         /// </remarks>
         [Test]
@@ -558,7 +558,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// from the far end clears the caller.
         /// </summary>
         /// <remarks>
-        /// Added 2026-11-21. Until then such a call was refused as out of order (RetroIO BUGS.md, open entry).
+        /// Added 2026-11-21. Until then such a call was refused as out of order.
         /// </remarks>
         [Test]
         public void ACallRoutedToANewXotConnection_IsJoined_AndCarriesDataBothWays()
@@ -648,7 +648,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// A joined call that cannot be placed (the far XOT port is closed) gives its local channel back.
         /// </summary>
         /// <remarks>
-        /// Added 2026-12-23 for PLAN.md item 4: the older test of a failed call passed with the join's clean-up taken
+        /// Added 2026-12-23: the older test of a failed call passed with the join's clean-up taken
         /// out, because there the router refuses the call before a join (and its channel) exists. Here the call is
         /// joined first, so a channel kept after the failure shows at once instead of after 4095 failed calls.
         /// </remarks>
@@ -731,7 +731,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// and the queue is empty.
         /// </summary>
         /// <remarks>
-        /// Added 2026-11-21: until then no test checked the hold-back of the join (RetroIO BUGS.md). The caller is raw
+        /// Added 2026-11-21: until then no test checked the hold-back of the join. The caller is raw
         /// XOT here so the test sees the Receive Not Ready itself. Both lines use the default window of 2 (X.25 7.1.2),
         /// so three data packets from the caller leave one in line B's queue.
         /// </remarks>

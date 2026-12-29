@@ -130,7 +130,7 @@ namespace RetroIO.Tests
             }
 
             // A value people read in another form is not a bare number. A machine can only see this
-            // for dates, by the key's name; flags and coded words need a reader (FILE-SOURCES.md).
+            // for dates, by the key's name; flags and coded words need a reader.
             for (int d = 0; d < caps.PropertyDescriptions.Count; d++)
             {
                 OptionDescription description = caps.PropertyDescriptions[d];

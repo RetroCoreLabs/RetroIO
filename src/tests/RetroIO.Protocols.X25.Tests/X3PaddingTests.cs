@@ -14,8 +14,8 @@ namespace RetroIO.Protocols.X25.Tests
     /// Padding in the data stream from the host to the terminal, X.3 (03/00) 3.9 and 3.14.
     /// </summary>
     /// <remarks>
-    /// The padding character is NUL (X.28 3.5.20: "The padding character will be 0/0 (NUL)"). Added 2026-11-21 for
-    /// RetroIO BUGS.md item 44; before that no padding was sent at all.
+    /// The padding character is NUL (X.28 3.5.20: "The padding character will be 0/0 (NUL)"). Added 2026-11-21;
+    /// before that no padding was sent at all.
     /// </remarks>
     [TestFixture]
     public class X3PaddingTests

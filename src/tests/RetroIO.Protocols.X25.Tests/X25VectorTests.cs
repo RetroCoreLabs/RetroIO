@@ -30,7 +30,7 @@ namespace RetroIO.Protocols.X25.Tests
     /// <para>
     /// How status works. A vector marked <c>pass</c> must pass. A vector marked
     /// <c>knownFail:rule</c> documents a defect the code has TODAY. Such a vector is a FAILING test:
-    /// its message names the rule and the defect, and the vector must have a row in BUGS.md. A known
+    /// its message names the rule and the defect, so the defect is seen in every test run. A known
     /// failure is never turned into a pass (house rule: a known defect stays red). If the code is
     /// fixed and the vector passes, the test fails too, so the status is flipped to <c>pass</c> on
     /// purpose after the fix is checked against the clause.
@@ -182,7 +182,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Assert.That(outcome.Passed, Is.False,
                     "FIXED: this vector was marked " + status + " and now passes. Open the vector, "
                     + "check the fix against the clause (" + spec + ") and set its status to \"pass\".");
-                Assert.Fail("known failure, rule " + status.Substring(10) + " (see BUGS.md): spec: " + spec
+                Assert.Fail("known failure, rule " + status.Substring(10) + ", spec: " + spec
                     + Environment.NewLine + outcome.Detail);
                 return;
             }

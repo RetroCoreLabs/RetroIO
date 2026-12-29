@@ -33,7 +33,7 @@ public sealed class AunFileServerClient : IDisposable
   public const byte ExamineEntriesPerRequest = 20;
 
   // Bit 5 of the access byte in an Examine entry: a directory (RISC OS PRM volume 2, chapter 48).
-  // Not measured on a real server yet (BUGS.md).
+  // Not measured on a real server yet.
   private const byte DirectoryAccessBit = 0x20;
 
   // How long a data block of a Save waits for its answer before it is sent again, and how many

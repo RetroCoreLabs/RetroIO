@@ -44,7 +44,7 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
         /// MEASURED: real D100 sends its unacknowledged I-frame again byte for byte about every 2 s and does not
         /// poll (NDInsight SINTRAN/XMSG/DOC/captures FRMR-ON-INNAK-2026-08-08/frmr-on-innak.pcapng frames 365,
         /// 381, 385, 389, 393, then SABM at 401), and D100 did not answer our polls (fa-ops.pcapng frames 75 and
-        /// 93, transit-proof.pcapng frames 485 and 507), so a poll, so a poll could never recover a lost frame (RetroIO BUGS.md, the D100 line stall).
+        /// 93, transit-proof.pcapng frames 485 and 507), so a poll, so a poll could never recover a lost frame.
         /// </remarks>
         [Fact]
         public void T1_ExpiryWithOutstanding_ResendsTheOldestIFrame()

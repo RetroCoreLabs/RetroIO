@@ -461,7 +461,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
         /// A program's datagram sent between the announcement and the answer is held until the
         /// exchange ends (XmsgServerHost.ExpectReachabilityAnswer), as the COSMOS link holds its
         /// jobs until the answer is in. A frame another server of this node sends meanwhile (a file
-        /// server's answer) is not held: it still takes a count that a 13h moves back to 0 (BUGS.md).
+        /// server's answer) is not held: it still takes a count that a 13h moves back to 0.
         /// </remarks>
         public void AnnounceRestartResetOnAnswer(ushort remoteNode)
         {

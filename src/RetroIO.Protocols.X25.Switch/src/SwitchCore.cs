@@ -537,7 +537,7 @@ namespace RetroIO.Protocols.X25.Switch
             }
 
             // The hop count (added 2026-11-21; until then [switch] max_hops was read, shown and written back and limited
-            // nothing, RetroIO BUGS.md). x25emu's rule (tools/x25switch.c, the check after the transit loop check): a call
+            // nothing). x25emu's rule (tools/x25switch.c, the check after the transit loop check): a call
             // that comes in on an internal trunk carries how many of our switches it has crossed in a private facility
             // (HopsCode, after the marker); this switch is one more. Past max_hops it is cleared. X.110 3.2 keeps an
             // international route to "no more than four international data links in tandem"; this is the same kind of
@@ -808,7 +808,7 @@ namespace RetroIO.Protocols.X25.Switch
                 // by one international link, and the originating network's link came first, so the link this call would
                 // leave on is number Count + 1. Past four it is refused: X.75 (10/96) Table E.1 item 40, "the routing
                 // indicated in the received call request packet is too long for an overall routing conforming to X.110",
-                // Network congestion # 120. Added 2026-11-21 (RetroIO BUGS.md); until then any length was sent on.
+                // Network congestion # 120. Added 2026-11-21; until then any length was sent on.
                 if (u.TransitNetworks.Count + 1 > MaxInternationalLinks)
                 {
                     refuseDiagnostic = 120;

@@ -64,8 +64,7 @@ namespace RetroIO.Storage.Local.BSD.Partitions
             if (_diskLabel != null)
                 return _diskLabel;
 
-            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
-            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions".
             int physicalSectorSize = _device.BlockSize;
             System.Diagnostics.Debug.WriteLine($"[BsdPartitionManager.GetDiskLabel] Physical sector size: {physicalSectorSize}");
 

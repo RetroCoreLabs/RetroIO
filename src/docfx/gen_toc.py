@@ -13,8 +13,7 @@ What is a guide, and what stays off the site (the policy):
   ON   the long guides that sit next to a package's code: GUIDES below
   ON   the README.md of every tool under src/tools/ (package READMEs link to them)
   ON   CHANGELOG.md
-  OFF  BUGS.md (a bug list, it changes with every fix), *-TODO.md (plans), TOOL-SUMMARY.md,
-       tests/ (not shipped), DOC/ and X25Emulator/ (test data copies),
+  OFF  tests/ (not shipped), DOC/ and X25Emulator/ (test data copies),
        the repository front page README.md (the site's home page is index.md)
 
 The API reference is not listed here: DocFX writes it from the XML comments of the projects.

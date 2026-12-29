@@ -46,7 +46,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// MEASURED on lane 2 (SINTRAN III VSX/500 L on nd100x; nd-lang
         /// <c>docs/measurements/xmsg-repeat-resend-2026-12-07.md</c>, section 3): gaps of 19.83 to
         /// 19.93 s in three runs, the same bytes each time. NOT MEASURED there: whether the period
-        /// runs on emulated or wall-clock time. A real D100 capture (BUGS.md, our own resends) showed
+        /// runs on emulated or wall-clock time. A real D100 capture showed
         /// about 40 s between its resend sweeps; the two do not agree and only lane 2 was measured
         /// through to the give-up.
         /// </remarks>
@@ -618,7 +618,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             // The options the sender used, from the role byte as a real SINTRAN sends it (measured,
             // see XmsgOptionConversion): this is how a secure message stays secure across the wire.
             // A byte that was never measured is delivered with no options and counted: it is not
-            // known to be secure (BUGS.md, the role byte).
+            // known to be secure.
             XmsgSendFlags flags = XmsgSendFlags.None;
             if (XmsgOptionConversion.TryFromRoleByte(incoming.SubHeader.Role, out XmsgOption sent))
             {
@@ -640,7 +640,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                 //
                 // An unknown name never comes here; the node sends that letter back
                 // (XmsgServerHost.ReturnLetter). NOT DONE: when the name is full, a SINTRAN XROUT
-                // answers the sender with an XROUT error; this returns nothing. Listed in BUGS.md.
+                // answers the sender with an XROUT error; this returns nothing.
                 directory.ForwardLetter(sender, WholeLetter(incoming));
             }
             else
@@ -801,7 +801,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
 
                         // NOT MEASURED for a non-secure give-up: lane 2's run B sent nothing to 901
                         // afterwards, so whether its next datagram would start with a 19h is not seen.
-                        // It is the same give-up, so it is treated the same (BUGS.md, our own resends).
+                        // It is the same give-up, so it is treated the same.
                         _needsExchange.Add(givenUp[i].RemoteNode);
                     }
                 }
@@ -869,7 +869,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// one is sent: sends to that node are held as after a give-up, and released when the
         /// exchange ends (<see cref="NotifyExchangeEnded"/>). Without this a letter sent at once was
         /// given up by the completed exchange and came back to the program as XERNA although the
-        /// peer had served it (BUGS.md, the xmsg-sync pull test, CI build 51877091544).
+        /// peer had served it (seen in an xmsg-sync pull test).
         /// </remarks>
         public void NotifyExchangeStarted(ushort remoteNode)
         {
@@ -941,7 +941,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             }
 
             // A non-secure message waiting here is dropped, not returned. NOT MEASURED: lane 2 was
-            // seen ending the wait for a SECURE one only (BUGS.md, our own resends).
+            // seen ending the wait for a SECURE one only.
             ReturnSecure(givenUp);
 
             if (release != null && _transport != null)

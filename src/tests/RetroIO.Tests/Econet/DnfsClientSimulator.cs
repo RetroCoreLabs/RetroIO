@@ -90,7 +90,7 @@ internal sealed class DnfsClientSimulator
             int offset = 4 + (i * 27);
             string name = Encoding.ASCII.GetString(examine.Payload, offset, 10).TrimEnd();
             // A folder has bit 5 of the access byte (entry byte 18) set (RISC OS PRM volume 2,
-            // chapter 48; not measured on a real server yet, BUGS.md). The length is never a flag.
+            // chapter 48; not measured on a real server yet). The length is never a flag.
             if ((examine.Payload[offset + 18] & 0x20) == 0)
                 fileNames.Add(name);
         }

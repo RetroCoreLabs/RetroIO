@@ -106,16 +106,15 @@ Every HDLC serial line, in the runtime and in the switch, runs on one `HdlcLapbL
   byte XORed by `0x20`, and an FCS-16 on every frame (`HdlcFramerOptions.X25`, `HdlcFcs`). The
   framer options refuse bit stuffing. The largest frame is 4105 bytes before stuffing.
 - Why byte-stuffed: these lines feed a hardware box that turns byte-stuffed HDLC into bit-stuffed
-  HDLC for real machines (Ronny, 2026-12-03). The box undoes the byte stuffing by the specification,
-  so it reads a frame the same whether the bytes below `0x20` are escaped or not (Ronny, 2026-12-04).
+  HDLC for real machines. The box undoes the byte stuffing by the specification,
+  so it reads a frame the same whether the bytes below `0x20` are escaped or not.
 - **Escaping is a setting per line**, with no default: every byte below `0x20` as well as `0x7E` and
   `0x7D` (the RFC 1662 rule), or only `0x7E` and `0x7D` (the X.25 clause 2.2.2.2 minimum; the real ND
   machines send only that in every XMSG capture we have). Escaping the low bytes matters only where a TCP or serial hop
   in between might act on control codes such as flow-control characters.
 - **8 data bits, no parity.** Every byte of a frame, the FCS too, uses all 8 bits; anything else is
   refused at start with the setting named.
-- **One protocol per line.** X.25 and XMSG are never on the same serial line at the same time
-  (Ronny, 2026-12-03), so a line does not sort frames into the two.
+- **One protocol per line.** X.25 and XMSG are never on the same serial line at the same time, so a line does not sort frames into the two.
 - The LAPB role (DTE or DCE addresses), who sends the first SABM, and the escaping must all be set;
   none has a default. In the runtime they are `X25Link.Role`, `X25Link.InitiateLinkSetup` and
   `X25Link.EscapeControlOctets` on the serial interface; in the switch they are the port's mode,

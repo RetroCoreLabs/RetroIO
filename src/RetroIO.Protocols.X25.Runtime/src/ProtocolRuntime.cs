@@ -3828,7 +3828,7 @@ namespace RetroIO.Protocols.X25.Runtime
         /// <summary>
         /// Acts on the routing decision for a packet this node sends: a call for this node goes to the local
         /// protocol service; a call for another line is not carried, because this node does not yet forward
-        /// a call out of one of its lines (src/BUGS.md, "no forwarding between lines").
+        /// a call out of one of its lines.
         /// </summary>
         private void RoutePacketToDestination(X25Packet packet, RetroIO.Protocols.X25.Routing.X121RouteResult result)
         {
@@ -3894,7 +3894,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 return;
             }
 
-            _logger.LogWarning("Routing: route {Route} sends the call to line {Line}; this node does not forward calls out of its lines (src/BUGS.md)",
+            _logger.LogWarning("Routing: route {Route} sends the call to line {Line}; this node does not forward calls out of its lines",
                 result.Route?.Name, _x25Router.Table.GetPortName(result.Port));
         }
         /// <summary>

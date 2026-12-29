@@ -23,8 +23,8 @@ namespace RetroIO.Storage.Providers;
 /// <remarks>
 /// <para><b>Why it exists</b></para>
 /// The servers are written against <see cref="IFileSystemBackend"/>, which works in host paths and
-/// hands out a <see cref="FileStream"/>. This class is the one bridge from that to a file source
-/// (FILE-SOURCES.md step 6), and replaces the bridge that went through the VFS address strings.
+/// hands out a <see cref="FileStream"/>. This class is the one bridge from that to a file
+/// source, and replaces the bridge that went through the VFS address strings.
 /// <para><b>Paths</b></para>
 /// A host path at or under the root given to the constructor maps to the same place under the
 /// source's top folder. Any other path is taken as a source path already.

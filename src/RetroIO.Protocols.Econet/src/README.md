@@ -8,10 +8,6 @@ This library implements the file-server application protocol used by BBC Micro, 
 
 The on-disk **disc layout** keeps one host folder per disc (`0{DiscName}` directories). **User accounts** use **RetroIDP** (shared with TNFS), not a separate `Passwords` file. This is **not** a port of another file server and **not** a drop-in replacement for one.
 
-**Clean-room spec:** `docs/econet/Conformance-Matrix.md` in the pre-migration RetroFS tree. **It still
-lives in the pre-migration tree** - it was not carried across with the code, so this is a path rather than a link. TLS transport is planned
-for a later phase.
-
 ---
 
 ## 1. Purpose and Scope

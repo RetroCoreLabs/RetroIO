@@ -585,7 +585,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// <summary>
         /// X.25 (10/96) 4.6.5 (text line 5936-5941): "When the out of order condition is recovered: 1) the DCE will send
         /// a restart indication packet with the cause 'Network operational' to the local DTE". A serial line run as the
-        /// DCE sent nothing when its link came up until 2026-11-18 (BUGS.md).
+        /// DCE sent nothing when its link came up until 2026-11-18.
         /// </summary>
         [Test]
         public void ADce_SendsARestartIndicationNetworkOperational_WhenTheLinkComesUp()

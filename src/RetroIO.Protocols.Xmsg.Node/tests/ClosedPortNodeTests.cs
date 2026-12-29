@@ -16,7 +16,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 {
     /// <summary>
     /// Data for a port nobody owns is refused with an XEIMA error frame and is NOT acknowledged, as
-    /// real ND machines do (RetroIO BUGS.md, closed port, 2026-11-10).
+    /// real ND machines do.
     /// </summary>
     /// <remarks>
     /// The frame is D100's 7WHO from the live TADA hang libxmsg recorded on 2026-11-10 at 09:44:39.232

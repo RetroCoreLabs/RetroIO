@@ -122,7 +122,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
         /// refused.
         /// </summary>
         /// <remarks>
-        /// BUGS.md, "xmsg-sync push of an empty file leaves the file open" (2026-12-13): before the fix the push threw
+        /// A push of an empty file left the file open until 2026-12-13: the push threw
         /// before its close and D100 kept the file open, so the pull was refused with SINTRAN error 78.
         /// </remarks>
         /// <returns>

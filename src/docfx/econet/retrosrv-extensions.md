@@ -60,7 +60,7 @@ Until 2026-11-30 RetroIO's Econet server followed the Pi Econet Bridge file serv
 locked the user out, `*PRIV` took `U`, `+` and `-`, function 30 gave a fixed answer, function 31
 stored nothing, no space was counted, and `*SETHOME` and `*SETLIB` answered A8 for a bad folder.
 On 2026-11-30 those places were moved to Level 3, and for one day a setting called `Dialect`
-could bring the old answers back. On 2026-12-01 Ronny decided that the server follows Level 3
+could bring the old answers back. Since 2026-12-01 the server follows Level 3
 wherever Level 3 has a rule, and the setting was removed. An old `econet-config.json` with a
 `Dialect` key still loads; the key is ignored and one line in the log says so. The extra `*PRIV`
 spellings stayed as extensions, with Level 3's meanings. The default disc name, the version text

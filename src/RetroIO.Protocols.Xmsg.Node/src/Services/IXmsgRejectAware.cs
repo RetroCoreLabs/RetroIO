@@ -15,7 +15,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
     /// A real ND machine answers data for a port nobody owns with a bare error frame, Flags 2 the
     /// negative XMSG error (XEIMA <c>0xFFED</c>), at the refused frame's own Flags 1 (10 of 10 rejects
     /// in four captures; libxmsg 0755090). A server whose tasks send SECURE messages needs this to
-    /// hand the message back to the task, as SINTRAN does (RetroIO BUGS.md, kernel bridge, part 1).
+    /// hand the message back to the task, as SINTRAN does.
     /// </remarks>
     public interface IXmsgRejectAware
     {

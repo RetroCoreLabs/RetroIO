@@ -17,7 +17,7 @@ using Xunit;
 namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 {
     /// <summary>
-    /// The live D100 tests' close variants for the error 27 measurement (BUGS.md): how the value of
+    /// The live D100 tests' close variants for the error 27 measurement: how the value of
     /// <c>RETROIO_D100_CLOSE_VARIANT</c> is read, and the line that holds back a DISC. Needs no D100.
     /// </summary>
     public sealed class LiveD100CloseVariantTests

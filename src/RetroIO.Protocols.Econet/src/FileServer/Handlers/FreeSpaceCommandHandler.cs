@@ -124,8 +124,7 @@ public sealed class FreeSpaceCommandHandler
     /// <remarks>
     /// Ronny, 2026-11-29: a size that looks big for a 1980s file server, so a save is not refused
     /// for want of room. Storage that cannot tell today: a remote source that has no call for it
-    /// (FTP, SFTP, TNFS, Econet, a ZIP file), and a few disk formats not yet counted (FILE-SOURCES.md
-    /// item 7).
+    /// (FTP, SFTP, TNFS, Econet, a ZIP file), and a few disk formats not yet counted.
     /// </remarks>
     public const uint UnknownSpaceSectors = 100 * 1024 * 1024 / 256;
 

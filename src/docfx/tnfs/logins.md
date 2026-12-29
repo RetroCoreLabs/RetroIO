@@ -4,7 +4,7 @@ TNFS sends the user name and the password as plain text in the mount request, an
 has no way to protect them: the TNFS protocol text (`tnfs-protocol.md`, MOUNT) defines only the
 plain strings, and the FujiNet and Spectranet clients cannot encrypt anything. Anyone who can see
 the network traffic can read the password. RetroIO therefore limits what that password is worth
-and who may use it (decided by Ronny, 2026-12-01).
+and who may use it.
 
 ## A TNFS password of its own
 

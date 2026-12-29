@@ -24,7 +24,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Operations;
 /// Migrated from <c>MiscOpcodeHandler.HandlePutBytes</c>. Since 2026-12-01 it follows Level 3 PBYTES
 /// (Uade19) in three more places: the pointer moves past the data, the final reply is return code 0
 /// and the count, and the file's load and exec addresses and owner are left alone. The first reply is
-/// still RetroIO's own (BUGS.md).
+/// still RetroIO's own.
 /// </remarks>
 public sealed class PutBytesOperation : IFileServerOperationWithFollowUp
 {

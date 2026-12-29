@@ -24,7 +24,7 @@ namespace RetroIO.Storage.Local
     /// <remarks>
     /// <para><b>Where this came from</b></para>
     /// This is the opening rule of the old disk image volume provider, moved here when that provider
-    /// was removed (FILE-SOURCES.md step 6), so no part of it was lost:
+    /// was removed, so no part of it was lost:
     ///  - the format named, else detection by the driver factory;
     ///  - a partition: <c>raw</c> for the whole image, a letter <c>a</c> to <c>h</c> for a BSD or Sun
     ///    label, a number <c>0</c> to <c>3</c> for an MBR entry; no partition means the whole image;

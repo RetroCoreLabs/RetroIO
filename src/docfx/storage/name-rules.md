@@ -1,6 +1,6 @@
 # Names that every protocol can use
 
-> **Accepted by Ronny on 2026-12-01 and built.** Every server refuses a name that breaks this rule
+> Every server refuses a name that breaks this rule
 > when it is made in `shared` or `public`.
 
 The folders `users/<USER>/shared` and `public` are seen by Econet, COSMOS and TNFS at once (see

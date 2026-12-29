@@ -1756,7 +1756,7 @@ namespace RetroIO.Protocols.X25.Protocols
         /// <summary>
         /// The format effector, X.28 3.5.2: "The characters 0/13 (CR) 0/10 (LF) will be sent by the PAD", followed by
         /// padding: parameter 9's count, or when it is 0 a count set by the terminal speed (<see cref="X3.ServiceSignalPadding"/>).
-        /// The padding character is NUL (3.5.20). Until 2026-11-21 no padding was sent (RetroIO BUGS.md).
+        /// The padding character is NUL (3.5.20). Until 2026-11-21 no padding was sent.
         /// </summary>
         private void SendFormatEffector()
         {
@@ -2060,7 +2060,7 @@ namespace RetroIO.Protocols.X25.Protocols
         /// and the PAD's answer (a service signal, or ERR) arrives through the usual events.
         /// </returns>
         /// <remarks>
-        /// Changed 2026-11-22 (RetroIO BUGS.md, "PAD texts that are not X.28", the part still open): this method was a
+        /// Changed 2026-11-22: this method was a
         /// second copy of the command handling that knew STAT, CLR and RESET only. CLR and RESET put nothing on the wire
         /// (X.28 4.9.2.2 and 4.9.2.3 say a clear and a reset are sent), and every other line was echoed back as if it
         /// were the answer. It now runs <see cref="ProcessCommandLine"/>, the same path as the typed prompt, so the two

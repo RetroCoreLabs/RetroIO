@@ -2552,8 +2552,8 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// TADADM takes the TAD over (0x98B6) and grants it; if the letter is accepted it answers 7CORS
         /// code 5 (0x98CD). Any other failure goes to 0x9953, which has not been read, so code 5 there
         /// is NOT VALIDATED. This server cannot do the take-over: the node gives a server no way to
-        /// send a secure letter and learn whether it was delivered (RetroIO src/BUGS.md, Q group,
-        /// "TAD take-over"). So a busy TAD always gets code 5 here.
+        /// send a secure letter and learn whether it was delivered.
+        /// So a busy TAD always gets code 5 here.
         /// </para>
         /// </remarks>
         /// <param name="session">

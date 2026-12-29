@@ -21,7 +21,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
     /// </summary>
     /// <remarks>
     /// <para><b>Why it exists</b></para>
-    /// BUGS.md, "FaServer full": what a SINTRAN file server sends when every conversation seat is
+    /// What a SINTRAN file server sends when every conversation seat is
     /// in use has never been captured, so our own server answers nothing. This job makes that
     /// answer happen on a private D100 copy.
     /// <para><b>How a conversation is held</b></para>

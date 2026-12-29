@@ -18,7 +18,7 @@ namespace RetroIO.Storage.Core.FileSources
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The one shape a program uses for all of them (see FILE-SOURCES.md in this package). It is one
+    /// The one shape a program uses for all of them. It is one
     /// open image or connection, not a list of mounts; disposing it closes the image or the
     /// connection.
     /// </para>

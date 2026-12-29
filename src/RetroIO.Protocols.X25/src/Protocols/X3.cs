@@ -946,7 +946,7 @@ namespace RetroIO.Protocols.X25.Protocols
         /// at 200 bit/s, 300 bit/s, 1200 bit/s, 75/1200 bit/s or 2400 bit/s. If parameter 9 is not set to 0, then the
         /// number of padding characters transmitted after the character 0/10 (LF) will be equal to the current value of
         /// that parameter." The speed is parameter 11 (X.3 3.11: 0 = 110, 8 = 200, 2 = 300, 3 = 1200, 11 = 75/1200,
-        /// 12 = 2400). 3.5.2 names no padding for any other speed, so there is none. Added 2026-11-21 (RetroIO BUGS.md);
+        /// 12 = 2400). 3.5.2 names no padding for any other speed, so there is none. Added 2026-11-21;
         /// before that no service signal was padded.
         /// </remarks>
         /// <returns>
@@ -1026,7 +1026,7 @@ namespace RetroIO.Protocols.X25.Protocols
         /// transfer state (X.3 3.14). The padding character is NUL (X.28 3.5.20). A linefeed inserted by parameter 13 is
         /// a linefeed transmitted to the terminal too, so parameter 14 pads it; the CR's padding goes straight after the
         /// CR, before the inserted linefeed. That order is our reading of 3.9 ("after a carriage return"); the text does
-        /// not give the order for this case. Until 2026-11-21 no padding was sent (RetroIO BUGS.md item 44).
+        /// not give the order for this case. Until 2026-11-21 no padding was sent.
         /// </remarks>
         public string ProcessIncomingText(string text)
         {

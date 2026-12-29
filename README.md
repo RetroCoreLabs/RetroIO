@@ -75,7 +75,7 @@ Nothing is on nuget.org yet, and `src/CHANGELOG.md` has only an `[Unreleased]` s
 
 ### Known problems
 
-The full list, with what is known about each, is `src/BUGS.md`. The ones a user meets first:
+The ones a user meets first:
 
 - **Some tests assert nothing.** Nine places in the tests call `Assert.Pass`; several only pass
   a message such as "Concept documented" (`NdfsSparseFileTests`) or "Iterator architecture
@@ -85,7 +85,7 @@ The full list, with what is known about each, is `src/BUGS.md`. The ones a user 
 - **Many real-image tests need images that are not in git.** Apart from the downloaded test set, they
   find their images through environment variables (see `src/eng/test-env.example.bat`) and skip when
   those are not set, so FFS and V7 have no active real-image test on GitHub.
-- **Some tests fail now and then** in a full run; each is a row in the Tests part of `src/BUGS.md`.
+- **Some tests fail now and then** in a full run.
 - **DragonDOS is unchecked.** Its free-block count and extent handling were not compared with a real
   disk.
 - **The Azure blob storage cannot delete folders or move anything.** Those calls throw
@@ -105,7 +105,7 @@ The full list, with what is known about each, is `src/BUGS.md`. The ones a user 
 | P6 | Python 3 | `src\eng\gen-*.py` (the code generators in this repository), and `src\eng\check-docs.py` (the documentation checker) | `python --version` - on Windows the command is `python`; `python3` may not exist |
 | P7 | A real machine or emulator | Only the live tests | See the app repos' manual test documents |
 
-**CP/M test images** (for the CP/M driver, `src/PLAN.md` item 1) go in a `cpm` folder of the image
+**CP/M test images** (for the CP/M driver) go in a `cpm` folder of the image
 folder, one folder per machine (`c128`, `kaypro`, `amstrad`, `pcw`, `cpm86`, `osborne`, `tiki100`, `ibm3740`, `cpm3stamps`, `qx10`, `passwords`). Where
 they come from:
 
@@ -152,7 +152,6 @@ word while the tests report green against old code.
 | `src/eng/` | Shared MSBuild files (`src/eng/build/`), the package icon, and the dev scripts |
 | `src/DOC` | A tracked folder of **copies** of the public part of the NDInsight XMSG research notes (protocol registry, captured file-server traffic) that the XMSG tests read. The source of truth is NDInsight; see `src/DOC/README.md` |
 | `src/tests/demo/test-images` | The disk-image test set. Not in git (listed in `.gitignore`); `src/eng/fetch-test-images.ps1` downloads it |
-| `src/PLAN.md`, `src/BUGS.md` | The work still to do, and the known faults |
 
 The repository root holds only `README.md`, `LICENSE` and the GitHub files. The solution
 (`src/RetroIO.slnx`), the shared build settings (`Directory.*.props`), `global.json`,

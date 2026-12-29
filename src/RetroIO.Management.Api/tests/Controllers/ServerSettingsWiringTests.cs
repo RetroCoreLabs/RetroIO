@@ -24,8 +24,7 @@ namespace RetroIO.Management.Api.Tests.Controllers;
 /// the API is applied at once, and the client library can read and change it.
 /// </summary>
 /// <remarks>
-/// Until 2026-12-03 the file was written by the settings page and read by nothing (BUGS.md row
-/// "SettingsController server settings").
+/// Until 2026-12-03 the file was written by the settings page and read by nothing.
 /// </remarks>
 [TestFixture]
 public sealed class ServerSettingsWiringTests

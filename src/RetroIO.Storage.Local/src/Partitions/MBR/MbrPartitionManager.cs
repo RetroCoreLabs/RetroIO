@@ -42,8 +42,7 @@ namespace RetroIO.Storage.Local.MBR.Partitions
             if (_partitionTable != null)
                 return _partitionTable;
 
-            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
-            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions".
             // Read MBR (sector 0)
             byte[] mbrBytes = new byte[512];
             _device.ReadBlock(BlockAddress.FromLBA(0), mbrBytes);

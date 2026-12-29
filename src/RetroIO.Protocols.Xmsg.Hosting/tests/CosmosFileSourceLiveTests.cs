@@ -176,7 +176,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// the frame log.
         /// </summary>
         /// <remarks>
-        /// Written 2026-12-12 for BUGS.md "the name-table walk at start times out": the walk gives
+        /// Written 2026-12-12 because the name-table walk at start times out: the walk gives
         /// up after 10 s, and a real ND resends every 20 to 40 s, so the normal tests close the
         /// line before D100 has finished answering. The only assertion is that the log was kept.
         /// </remarks>
@@ -394,7 +394,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// confirms, and records exactly what it sends to the first one it does not.
         /// </summary>
         /// <remarks>
-        /// Written 2026-12-25 for BUGS.md "FaServer full": our server answers nothing when its seats
+        /// Written 2026-12-25 for a full file server: our server answers nothing when its seats
         /// are all taken, because what SINTRAN's *FA-SERVER sends then was never captured. Each held
         /// conversation is a delete of a file that does not exist, ended at the end with its goodbye.
         /// Run it on a PRIVATE copy only. The assertions are only that the measurement ended with an
@@ -441,7 +441,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         private CosmosFileSourceKind NewKind()
         {
             // One state folder for the whole test run, as a real node keeps one: D100 remembers
-            // what it expects from us (after it refuses our restart announcement, INNAK, BUGS.md,
+            // what it expects from us (after it refuses our restart announcement, INNAK,
             // only the saved count is right), and the session port words go on from one test to
             // the next instead of starting at 0x0211 again. RETROIO_D100_STATE_FOLDER names a
             // folder kept across runs instead (LiveD100StateFolder).
@@ -475,7 +475,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// The source is closed here, after a held line stall is let go and before the file is
         /// written, so the log ends with our own close: the file server goodbye, the XMSG release
         /// and the LAPB disconnect. Without it the last frames before an XMSG error 27 on D100
-        /// (BUGS.md) were not known, because the close ran after the log was written. The test's
+        /// were not known, because the close ran after the log was written. The test's
         /// own using then finds the source closed already, which does nothing.
         /// </remarks>
         /// <param name="kind">
@@ -500,7 +500,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
                 }
 
                 // RETROIO_D100_CLOSE_VARIANT changes what reaches D100 at this close, for the
-                // error 27 measurement (BUGS.md): the DISC held back, or the TCP line kept open.
+                // error 27 measurement: the DISC held back, or the TCP line kept open.
                 LiveD100CloseVariant variant = LiveD100Close.FromEnvironment();
                 Action<string> note = line => { lock (_lines) { _lines.Add(DateTime.Now.ToString("HH:mm:ss.fff") + " " + line); } };
                 IDisposable? keptLine = LiveD100Close.Prepare(variant, source, note);

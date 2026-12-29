@@ -136,8 +136,7 @@ namespace RetroIO.Protocols.Xmsg.Fa
         /// With no blocks the ladder is reserve, open, block size, end of file, close, release. The
         /// end-of-file request carries last byte index minus one (<c>FFFFFFFF</c>). Measured on a
         /// D100 copy on 2026-12-13: a new file closed this way reads back empty, and so does a file
-        /// that held 3000 bytes; without the end-of-file request that file kept its 3000 bytes. See
-        /// BUGS.md, "xmsg-sync push of an empty file leaves the file open".
+        /// that held 3000 bytes; without the end-of-file request that file kept its 3000 bytes.
         /// </para>
         /// </remarks>
         public static FaOperation[] ForBlockCount(int blockCount)

@@ -50,8 +50,7 @@ namespace RetroIO.Storage.Local.Sun.Partitions
             if (_diskLabel != null)
                 return _diskLabel;
 
-            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions"
-            // (BUGS.md, partition finders hide read errors, 2026-12-24).
+            // No catch here: a disk that cannot be read is an error for the caller, not "no partitions".
             // Sun disk label is at sector 0
             byte[] buffer = new byte[512];
             _device.ReadBlock(BlockAddress.FromLBA(0), buffer);
@@ -189,7 +188,7 @@ namespace RetroIO.Storage.Local.Sun.Partitions
             long kept = image.Position;
 
             // Too short to hold the label sector: no Sun label, not an error. A read that fails is
-            // passed on (no catch below; BUGS.md, partition finders hide read errors, 2026-12-24).
+            // passed on (no catch below).
             if (image.Length < 512)
             {
                 return result;

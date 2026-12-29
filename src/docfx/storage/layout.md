@@ -1,7 +1,7 @@
 # One storage root and its layout
 
 Since 2026-12-01 every RetroIO file server can use **one root folder** on the storage, with the
-same folders under it for every server (decided by Ronny, 2026-12-01). The storage is whatever the
+same folders under it for every server. The storage is whatever the
 server stores files on: a folder on this computer, an Azure blob container, or a composite of discs.
 Every server reaches it through the same storage layer and the same rights check.
 

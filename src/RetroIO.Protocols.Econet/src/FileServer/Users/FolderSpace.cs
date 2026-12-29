@@ -145,7 +145,7 @@ public static class FolderSpace
             return FileServerErrors.DirFull;
 
         // A folder made outside the Econet file server has no stored size and is left out of the
-        // space rules on purpose (decided by Ronny, 2026-12-01, BUGS.md).
+        // space rules on purpose.
         int size = AcornAttributeStore.ReadFolderSize(context.FileSystem, caller, folderPath);
         if (size <= 0)
             return 0;

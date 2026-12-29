@@ -8,8 +8,8 @@
     "",
     "status: 'pass' = must pass today and always. 'knownFail:<rule>' = documents a defect the code",
     "has TODAY (rule numbers are from Migration/X25 one-stack plan.md section 3); the C# reader runs",
-    "such a vector as a FAILING test whose message names the rule and the defect, and the vector must",
-    "have a row in RetroIO's BUGS.md. A known failure is never counted as a pass.",
+    "such a vector as a FAILING test whose message names the rule and the defect.",
+    "A known failure is never counted as a pass.",
     "Never change a vector's expectation to make a test green - change the code or the status."
   ],
 

@@ -56,8 +56,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// across our restarts. On Ethernet the link opens a new network connection and sends the XMSG
     /// restart announcement first, which D100 answers by counting from 0 with us (measured
     /// 2026-11-21, see <c>XmsgNodeHost.AnnounceRestartAndResetOurs</c>). On HDLC the same
-    /// announcement is sent once the LAPB link is up; see the COSMOS section of FILE-SOURCES.md for
-    /// what D100 did with it.
+    /// announcement is sent once the LAPB link is up; see
+    /// <see cref="RestartAnnouncement"/> for what D100 did with it.
     /// </para>
     /// </remarks>
     public sealed class CosmosLink : IDisposable

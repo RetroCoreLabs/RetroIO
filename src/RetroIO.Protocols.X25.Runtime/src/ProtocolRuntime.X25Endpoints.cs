@@ -197,8 +197,8 @@ namespace RetroIO.Protocols.X25.Runtime
         /// <para>
         /// Corrected 2026-11-21: this comment said "every link here dials a switch or a front end".
         /// That is not so. A TCP LAPB link and an XOT link can be set to listen (<c>TcpMode.Server</c>),
-        /// and then the machine that dials in is the DTE, so this end should be the DCE. Open in
-        /// RetroIO BUGS.md ("DTE cause on a link manager link").
+        /// and then the machine that dials in is the DTE, so this end should be the DCE. This is
+        /// a known fault that is not repaired yet.
         /// </para>
         /// </remarks>
         /// <param name="link">

@@ -403,7 +403,7 @@ public static class FileServerReply
     /// the Examine entries of the same capture. In the Level 3 1.33 source the byte is the access of
     /// the directory entry after PRESERVE (SAVE label 70 sends ARGG, filled by DRPRES): 0Ch for a new
     /// file, the kept access for a file saved over. That cannot give 70h for a file stored with 0Ch,
-    /// so the 1.25 value is not explained; this server follows 1.33 (BUGS.md).
+    /// so the 1.25 value is not explained; this server follows 1.33.
     /// </remarks>
     /// <param name="access">
     /// The access byte.
@@ -705,7 +705,7 @@ public static class FileServerReply
     /// PBYTES sets the command code and the return code to 0, puts the count asked for (always the
     /// count written when there was no error) in MIDTX+1 to MIDTX+3, low byte first, a zero in MIDTX+4,
     /// and sends five bytes after the header (TXHDR+5). It never sets MIDTX+0, which its own comment
-    /// calls undefined; RetroIO sends 0 there (BUGS.md).
+    /// calls undefined; RetroIO sends 0 there.
     /// </remarks>
     /// <param name="count">
     /// The number of bytes the request asked for. The low 3 bytes are written.
@@ -920,7 +920,7 @@ public static class FileServerReply
     /// BeebEm on 2026-11-30, test fixture level3-1.25-examine.bin: WR/ is 0Ch, LWR/ 1Ch, WR/WR
     /// 0Fh), which is the RISC OS PRM layout (volume 2, chapter 48). The PRM gives b5 as directory;
     /// that bit is set here for a directory but is NOT measured yet, because the capture holds no
-    /// folder's entry (BUGS.md). The hidden bit has no place in that layout and is not sent.
+    /// folder's entry. The hidden bit has no place in that layout and is not sent.
     /// </remarks>
     /// <param name="stored">
     /// The access byte as this server stores it.

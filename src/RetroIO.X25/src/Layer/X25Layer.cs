@@ -2380,7 +2380,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// Since 2026-11-22 the same move is made for the throughput class (code 02, X.75 5.3.3: "No indication of throughput
         /// classes should be present in the user facility field of the call request"). X.25 7.3.2 and X.75 5.4.3.3 code it
         /// alike: bits 4-1 the class from the calling side, bits 8-5 from the called side. Until then it went to the next
-        /// network in the user facility field (RetroIO BUGS.md, "X.75 utilities not mapped").
+        /// network in the user facility field.
         /// </remarks>
         /// <param name="code">
         /// The facility code, which is also the utility code.

@@ -660,7 +660,7 @@ namespace RetroIO.Protocols.X25.Runtime
         /// its Call Request is sent.
         /// </summary>
         /// <remarks>
-        /// Added 2026-11-21. Until then a joined call on such a route was refused as out of order (RetroIO BUGS.md). The
+        /// Added 2026-11-21. Until then a joined call on such a route was refused as out of order. The
         /// layer's events are the same as a line's, so they go to the same join steps; they are raised while the XOT
         /// call's lock is held, and every step that touches the other side runs on the join's work queue, as for a line.
         /// The XOT call has one channel, so every event of its layer belongs to this join.

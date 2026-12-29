@@ -325,7 +325,7 @@ namespace RetroIO.Protocols.Xmsg.Tests
         /// <remarks>
         /// MEASURED 2026-12-12 on a freshly booted D100 copy: the first walk request was dropped and
         /// answered with D100's 19h; after our 13h nothing more came, and the walk timed out after
-        /// 0 rows (BUGS.md, the name-table walk at start).
+        /// 0 rows.
         /// </remarks>
         [Fact]
         public void Client_sends_a_returned_request_again_at_the_next_flags1()

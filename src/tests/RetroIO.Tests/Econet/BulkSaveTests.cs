@@ -80,7 +80,7 @@ public sealed class BulkSaveReplyTests
     public void Save_ZeroLength_SendsTheFirstReplyAndThenTheFinalReply()
     {
         // Measured on Acorn's Level 3 1.25 under BeebEm (2026-11-30): a Save of no bytes gets the
-        // first reply and then the final reply 03 00 70 3C 6D (BUGS.md).
+        // first reply and then the final reply 03 00 70 3C 6D.
         _harness.HandleOsCli("I AM SYST \r");
 
         EconetMessage first = SaveMessage("EMPTY", load: 0, exec: 0, length: 0);

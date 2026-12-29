@@ -26,7 +26,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
     /// so the answer to the letter that finds no free seat can be read.
     /// </summary>
     /// <remarks>
-    /// Written 2026-12-12 for BUGS.md "FaServer full": our file server says nothing when all its
+    /// Written 2026-12-12 for a full file server: our file server says nothing when all its
     /// seats are taken, because what a real SINTRAN file server answers was never captured. It
     /// sends one letter at a time from a new session port of its own, each after the one before
     /// was answered or 20 s passed, and stops at the first answer that is not a connection

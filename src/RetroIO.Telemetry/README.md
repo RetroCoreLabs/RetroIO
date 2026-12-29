@@ -17,7 +17,7 @@ One shape for the metrics and the log of every RetroServer part (a protocol serv
 So every part of RetroServer reports in the same way, the management API (`api/v1/telemetry`) and
 RetroAdmin show them all with one page, and exporting metrics and logs with OpenTelemetry later is a
 line in the host (`AddMeter("RetroIO.*")` and the OpenTelemetry logger provider), with nothing
-changed in the parts. Rule from Ronny, 2026-11-23.
+changed in the parts.
 
 ## How to use it
 

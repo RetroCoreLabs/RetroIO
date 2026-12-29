@@ -53,8 +53,6 @@ host.Pump();
   - A letter to a name nobody holds gets no XROUT error back.
   - Plug-in names do not show in LIST-NAMES.
 
-  Both are in `src/BUGS.md`.
-
 ## Tests
 
 `src/RetroIO.Protocols.Xmsg.Plugins/tests`. They run the C# chat server as a plug-in over a real gRPC stream, held

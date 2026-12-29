@@ -268,7 +268,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 }
 
                 // On a failure the message says what the sender read and what both nodes logged, in order: this test
-                // failed now and then in CI with nothing else to go on (BUGS.md).
+                // failed now and then in CI with nothing else to go on.
                 bool echoed = echoLines.ToString() == "XECHO READY\r\nXECHO GOT PING 5\r\n";
                 if (!echoed || answer != "PONG 5")
                 {
