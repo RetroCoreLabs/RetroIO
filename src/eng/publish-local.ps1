@@ -18,7 +18,8 @@ New-Item -ItemType Directory -Force $Feed | Out-Null
 $sln = @('RetroIO.slnx', 'RetroIO.sln') | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $sln) { throw "no RetroIO.slnx or RetroIO.sln in $root" }
 
-dotnet pack $sln -c Release -nodeReuse:false -o $Feed -p:VersionSuffix="local.$stamp"
+# At most 4 build processes, so that other work on the same computer can go on. The default is one for each processor.
+dotnet pack $sln -c Release -m:4 -nodeReuse:false -o $Feed -p:VersionSuffix="local.$stamp"
 if ($LASTEXITCODE -ne 0) { throw "pack failed" }
 if ($Clean) {
   Get-ChildItem $Feed -Filter '*.nupkg' | Group-Object { $_.Name -replace '\.\d+\.\d+\.\d+-local\.\d+\.s?nupkg$','' } |
