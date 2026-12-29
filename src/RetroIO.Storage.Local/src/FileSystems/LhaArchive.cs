@@ -21,7 +21,7 @@ namespace RetroIO.Storage.Local.FileSystems
     /// The layout was read from the source of lhasa (github.com/fragglet/lhasa, lib/lha_file_header.c and lib/ext_header.c). There
     /// are four forms of the header, called levels. Levels 0, 1 and 2 are read. Install archives of WHDLoad have level 1.
     /// </remarks>
-    internal sealed class LhaArchive
+    internal sealed class LhaArchive : IAmigaArchive
     {
         /// <summary>
         /// How many bytes from the start of the file are needed to recognise it: the longest header of level 0 and 1.
@@ -73,20 +73,14 @@ namespace RetroIO.Storage.Local.FileSystems
             }
         }
 
-        /// <summary>
-        /// The root folder.
-        /// </summary>
-        internal TreeNode Root { get; } = new TreeNode { Mode = UnixFileProperties.TypeDirectory << 12 };
+        /// <inheritdoc/>
+        public TreeNode Root { get; } = new TreeNode { Mode = UnixFileProperties.TypeDirectory << 12 };
 
-        /// <summary>
-        /// How many files and folders are in the archive.
-        /// </summary>
-        internal int Count { get; private set; }
+        /// <inheritdoc/>
+        public int Count { get; private set; }
 
-        /// <summary>
-        /// Why the archive is not complete, or an empty string.
-        /// </summary>
-        internal string Damage { get; } = string.Empty;
+        /// <inheritdoc/>
+        public string Damage { get; } = string.Empty;
 
         /// <summary>
         /// Says whether a file is such an archive.
@@ -249,7 +243,7 @@ namespace RetroIO.Storage.Local.FileSystems
             }
 
             bool stored = entry.Method is "-lh0-" or "-lz4-";
-            if (!stored && entry.Method is not ("-lh4-" or "-lh5-" or "-lh6-" or "-lh7-"))
+            if (!stored && entry.Method is not ("-lh1-" or "-lh4-" or "-lh5-" or "-lh6-" or "-lh7-"))
             {
                 node.Problem = "it is packed with " + entry.Method.Trim('-') + ", which RetroIO does not read";
             }
@@ -267,7 +261,12 @@ namespace RetroIO.Storage.Local.FileSystems
             byte[] data = new byte[packed];
             _image.Position = start;
             _image.ReadExactly(data);
-            data = stored ? data : LzhUnpacker.Unpack(data, (int)entry.Size, entry.Method[3]);
+            if (!stored)
+            {
+                char method = entry.Method[3];
+                data = method == '1' ? Lh1Unpacker.Unpack(data, (int)entry.Size) : LzhUnpacker.Unpack(data, (int)entry.Size, method);
+            }
+
             return Sum(data) == entry.Sum ? data : throw new InvalidDataException("its checksum is wrong, the archive is damaged");
         }
 

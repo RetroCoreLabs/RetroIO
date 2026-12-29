@@ -42,6 +42,7 @@ namespace RetroIO.Tests
                 new AmigaUnixTapeDriverProvider(),
                 new CpioDriverProvider(),
                 new LhaDriverProvider(),
+                new LzxDriverProvider(),
                 new ZipDriverProvider(),
                 new CrtDriverProvider(),
                 new DragonDmkDriverProvider(),

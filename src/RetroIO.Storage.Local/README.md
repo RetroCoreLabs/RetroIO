@@ -59,6 +59,7 @@ Two design decisions shape the whole package, and both were corrections:
 | Atari ST floppy with copy protection | `AtariStxDriver` (.stx) | `Fat12FileSystem` | read-only — disks that have normal files |
 | Atari ST hard disk | `AtariHardDiskDriver` | `Fat16FileSystem` in each partition | read/write — images with the partition table of Atari (AHDI); partitions can be changed |
 | ZIP archive | `ZipDriver` | container, folders | read-only — not with a password, nor files packed with the methods of PKZIP 1 |
+| Amiga archive | `LhaDriver` (.lha, .lzh), `LzxDriver` (.lzx) | the files in the archive, with notes and protection bits | read; LhA methods lh0, lh1 and lh4 to lh7 |
 | Commodore tape archive | `T64Driver` | container, no track/sector | read |
 | Commodore tape signal | `TapDriver` | one blob, presented as `TAPE.RAW` | read |
 | Commodore cartridge | `CrtDriver` | each CHIP packet as an entry | read |

@@ -81,14 +81,32 @@ namespace RetroIO.Storage.Local.Tests
         [TestCase("-lh7-", 65536)]
         public void PackedFile_IsUnpacked(string method, int window)
         {
-            StringBuilder text = new StringBuilder("   starts with spaces");
-            for (int i = 0; text.Length < 100_000; i++)
+            string text = LongText();
+            using LhaDriver driver = Mount(Entry("text", text, method: method, packed: Pack(text, method, window)));
+            Assert.That(Text(driver, "/text"), Is.EqualTo(text));
+        }
+
+        /// <summary>
+        /// The text needs more than 32768 commands, so the counts behind the codes are halved on the way.
+        /// </summary>
+        [Test]
+        public void PackedFile_IsUnpacked_WhenTheCodesChange()
+        {
+            StringBuilder numbers = new StringBuilder(LongText());
+            Random random = new Random(1);
+            for (int i = 0; i < 25_000; i++)
             {
-                text.Append(i % 5 == 0 ? new string('=', i % 400) : (i * 7919L % 100003).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                numbers.Append((char)random.Next(256));
             }
 
-            using LhaDriver driver = Mount(Entry("text", text.ToString(), method: method, packed: Pack(text.ToString(), method, window)));
-            Assert.That(Text(driver, "/text"), Is.EqualTo(text.ToString()));
+            string text = numbers.ToString();
+            byte[] packed = PackLh1(text, out int commands);
+            Assert.That(commands, Is.GreaterThan(33_000));
+            using LhaDriver driver = Mount(Entry("text", text, method: "-lh1-", packed: packed));
+            Assert.That(Text(driver, "/text"), Is.EqualTo(text));
+
+            using LhaDriver cut = Mount(Entry("text", text, method: "-lh1-", packed: packed.AsSpan(0, packed.Length / 2).ToArray()));
+            Assert.That(Assert.Throws<InvalidDataException>(() => cut.ReadFile("/text"))!.Message, Does.Contain("damaged"));
         }
 
         [Test]
@@ -129,9 +147,9 @@ namespace RetroIO.Storage.Local.Tests
         [Test]
         public void MethodThatIsNotRead_IsNamed()
         {
-            using LhaDriver driver = Mount(Entry("old", "text", method: "-lh1-"));
+            using LhaDriver driver = Mount(Entry("old", "text", method: "-lh2-"));
             Assert.That(driver.GetMetadata("/old")!.Size, Is.EqualTo(4));
-            Assert.That(Assert.Throws<InvalidDataException>(() => driver.ReadFile("/old"))!.Message, Does.Contain("lh1"));
+            Assert.That(Assert.Throws<InvalidDataException>(() => driver.ReadFile("/old"))!.Message, Does.Contain("lh2"));
         }
 
         /// <summary>
@@ -141,17 +159,22 @@ namespace RetroIO.Storage.Local.Tests
         [Test]
         public void RealArchives_AreReadWhole()
         {
-            string folder = Environment.GetEnvironmentVariable("LHA_ARCHIVES") ?? string.Empty;
+            ReadAllWhole("LHA_ARCHIVES", "*.lha", Mount);
+        }
+
+        internal static void ReadAllWhole(string variable, string pattern, Func<byte[], AmigaArchiveDriver> mount)
+        {
+            string folder = Environment.GetEnvironmentVariable(variable) ?? string.Empty;
             if (!Directory.Exists(folder))
             {
-                Assert.Ignore("Set LHA_ARCHIVES to a folder with .lha files to run this test");
+                Assert.Ignore("Set " + variable + " to a folder with " + pattern + " files to run this test");
             }
 
-            string[] files = Directory.GetFiles(folder, "*.lha");
+            string[] files = Directory.GetFiles(folder, pattern);
             Assert.That(files, Is.Not.Empty);
             for (int f = 0; f < files.Length; f++)
             {
-                using LhaDriver driver = Mount(File.ReadAllBytes(files[f]));
+                using AmigaArchiveDriver driver = mount(File.ReadAllBytes(files[f]));
                 Assert.That(driver.VolumeLabel, Is.Empty, files[f]);
                 Queue<string> folders = new Queue<string>(new[] { "/" });
                 while (folders.Count > 0)
@@ -272,6 +295,164 @@ namespace RetroIO.Storage.Local.Tests
             return (ushort)sum;
         }
 
+        // 100 kB with repeats of many lengths.
+        internal static string LongText()
+        {
+            StringBuilder text = new StringBuilder("   starts with spaces");
+            for (int i = 0; text.Length < 100_000; i++)
+            {
+                text.Append(i % 5 == 0 ? new string('=', i % 400) : (i * 7919L % 100003).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            return text.ToString();
+        }
+
+        // A packer for lh1. It keeps the tree of codes as a list of nodes and does each change by hand, as the description of the
+        // method says, without the tables of the reader.
+        private static byte[] PackLh1(string text, out int commands)
+        {
+            Lh1Tree tree = new Lh1Tree();
+            StringBuilder bits = new StringBuilder();
+            commands = 0;
+            for (int at = 0; at < text.Length; commands++)
+            {
+                // The longest repeat from 1, 2, 5, 100 or 4096 bytes back. Before the start of the text are spaces.
+                int best = 0;
+                int back = 0;
+                foreach (int distance in new[] { 1, 2, 5, 100, 4096 })
+                {
+                    int count = 0;
+                    while (count < 60 && at + count < text.Length && text[at + count] == (at + count < distance ? ' ' : text[at + count - distance]))
+                    {
+                        count++;
+                    }
+
+                    back = count > best ? distance : back;
+                    best = Math.Max(best, count);
+                }
+
+                if (best < 3)
+                {
+                    bits.Append(tree.Use(text[at++]));
+                    continue;
+                }
+
+                bits.Append(tree.Use(256 + best - 3));
+                int high = (back - 1) >> 6;
+                int code = 0;
+                int length = 3;
+                int first = 0;
+                foreach (int count in new[] { 1, 3, 8, 12, 24, 16 })
+                {
+                    if (high < first + count)
+                    {
+                        code += high - first;
+                        break;
+                    }
+
+                    code = (code + count) << 1;
+                    first += count;
+                    length++;
+                }
+
+                bits.Append(Binary(code, length)).Append(Binary((back - 1) & 63, 6));
+                at += best;
+            }
+
+            return ToBytes(bits);
+        }
+
+        private sealed class Lh1Tree
+        {
+            private readonly List<Node> _nodes = new List<Node>();
+
+            internal Lh1Tree()
+            {
+                for (int i = 0; i < 314; i++)
+                {
+                    _nodes.Add(new Node { Command = i, Used = 1 });
+                }
+
+                for (int i = 0; i < _nodes.Count - 1; i += 2)
+                {
+                    _nodes.Add(Node.Above(_nodes[i], _nodes[i + 1]));
+                }
+            }
+
+            // Gives the code of a command, and then counts it.
+            internal string Use(int command)
+            {
+                Node node = _nodes.Find(n => n.Command == command)!;
+                string code = string.Empty;
+                for (Node at = node; at.Parent != null; at = at.Parent)
+                {
+                    code = (at.Parent.Second == at ? "1" : "0") + code;
+                }
+
+                if (_nodes[^1].Used == 32768)
+                {
+                    Halve();
+                }
+
+                for (Node? at = node; at != null; at = at.Parent)
+                {
+                    int from = _nodes.IndexOf(at);
+                    int to = _nodes.FindLastIndex(n => n.Used == at.Used);
+                    Node other = _nodes[to];
+                    if (other != at)
+                    {
+                        // The two change places in the list and in the tree.
+                        (_nodes[from], _nodes[to]) = (other, at);
+                        Node mine = at.Parent!;
+                        Node its = other.Parent!;
+                        bool second = mine.Second == at;
+                        bool itsSecond = its.Second == other;
+                        mine.Put(other, second);
+                        its.Put(at, itsSecond);
+                    }
+
+                    at.Used++;
+                }
+
+                return code;
+            }
+
+            private void Halve()
+            {
+                _nodes.RemoveAll(n => n.Command < 0);
+                _nodes.ForEach(n => n.Used = (n.Used + 1) / 2);
+                for (int i = 0; i < _nodes.Count - 1; i += 2)
+                {
+                    Node above = Node.Above(_nodes[i], _nodes[i + 1]);
+                    _nodes.Insert(_nodes.FindLastIndex(n => n.Used <= above.Used) + 1, above);
+                }
+            }
+
+            private sealed class Node
+            {
+                internal int Command = -1;
+                internal int Used;
+                internal Node? Parent;
+                internal Node? First;
+                internal Node? Second;
+
+                internal static Node Above(Node first, Node second)
+                {
+                    Node node = new Node { Used = first.Used + second.Used };
+                    node.Put(first, false);
+                    node.Put(second, true);
+                    return node;
+                }
+
+                internal void Put(Node child, bool second)
+                {
+                    First = second ? First : child;
+                    Second = second ? child : Second;
+                    child.Parent = this;
+                }
+            }
+        }
+
         // A simple packer: every command has a code of 9 bits and every distance one of 4 or 5, in blocks of 5000 commands.
         private static byte[] Pack(string text, string method, int window)
         {
@@ -329,6 +510,12 @@ namespace RetroIO.Storage.Local.Tests
                 bits.Append(commands[i]);
             }
 
+            return ToBytes(bits);
+        }
+
+        internal static byte[] ToBytes(StringBuilder text)
+        {
+            string bits = text.ToString();
             byte[] packed = new byte[(bits.Length + 7) / 8];
             for (int i = 0; i < bits.Length; i++)
             {
@@ -338,7 +525,7 @@ namespace RetroIO.Storage.Local.Tests
             return packed;
         }
 
-        private static string Binary(int value, int bits) => Convert.ToString(value, 2).PadLeft(bits, '0');
+        internal static string Binary(int value, int bits) => Convert.ToString(value, 2).PadLeft(bits, '0');
 
         private static float Confidence(LhaDriverProvider provider, byte[] file)
         {

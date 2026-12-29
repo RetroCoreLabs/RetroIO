@@ -69,6 +69,9 @@ set AMIGA_UNIX=
 rem A folder with .lha files, for example WHDLoad installs
 set LHA_ARCHIVES=
 
+rem A folder with .lzx files
+set LZX_ARCHIVES=
+
 rem The x25emu folder as WSL sees it (a Linux path), for the CrossEnvLive tests
 set X25EMU_DIR=
 

@@ -10,6 +10,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   PKZIP 1: Shrink, Reduce, Implode), is listed, and opening it says why it cannot be read. A `.zip` file is recognised without asking;
   other files with the same contents, such as `.docx` and `.jar`, only get a score of 0.7. Tests: `ZipTests`, also with
   real archives in the folder `ZIP_ARCHIVES`.
+- **.lzx archives of the Amiga are read**: new driver `LzxDriver` with `LzxDriverProvider`; register it beside `LhaDriverProvider`.
+  Files, folders, dates, notes and protection bits, and files that are packed together. Every checksum is checked. Nothing is
+  written. Tests: `LzxTests`, also with real archives in the folder `LZX_ARCHIVES`.
+- **Files packed with lh1 in .lha archives are read**, beside lh0 and lh4 to lh7. Tests: `LhaTests`.
 - **Active FTP from a guest works through the built-in NAT** (`RetroIO.Network.Nat`): on a connection to port 21 the commands `PORT` and
   `EPRT` get an address and a port of this computer, and the server's data connection goes on to the guest. Only the server may
   connect, once. `NatRouter.FtpDataConnections` counts them. Before, `get` and `ls` of an old FTP client got no data. Tests: `NatFtpTests`.

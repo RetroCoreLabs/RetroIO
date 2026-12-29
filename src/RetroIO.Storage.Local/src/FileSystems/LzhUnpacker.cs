@@ -24,16 +24,13 @@ namespace RetroIO.Storage.Local.FileSystems
         private const int CommandCountBits = 9;
         private const int LengthCodes = 19;
         private const int LengthCountBits = 5;
-        private const int LongestCode = 16;
         private const int ShortestCopy = 3;
 
-        private readonly ReadOnlySpan<byte> _packed;
-        private int _at;
+        private PackedBits _packed;
 
         private LzhUnpacker(ReadOnlySpan<byte> packed)
         {
-            _packed = packed;
-            _at = 0;
+            _packed = new PackedBits(packed);
         }
 
         /// <summary>
@@ -62,94 +59,119 @@ namespace RetroIO.Storage.Local.FileSystems
         private byte[] Run(int size, int distanceCountBits)
         {
             byte[] data = new byte[size];
-            Code commands = default;
-            Code distances = default;
+            CodeTable commands = default;
+            CodeTable distances = default;
             int left = 0;
             int at = 0;
             while (at < size)
             {
                 if (left == 0)
                 {
-                    left = Bits(16);
+                    left = _packed.Bits(16);
                     commands = ReadCommandCode(ReadLengths(LengthCountBits, LengthCodes, hasGap: true));
                     distances = ReadLengths(distanceCountBits, (1 << distanceCountBits) - 1, hasGap: false);
                     if (left == 0)
                     {
-                        throw Damaged();
+                        throw PackedBits.Damaged();
                     }
                 }
 
                 left--;
-                int command = Next(commands);
+                int command = _packed.Next(commands);
                 if (command < 256)
                 {
                     data[at++] = (byte)command;
                     continue;
                 }
 
-                int bits = Next(distances);
-                int distance = bits < 2 ? bits : (1 << (bits - 1)) + Bits(bits - 1);
-                for (int count = command - 256 + ShortestCopy; count > 0 && at < size; count--, at++)
-                {
-                    // What is before the start of the file counts as spaces.
-                    data[at] = distance < at ? data[at - distance - 1] : (byte)' ';
-                }
+                int bits = _packed.Next(distances);
+                int distance = bits < 2 ? bits : (1 << (bits - 1)) + _packed.Bits(bits - 1);
+                at = Copy(data, at, distance, command - 256 + ShortestCopy);
             }
 
             return data;
         }
 
+        /// <summary>
+        /// Copies bytes that came before.
+        /// </summary>
+        /// <param name="data">
+        /// The file.
+        /// </param>
+        /// <param name="at">
+        /// Where the copy goes.
+        /// </param>
+        /// <param name="distance">
+        /// How far back it comes from; 0 is the byte just before.
+        /// </param>
+        /// <param name="count">
+        /// How many bytes; it stops at the end of the file.
+        /// </param>
+        /// <returns>
+        /// The place after the copy.
+        /// </returns>
+        internal static int Copy(byte[] data, int at, int distance, int count)
+        {
+            for (; count > 0 && at < data.Length; count--, at++)
+            {
+                // What is before the start of the file counts as spaces.
+                data[at] = distance < at ? data[at - distance - 1] : (byte)' ';
+            }
+
+            return at;
+        }
+
         // The lengths of the codes of a table, 3 bits each, and one more for each 1 after a 7. In the table for the lengths of
         // the command codes, two bits after the third length say how many lengths of 0 follow.
-        private Code ReadLengths(int countBits, int most, bool hasGap)
+        private CodeTable ReadLengths(int countBits, int most, bool hasGap)
         {
-            int count = Bits(countBits);
+            int count = _packed.Bits(countBits);
             if (count == 0)
             {
-                return new Code(null, Bits(countBits));
+                return new CodeTable(_packed.Bits(countBits));
             }
 
             byte[] lengths = new byte[most];
             for (int i = 0; i < count;)
             {
-                int length = Bits(3);
-                while (length >= 7 && Bits(1) == 1)
+                int length = _packed.Bits(3);
+                while (length >= 7 && _packed.Bits(1) == 1)
                 {
                     length++;
                 }
 
-                if (i >= most || length > LongestCode)
+                if (i >= most || length > CodeTable.LongestCode)
                 {
-                    throw Damaged();
+                    throw PackedBits.Damaged();
                 }
 
                 lengths[i++] = (byte)length;
                 if (i == 3 && hasGap)
                 {
-                    i += Bits(2);
+                    i += _packed.Bits(2);
                 }
             }
 
-            return new Code(lengths, 0);
+            return new CodeTable(lengths);
         }
 
         // The lengths of the command codes are packed themselves: 0, 1 and 2 are runs of zeros, the others are the length and 2.
-        private Code ReadCommandCode(Code packedLengths)
+        private CodeTable ReadCommandCode(CodeTable packedLengths)
         {
-            int count = Bits(CommandCountBits);
+            int count = _packed.Bits(CommandCountBits);
             if (count == 0)
             {
-                return new Code(null, Bits(CommandCountBits));
+                return new CodeTable(_packed.Bits(CommandCountBits));
             }
 
             byte[] lengths = new byte[Commands];
             for (int i = 0; i < count;)
             {
-                int value = Next(packedLengths);
-                int zeros = value switch { 0 => 1, 1 => Bits(4) + 3, 2 => Bits(CommandCountBits) + 20, _ => 0 };
-                if (i + Math.Max(1, zeros) > Commands || value - 2 > LongestCode)
+                int value = _packed.Next(packedLengths);
+                int zeros = value switch { 0 => 1, 1 => _packed.Bits(4) + 3, 2 => _packed.Bits(CommandCountBits) + 20, _ => 0 };
+                if (i + Math.Max(1, zeros) > Commands || value - 2 > CodeTable.LongestCode)
                 {
-                    throw Damaged();
+                    throw PackedBits.Damaged();
                 }
 
                 i += zeros;
@@ -159,106 +181,7 @@ namespace RetroIO.Storage.Local.FileSystems
                 }
             }
 
-            return new Code(lengths, 0);
-        }
-
-        private int Bits(int count)
-        {
-            int value = 0;
-            for (; count > 0; count--)
-            {
-                if (_at >> 3 >= _packed.Length)
-                {
-                    throw Damaged();
-                }
-
-                value = value << 1 | (_packed[_at >> 3] >> (7 - (_at & 7)) & 1);
-                _at++;
-            }
-
-            return value;
-        }
-
-        // Codes of one length are numbers that follow each other, and the first is twice the one after the last shorter code.
-        private int Next(Code code)
-        {
-            if (code.Symbols == null)
-            {
-                return code.Only;
-            }
-
-            int value = 0;
-            int first = 0;
-            int index = 0;
-            for (int length = 1; length <= LongestCode; length++)
-            {
-                value |= Bits(1);
-                int count = code.Counts[length];
-                if (value - first < count)
-                {
-                    return code.Symbols[index + value - first];
-                }
-
-                index += count;
-                first = (first + count) << 1;
-                value <<= 1;
-            }
-
-            throw Damaged();
-        }
-
-        private static InvalidDataException Damaged() => new InvalidDataException("the packed data is damaged");
-
-        /// <summary>
-        /// A table of codes.
-        /// </summary>
-        private readonly struct Code
-        {
-            internal readonly int[] Counts;
-            internal readonly ushort[]? Symbols;
-
-            /// <summary>
-            /// What a table without codes always gives. It takes no bits.
-            /// </summary>
-            internal readonly int Only;
-
-            internal Code(byte[]? lengths, int only)
-            {
-                Counts = new int[LongestCode + 1];
-                Only = only;
-                Symbols = null;
-                if (lengths == null)
-                {
-                    return;
-                }
-
-                for (int i = 0; i < lengths.Length; i++)
-                {
-                    Counts[lengths[i]]++;
-                }
-
-                // More codes than there is room for means the data is damaged.
-                int room = 1;
-                int[] next = new int[LongestCode + 2];
-                for (int length = 1; length <= LongestCode; length++)
-                {
-                    room = (room << 1) - Counts[length];
-                    next[length + 1] = next[length] + Counts[length];
-                    if (room < 0)
-                    {
-                        throw Damaged();
-                    }
-                }
-
-                Symbols = new ushort[lengths.Length];
-                for (int i = 0; i < lengths.Length; i++)
-                {
-                    if (lengths[i] != 0)
-                    {
-                        Symbols[next[lengths[i]]++] = (ushort)i;
-                    }
-                }
-            }
+            return new CodeTable(lengths);
         }
     }
 }
