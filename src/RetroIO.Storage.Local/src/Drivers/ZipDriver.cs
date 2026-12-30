@@ -16,8 +16,9 @@ namespace RetroIO.Storage.Local.Drivers
     /// Reads .zip archives.
     /// </summary>
     /// <remarks>
-    /// Files that are not packed, or packed with Deflate or Deflate64, are read. For a file with a password or with another method the
-    /// reason is said when it is opened; the other files are not affected. Every size and checksum is checked.
+    /// Files that are not packed, or packed with Deflate, Deflate64, or the methods Shrink and Implode of PKZIP 1, are read. For a file
+    /// with a password or with another method the reason is said when it is opened; the other files are not affected. Every size and
+    /// checksum is checked.
     /// </remarks>
     public sealed class ZipDriver : ReadOnlyTreeDriver, IVolumeInfoProvider
     {

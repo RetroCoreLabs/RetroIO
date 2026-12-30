@@ -6,10 +6,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 
 ### Added
 - **.zip archives are read**: new driver `ZipDriver` with `ZipDriverProvider`. Folders, times, and names of DOS or in UTF-8; every size
-  and checksum is checked. Nothing is written. A file with a password, or packed with a method that .NET does not read (those of
-  PKZIP 1: Shrink, Reduce, Implode), is listed, and opening it says why it cannot be read. A `.zip` file is recognised without asking;
-  other files with the same contents, such as `.docx` and `.jar`, only get a score of 0.7. Tests: `ZipTests`, also with
-  real archives in the folder `ZIP_ARCHIVES`.
+  and checksum is checked. Nothing is written. Files packed with the methods Shrink and Implode of PKZIP 1, which .NET does not
+  read, are unpacked too. A file with a password, or packed with another method, is listed, and opening it says why it cannot be read.
+  A `.zip` file is recognised without asking; other files with the same contents, such as `.docx` and `.jar`, only get a score of
+  0.7. Tests: `ZipTests`, also with real archives in the folder `ZIP_ARCHIVES`, and `ZipOldMethodTests`, also with 7-Zip.
 - **.lzx archives of the Amiga are read**: new driver `LzxDriver` with `LzxDriverProvider`; register it beside `LhaDriverProvider`.
   Files, folders, dates, notes and protection bits, and files that are packed together. Every checksum is checked. Nothing is
   written. Tests: `LzxTests`, also with real archives in the folder `LZX_ARCHIVES`.

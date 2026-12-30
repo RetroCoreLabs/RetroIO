@@ -90,10 +90,10 @@ namespace RetroIO.Storage.Local.Tests
         }
 
         // Byte 8 of the entry in the list at the end holds the flags, and bit 0 says that there is a password; byte 10 holds the method.
-        // The entry of the file itself has them at 6 and 8 (APPNOTE.TXT 4.3.7 and 4.3.12). Methods 1 and 6 are those of PKZIP 1.
+        // The entry of the file itself has them at 6 and 8 (APPNOTE.TXT 4.3.7 and 4.3.12). Method 2 is Reduce, of the first PKZIP, and 95 is xz.
         [TestCase(6, 8, 1, "password")]
-        [TestCase(8, 10, 6, "unsupported compression method")]
-        [TestCase(8, 10, 1, "unsupported compression method")]
+        [TestCase(8, 10, 2, "unsupported compression method")]
+        [TestCase(8, 10, 95, "unsupported compression method")]
         public void AFileThatCannotBeUnpacked_IsListed_AndSaysWhyNot(int inFile, int inList, int value, string said)
         {
             byte[] archive = Archive(("old", "some text"));
