@@ -292,7 +292,7 @@ namespace RetroIO.Storage.Local.Tests
                 contents[i] = DragonDosTestDisk.Pattern(sizes[i], 31 + i);
             }
 
-            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            using (FileStream stream = NewFileTests.Open(path))
             {
                 DragonDmkDriver driver = new DragonDmkDriver();
                 driver.Mount(stream, false);
