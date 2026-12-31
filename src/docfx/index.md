@@ -11,7 +11,7 @@ real machines, and packed it into small libraries you can drop into an emulator,
 server or a preservation tool.
 
 The source, the issues and the releases are on [GitHub](https://github.com/RetroCoreLabs/RetroIO).
-The packages are built from there; they are not on nuget.org yet.
+The packages are built from there and are on nuget.org as pre-release versions.
 
 ## Disk images: open any old disk like a folder
 

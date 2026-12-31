@@ -5,6 +5,14 @@
 A rule-based firewall for the protocol servers: rules with role-based access control, a decision engine with an
 in-memory cache, a default policy, and atomic JSON persistence.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Security.Firewall --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Authentication says **who**; authorisation says **may they do this**. A firewall answers a question before
@@ -38,7 +46,7 @@ rule is as controlled as what the rule does.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Security` | The principal and the surrounding pipeline | |
 | A writable directory | Persistence | Written atomically |
 | A considered default policy | Anything real | The default-when-nothing-matches case is a decision, not a detail |
@@ -95,6 +103,6 @@ credentials.
 
 ## Managed from the API
 
-`FirewallController` in [`RetroIO.Management.Api`](../RetroIO.Management.Api/README.md) exposes this over REST,
-with the DTOs in [`RetroIO.Management.Contracts`](../RetroIO.Management.Contracts/README.md) — including the
+`FirewallController` in [`RetroIO.Management.Api`](https://retrocorelabs.github.io/RetroIO/RetroIO.Management.Api/README.html) exposes this over REST,
+with the DTOs in [`RetroIO.Management.Contracts`](https://retrocorelabs.github.io/RetroIO/RetroIO.Management.Contracts/README.html) — including the
 test-a-rule endpoint, so a rule can be checked against a hypothetical request before it is enabled.

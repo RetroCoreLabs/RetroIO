@@ -5,6 +5,14 @@
 A **folder synchronisation daemon** for a SINTRAN machine: it scans local folders, lists the remote user's
 directory, decides what to carry each way, and records what it did in a ledger.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Sync --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Copying files to an ND machine by hand, one at a time, through a terminal session, is how an afternoon
@@ -38,7 +46,7 @@ a real feature rather than a debug flag, and "why was this file skipped?" has an
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg` | The file-access protocol | |
 | An `ISyncTransferAgent` | Actually moving anything | Usually backed by the FA client |
 | A reachable machine | A real run | |
@@ -97,4 +105,4 @@ flowchart TB
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Sync/tests`.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Sync/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Sync/tests).

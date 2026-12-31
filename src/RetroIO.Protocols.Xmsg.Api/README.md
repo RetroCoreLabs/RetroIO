@@ -8,6 +8,14 @@ request/response library built on top of it, and the **XROUT** directory and man
 These are the `MON 200B` calls: `XFGET` to reserve a message buffer, `XFSND` to send, `XFRCV` to receive,
 `XFPST` for port status, and the rest, each returning a status in the T register.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Api --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Two quite different reasons.
@@ -42,10 +50,10 @@ re-implementing connection tables and framing every time. `RrClient` connects by
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg` | The wire format and the code tables | |
 | An `IXmsgDatagramSink` | Reaching another system | Without one, the kernel is local-only |
-| The documentation | Getting the semantics right | The `DOC` junction; appendix B is cited by section |
+| The COSMOS Programmer Guide (ND-60.164.3 EN) | Getting the semantics right | Appendix B is cited by section |
 
 ## The kernel, and what sits on it
 
@@ -121,5 +129,6 @@ checks the status itself is the normal pattern on this system, not an anti-patte
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Api/tests`, plus `src/RetroIO.Protocols.Xmsg.Api.Node/tests` for the server
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Api/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Api/tests),
+plus [`RetroIO.Protocols.Xmsg.Api.Node/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Api.Node/tests) for the server
 wrapper.

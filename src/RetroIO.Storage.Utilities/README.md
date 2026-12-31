@@ -5,11 +5,19 @@
 Four small helpers the storage packages and the tools share: where user data lives, a JSON server log,
 a console box renderer, and the test-images setup.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Utilities --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Each of these is trivial and each was wrong in several places before it was in one.
 
-**`PathHelper`** is the important one. "Where does RetroFS keep its data?" has a different answer on
+**`PathHelper`** is the important one. "Where does a RetroIO server keep its data?" has a different answer on
 every platform — `Documents\RetroFS` on Windows, XDG directories on Linux and macOS — and a tool that
 hard-codes one of them works on one machine. It is also the thing `RETROFS_DATA_PATH` relocates, which
 matters more than it looks: that variable moves the **image corpus** too, so setting it for a server test
@@ -32,7 +40,7 @@ output that looks broken.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | No other RetroIO package | |
 
 ## Contents
@@ -69,5 +77,4 @@ flowchart TB
     class IMG,GONE bad
 ```
 
-Clear the variable before testing anything that reads the corpus. This is recorded as a trap in the
-manual test documents for the same reason.
+Clear the variable before testing anything that reads the corpus.

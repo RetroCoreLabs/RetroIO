@@ -6,6 +6,14 @@ The **ND link layer over Ethernet**: IEEE 802.3 frames carrying SINTRAN datagram
 its frame kinds, MAC addressing and peer learning — plus several backends, including one that needs no network
 at all.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Ethernet --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Norsk Data machines did not only talk over serial lines. On Ethernet, SINTRAN datagrams are carried in 802.3
@@ -38,7 +46,7 @@ implement gets found.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg` | The datagrams inside the frames | |
 | `RetroIO.Protocols.Xmsg.Node` | Running a node over it | |
 | A shared segment, or a reachable peer | Anything real | UDP/TCP backends when there is no segment |
@@ -124,5 +132,5 @@ flowchart TB
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Ethernet/tests` — which run over `InProcessEthernetSegment`, so they need no
-network interface and no privileges.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Ethernet/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Ethernet/tests).
+They run over `InProcessEthernetSegment`, so they need no network interface and no privileges.

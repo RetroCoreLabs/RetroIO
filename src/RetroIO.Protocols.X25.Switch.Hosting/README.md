@@ -14,12 +14,20 @@ the two management surfaces:
 
 `Stop` closes them all again.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Switch.Hosting --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 RetroServer runs an X.25 switch through this package. The start-up, `ManagementHost`, `MonitorHost`
-and `MonitorLoggerProvider` were copied from the `x25switch` program in RetroX25 (2026-12-21), which
-keeps its own copy unchanged. A change to one copy is not in the other: when one is fixed, check the
-other.
+and `MonitorLoggerProvider` do what the
+[`x25switch`](https://github.com/RetroCoreLabs/RetroX25/blob/main/src/RetroX25.Switch/README.md)
+packet switch program in the RetroX25 repository does when it starts.
 
 A port that cannot start stops the whole switch with a message naming the port. A switch with a dead
 port still answers its console and looks alive while every call routed to that port goes nowhere.

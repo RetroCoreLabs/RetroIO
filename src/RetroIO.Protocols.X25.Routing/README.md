@@ -5,6 +5,14 @@
 The X.121 routing table: the thing that answers "which port does this address live behind?" It holds
 four kinds of entry and evaluates them in a fixed order of precedence, and it supports hunt groups.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Routing --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A switch receives a call to an **address** and has to choose a **port**. That choice is not a simple
@@ -27,7 +35,7 @@ encoded in `X121RouteType` rather than left to the order entries happen to be ad
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | No transport, no sockets | It is a lookup table; it carries no traffic |
 
 ## Precedence, which is the point

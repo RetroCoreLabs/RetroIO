@@ -8,6 +8,14 @@ The high-level XMSG **servers** — the named programs a remote system connects 
   and a tty session.
 - **`FaServer`**, the file-access server, with read and write drivers.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Servers --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A node with no servers answers nothing. These are what a SINTRAN machine, or our own client, actually
@@ -17,7 +25,7 @@ connects *to*: ask for a terminal and you get a login prompt; ask for a file and
 same way COSMOS finds it.
 
 The design rule these follow is the one stated in
-[`RetroIO.Protocols.Xmsg.Node`](../RetroIO.Protocols.Xmsg.Node/README.md): a server uses the **narrow**
+[`RetroIO.Protocols.Xmsg.Node`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Node/README.html): a server uses the **narrow**
 `IXmsgServerTransport` and **does not own sequence state**. The node owns it, shared across every server on
 that link. A server that kept its own numbering would collide with the one beside it.
 
@@ -40,7 +48,7 @@ because that is what the machine does.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg` | The wire format | |
 | `RetroIO.Protocols.Xmsg.Node` | Registration, and all sequence state | A server cannot run without a node |
 | `RetroIO.Protocols.Xmsg.Ndfs` | `FaServer`'s file store | |
@@ -119,9 +127,9 @@ flowchart TB
 
 ## Related
 
-- [`.Xmsg.Node`](../RetroIO.Protocols.Xmsg.Node/README.md) — the node, the sequences, and the client side of
+- [`.Xmsg.Node`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Node/README.html) — the node, the sequences, and the client side of
   TAD (`TadAskerSession`, `TadReplayServer`, `TadTerminalMenu`).
-- [`.Xmsg.Ndfs`](../RetroIO.Protocols.Xmsg.Ndfs/README.md) — the directory and store `FaServer` reads and
+- [`.Xmsg.Ndfs`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Ndfs/README.html) — the directory and store `FaServer` reads and
   writes.
-- [`.Xmsg.Sync`](../RetroIO.Protocols.Xmsg.Sync/README.md) — a daemon that uses file access to keep folders in
+- [`.Xmsg.Sync`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Sync/README.html) — a daemon that uses file access to keep folders in
   step.

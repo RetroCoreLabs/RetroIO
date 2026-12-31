@@ -9,15 +9,22 @@ segment out of several.
 The package has the hub itself (`HubServer`), a pcap writer, a buffer of recent frames, a buffer of log lines, and a
 hosted service (`XmsgHubService`) for a program built on the .NET generic host.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Hub --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A TCP link joins exactly two machines. COSMOS over Ethernet needs a shared wire with several machines on it, plus a
 place to watch the traffic from. On Windows, host-local traffic cannot be captured with Wireshark unless a loopback
 adapter is installed. The hub sees every frame exactly once, so it can keep them.
 
-The hub was a console program only (`xmsghub`, in the RetroXmsg repository) until 2026-11-10. It moved here so
-RetroServer can host it, switch it on and off from its settings, and show its log and frames in the admin UI.
-RetroXmsg was archived on 2026-12-11; RetroServer's hub is the one to run now.
+The hub is a library with a hosted service, so a server program such as RetroServer can host it, switch it on
+and off from its settings, and show its log and frames in an admin UI.
 
 ## What you can use it for
 
@@ -48,7 +55,7 @@ file (`TlsCertificatePath`); the hub logs the certificate's SHA-256 thumbprint a
 Right after TLS is up a member may send a login (`HubLogin`): `58 4C 47 31` ("XLG1"), the user name's length and the
 name, the password's length and the password, all UTF-8. The hub answers `00` (accepted, the hello follows) or a
 refusal code with its words (`01` wrong name or password, `02` no login set up, `03` full, `04` not allowed, `05` login
-version not known; then a length byte and the words in UTF-8), and closes. See the protocol reference. These are the same bytes the XMSG node takes on a TLS HDLC line. A member from 127.0.0.1 may join
+version not known; then a length byte and the words in UTF-8), and closes. See the [protocol reference](https://retrocorelabs.github.io/RetroIO/xmsg/protocol-reference.html). These are the same bytes the XMSG node takes on a TLS HDLC line. A member from 127.0.0.1 may join
 without a login; one from any other address must log in, and a login that is sent is always checked. RetroServer checks
 it against its own users (the right "may join the Ethernet hub"; a good password without it is answered 04, not allowed). A TLS port on an address other than loopback is refused at start
 when there are no users to check against.
@@ -61,7 +68,7 @@ A hub's uplink can run TLS too: `far.example:5012 tls` (the far certificate chec
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | A free TCP port | Running | 5010 by default. On some Windows machines ASUS Armoury Crate takes 5010 after a reboot |
 | A .pfx certificate with its key | The TLS port only | 5012 by default |
 
@@ -76,8 +83,9 @@ A hub's uplink can run TLS too: `far.example:5012 tls` (the far certificate chec
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Hub/tests`. They include the 152 frames of a real capture: LIST-NAMES from D102 to D100,
-taken on 2026-11-10. Every test hub listens on port 0.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Hub/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Hub/tests).
+They include the 152 frames of a real capture between two Norsk Data machines (one asks the other for its
+name table with LIST-NAMES). Every test hub listens on port 0.
 
 ## Related
 

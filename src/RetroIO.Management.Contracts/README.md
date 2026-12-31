@@ -5,6 +5,14 @@
 The management API's **data contracts**: every request, response and DTO, plus the names of the messages the
 server pushes. No logic, no behaviour.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Management.Contracts --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 So a client can talk to the server without referencing the server.
@@ -31,7 +39,7 @@ get typed by hand at every subscription.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | **Nothing else** | Deliberately, and checked: this assembly must stay dependency-free |
 
 ## The three parties

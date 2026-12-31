@@ -5,6 +5,14 @@
 Four things a protocol server needs: the filesystem backend abstraction, a real implementation of it, path
 validation, and little-endian binary helpers.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Server.Core --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 **`IFileSystemBackend`** is the seam between a protocol server and the files. A TNFS or Econet server should not
@@ -31,7 +39,7 @@ much harder to spot than a crash.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | Nothing else | This is meant to be depended **on**, not to depend |
 
 ## The seam
@@ -78,7 +86,7 @@ that forgot would be a hole.
 
 ## Related
 
-- [`RetroIO.Protocols.Tnfs`](../RetroIO.Protocols.Tnfs/README.md) and
-  [`RetroIO.Protocols.Econet`](../RetroIO.Protocols.Econet/README.md) — the servers that use this.
-- `FileSourceFileSystemBackend` in [`RetroIO.Storage.Providers`](../RetroIO.Storage.Providers/README.md) — the
+- [`RetroIO.Protocols.Tnfs`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Tnfs/README.html) and
+  [`RetroIO.Protocols.Econet`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Econet/README.html) — the servers that use this.
+- `FileSourceFileSystemBackend` in [`RetroIO.Storage.Providers`](https://retrocorelabs.github.io/RetroIO/RetroIO.Storage.Providers/README.html) — the
   backend that serves any file source.

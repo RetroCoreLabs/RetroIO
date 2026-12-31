@@ -10,10 +10,18 @@ gives two objects:
 
 A server written against those two interfaces runs the same inside a node or as a plug-in.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Plugins.Client --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A server written as a SINTRAN task opens a port, claims a name, receives and sends. With this package it runs as
-its own program, and RetroServer does not have to contain it. The chat in the ndchat repository is built this way.
+its own program, and RetroServer does not have to contain it. A chat server can be built this way.
 
 ## What you can use it for
 
@@ -47,8 +55,8 @@ while (!node.IsClosed)
 
 - **A token, when RetroServer has one.** Pass it to `ConnectAsync`; a wrong token is refused with XEPVR (-24).
 - **Log lines go to RetroServer.** `PluginConnection.Log(...)`, or `PluginLoggerProvider` for `ILogger`. Lines below
-  the level RetroServer asked for are dropped in the program. See `docfx/xmsg/logging.md`.
-- **Check `NodeFeatures` before using a newer request.** See `docfx/xmsg/versioning.md`.
+  the level RetroServer asked for are dropped in the program. See [logging](https://retrocorelabs.github.io/RetroIO/xmsg/logging.html).
+- **Check `NodeFeatures` before using a newer request.** See [versioning](https://retrocorelabs.github.io/RetroIO/xmsg/versioning.html).
 
 ## Prerequisites
 

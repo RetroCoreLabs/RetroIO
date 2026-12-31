@@ -6,6 +6,14 @@ Network discovery over the **in-band** management plane. Point it at one switch 
 network: it connects locally, calls the seed switch's management address, logs in, reads identity,
 topology and routes — and then does the same to each neighbour it learns about.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Nmc --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 One switch you can watch with its own CLI. Ten you cannot, and the questions you actually have are
@@ -34,7 +42,7 @@ switch's own output**. The management response format is a contract between this
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.X25.Client` | Placing the management calls | |
 | A reachable local switch | Any discovery run | Every call goes through it |
 | A management address per switch | Reaching each node | Set in each switch's configuration |

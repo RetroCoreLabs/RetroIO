@@ -3,7 +3,7 @@
 Thanks for looking. This file says how to get a build running, what the code is expected to look
 like, and what will get a change sent back.
 
-RetroIO is the library half of RetroCore Labs: forty-four NuGet packages and no `Main` anywhere in
+RetroIO is the library half of RetroCore Labs: sixty-five NuGet packages and no `Main` anywhere in
 `src/`. That split is deliberate and it is the first thing to understand before changing anything -
 it is what lets a conformance test drive the X.25 packet layer with no sockets at all, and what lets
 the same code run inside a desktop application, a Windows service and a console tool.
@@ -24,7 +24,7 @@ the same code run inside a desktop application, a Windows service and a console 
 .\src\build.ps1
 ```
 
-`build.ps1` builds, runs the tests and publishes the four tools in `src/tools/`. It **stops before
+`build.ps1` builds, runs the tests and publishes the programs in `src/tools/`. It **stops before
 publishing if any test fails**. Useful switches: `-SkipTests` when you know why, `-Clean`,
 `-FrameworkDependent` for smaller executables that need .NET installed, `-Runtime linux-x64`.
 
@@ -34,9 +34,11 @@ To hand your changes to the application repositories, pack them into the local f
 powershell -File src\eng\publish-local.ps1
 ```
 
-That writes every package into `../localfeed` as `0.1.0-local.<timestamp>`. The application
-repositories reference `0.1.0-local.*`, so a fresh timestamp is always picked up - which is the
-point: it is what stops the NuGet cache serving a stale DLL after a change here.
+That writes every package into `../localfeed` as `0.1.0-local.<timestamp>`. An application
+repository that references `0.1.0-local.*` (RetroServer and RetroCommander do) always picks up the
+fresh timestamp - which is the point: it is what stops the NuGet cache serving a stale DLL after a
+change here. RetroCore does not read the local feed: it pins one published version, so a change
+here reaches it only after a `v*` tag has published it and the version there is moved.
 
 > [!IMPORTANT]
 > Pass **`-nodeReuse:false`** on every `dotnet build` and `dotnet test` you run by hand.
@@ -72,9 +74,7 @@ point: it is what stops the NuGet cache serving a stale DLL after a change here.
 ### Naming
 
 Package id = root namespace = folder name. `RetroIO.Storage.*` and `RetroIO.Protocols.*` are the
-two sides; nothing sits directly under `RetroIO.` unless it belongs to neither. The standard is
-`NAMING.md`, kept beside the repositories. The organisation is **RetroCoreLabs**; the old name
-`HackerCorpLabs` is retired and must not appear in anything new.
+two sides; nothing sits directly under `RetroIO.` unless it belongs to neither.
 
 ---
 
@@ -136,25 +136,31 @@ Packages are pushed to nuget.org by `.github/workflows/publish.yml`. It runs **o
 starts with `v` is pushed, and the push step waits for the same build and tests as every pull
 request. A normal push or pull request never publishes.
 
-One-time setup, done by a maintainer who owns the `RetroIO.*` ids on nuget.org:
+Only pre-release versions are published: a tag without a pre-release suffix (`v0.1.0`) stops the
+workflow before anything is packed. A version on nuget.org can never be deleted or replaced.
 
- 1. On nuget.org open the account menu, then **API Keys**, then **Create**. Set the scope to
-    **Push new packages and package versions**, and the glob pattern to `RetroIO.*`. Set an expiry and
-    copy the key once; nuget.org will not show it again.
- 2. In the GitHub repository open **Settings**, **Secrets and variables**, **Actions**, **New
-    repository secret**. Name it exactly `NUGET_API_KEY` and paste the key. Never commit the key.
+The workflow stores no nuget.org key. nuget.org trusts this repository's `publish.yml` (nuget.org
+calls this Trusted Publishing) and gives each run a key that lives one hour. One-time setup, done by
+a member of the `RetroCoreLabs` organisation on nuget.org:
+
+ 1. On nuget.org open the account menu, then **Trusted Publishing**, and add a policy owned by the
+    organisation: repository owner `RetroCoreLabs`, repository `RetroIO`, workflow file
+    `publish.yml` (the file name only), environment empty.
+ 2. In the GitHub repository open **Settings**, **Secrets and variables**, **Actions**,
+    **Variables**, **New repository variable**. Name it exactly `NUGET_ORG_PUBLISH` and give it the
+    value `true`. Without it a tag publishes to GitHub Packages only.
 
 To release, from an up-to-date `main` where the build is green:
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.0-alpha.18
+git push origin v0.1.0-alpha.18
 ```
 
-The tag decides the version: `v0.1.0` publishes `0.1.0`, `v0.2.0-beta.1` publishes the pre-release
-`0.2.0-beta.1`. The workflow packs every package in `src/` (44 `.nupkg`, each with a `.snupkg` symbol
-package) and pushes them with `--skip-duplicate`, so a re-run does not fail on a version that is
-already there. A published version cannot be replaced; to fix a bad release, tag the next version.
+The tag decides the version: `v0.1.0-alpha.18` publishes `0.1.0-alpha.18`. The workflow packs every
+package in `src/` (65 `.nupkg`, each with a `.snupkg` symbol package) and pushes them with
+`--skip-duplicate`, so a re-run does not fail on a version that is already there. A published version
+cannot be replaced; to fix a bad release, tag the next version.
 
 ---
 

@@ -10,6 +10,14 @@ PVC bindings.
 This is the **composition** package. The protocol work is elsewhere; this decides what is wired to
 what.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Runtime --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A packet layer, a link and a router are three objects. Something has to own them, give them a clock,
@@ -21,9 +29,8 @@ It is also where the **synchronous, thread-based** choice lives: the physical la
 async/await. That is deliberate for a protocol stack driven by timers, where an `await` in the wrong
 place reorders events that the specification says are ordered.
 
-`ProtocolRuntime` has been explicitly pulled apart over time — `HistoryManager` and `TimerManager`
-both say in their own documentation that they were extracted from it to reduce its size. Worth knowing
-before adding anything new to it.
+`ProtocolRuntime` is kept small on purpose — `HistoryManager` and `TimerManager` are separate classes
+that the runtime holds. Worth knowing before adding anything new to it.
 
 ## What you can use it for
 
@@ -48,7 +55,7 @@ before adding anything new to it.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.X25` | The packet layer | |
 | `RetroIO.Protocols.X25` | Services, PAD/TAD, XOT transports | |
 | `RetroIO.Protocols.X25.Common` | Logger, INI, the timer seams | |
@@ -132,6 +139,6 @@ flowchart LR
 
 ## A note before extending it
 
-`ProtocolRuntime` is the largest thing here and has twice had pieces extracted out of it. If you are
+`ProtocolRuntime` is the largest thing here. If you are
 adding behaviour, look first at whether it belongs in a new small class that the runtime holds, the way
 `TimerManager` and `HistoryManager` do.

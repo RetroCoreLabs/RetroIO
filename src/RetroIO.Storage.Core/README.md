@@ -6,6 +6,14 @@ The storage abstractions — the interfaces and shared machinery every filesyste
 the **file source** contract (`IFileSource`) that presents a disk image, a folder or a server in one
 shape, and the detection that works out what an unknown image actually is.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Core --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A D64 and a FAT12 floppy have nothing in common on disk. They have everything in common to a **caller**:
@@ -45,7 +53,7 @@ Three problems this package solves that are easy to underestimate:
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | No other RetroIO package | This is the bottom of the storage stack |
 | A disk image | For anything beyond the abstractions |
 
@@ -194,6 +202,6 @@ not. Callers must handle both — a driver without it is not broken.
 **Two detectors find `RetroIO.Storage.Local` by name, at run time.** `DiskImageDetector` and
 `PartitionDetector` load the assembly `RetroIO.Storage.Local` and the types
 `RetroIO.Storage.Local.DriverFactory` and `RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager` by
-their names through reflection. A rename of any of these still compiles, and the detectors then answer
-"Unknown" or "no partitions" instead of failing. Search for `Assembly.Load(` when renaming anything in
-`RetroIO.Storage.Local`.
+their names through reflection, because that package references this one. Both detectors therefore need
+the package `RetroIO.Storage.Local` beside the program: without it `DiskImageDetector` answers "Unknown"
+and `PartitionDetector` throws.

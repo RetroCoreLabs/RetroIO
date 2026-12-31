@@ -6,6 +6,14 @@ Our own decoders for the compression formats that old disk and tape image files 
 the published format descriptions, with no outside package. Today it holds one: **bzip2**
 (`Bzip2Decoder`).
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Compression --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Image formats such as the compressed IBM CKD disk images (`CKD_C370`) and the HET tape images may
@@ -47,4 +55,5 @@ About 28 MB/s of output on a three-block test file, Release build, on the develo
   GitHub), read as the specification. It was worked out from the bzip2 1.0.6 program.
 - Two limits the document leaves open (at most 18002 selectors kept, runs shorter than 2 MiB) are
   the ones the bzip2 program enforces; each is named in the code where it is used.
-- The test files were made with the bzip2 1.0.8 command line tool; see `tests/TestData/SOURCES.md`.
+- The test files were made with the bzip2 1.0.8 command line tool; see
+  [`SOURCES.md`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/RetroIO.Storage.Compression/tests/TestData/SOURCES.md).

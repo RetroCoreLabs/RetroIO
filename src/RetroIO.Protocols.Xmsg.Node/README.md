@@ -6,6 +6,14 @@
 envelope seeds and datagram sequences, link bindings, a datagram relay between links, the server registry,
 and the TAD terminal-session machinery on both sides of a `connect-to`.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Node --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Because reliability against a **real machine** is not optional and is not stateless.
@@ -40,7 +48,7 @@ sequence would collide with its neighbour on the same link.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg` | The wire format | |
 | `RetroIO.Protocols.Xmsg.Api` | The kernel, for servers that use it | |
 | An `ILink` | Anything live | HDLC over serial, a TCP bridge, or Ethernet |
@@ -143,10 +151,12 @@ sequenceDiagram
 
 ## Specification
 
-`TAD-Message-Formats.md` (sections 21, 22.12 and 22.13 are cited in the code) and the NDInsight XMSG notes,
-through the `DOC` junction. The TAD driver is described as *reactive*: it acks every host data frame and
+[`TAD-Message-Formats.md`](https://github.com/RetroCoreLabs/NDInsight/blob/main/SINTRAN/TAD/TAD-Message-Formats.md)
+(sections 21, 22.12 and 22.13 are cited in the code) and the
+[NDInsight XMSG notes](https://github.com/RetroCoreLabs/NDInsight/tree/main/SINTRAN/XMSG). The TAD driver is described as *reactive*: it acks every host data frame and
 responds per the wire spec, rather than driving a sequence of its own — which is what the real asker does.
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Node/tests`, with fixtures from `src/tests/RetroIO.Protocols.Xmsg.TestSupport`.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Node/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Node/tests),
+with fixtures from [`RetroIO.Protocols.Xmsg.TestSupport`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/tests/RetroIO.Protocols.Xmsg.TestSupport).

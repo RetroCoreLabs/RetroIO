@@ -6,6 +6,14 @@ HDLC framing: the layer that turns a **stream of bytes** into **discrete frames*
 octet (`0x7E`) marks the boundaries, an escape octet (`0x7D`) keeps that flag from appearing inside
 the data, and a frame check sequence says whether what arrived is what was sent.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Hdlc --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 TCP and a serial line both deliver bytes with no marks in them. Every frame-oriented protocol above
@@ -26,7 +34,7 @@ constantly.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | **No dependencies** | Not on other RetroIO packages, not on anything external |
 
 ## Where it sits
@@ -59,10 +67,6 @@ flowchart TB
 
 One HDLC framing implementation, shared by the X.25 and the SINTRAN/XMSG stacks.
 
-It replaced five separate framers that had drifted apart: two of them lost a frame after a shared
-flag, two had no maximum frame length at all, one treated end of buffer as a frame terminator, and
-the two FCS helpers had methods of the same name whose results differed by a final complement.
-
 ## What is in it
 
 | Type | Role |
@@ -86,8 +90,7 @@ Receive needs no such option: unescaping is a blind XOR `0x20`, so a decoder rea
 
 ## Rules the code keeps, and why
 
-Each of these was read in the standard, and the first three were real defects in the old framers
-(merged into this package on 2026-09-06, each pinned by a test that went red when the fix landed):
+Each of these was read in the standard. The first three are mistakes a framer easily makes:
 
 - **A flag always ends the frame in progress.** One flag may close one frame and open the next
   (X.25 clause 2.2.1); a framer that treated a flag as an on/off switch lost the second frame.
@@ -102,7 +105,7 @@ Each of these was read in the standard, and the first three were real defects in
 - **The FCS residue is `0xF0B8`.** X.25 writes it bit-reversed as `0001110100001111` = `0x1D0F`; it
   is the same value, so do not "fix" one to match the other. The two FCS methods have different
   names (`ComputeTransmitFcs` gives the complemented value to send, `ComputeResidue` the raw
-  register) because the old helpers had one name for both and differed by a complement.
+  register) because the two differ by a final complement and must not be mixed up.
 - **No bit stuffing.** The enum value exists, the options refuse it. Every capture we have is
   byte-stuffed, and on real lines a hardware box does the bit-stuffed side.
 - **Thread safety:** `HdlcFcs`, the options and the encoder are pure and safe on any thread. A

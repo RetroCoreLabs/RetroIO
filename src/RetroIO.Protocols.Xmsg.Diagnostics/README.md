@@ -4,6 +4,14 @@
 
 Two ways to look at an XMSG frame: a **stable human-readable text dump**, and **round-trippable JSON**.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Diagnostics --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Because an XMSG frame is a SINTRAN header, an XMSG sub-header and a TLV letter body, and reading that as hex
@@ -29,7 +37,7 @@ by hand.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | `RetroIO.Protocols.Xmsg` | The frame types it renders |
 
 ## Two views of one frame

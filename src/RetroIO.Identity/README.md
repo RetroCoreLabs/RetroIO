@@ -5,6 +5,14 @@
 **RetroIDP** — the identity provider. GUID-based users and groups, Argon2id password hashing, per-protocol
 login policy, and mapping from external identities (OAuth, LDAP, SAML) onto internal users.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Identity --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Because RetroIO serves **several protocols at once**, and they each have their own idea of a login. TNFS sends a
@@ -37,7 +45,7 @@ Argon2id is the hash, in PHC string format — the current recommendation, chose
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | A writable directory | `JsonRetroIDP` | Users and groups are JSON files |
 | An external provider | External identity mapping only | Optional |
 | No database | — | Deliberately |
@@ -126,7 +134,7 @@ Rename the user, change the provider, add a protocol — the GUID and therefore 
 
 ## Related
 
-- [`RetroIO.Security`](../RetroIO.Security/README.md) — authorisation, auditing and rate limiting, which take
+- [`RetroIO.Security`](https://retrocorelabs.github.io/RetroIO/RetroIO.Security/README.html) — authorisation, auditing and rate limiting, which take
   an authenticated principal from here.
-- `EconetUserDirectory` in [`RetroIO.Protocols.Econet`](../RetroIO.Protocols.Econet/README.md) — the Acorn
+- `EconetUserDirectory` in [`RetroIO.Protocols.Econet`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Econet/README.html) — the Acorn
   profile over a RetroIDP user.

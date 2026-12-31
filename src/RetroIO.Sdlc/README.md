@@ -16,6 +16,14 @@ The stations are pure logic. They have no threads, no timers and no sleeps: you 
 and the time, and they give you frames back through an event. That makes them deterministic and
 lets them run over any transport.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Sdlc --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Where it sits
 
 ```mermaid
@@ -38,7 +46,7 @@ information, no flags or frame check).
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | `RetroIO.Hdlc` | for `SdlcHdlcLink` only |
 
 ## How to use it

@@ -7,6 +7,14 @@ It owns no serial port, no thread and no timer. The owner feeds it line bytes an
 back through handlers, all on the owner's thread. That makes it usable behind an emulated modem in
 RetroCore, in RetroServer's dial-up provider, or inside a test.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Slip --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Parts
 
 | Type | What it does |
@@ -27,7 +35,7 @@ RFC 1055's sample receiver keeps a byte after ESC that is not DCh or DDh, and dr
 buffer, then passes the packet on. Here such a packet is dropped and reported through `OnError`:
 a packet the line has changed is never passed on as good.
 
-## Planned
+## Not included
 
-- CSLIP, the TCP/IP header compression of RFC 1144, in this package.
-- PPP (RFC 1661, 1662) is a separate package.
+- CSLIP, the TCP/IP header compression of RFC 1144.
+- PPP (RFC 1661, 1662).

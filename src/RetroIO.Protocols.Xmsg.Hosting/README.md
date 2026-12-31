@@ -6,31 +6,37 @@ Everything a program needs to **run** an XMSG node, as opposed to the protocol i
 a node builder, the state files, the clean-shutdown steps, the restart announcer, the folder sync daemon and
 the one-shot file push and pull drivers.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Hosting --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 The protocol packages give you a node host, a TAD server and a file server. Putting them together so they
-work against a real ND machine takes more than that, and every piece of it was learned the hard way:
+work against a real ND machine takes more than that:
 
 - **The state files must survive a restart.** The ND keeps the next datagram sequence it expects from us for
   each remote system. Start again at zero and it drops our frames without an error, which looks exactly like a
   dead link. `XmsgStateFiles` names the files; the caller says which folder they live in.
-- **Shutdown has to say goodbye.** Stopping with TAD sessions open killed D100's XMSG once. Closing the socket
-  without a LAPB DISC left the next connection repeating SABM until someone reset the link by hand.
-  `XmsgNodeShutdown` does both.
+- **Shutdown has to say goodbye.** Stopping with TAD sessions open can stop the XMSG of the ND machine at the
+  other end. Closing the socket without a LAPB DISC leaves the next connection repeating SABM until someone
+  resets the link by hand. `XmsgNodeShutdown` does both: it logs the TAD sessions out and sends the DISC.
 - **One system number, one process.** The ND keeps that sequence per system NUMBER, not per connection. Two
   processes that both call themselves, say, 19999 leave one of them behind for good: the machine still
   acknowledges its frames at the link layer but answers nothing above it, which looks exactly like a dead file
   server. Check for another node with the same number before suspecting a bug. The machines must also know the
   number (`DEF-REMOTE` and `DEF-NETWORK-CONN`, and the boot files), so a new number is set up on every machine
   first.
-- **The two transports must be built the same way.** The runner built the node twice, once for HDLC and once
-  for Ethernet, and the copies drifted: logs, the seed store and the restart announcement were each missing on
-  one path. `XmsgNodeBuilder` is the single copy.
+- **The two transports must be built the same way.** A node on HDLC and a node on Ethernet need the same logs,
+  the same seed store and the same restart announcement. `XmsgNodeBuilder` builds both, so neither path can
+  miss one of them.
 
-All of this lived as internal code inside `xmsgrunner` in the RetroXmsg repository until 2026-11-09. It moved
-here so the runner and RetroServer share one implementation. RetroXmsg, and xmsgrunner with it, was archived
-on 2026-12-11; the node that uses this code now is `XmsgNodeService` (in `RetroIO.Protocols.Xmsg.Plugins`),
-which RetroServer runs.
+The node that uses this code is `XmsgNodeService` (in `RetroIO.Protocols.Xmsg.Plugins`), which RetroServer
+runs.
 
 ## What you can use it for
 
@@ -46,7 +52,7 @@ which RetroServer runs.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | A writable state folder | Anything that runs | One per node. Two processes must never share one |
 | A link | Anything live | `LapbLayerAdapter` over an HDLC bridge, or `EthernetLink` |
 | A pump every 20 ms | Anything live | Call `XmsgHostedNode.Host.Pump()` |
@@ -74,7 +80,7 @@ inside `Pump()` instead.
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Hosting/tests`.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Hosting/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Hosting/tests).
 
 ## Related
 

@@ -6,6 +6,14 @@ The management **server**: a REST API over every part of a RetroIO server — st
 volumes, TNFS, Econet, the firewall and the logs — plus a **SignalR hub** that pushes live updates, and bearer
 tokens to authenticate both.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Management.Api --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A running server needs to be looked at and changed without restarting it. Polling a REST endpoint gets you the
@@ -16,10 +24,9 @@ between polls. Hence both surfaces over the same API.
 memory as they are emitted, so they can be served and filtered. Reading a log **file** back to serve it would
 mean parsing your own output, and would miss anything not yet flushed.
 
-`TnfsServerStatistics` is worth singling out because its own documentation records what it replaced: the
-statistics endpoint used to return **hardcoded zeroes**. It is now real live counters, shared as a DI singleton
-between the protocol server and the API — which is the only way the number the API reports is the number the
-server has.
+`TnfsServerStatistics` is worth singling out: the statistics endpoint reports real live counters, shared as a
+DI singleton between the protocol server and the API — which is the only way the number the API reports is the
+number the server has.
 
 ## What you can use it for
 
@@ -34,7 +41,7 @@ server has.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Management.Contracts` | The DTOs | |
 | `RetroIO.Identity` | Authentication | Logins are RetroIDP users |
 | `RetroIO.Security`, `.Firewall` | Authorisation and rules | |
@@ -113,11 +120,12 @@ sequenceDiagram
 
 ## Tests
 
-`src/RetroIO.Management.Api/tests`.
+The tests are in the [RetroIO.Management.Api tests folder](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Management.Api/tests).
 
 ## Related
 
-- [`RetroIO.Management.Client`](../RetroIO.Management.Client/README.md) — a typed client for both surfaces.
-- [`RetroIO.Management.Contracts`](../RetroIO.Management.Contracts/README.md) — the DTOs, which depend on
+- [`RetroIO.Management.Client`](https://retrocorelabs.github.io/RetroIO/RetroIO.Management.Client/README.html) — a typed client for both surfaces.
+- [`RetroIO.Management.Contracts`](https://retrocorelabs.github.io/RetroIO/RetroIO.Management.Contracts/README.html) — the DTOs, which depend on
   nothing.
-- `RetroAdmin.Desktop` in the RetroServer repo — the app that drives this.
+- [RetroAdmin](https://github.com/RetroCoreLabs/RetroServer/blob/main/src/RetroAdmin.Desktop/README.md), the
+  server administration app in the RetroServer repository — the app that drives this.

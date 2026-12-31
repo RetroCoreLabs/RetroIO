@@ -8,6 +8,14 @@ Econet file server, an FTP or FTPS site, an SFTP host, and a ZIP file (read-only
 builds its "connect" window from the descriptions and names no kind itself. `FileSourceKinds.AddTo`
 puts every kind of this package into a registry.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Providers --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Because "where are the files?" has more than one answer, and a file manager should not care. Once a
@@ -33,7 +41,7 @@ a third a remote TNFS share, as one filesystem to a BBC Micro that knows nothing
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Core` | `IFileSource`, the kinds and their registry | |
 | `RetroIO.Protocols.Tnfs` | `TnfsFileSource` | |
 | `RetroIO.Protocols.Econet` | `EconetFileSource` | |
@@ -92,7 +100,7 @@ Note the symmetry, and that it is the useful part: RetroIO can be a **client** o
 |---|---|
 | `LocalFolderFileSource` | A folder on this computer, passthrough, on Windows/Linux/macOS |
 | `TnfsFileSource` | A TNFS server |
-| `EconetFileSource` | An Acorn Level-3 file server over UDP AUN (read-only for now) |
+| `EconetFileSource` | An Acorn Level-3 file server over UDP AUN |
 | `FtpFileSource` | FTP (RFC 959), and FTPS with explicit TLS |
 | `SftpFileSource` | SFTP over SSH (RFC 4251). Checks the server's host key, see below |
 | `ZipFileSource` | The files inside a ZIP file, read-only |

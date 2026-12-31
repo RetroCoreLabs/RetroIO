@@ -7,6 +7,14 @@ it, plus the things only this filesystem needs: users and quotas, a three-tier p
 boot sector, a deep analyser, an automated repair tool, an image creator, and the SINTRAN
 initial-command buffer.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Ndfs --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 If you want to do anything with a real ND-100 or ND-500 disk image — read a file off it, add a user,
@@ -55,12 +63,12 @@ which quota, and whether fixing it is safe. Hence `AnalysisReport` with severity
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Core` | The contracts | |
 | `RetroIO.Storage.Local` | `GenericBlockDevice` | The driver is a thin composition over it |
 | An NDFS image | Anything real | |
 | **A copy of the image** | Anything that writes | `repair`, `set-initial-commands` and `WriteSintranCpuIdentity` write **in place** |
-| The research notes | The boot and buffer internals | `DISC-BOOT-SECTOR-ANATOMY.md`, via the `DOC` junction |
+| The research notes | The boot and buffer internals | [`DISC-BOOT-SECTOR-ANATOMY.md`](https://github.com/RetroCoreLabs/NDInsight/blob/main/tools/boot-floppy/DISC-BOOT-SECTOR-ANATOMY.md) in the NDInsight repository |
 
 ## What is on an NDFS volume
 
@@ -123,7 +131,7 @@ flowchart TB
     class FIX bad
 ```
 
-The [`ndfs-analyzer`](../tools/RetroIO.Tools.NdfsAnalyzer/README.md) tool is this pipeline on a
+The [`ndfs-analyzer`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tools/RetroIO.Tools.NdfsAnalyzer/README.md) tool is this pipeline on a
 command line.
 
 ## The three-tier permission model
@@ -163,5 +171,5 @@ lives at the kernel symbol `INIBU` inside the SINTRAN command segment, whose dis
 segment file. Reading it means walking the segment table; that pipeline is the device-independent half in
 `SintranInitialCommands`, with the device-bound read and write entry points on the filesystem.
 
-Related: the [`ndfs-password`](../tools/RetroIO.Tools.NdfsPassword/README.md) tool, for the passwords
+Related: the [`ndfs-password`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tools/RetroIO.Tools.NdfsPassword/README.md) tool, for the passwords
 in the user file.

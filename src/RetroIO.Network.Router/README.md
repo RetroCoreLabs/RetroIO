@@ -1,12 +1,20 @@
 # RetroIO.Network.Router
 
 A small IPv4 router for emulated dial-up providers, used by RetroServer and RetroCore. Each dial-up
-call (SLIP now, PPP later) is one point-to-point link with its own address on one subnet. The
-router passes IP packets between the links, the owner's own services, and (later) NAT to the
-internet.
+call (a SLIP line, for example) is one point-to-point link with its own address on one subnet. The
+router passes IP packets between the links, the owner's own services, and an upstream side such as
+the NAT to the internet in `RetroIO.Network.Nat`.
 
 It owns no socket, no thread and no timer. The owner calls it from its own thread, and every event
 is raised from inside the call that caused it.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Network.Router --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Parts
 
@@ -47,8 +55,8 @@ By its destination address:
 - A packet larger than the link it is for carries (the link's MTU) is dropped. The router does not
   fragment.
 
-## Not done yet
+## Not included
 
 - ICMP replies (time exceeded, destination unreachable, echo for the router address).
-- A bridge to the real LAN (step 3).
-- An Ethernet link kind with ARP and DHCP, and a tick in emulated time, which RetroCore's NAT needs.
+- A bridge to the real LAN.
+- An Ethernet link kind with ARP and DHCP, and a tick in emulated time.

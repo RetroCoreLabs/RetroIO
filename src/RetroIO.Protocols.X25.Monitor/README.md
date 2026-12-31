@@ -7,6 +7,14 @@ client that receives them, and **X25MON/1** — the compact binary protocol betw
 
 The division of labour is the design: **the server decodes, the client only renders.**
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Monitor --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 When a call fails, the answer is in a packet nobody looked at. A clear carries a cause and a
@@ -38,7 +46,7 @@ instead of being configured with it.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.X25` | Decoding packets | It reuses `X25PacketParser`, so the decode cannot drift |
 | A free TCP port | `MonitorServer` | One per monitored node |
 | Traffic | Seeing anything | It is passive; it generates nothing |
@@ -83,8 +91,8 @@ tags are skipped, so a newer server never breaks an older viewer. `MonitorFrameR
 frames from an arbitrary stream — partial reads and several frames in one read are both handled,
 which they will be on a real socket.
 
-**The same protocol is spoken by the C emulator**, whose `src/util/x25mon.h` is the other
-implementation. One viewer can therefore watch both stacks.
+**The same protocol is spoken by a second implementation of the stack, written in C.** One viewer
+can therefore watch both stacks.
 
 ## Discovering a network
 

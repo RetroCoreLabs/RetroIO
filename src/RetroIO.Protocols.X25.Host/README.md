@@ -5,14 +5,22 @@ Fake X.25 machines, of two kinds. Both implement `IHostMachine`, so one program 
 - **`DescribedHost`** runs a host folder: a `host.ini` and text files that say what to print and which typed
   words lead where (a banner, a login, a command line or menus, a fake file tree, `who`, `send`, `wall`, chat
   rooms). Nothing in the folder runs. `HostDescription.Load(folder, hostname, address)` reads and checks the
-  folder; every mistake stops it with the file, the line and the name. The format is
-  `src/docs/x25host-format.md` in the RetroX25 repository. To hide a password the host has to tell the caller's
+  folder; every mistake stops it with the file, the line and the name. The format is described in
+  [x25host-format.md](https://github.com/RetroCoreLabs/RetroX25/blob/main/src/docs/x25host-format.md) in the RetroX25 repository. To hide a password the host has to tell the caller's
   PAD to stop echoing (an X.29 Set), so its output must also implement `IHostPadControl`.
 - **`ScriptedHost`** runs a JavaScript program, described below.
 
 `Admit(callUserData)` is asked before a call is accepted. A `DescribedHost` refuses a call when it already has
 `sessions` calls, or (with `pad_calls_only`) when the call user data does not start with the X.29 protocol
 identifier 01 00 00 00. A `ScriptedHost` takes every call.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Host --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Scripted hosts
 
@@ -67,7 +75,7 @@ What happens when a script fails:
 
 ## Example
 
-`scripts/altos-chat.js` is the Altos CHAT 3.1 conference written against this API only. A test runs it and the
+[`scripts/altos-chat.js`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/RetroIO.Protocols.X25.Host/scripts/altos-chat.js) is the Altos CHAT 3.1 conference written against this API only. A test runs it and the
 C# `AltosChatEngine` side by side and checks they produce the same bytes, clears and log lines. Its settings are
 `MaxUsers`, `OutputLimitBytes`, `StartingNickname`, `WaitPauseMs` and `SiteLine`; the last is not in the original:
 one line sent before the 1987 welcome text to say which chat answered (for example `Altos Chat System, Hamburg`

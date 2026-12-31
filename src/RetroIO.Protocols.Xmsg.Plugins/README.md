@@ -11,6 +11,14 @@ its requests into XMSG kernel and XROUT calls on the node, and sends back what a
 - `PluginConnectionService`: the gRPC service, one `Connect` stream per plug-in.
 - `PluginSession`: one connected plug-in, with its ports, names and the events waiting to go back to it.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Plugins --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A server compiled into the node takes the node down with it when it crashes or hangs, and it has to be C#. A
@@ -45,17 +53,15 @@ host.Pump();
   (`XroutLetter`).
 - **`XmsgNodeService` (namespace `Server`) runs the whole node** for a server program such as RetroServer: it
   joins an Ethernet segment, runs the TAD terminal server, opens the gRPC port, and pumps it all on one loop.
-  `services.AddXmsgNode(o => ...)`. One peer machine only for now.
+  `services.AddXmsgNode(o => ...)`. One peer machine only.
 - **A token, when set, is always checked** (`PluginServerHost.Token`). The program sends it in its Hello; a wrong
   or missing one is refused with XEPVR. Empty means no check.
 - **A plug-in that goes away loses everything.** When its stream ends, its ports are closed and its names cleared.
-- **Not done yet:**
-  - A letter to a name nobody holds gets no XROUT error back.
-  - Plug-in names do not show in LIST-NAMES.
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Plugins/tests`. They run the C# chat server as a plug-in over a real gRPC stream, held
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Plugins/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Plugins/tests).
+They run the C# chat server as a plug-in over a real gRPC stream, held
 in memory, and check that it answers a join that reached the node off the wire. They also check that a plug-in that
 disconnects loses its name.
 
@@ -63,4 +69,3 @@ disconnects loses its name.
 
 - `RetroIO.Protocols.Xmsg.Plugins.Contracts`: the `.proto` file.
 - `RetroIO.Protocols.Xmsg.Plugins.Client`: the C# plug-in side.
-- The design: `docs/XMSG-PLUGIN-SERVERS.md` in the RetroServer repository.

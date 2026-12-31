@@ -5,6 +5,14 @@
 The hosting layer: loading the protocol configuration files, bootstrapping identity and the Econet discs,
 registering everything with a .NET host, and printing the startup banners.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Server.Hosting --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Because the gap between "the libraries are composed" and "a server is running" is full of small decisions, and
@@ -39,7 +47,7 @@ separate bindable type is the honest fix, and the reason is recorded where it is
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Server`, `.Server.Core` | Composition and the backend | |
 | `RetroIO.Protocols.Tnfs`, `.Econet`, `.DriveWire` | The servers being hosted | |
 | `RetroIO.Storage.Providers` | The file sources behind the discs | |

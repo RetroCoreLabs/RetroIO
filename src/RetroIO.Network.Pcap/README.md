@@ -2,11 +2,18 @@
 
 Puts an emulated network card on a real network adapter of the host, through SharpPcap: Npcap on
 Windows, libpcap elsewhere. The emulated machine then has its own address on the real network.
-Moved from RetroCore on 2026-11-22.
 
 It is its own package so the rest of the network code never pulls a native dependency. A host that
 wants it calls `PcapEthernetBackend.RegisterFactory()` once at start; after that the setting `pcap`
 (first adapter) or `pcap:` followed by an adapter name gives this backend.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Network.Pcap --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Parts
 

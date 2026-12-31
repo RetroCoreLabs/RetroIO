@@ -2,12 +2,20 @@
 
 ## What it is
 
-**Aim.** The file server aims to answer as Acorn's Level 3 file server 1.33 does: where the Level 3 source has a rule, that rule wins. Commands and functions Level 3 does not have are RetroSrv extensions, kept apart in `src/FileServer/Commands/Extensions` and `src/FileServer/Handlers/Extensions`, each marked with its origin (`CommandOrigin`). See the docs pages "RetroIO Econet file server compared with Acorn's Level 3 file server" and "RetroSrv extensions".
+**Aim.** The file server aims to answer as Acorn's Level 3 file server 1.33 does: where the Level 3 source has a rule, that rule wins. Commands and functions Level 3 does not have are RetroSrv extensions, kept apart in `src/FileServer/Commands/Extensions` and `src/FileServer/Handlers/Extensions`, each marked with its origin (`CommandOrigin`). See the docs pages ["RetroIO Econet file server compared with Acorn's Level 3 file server"](https://retrocorelabs.github.io/RetroIO/econet/level3-comparison.html) and ["RetroSrv extensions"](https://retrocorelabs.github.io/RetroIO/econet/retrosrv-extensions.html).
 
 
 **Acorn Econet over AUN** — a complete Level-3 file server, plus the client side. AUN carries Econet over
 UDP, so a BBC Micro, a Master or an emulator with the NFS/ANFS ROM can log in with `*I AM`, catalogue a
 directory, load and save files, and be told the time.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Econet --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Why you need it
 
@@ -35,9 +43,9 @@ ANFS at once.
   `CompositeVfsFileSystemBackend`.
 - Controlling which discs a user can see (`*DISCMASK`), and System-user operations like setting another
   user's password or the server clock.
-- **Being a client**: `AunFileServerClient` does `*I AM`, examine and load against somebody else's
-  Level-3 server.
-- Opening a remote Econet server as a file source, through `EconetFileSource` (read-only for now).
+- **Being a client**: `AunFileServerClient` logs in (`*I AM`), lists directories, reads and writes files,
+  deletes, renames, makes directories and sets access against somebody else's Level-3 server.
+- Opening a remote Econet server as a file source, through `EconetFileSource` in `RetroIO.Storage.Providers`.
 - **Analysing interop**: `EconetProtocolDiagnostics` traces requests and replies, and
   `EconetServerJsonLog` writes structured JSONL — which is how `*CAT` differences against BeebEm/DNFS were
   found.
@@ -48,12 +56,12 @@ ANFS at once.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Core` | Serving files | |
 | `RetroIO.Identity` | `*I AM` | Logins are RetroIDP users |
 | A free UDP port | Serving | AUN is UDP |
 | `econet-config.json` | Defining discs | See `RetroIO.Server.Hosting` |
-| **A BBC Micro, a Master, or BeebEm** | Any real end-to-end test | **Nothing of ours speaks AUN as a client of a full session** — this is the one honest gap, and it is recorded as such in the manual test documents |
+| **A BBC Micro, a Master, or BeebEm** | Any real end-to-end test | The package's own `AunFileServerClient` is not an Acorn ROM, so the check against a real NFS or ANFS ROM needs one of these |
 
 ## How a request arrives
 
@@ -187,5 +195,4 @@ credentials is a defect rather than a feature.
 
 ## Sources
 
-The Acorn DFS and MDFS documentation, captures of real traffic, and the protocol analysis notes referenced
-by section. When extending this, match what real clients and servers do rather than the reasonable behaviour — the ROM is the specification, and it cannot be changed.
+The Acorn DFS and MDFS documentation and captures of real traffic. When extending this, match what real clients and servers do rather than the reasonable behaviour — the ROM is the specification, and it cannot be changed.

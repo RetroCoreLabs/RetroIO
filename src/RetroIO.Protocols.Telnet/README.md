@@ -5,11 +5,19 @@ commands, option negotiation, subnegotiation and end-of-record marks, escapes da
 and negotiates options by the RFC 1143 "Q method", which cannot loop.
 
 The byte layer owns no socket and no thread. Feed it bytes, give it a place to write bytes. That makes it
-usable over TCP, over TLS (planned: any `Stream`), inside a test, or inside an emulated machine.
+usable over TCP, over a TLS stream the caller supplies, inside a test, or inside an emulated machine.
 
 On top of it sits a small server side: `TelnetListener` accepts connections on one address and port
 (loopback unless the caller names another) and `TelnetServerConnection` reads typed lines from any
 `Stream` and writes text back. RetroServer's console is built on these.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Telnet --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Parts
 
@@ -24,16 +32,17 @@ On top of it sits a small server side: `TelnetListener` accepts connections on o
 
 ## Specifications
 
-RFC 854, 855, 856, 885, 1091 and 1143. Copies are kept in the RetroTerm repository under
-`docs/spec/IBM3270/RFC/`.
+RFC 854, 855, 856, 885, 1091 and 1143. Copies are kept in the
+[RetroTerm repository under docs/spec/IBM3270/RFC](https://github.com/RetroCoreLabs/RetroTerm/tree/main/docs/spec/IBM3270/RFC).
 
-## Not done here, on purpose
+## Not included
 
 - The NVT carriage-return rules (CR NUL, CR LF) in the byte layer. They apply to text in non-binary
   mode and belong to the caller; `TelnetServerConnection` is such a caller and applies them.
-- TLS. Planned as a wrapper over the transport, for client and server, at low priority.
+- TLS. The package opens no TLS connection itself; `TelnetServerConnection` and the byte layer work
+  over a TLS stream the caller makes.
 
-## Open questions
+## A point the RFCs do not settle
 
 - Inside a subnegotiation, IAC followed by a byte other than SE or IAC is not settled by RFC 854 or
   RFC 855 as read. `TelnetReader` ends the subnegotiation there and treats the byte as a new
@@ -41,5 +50,4 @@ RFC 854, 855, 856, 885, 1091 and 1143. Copies are kept in the RetroTerm reposito
 
 ## Who uses it
 
-New: RetroIO.Protocols.Tn3270, and RetroServer's console (through `TelnetListener`). To be moved onto it, one at a time with their own tests: RetroTerm's
-telnet client and telnet server, and RetroIO's X.25 telnet PAD and switch command line.
+RetroIO.Protocols.Tn3270, and RetroServer's console (through `TelnetListener`).

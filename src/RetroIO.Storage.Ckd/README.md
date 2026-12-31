@@ -12,6 +12,14 @@ handled:
 
 The image format is the one the public MVS 3.8J distributions (TK4-, TK5) ship their volumes in.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Ckd --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 An IBM disk is not a list of fixed-size sectors. Each track holds records of any length, each with
@@ -55,6 +63,6 @@ track fits the image file's track slot.
 - The image format: the published description "Compressed CKD/FBA DASD image files"
   (`cckddasd.html`), read as a specification.
 - Device numbers: IBM GX20-1983-0 (3350 Reference Summary); the other devices come from the image
-  format's device table and are not yet checked against each IBM reference summary.
+  format's device table and have not been checked against each IBM reference summary.
 - The tests check every track of the real TK5 volumes (3390, 3380 and 3350) when the TK5 download
   is present; those tests are `[Explicit]`.

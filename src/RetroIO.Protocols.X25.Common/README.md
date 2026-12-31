@@ -5,6 +5,14 @@
 The small things the X.25 packages share and none of them should own: a logger, an INI reader, the
 XOT header helper, and a few interfaces that exist to break a dependency.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Common --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Two reasons, and the second is the interesting one.
@@ -34,7 +42,7 @@ and `XotSerialBridge` — and two copies of a header format is one copy too many
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | No dependencies on other RetroIO packages | Deliberate — this is the package everything else may depend on |
 
 ## Contents

@@ -5,9 +5,17 @@
 The concrete security providers: a file-based audit logger, a batching event emitter, and an in-memory rate
 limiter that persists its state.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Security.Implementation --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
-[`RetroIO.Security`](../RetroIO.Security/README.md) defines the interfaces; something has to do the work. These
+[`RetroIO.Security`](https://retrocorelabs.github.io/RetroIO/RetroIO.Security/README.html) defines the interfaces; something has to do the work. These
 are the implementations a RetroIO server uses unless you supply your own.
 
 The choices in them are all about a **long-running server**:
@@ -36,7 +44,7 @@ account misbehaving, one host misbehaving, and the server simply being at capaci
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Security` | The interfaces | |
 | A writable directory | The audit log and the rate-limit state | |
 | Disk space and rotation awareness | A long run | Daily rotation with archival |

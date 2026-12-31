@@ -1,7 +1,7 @@
 # RetroIO
 
 **Storage, filesystems and communications for retro computing** — the library half of
-[RetroCore Labs](https://github.com/RetroCoreLabs). Sixty-four NuGet packages that read and write
+[RetroCore Labs](https://github.com/RetroCoreLabs). Sixty-five NuGet packages that read and write
 the disk formats, and speak the network protocols, of machines built between roughly 1975 and 1995.
 
 [![build](https://github.com/RetroCoreLabs/RetroIO/actions/workflows/build.yml/badge.svg)](https://github.com/RetroCoreLabs/RetroIO/actions/workflows/build.yml)
@@ -11,7 +11,7 @@ the disk formats, and speak the network protocols, of machines built between rou
 [Packages](#the-package-families) · [Prerequisites](#prerequisites) · [Tools](#the-tools) · [Building](#building) · [About the formats and protocols](#about-the-formats-and-protocols) · [API reference](https://retrocorelabs.github.io/RetroIO/)
 
 ```powershell
-dotnet add package RetroIO.Storage.Ndfs
+dotnet add package RetroIO.Storage.Ndfs --prerelease
 ```
 ## How this code was written
 
@@ -61,11 +61,12 @@ and a console tool.
 
 ## Status
 
-Version `0.1.0`. A `v*` tag publishes the packages to GitHub Packages (the latest tag is
-`v0.1.0-alpha.7`); for local work they go to the local folder feed as `0.1.0-local.<timestamp>`.
-Nothing is on nuget.org yet, and `src/CHANGELOG.md` has only an `[Unreleased]` section so far.
+Version `0.1.0`. A `v*` tag publishes the packages to nuget.org and to GitHub Packages. Every
+version so far is a pre-release (`0.1.0-alpha.N`), installed with `--prerelease`. For local work
+the packages go to the local folder feed as `0.1.0-local.<timestamp>`. `src/CHANGELOG.md` has
+only an `[Unreleased]` section so far.
 
-- **Sixty-four packages and six programs.** The build treats every warning as an error
+- **Sixty-five packages and six programs.** The build treats every warning as an error
   (`TreatWarningsAsErrors` in `src/eng/build/Directory.Build.props`), so a build that passes has
   no warnings.
 - **8,458 tests in 30 test projects**, run on 13 December 2026 with `dotnet test RetroIO.slnx -c Release`
@@ -179,7 +180,7 @@ flowchart TB
         Tnfs["Protocols.Tnfs"]
         DriveWire["Protocols.DriveWire"]
         Econet["Protocols.Econet"]
-        X25["Protocols.X25.*<br/>ten packages"]
+        X25["Protocols.X25.*<br/>eleven packages"]
         Xmsg["Protocols.Xmsg.*<br/>seventeen packages"]
         Slip["Protocols.Slip"]
     end
@@ -265,7 +266,7 @@ and `Telemetry` are in the tables below.
 | `RetroIO.Protocols.Tn3270` | The IBM 3270 display station as a library, with no window and no network of its own | [README](src/RetroIO.Protocols.Tn3270/README.md) |
 | `RetroIO.Protocols.Sna` | IBM SNA decoding: transmission and request/response headers, sense codes, XID and BIND, with a plain-words text form | [README](src/RetroIO.Protocols.Sna/README.md) |
 | `RetroIO.Protocols.Zosmf` | A client for the z/OSMF REST data set and job routes, as served by mvsMF on MVS 3.8J | [README](src/RetroIO.Protocols.Zosmf/README.md) |
-| **X.25 — ten packages** | Packet layer, client, common, host, switch, switch management, routing, monitor, NMC, runtime | [family index](src/RetroIO.Protocols.X25/README.md) |
+| **X.25 — eleven packages** | Packet layer, client, common, host, switch, switch hosting, switch management, routing, monitor, NMC, runtime | [family index](src/RetroIO.Protocols.X25/README.md) |
 | **XMSG — seventeen packages** | The ND messaging system: codec, kernel API, file access, chat, sync, Ethernet, HDLC, hub, node | [family index](src/RetroIO.Protocols.Xmsg/README.md) |
 
 ### Network — emulated network cards and dial-up
@@ -327,7 +328,7 @@ library honest: if an app needs a type that is not public, the package is wrong,
 
 ```mermaid
 flowchart LR
-    RIO["RetroIO<br/>64 packages"]
+    RIO["RetroIO<br/>65 packages"]
     PACK["src\eng\publish-local.ps1"]
     FEED["../localfeed<br/>0.1.0-local.&lt;stamp&gt;"]
 
@@ -396,11 +397,10 @@ it out again.
 ---
 ## Conventions
 
-- **Naming** is governed by `NAMING.md` in the workspace root, one level above this repository (so a path, not a link): package id = root namespace = folder
+- **Naming**: package id = root namespace = folder
   name; `RetroIO.Storage.*` and `RetroIO.Protocols.*` are the two sides; nothing sits directly
   under `RetroIO.` unless it belongs to neither.
-- **Diagrams** follow `MERMAID_COLOR_STANDARDS.md`, also in the workspace root. `python src/eng/check-docs.py` checks every link and diagram here.
-- **The org is RetroCoreLabs.** `HackerCorpLabs` is retired and must not appear in anything new.
+- **Links and diagrams**: `python src/eng/check-docs.py` checks every link and diagram here.
 - Packages ship with **SourceLink** enabled through the shared `src/eng/build` props. Never disable it
   in an individual csproj.
 

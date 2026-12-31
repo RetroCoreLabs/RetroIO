@@ -2,8 +2,7 @@
 
 The answering side of a dial-up internet call. A caller's bytes come in from a modem line (an
 emulated Hayes modem, or a TCP connection to a server); the session gives an optional text login,
-then carries the caller's IP packets over SLIP (RFC 1055). Moved from RetroCore on 2026-11-22 and
-made pluggable in two places:
+then carries the caller's IP packets over SLIP (RFC 1055). It is pluggable in two places:
 
 - **The login check** (`DialUpSettings.LoginCheck`): `null` takes any name, as an emulator's
   built-in ISP does; a server checks its own users. Three wrong logins hang up. A slow check
@@ -15,6 +14,14 @@ made pluggable in two places:
     share one subnet and one NAT behind it. A user can have a fixed address through
     `DialUpAddressLookup`; otherwise the router's pool gives one, and a full pool hangs up with
     "No line free".
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Network.DialUp --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Use
 
@@ -28,5 +35,9 @@ session.Answer();
 // session.TryGiveToCaller(out b) for each byte to it, and session.Poll() regularly.
 ```
 
-See `RetroIO.Network.Nat`'s README for joining the router to a NAT. PPP, with its PAP and CHAP
-logins, comes into this package later.
+See the [RetroIO.Network.Nat README](https://retrocorelabs.github.io/RetroIO/RetroIO.Network.Nat/README.html)
+for joining the router to a NAT.
+
+## Not included
+
+- PPP, with its PAP and CHAP logins. The package carries SLIP only.

@@ -3,7 +3,15 @@
 The host side of an emulated network card. An emulated card (a LANCE, an NE2000, an ND Ethernet
 controller) hands every frame it sends to an `IEthernetBackend` and takes every frame it receives
 from one. This package holds that interface, the registry that makes a backend from a text setting,
-and the backends with no native dependency. Moved from RetroCore on 2026-11-22.
+and the backends with no native dependency.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Network.Ethernet --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Parts
 
@@ -23,5 +31,4 @@ and the backends with no native dependency. Moved from RetroCore on 2026-11-22.
 | `EthernetLinkWire`, `EthernetLinkReceiveQueue`, `EthernetLinks` | The frame format the links share, their receive queue, and the registration of the link makers. |
 
 The NAT to the internet is `RetroIO.Network.Nat`; the backend on a real host adapter is
-`RetroIO.Network.Pcap`. The design is RetroCore's host networking design
-(host-networking-design.md in the RetroCore repository).
+`RetroIO.Network.Pcap`.

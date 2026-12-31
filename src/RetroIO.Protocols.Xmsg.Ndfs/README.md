@@ -5,6 +5,14 @@
 The SINTRAN **directory and file store** as the file-access protocol sees it: directory entries, object
 entries, filenames, access rights, and a folder-backed store that serves them.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Ndfs --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 The file-access server has to answer "what is in this directory?" and "give me this file" in **SINTRAN's own
@@ -12,7 +20,7 @@ terms** — a 42-byte directory record with its state bits, a packed object entr
 version and type. A client on a real machine expects those shapes, not a .NET `FileInfo`.
 
 This package is deliberately separate from
-[`RetroIO.Storage.Ndfs`](../RetroIO.Storage.Ndfs/README.md), and the difference is worth being clear about:
+[`RetroIO.Storage.Ndfs`](https://retrocorelabs.github.io/RetroIO/RetroIO.Storage.Ndfs/README.html), and the difference is worth being clear about:
 
 | | Reads | For |
 |---|---|---|
@@ -35,7 +43,7 @@ serve files that live in a plain folder on a modern machine — no disk image ne
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg` | The FA codecs and types | |
 | A readable (and writable, to store) folder | `FolderFileStore` | An ordinary host directory |
 
@@ -81,4 +89,4 @@ Same filesystem family, different problem. Do not reach for this one to open a d
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Ndfs/tests`.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Ndfs/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Ndfs/tests).

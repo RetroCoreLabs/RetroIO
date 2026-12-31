@@ -6,6 +6,14 @@ The management surfaces of a switch. Two of them, over the same authenticated se
 CLI** a person types at, and a **machine API** a monitoring program parses. Plus a raw-telnet server
 with a real line editor, for reaching the CLI over TCP.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Switch.Management --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A running switch is useless if you cannot ask it anything. You need to see the routing table, the
@@ -26,7 +34,8 @@ a confusing one.
 
 - A telnet management console on a switch (`TelnetCliServer`).
 - An **in-band** management session over an X.25 circuit — no management LAN needed, which is how
-  `x25nmc` reaches switches through the network it is monitoring.
+  [`x25nmc`](https://github.com/RetroCoreLabs/RetroX25/blob/main/src/RetroX25.Nmc/README.md), the network
+  management console of the RetroX25 repository, reaches switches through the network it is monitoring.
 - A machine-readable status feed for a monitor or dashboard (`SwitchApiProcessor`).
 - Subscribing to asynchronous events: a session can enter monitor mode and be pushed changes.
 - Parsing switch output in a test, byte for byte — which is what keeps the format from drifting.
@@ -35,7 +44,7 @@ a confusing one.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.X25.Switch` | The switch it manages | It reads `SwitchNode` |
 | A configured management user | Any session | `UserConfig` on the switch |
 | A free TCP port | `TelnetCliServer` only | The in-band API needs no extra port |

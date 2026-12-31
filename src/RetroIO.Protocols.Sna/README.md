@@ -23,6 +23,14 @@ written to a log in one line per header.
 
 It only decodes. It keeps no session state and sends nothing.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Sna --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Where it sits
 
 ```mermaid
@@ -42,7 +50,7 @@ frame, or an XID field from an XID frame, from whatever link carried them.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | **No dependencies** | Not on other RetroIO packages, not on anything external |
 
 ## How to use it

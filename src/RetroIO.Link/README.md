@@ -10,16 +10,24 @@ It also owns the framing codecs (SLIP, HDLC, XOT), the transports underneath the
 that holds several at once, and the protocol detector that decides whether what arrived is X.25 or
 SINTRAN.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Link --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Because "connect to the machine" means four different things depending on the machine, and nothing
 above should care which. A switch port, a PAD client and a diagnostic tool all want the same thing:
 hand me the payloads, tell me when the link goes up or down, and take payloads I give you.
 
-The second reason is that **each link needs its own independent LAPB state machine**. An earlier
-design shared one, which works until you have two links — and then a timer expiring on one resets
+The second reason is that **each link needs its own independent LAPB state machine**. Sharing
+one works until you have two links — and then a timer expiring on one resets
 the other. Each `TcpLapbLink`, and each HDLC serial line the runtime and the switch run, owns its own
-`HdlcLapbLine` (framing plus LAPB over any byte stream, in `src/Lines/`).
+`HdlcLapbLine` (framing plus LAPB over any byte stream).
 
 The third is the XOT exception, and it is a real interoperability matter: XOT has **no LAPB**, by
 RFC 1613. But Cisco equipment can be configured to put a whole LAPB frame inside the XOT envelope,
@@ -39,7 +47,7 @@ so `XotLinkConfig` has both modes and you must pick the one the peer uses.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Lapb` | The LAPB-capable links | The engine lives there, the event surface here |
 | A serial port or USB-serial adapter | SLIP serial links (`SerialLinkTransport`) | Use `TestLink` or mock mode otherwise. HDLC serial lines are run by the runtime's serial transport and the switch on `HdlcLapbLine` |
 | A reachable TCP peer | `TcpLapbLink`, `XotLink` | |

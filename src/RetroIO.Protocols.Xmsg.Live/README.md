@@ -2,8 +2,16 @@
 
 ## What it is
 
-A **live XMSG node**: the pieces that connect one to a real byte stream — a TCP bridge to `nd100x --hdlc`, or
-an Ethernet link — plus the logging a long-running process needs.
+A **live XMSG node**: the pieces that connect one to a real byte stream — a TCP bridge to the HDLC line
+of the ND-100 emulator nd100x (`nd100x --hdlc`), or an Ethernet link — plus the logging a long-running process needs.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Live --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Why you need it
 
@@ -32,7 +40,7 @@ console *and* the file, so you do not have to choose between watching it and kee
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg`, `.Node` | The frames and the node state | |
 | `RetroIO.Lapb` | The link layer | |
 | A reachable bridge | `TcpBridgeTransport` | `nd100x --hdlc` |
@@ -114,5 +122,4 @@ deleted.
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Live/tests`. Historically the LAPB tests lived here too — `RetroIO.Lapb`'s README
-records that they stay until they follow the engine across.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Live/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Live/tests).

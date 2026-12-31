@@ -5,11 +5,19 @@
 A typed client for the management API — both halves. `ManagementApiClient` for the REST calls,
 `ManagementHubClient` for the SignalR push channel.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Management.Client --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 So a client application contains no HTTP plumbing, no string URLs and no hand-written SignalR subscriptions —
 and, more importantly, so it does **not reference the server**. Together with
-[`RetroIO.Management.Contracts`](../RetroIO.Management.Contracts/README.md), which depends on nothing, a desktop
+[`RetroIO.Management.Contracts`](https://retrocorelabs.github.io/RetroIO/RetroIO.Management.Contracts/README.html), which depends on nothing, a desktop
 admin app can talk to a RetroIO server without shipping the protocol stack it is administering.
 
 `ProbeResult` is the small thing that matters in practice. A client needs to answer "is there a server at this
@@ -32,7 +40,7 @@ never connects.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Management.Contracts` | The DTOs | |
 | A reachable management API | Anything | |
 | Credentials | Anything past probing | A RetroIDP user |

@@ -2,8 +2,7 @@
 
 The built-in NAT for emulated machines. A machine on it gets an address by DHCP, a gateway and a
 name server. Its UDP, TCP and ping reach the internet through ordinary host sockets, so no
-administrator rights are needed, and port forwards let host programs reach the machine. Moved from
-RetroCore on 2026-11-22.
+administrator rights are needed, and port forwards let host programs reach the machine.
 
 It takes two kinds of guest:
 
@@ -11,6 +10,14 @@ It takes two kinds of guest:
   gives whole Ethernet frames (ARP, DHCP, BOOTP).
 - **A serial line (SLIP)**: bare IP packets go in through `SendPacket` and come out through
   `OnPacketReceived`, with no Ethernet header either way.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Network.Nat --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## The default address plan
 
@@ -63,8 +70,5 @@ nat.Start();
 | `NatPortForward`, `NatForwardBinding`, `NatUdpForwardSession` | Port forward rules (`tcp:2323:23`, ranges, a listen address) and what they open. |
 | `NatNameResolver` | Answers name lookups from the host's own resolver when the host has no name server address. |
 | `NatTcpConnection`, `NatUdpMapping` | One guest TCP connection and one UDP mapping. |
-| `NatFtpCommands`, `NatFtpPort` | Active FTP, see below. |
+| `NatFtpCommands`, `NatFtpPort` | Active FTP, see above. |
 | `NatPacket` | Building and reading the headers and checksums. |
-
-The design is RetroCore's host networking design (host-networking-design.md in the RetroCore
-repository), section 7.

@@ -5,14 +5,27 @@
 The **application surface** of the X.25 stack. `X25Client` wraps a transport, XOT framing and the
 packet layer into one object: open it, place calls on it, send on them, close it.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Client --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Writing an X.25 application from the packet layer up means repeating the same dozen steps in the
 same order every time — open a transport, initialise framing, configure the packet layer, then loop reading and dispatching. Done five times, that produced five subtly
 different versions, and the differences were all bugs.
 
-This is that sequence written once. It is also what makes the console tools small: `x25echo`,
-`x25pad`, `x25traffic` and `x25nmc` are each a few hundred lines because the protocol work is here.
+This is that sequence written once. It is also what makes the console tools of the
+[RetroX25](https://github.com/RetroCoreLabs/RetroX25) repository small:
+[`x25echo`](https://github.com/RetroCoreLabs/RetroX25/blob/main/src/RetroX25.Echo/README.md) (an echo service),
+[`x25pad`](https://github.com/RetroCoreLabs/RetroX25/blob/main/src/RetroX25.Pad/README.md) (a terminal client),
+[`x25traffic`](https://github.com/RetroCoreLabs/RetroX25/blob/main/src/RetroX25.Traffic/README.md) (a load generator) and
+[`x25nmc`](https://github.com/RetroCoreLabs/RetroX25/blob/main/src/RetroX25.Nmc/README.md) (a network management console)
+are each a few hundred lines because the protocol work is here.
 
 ## What you can use it for
 
@@ -28,7 +41,7 @@ This is that sequence written once. It is also what makes the console tools smal
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.X25` | The packet layer | |
 | `RetroIO.Protocols.X25` | `PadClient`, when you want a PAD | Not needed for plain calls |
 | Something to call | Any real use | A switch, or another `X25Client` in listen mode |

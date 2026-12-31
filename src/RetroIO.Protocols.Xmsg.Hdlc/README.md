@@ -2,8 +2,17 @@
 
 ## What it is
 
-A pipeline that turns a **pcapng capture** of the `nd100x --hdlc` TCP bridge into FCS-valid LAPB frames and
+A pipeline that turns a **pcapng capture** of the HDLC-over-TCP bridge of the ND-100 emulator nd100x
+(`nd100x --hdlc`) into FCS-valid LAPB frames and
 the SINTRAN information fields inside them.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Hdlc --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Why you need it
 
@@ -27,13 +36,13 @@ checked rather than assumed.
 - Checking which side sent what — the flow is attached to every frame.
 - Verifying that our own framing produces what the machine produces.
 - Reusing the LAPB frame decode: `LapbFrame` and `LapbControl` come from
-  [`RetroIO.Lapb`](../RetroIO.Lapb/README.md), so the capture path and the live path decode identically.
+  [`RetroIO.Lapb`](https://retrocorelabs.github.io/RetroIO/RetroIO.Lapb/README.html), so the capture path and the live path decode identically.
 
 ## Prerequisites
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Lapb` | The frame types | Shared with the live stack, on purpose |
 | A pcapng capture | Anything | Of the `nd100x --hdlc` TCP bridge |
 

@@ -2,11 +2,19 @@
 
 ## What it is
 
-The X.25 **runtime and services** package, and the index for the ten-package X.25 family. Where
-[`RetroIO.X25`](../RetroIO.X25/README.md) is the pure packet layer with no dependencies, this is
+The X.25 **runtime and services** package, and the index for the twelve-package X.25 family. Where
+[`RetroIO.X25`](https://retrocorelabs.github.io/RetroIO/RetroIO.X25/README.html) is the pure packet layer with no dependencies, this is
 everything built around it: the PAD and TAD services, X.3/X.28/X.29, X.121 addressing, the XOT
 transports, the router, the packet-history bus, and the service registry that decides which service
 answers an incoming call.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25 --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Why you need it
 
@@ -26,7 +34,7 @@ packet through HDLC, LAPB and X.25 under a single id, and the statistics each la
 - **Be a terminal**: `PadClient` with X.3 parameters, X.28 commands and X.29 remote control.
 - **Answer terminals**: `TadServer`, including a built-in loopback echo on address 200 for testing.
 - **Route calls** Cisco-style: `X25Router` matches X.121 patterns with priority and failover.
-- **Speak XOT** (RFC 1613): `XotPeerTransport` dials per call and accepts, and `XotClientTransport` dials out. In the other packages the switch speaks XOT through `XotSwitchPort` and `X25Client` through its XOT framing. `XotServerTransport` does not work yet: its `AcceptCall` and `RejectCall` throw `NotSupportedException`.
+- **Speak XOT** (RFC 1613): `XotPeerTransport` dials per call and accepts, and `XotClientTransport` dials out. In the other packages the switch speaks XOT through `XotSwitchPort` and `X25Client` through its XOT framing. `XotServerTransport` listens for incoming XOT connections; its `AcceptCall` and `RejectCall` answer a call through the protocol runtime that owns the transport, and throw `InvalidOperationException` when no runtime owns it.
 - **Bridge at speed**: `XotSerialBridge` passes traffic XOT-to-serial, XOT-to-XOT or
   serial-to-serial, bypassing the routing layer for throughput.
 - **Validate and parse addresses**: `X121` implements the international numbering plan.
@@ -37,7 +45,7 @@ packet through HDLC, LAPB and X.25 under a single id, and the statistics each la
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.X25` | The packet layer | All circuit state lives there, never here |
 | `RetroIO.Link`, `.Lapb`, `.Hdlc` | Links and framing | |
 | `RetroIO.Protocols.X25.Common` | Logging, INI config, shared seams | |
@@ -85,16 +93,18 @@ flowchart TB
 
 | Package | Reach for it when you want to | README |
 |---|---|---|
-| `RetroIO.X25` | Encode, decode or drive the packet layer itself | [README](../RetroIO.X25/README.md) |
+| `RetroIO.X25` | Encode, decode or drive the packet layer itself | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.X25/README.html) |
 | `RetroIO.Protocols.X25` | Answer calls with a service; PAD, TAD, routing, XOT | this file |
-| `.X25.Client` | Write an application: open, call, send, clear | [README](../RetroIO.Protocols.X25.Client/README.md) |
-| `.X25.Common` | The logger, INI config and seams the others share | [README](../RetroIO.Protocols.X25.Common/README.md) |
-| `.X25.Runtime` | The full runtime with physical layer and configuration | [README](../RetroIO.Protocols.X25.Runtime/README.md) |
-| `.X25.Switch` | Build a switch: ports, stitching, accounting | [README](../RetroIO.Protocols.X25.Switch/README.md) |
-| `.X25.Switch.Management` | A management CLI or machine API on a switch | [README](../RetroIO.Protocols.X25.Switch.Management/README.md) |
-| `.X25.Routing` | An X.121 routing table with hunt groups | [README](../RetroIO.Protocols.X25.Routing/README.md) |
-| `.X25.Monitor` | Capture, decode and stream traffic to a viewer | [README](../RetroIO.Protocols.X25.Monitor/README.md) |
-| `.X25.Nmc` | Discover and walk a whole network | [README](../RetroIO.Protocols.X25.Nmc/README.md) |
+| `.X25.Client` | Write an application: open, call, send, clear | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Client/README.html) |
+| `.X25.Common` | The logger, INI config and seams the others share | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Common/README.html) |
+| `.X25.Runtime` | The full runtime with physical layer and configuration | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Runtime/README.html) |
+| `.X25.Switch` | Build a switch: ports, stitching, accounting | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Switch/README.html) |
+| `.X25.Switch.Management` | A management CLI or machine API on a switch | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Switch.Management/README.html) |
+| `.X25.Routing` | An X.121 routing table with hunt groups | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Routing/README.html) |
+| `.X25.Monitor` | Capture, decode and stream traffic to a viewer | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Monitor/README.html) |
+| `.X25.Nmc` | Discover and walk a whole network | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Nmc/README.html) |
+| `.X25.Host` | Answer calls as a fake X.25 machine, described in text files or written in JavaScript | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Host/README.html) |
+| `.X25.Switch.Hosting` | Start a whole running switch from one configuration | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Switch.Hosting/README.html) |
 
 ## How an incoming call finds its service
 
@@ -146,14 +156,15 @@ caller on one address range.
 
 ## Specifications
 
-X.121 addresses and how a call is routed: [X121-ADDRESSING.md](X121-ADDRESSING.md).
+X.121 addresses and how a call is routed: [X121-ADDRESSING.md](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25/X121-ADDRESSING.html).
 
-The specification texts are kept outside the repository: X.25 (10/96), X.3, X.28, X.29, X.75, RFC 1613, RFC 1662, ISO 13239. Read
-the clause rather than citing it from memory; the `x25-stack` skill lists the traps in the extracted
-text.
+The specifications followed: X.25 (10/96), X.3, X.28, X.29, X.75, RFC 1613, RFC 1662, ISO 13239. Read
+the clause rather than citing it from memory.
 
 ## Tests
 
-`src/tests/RetroIO.Protocols.X25.Tests`, which spans this package and `RetroIO.X25`. `X25VectorTests`
-runs `src/tests/x25-vectors/x25-vectors.json` — **the same file the C emulator reads**, so the two
+The tests are in the [RetroIO.Protocols.X25.Tests folder](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/tests/RetroIO.Protocols.X25.Tests),
+which spans this package and `RetroIO.X25`. `X25VectorTests` runs
+[x25-vectors.json](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tests/x25-vectors/x25-vectors.json) —
+**the same file a second implementation of the stack, written in C, reads**, so the two
 implementations cannot drift apart silently.

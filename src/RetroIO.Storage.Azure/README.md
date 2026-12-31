@@ -5,6 +5,14 @@
 Azure Blob Storage as a RetroIO volume. A backend, a volume provider, and a stream that uploads on
 close.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Azure --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 So that the images do not have to be on the machine doing the work. A disk-image corpus is large,
@@ -28,7 +36,7 @@ constantly — works over blob storage at all, at the cost of the file being loc
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Core` | The contracts | |
 | An Azure storage account and container | Anything real | |
 | Credentials in `AzureBlobOptions` | Connecting | |

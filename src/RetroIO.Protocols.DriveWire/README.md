@@ -10,6 +10,14 @@ It is written from the published specification, "DriveWire Protocol Version 4.0.
 ([DriveWire Specification.md](https://github.com/DrPitre/DriveWire/blob/main/DriveWire%20Specification.md)), and
 checked against what the NitrOS-9 client drivers actually send.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.DriveWire --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 NitrOS-9 builds a set of `_becker` disks that boot and run entirely from DriveWire. An emulated CoCo or Dragon with a
@@ -23,13 +31,14 @@ their files, so what the machine boots from is exactly what RetroIO shows.
 - Serving up to 256 drives, each an image file with its own read-only flag.
 - Writing back: a sector the machine writes goes through the image driver to the file.
 - Testing a DriveWire client: `DriveWireSession` runs on any `Stream`, so a test can drive it over a loopback socket.
-- Later, a real machine on a serial cable: the session does not care where its stream comes from.
+- A real machine on a serial cable, with a serial stream of your own: the package has no serial transport, but the
+  session does not care where its stream comes from.
 
 ## Prerequisites
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Local` | Reading and writing the images | `DragonDskDriver`, `DragonVdkDriver`, `DragonDmkDriver` |
 | A free TCP port | Serving | 65504 is the Becker port default |
 | An emulator with a Becker port | A real boot | The tests use a client written from the specification |
@@ -97,7 +106,7 @@ for it, so the next byte is read as an operation code.
 | Byte time limit inside a transaction | 250 ms | Specification, "Low Level Protocol" and "The Write Transaction" |
 | Wait for the next operation code | none | |
 | Drives | 256 numbers (0 to 255), none mounted | The drive number is one byte; NitrOS-9's rbdw uses 0 to 3 |
-| Serial line (for a later serial transport) | 8-N-1, 57,600 bit/s CoCo 2, 115,200 or 230,400 bit/s CoCo 3 | Specification, "Low Level Protocol" |
+| Serial line (the package has no serial transport) | 8-N-1, 57,600 bit/s CoCo 2, 115,200 or 230,400 bit/s CoCo 3 | Specification, "Low Level Protocol" |
 | Virtual serial channels | 15 (0 to 14) | The poll answer can name only these |
 
 ## The end of a volume
@@ -108,9 +117,9 @@ for it, so the next byte is read as an operation code.
 - A read below DD.TOT but past the end of the file answers **zeros** and status 0.
 - A read at or past DD.TOT answers 256 zero bytes and **E$Read ($F4)**; a write there answers **E$Write ($F5)**.
 - A write to a read-only drive answers **E$WP ($F2)**; to an empty drive number **E$NotRdy ($F6)**.
-- A write goes to the driver, which decides how the file grows. Writing past the end of a short OS-9 file needs the
-  driver to write back only the changed sectors; until it does, `DragonDskDriver` mounts such a file read-only and the
-  write is answered E$WP.
+- A write goes to the driver, which decides how the file grows. For a short OS-9 file `DragonDskDriver` writes back
+  only the changed sectors, so the file grows only as far as the last sector written, as it does when Toolshed
+  writes to it.
 
 ## Checksum
 
@@ -136,5 +145,5 @@ readable there, in order. Nothing else is framed or added.
 
 ## Related
 
-- [`RetroIO.Storage.Local`](../RetroIO.Storage.Local/README.md) - the image drivers.
-- [`RetroIO.Server`](../RetroIO.Server/README.md) - hosts this server next to TNFS and Econet.
+- [`RetroIO.Storage.Local`](https://retrocorelabs.github.io/RetroIO/RetroIO.Storage.Local/README.html) - the image drivers.
+- [`RetroIO.Server`](https://retrocorelabs.github.io/RetroIO/RetroIO.Server/README.html) - hosts this server next to TNFS and Econet.

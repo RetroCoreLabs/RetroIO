@@ -2,8 +2,16 @@
 
 ## What it is
 
-The **composition root** for a RetroFS server. Two types: `RetroServerComposition`, the single place a server is
+The **composition root** for RetroServer. Two types: `RetroServerComposition`, the single place a server is
 assembled, and `RetroServerOptions`, what the host asks for.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Server --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Why you need it
 
@@ -19,7 +27,7 @@ composition root is a sign that logic has leaked into the wiring.
 
 ## What you can use it for
 
-- Standing up a complete RetroFS server with one call.
+- Standing up a complete RetroServer with one call.
 - Asking for only the parts you want, through `RetroServerOptions`.
 - Reading one short file to find out what a server consists of.
 
@@ -27,7 +35,7 @@ composition root is a sign that logic has leaked into the wiring.
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | The packages being composed | Whatever you enable | Storage, identity, security, the protocol servers |
 | A host | Running it | `RetroIO.Server.Hosting`, or your own |
 
@@ -67,13 +75,13 @@ flowchart TB
 
 | Type | Role |
 |---|---|
-| `RetroServerComposition` | The single composition point for a RetroFS server |
+| `RetroServerComposition` | The single composition point for RetroServer |
 | `RetroServerOptions` | What a host wants from `AddRetroServer` |
 
 ## Related
 
-- [`RetroIO.Server.Core`](../RetroIO.Server.Core/README.md) — the filesystem backend abstraction and the
+- [`RetroIO.Server.Core`](https://retrocorelabs.github.io/RetroIO/RetroIO.Server.Core/README.html) — the filesystem backend abstraction and the
   protocol helpers.
-- [`RetroIO.Server.Hosting`](../RetroIO.Server.Hosting/README.md) — configuration loading, bootstrap and
+- [`RetroIO.Server.Hosting`](https://retrocorelabs.github.io/RetroIO/RetroIO.Server.Hosting/README.html) — configuration loading, bootstrap and
   hosting extensions.
 - `RetroServer.Service` in the RetroServer repo — the app that hosts all of this.

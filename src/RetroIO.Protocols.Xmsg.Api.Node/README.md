@@ -5,9 +5,17 @@
 One class: `XmsgKernelServer`. It exposes the XMSG kernel as a **server** on a node, so other systems can
 reach the kernel's services rather than only local code calling it.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Api.Node --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
-[`RetroIO.Protocols.Xmsg.Api`](../RetroIO.Protocols.Xmsg.Api/README.md) is the kernel as a **library** — you
+[`RetroIO.Protocols.Xmsg.Api`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Api/README.html) is the kernel as a **library** — you
 call it in-process. A real ND network also expects the kernel to be reachable *over* the network: another
 system asks this one about a port, a message or a privilege.
 
@@ -26,7 +34,7 @@ what its unit tests do.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | `RetroIO.Protocols.Xmsg.Api` | The kernel itself |
 | `RetroIO.Protocols.Xmsg.Node` | The node it registers with, as an `IXmsgServer` |
 
@@ -53,4 +61,4 @@ flowchart LR
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg.Api.Node/tests`.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg.Api.Node/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Api.Node/tests).

@@ -7,6 +7,14 @@ with flow control, facility negotiation, interrupts, reset and restart. It turns
 pipe into **many independent conversations** over one link, each with its own logical channel number,
 sequence numbers and window.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.X25 --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A link carries frames; an application wants a **call**. Between the two is a great deal of
@@ -33,9 +41,9 @@ builds on it rather than beside it.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | **Zero dependencies** | No transport, no framing, no logging framework |
-| The specifications | The X.25 specification texts, kept outside the repository. Read the clause; do not cite it from memory |
+| ITU-T X.25 (10/96) | The clause numbers in this README and in the code refer to it |
 
 ## Where it sits
 
@@ -98,13 +106,9 @@ happen. That is what makes a blocked link safe rather than silently desynchronis
 
 The one X.25 packet layer for every RetroIO stack. The desktop runtime, `X25Client`, the
 switch and the XOT links all build on this project, and nothing else may carry X.25
-packet-layer state. Zero dependencies. Namespaces are unchanged from where the code came
-from (`RetroIO.Protocols.X25.Models` for the stateless codec, `RetroIO.Protocols.X25.PacketLayer`
-for the engine), so consumers did not move.
-
-Everything it replaces sits in `DeleteMe/` folders under namespaces ending `.DeleteMe`
-(`src/RetroIO.Protocols.X25/src/DeleteMe`). Nothing new may
-reference those.
+packet-layer state. Zero dependencies. The namespaces are
+`RetroIO.Protocols.X25.Models` for the stateless codec and `RetroIO.Protocols.X25.PacketLayer`
+for the engine.
 
 ## Contents
 
@@ -153,11 +157,11 @@ Events: `IncomingCall` (with call user data), `CallConnected`, `DataReceived` (p
 
 ## Specification and tests
 
-Text: the specification set kept outside the repository (X.25 10/96, X.3, X.28, X.29, X.75, RFC 1613, RFC 1662,
-ISO 13239). Read the clause.
+Text: ITU-T X.25 10/96, X.3, X.28, X.29, X.75, RFC 1613, RFC 1662 and ISO 13239.
 
-Tests, in `src/tests/RetroIO.Protocols.X25.Tests`: `X25VectorTests` runs the conformance vectors
-in `src/tests/x25-vectors/x25-vectors.json` (shared with the C emulator; a `knownFail` vector is a
-red test naming its defect, until the code is fixed); `X25PacketLayerRuleTests` has one group per
+Tests, in [`RetroIO.Protocols.X25.Tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/tests/RetroIO.Protocols.X25.Tests):
+`X25VectorTests` runs the conformance vectors in
+[`x25-vectors.json`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tests/x25-vectors/x25-vectors.json) (shared with a C
+implementation of the same packet layer); `X25PacketLayerRuleTests` has one group per
 rule (R1-R21); `X25LayerTests` and `X25ClientInteropTests` run two engines back
 to back and over XOT.

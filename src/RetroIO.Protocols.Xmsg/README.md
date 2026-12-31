@@ -6,6 +6,14 @@
 built on. This package is the wire layer: the frame format, the codec, and the decoded vocabulary of every
 service, function, error and status code. It is also the index for the seventeen-package XMSG family.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Almost everything interesting an ND machine does between processes or between systems goes through XMSG.
@@ -14,13 +22,15 @@ messages with a different service number. So this is not one feature — it is t
 
 The package is large because the vocabulary is large and **naming it is most of the work**. `XmsgError`,
 `XroutError`, `XmsgFunction`, `XroutService`, `XmsgMessageType`, `SintranErrors` and a dozen more are the
-real code tables, generated from the documentation (`eng/gen-xmsg-enums.py`, `eng/gen-sintran-errors.py`)
+real code tables, generated from the documentation
+([`gen-xmsg-enums.py`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/eng/gen-xmsg-enums.py),
+[`gen-sintran-errors.py`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/eng/gen-sintran-errors.py))
 rather than typed by hand — because a mistyped error number produces a bug that looks like a protocol
 mystery.
 
 The codec is **deliberately stateless**. `XmsgCodec` parses one information field into a packet and raises
 it, or serialises a packet and sends it. It holds no session and no reliability state; that lives one layer
-up in [`RetroIO.Protocols.Xmsg.Node`](../RetroIO.Protocols.Xmsg.Node/README.md). Keeping them apart is what
+up in [`RetroIO.Protocols.Xmsg.Node`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Node/README.html). Keeping them apart is what
 lets a captured frame be parsed with no node, no link and no sequence state at all.
 
 ## What you can use it for
@@ -40,11 +50,9 @@ lets a captured frame be parsed with no node, no link and no sequence state at a
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Lapb`, `RetroIO.Hdlc` | A live link | Not needed to parse a captured frame |
-| `python3` | Regenerating the enums | `eng/gen-xmsg-enums.py`, `eng/gen-sintran-errors.py` |
-| The research notes | Understanding any of it | The `DOC` junction — NDInsight's XMSG notes are cited throughout |
-| A SINTRAN machine | The lab tests | Record as SKIPPED when unavailable |
+| The research notes | Understanding any of it | The [NDInsight XMSG notes](https://github.com/RetroCoreLabs/NDInsight/tree/main/SINTRAN/XMSG) are cited throughout the code |
 
 ## A frame
 
@@ -149,22 +157,22 @@ flowchart TB
 | Package | Reach for it when you want to |
 |---|---|
 | `Protocols.Xmsg` (this file) | Parse or build a frame; look up a code |
-| [`.Xmsg.Api`](../RetroIO.Protocols.Xmsg.Api/README.md) | Call XMSG the way a SINTRAN task would; RR-LIB; XROUT |
-| [`.Xmsg.Api.Node`](../RetroIO.Protocols.Xmsg.Api.Node/README.md) | Expose the kernel as a server |
-| [`.Xmsg.Node`](../RetroIO.Protocols.Xmsg.Node/README.md) | Run a node: sessions, sequences, relay, TAD sessions |
-| [`.Xmsg.Servers`](../RetroIO.Protocols.Xmsg.Servers/README.md) | Answer `connect-to`; serve files |
-| [`.Xmsg.Hosting`](../RetroIO.Protocols.Xmsg.Hosting/README.md) | Run a node in a program or a service: topology, state files, clean shutdown, sync |
-| [`.Xmsg.Hub`](../RetroIO.Protocols.Xmsg.Hub/README.md) | The COSMOS Ethernet hub: a shared segment over TCP, hub chaining, pcap capture, recent frames, a hosted service |
-| [`.Xmsg.Hdlc`](../RetroIO.Protocols.Xmsg.Hdlc/README.md) | Turn a pcapng capture into LAPB frames |
-| [`.Xmsg.Live`](../RetroIO.Protocols.Xmsg.Live/README.md) | Run a live node over a TCP bridge or serial |
-| [`.Xmsg.Ethernet`](../RetroIO.Protocols.Xmsg.Ethernet/README.md) | Carry ND datagrams over Ethernet |
-| [`.Xmsg.Sync`](../RetroIO.Protocols.Xmsg.Sync/README.md) | Synchronise folders with a SINTRAN machine |
-| [`.Xmsg.Ndfs`](../RetroIO.Protocols.Xmsg.Ndfs/README.md) | SINTRAN directory entries and a file store |
-| [`.Xmsg.Diagnostics`](../RetroIO.Protocols.Xmsg.Diagnostics/README.md) | Dump a frame, or round-trip it through JSON |
-| [`.Xmsg.Plugins`](../RetroIO.Protocols.Xmsg.Plugins/README.md) | Let separate plug-in server programs, in any language, use the node over gRPC |
-| [`.Xmsg.Plugins.Client`](../RetroIO.Protocols.Xmsg.Plugins.Client/README.md) | Write a C# plug-in server program that connects to a node |
-| [`.Xmsg.Plugins.Contracts`](../RetroIO.Protocols.Xmsg.Plugins.Contracts/README.md) | The gRPC contract (`.proto` and generated code) between a node and a plug-in server |
-| [`.Xmsg.Programs`](../RetroIO.Protocols.Xmsg.Programs/README.md) | The toolkit every XMSG program shares: command framework and the machinery around it |
+| [`.Xmsg.Api`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Api/README.html) | Call XMSG the way a SINTRAN task would; RR-LIB; XROUT |
+| [`.Xmsg.Api.Node`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Api.Node/README.html) | Expose the kernel as a server |
+| [`.Xmsg.Node`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Node/README.html) | Run a node: sessions, sequences, relay, TAD sessions |
+| [`.Xmsg.Servers`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Servers/README.html) | Answer `connect-to`; serve files |
+| [`.Xmsg.Hosting`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Hosting/README.html) | Run a node in a program or a service: topology, state files, clean shutdown, sync |
+| [`.Xmsg.Hub`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Hub/README.html) | The COSMOS Ethernet hub: a shared segment over TCP, hub chaining, pcap capture, recent frames, a hosted service |
+| [`.Xmsg.Hdlc`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Hdlc/README.html) | Turn a pcapng capture into LAPB frames |
+| [`.Xmsg.Live`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Live/README.html) | Run a live node over a TCP bridge or serial |
+| [`.Xmsg.Ethernet`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Ethernet/README.html) | Carry ND datagrams over Ethernet |
+| [`.Xmsg.Sync`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Sync/README.html) | Synchronise folders with a SINTRAN machine |
+| [`.Xmsg.Ndfs`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Ndfs/README.html) | SINTRAN directory entries and a file store |
+| [`.Xmsg.Diagnostics`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Diagnostics/README.html) | Dump a frame, or round-trip it through JSON |
+| [`.Xmsg.Plugins`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Plugins/README.html) | Let separate plug-in server programs, in any language, use the node over gRPC |
+| [`.Xmsg.Plugins.Client`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Plugins.Client/README.html) | Write a C# plug-in server program that connects to a node |
+| [`.Xmsg.Plugins.Contracts`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Plugins.Contracts/README.html) | The gRPC contract (`.proto` and generated code) between a node and a plug-in server |
+| [`.Xmsg.Programs`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Xmsg.Programs/README.html) | The toolkit every XMSG program shares: command framework and the machinery around it |
 
 ## Contents, by area
 
@@ -184,7 +192,8 @@ flowchart TB
 
 ## Tests
 
-`src/RetroIO.Protocols.Xmsg/tests`, with shared fixtures in `src/tests/RetroIO.Protocols.Xmsg.TestSupport`.
+The tests are in the repository: [`RetroIO.Protocols.Xmsg/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg/tests),
+with shared fixtures in [`RetroIO.Protocols.Xmsg.TestSupport`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/tests/RetroIO.Protocols.Xmsg.TestSupport).
 The codec tests run against **real captured frames** — which is the only way to be sure about a format whose
 documentation is partial. `XmsgFrameFlags` says so plainly in its own summary: the byte is only partially
 decoded, and the safe normative rule is to mirror the captured value per frame type.

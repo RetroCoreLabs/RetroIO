@@ -6,6 +6,14 @@
 VDK from a SunOS FFS partition. Every filesystem and container RetroIO can read or write is implemented
 here, over a block-device layer with caching, partitioning and copy-on-write overlays.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Storage.Local --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 This is the actual work. A format is documented in a manual that is thirty years old, contradicts itself
@@ -41,10 +49,8 @@ Two design decisions shape the whole package, and both were corrections:
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Core` | The contracts | |
-| `src\eng\setup-test-data.ps1` run | The tests | Creates the image-corpus junction |
-| The corpus at `Documents\RetroFS\test-images` | The Dragon and PC tests | Those images exist **only** there |
 
 ## The formats
 
@@ -157,7 +163,7 @@ flowchart LR
 | `BsdPartitionManager` | BSD disk label | sector 1 |
 | `SunPartitionManager` | Sun VTOC | **sector 0** — unlike BSD |
 | `MbrPartitionManager` | MBR | sector 0 |
-| `PartitionDetectionService` | detects a Sun label, then BSD, then MBR (GPT is not read yet), from a file or a stream | |
+| `PartitionDetectionService` | detects a Sun label, then BSD, then MBR (GPT is not read), from a file or a stream | |
 
 `BsdEndianHelper` handles **PDP-11 middle-endian** 32-bit values (high word first, each word
 little-endian) as well as big-endian for SunOS and SPARC. That is not a quirk to work around; it is what
@@ -165,5 +171,6 @@ the bytes are.
 
 ## Tests
 
-`src/RetroIO.Storage.Local/tests` — run against **real disk images**, which is the only test that means
+The tests are in the repository: [`RetroIO.Storage.Local/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Storage.Local/tests).
+They run against **real disk images**, which is the only test that means
 anything for a format driver. A synthetic image proves the code reads what the code wrote.

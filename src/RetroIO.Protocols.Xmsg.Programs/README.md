@@ -10,6 +10,14 @@ program has its own commands; this package is the machinery around them. The fir
   each with a description) and the function that runs it;
 - `CommandResult`: zero or more output lines (`Text`, `Warning`, `Error`), so every front end shows the same thing.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Programs --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 A chat client's `/join`, a manager's `LIST-TRUNKS` and a server's startup file are all "a command with
@@ -50,4 +58,4 @@ None. No XMSG connection is needed for the command framework.
 ## Related
 
 - `RetroIO.Protocols.Xmsg.Plugins.Client`: the connection to RetroServer.
-- `docfx/xmsg/`: the developer documents for XMSG programs.
+- [The developer documents for XMSG programs](https://retrocorelabs.github.io/RetroIO/xmsg/index.html).

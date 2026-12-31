@@ -7,6 +7,14 @@ port, routes an incoming call to an egress port, **stitches** the two circuits t
 data both ways, and tears the pair down on clear — while keeping per-port counters, per-subscriber
 accounts and Call Detail Records.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.X25.Switch --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 An X.25 virtual circuit is not a point-to-point link. A caller places a call to an **address**, and
@@ -34,7 +42,7 @@ channels per hop, and per-hop channel numbering is what lets every link use its 
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.X25` | The packet layer | |
 | `RetroIO.Protocols.X25.Routing` | Route lookup | |
 | `RetroIO.Protocols.X25.Common` | `IniConfig`, for the configuration loader | |
@@ -113,7 +121,7 @@ flowchart TB
 | `SwitchPortFactory` | The one place that turns a `PortConfig` into a port by its `Transport` (`xot`, `hdlc-tcp`/`hdlc-ppp`, `hdlc-serial`). A transport it cannot run throws `NotSupportedException` naming the port and the transport; it never runs the port as something else. Use `SwitchPortFactory.Create(config, logger)` instead of `new XotSwitchPort(...)` |
 | `HdlcTcpSwitchPort`, `HdlcSerialSwitchPort` | A trunk as a leased line: X.25 over LAPB over 0x7E byte-stuffed HDLC framing (CRC-16 FCS), on one TCP connection or on a serial device. Both derive from `HdlcSwitchPortBase`, which holds the framing, a `LapbStation`, the X.25 layer and the restart after the link comes up. `GetLinkSnapshot()` gives the link counters (link ups, link resets, frames, retransmissions, REJ, FCS errors, wire bytes). See "Trunk transports" below |
 | `IMonitoredSwitchPort` | What a monitor reads from a port that has a line: `PacketCaptured`, connection counts, `LastError`, `RedialDelay`. Implemented by `XotSwitchPort` and the HDLC ports |
-| `XotSwitchPort`, `LoopbackSwitchPort` | A real one and a test one. `XotSwitchPort` also shows a monitor what crosses it: `PacketCaptured` (every packet, both directions), the byte totals in `PortCounters`, and `ConnectAttempts`, `LastConnectedMs` and `LastDisconnectedMs`, counted as the C emulator counts them. It takes an optional `ILogger`, and a listening port binds the address in `PortConfig.Host` |
+| `XotSwitchPort`, `LoopbackSwitchPort` | A real one and a test one. `XotSwitchPort` also shows a monitor what crosses it: `PacketCaptured` (every packet, both directions), the byte totals in `PortCounters`, and `ConnectAttempts`, `LastConnectedMs` and `LastDisconnectedMs`. It takes an optional `ILogger`, and a listening port binds the address in `PortConfig.Host` |
 | `SwitchConfig`, `SwitchConfigLoader` | The parsed configuration, and the INI loader with its defaults |
 | `PortConfig`, `PortType`, `PortTransport`, `PortMode` | One port's configuration. `PortMode`: `1 = DTE`, `0 = DCE` |
 | `SwitchAccount`, `AccountConfig` | Per-subscriber accounting, configuration and lifetime counters |
@@ -130,7 +138,7 @@ number or hunt group, a pattern, the longest prefix, a network with its fifth di
 the default route. A route back out of the arrival port is never used; a route that is off is skipped; a
 route whose port is out of order tries its `backup_ports` in their order; a hunt group skips a member that
 is down. The full rules and their X.121 and X.25 sources are in
-[X121-ADDRESSING.md](../RetroIO.Protocols.X25/X121-ADDRESSING.md).
+[X121-ADDRESSING.md](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25/X121-ADDRESSING.html).
 
 `SwitchConfigLoader` reads the own network from `[network]` (`own_dnic`, `international_prefix`) or, without
 it, from `[switch] dnic`, and each `[route.N]` either the easy way, with one key for what it takes:
@@ -165,13 +173,13 @@ so a file shorter than you expect is not necessarily incomplete.
 |---|---|---|
 | `xot` (default when the key is missing) | `XotSwitchPort` | RFC 1613, one TCP connection per call, for routers such as a Cisco |
 | `hdlc-tcp`, `hdlc-ppp` (same thing) | `HdlcTcpSwitchPort` | A DCE port listens, a DTE port dials (and redials every 2 s) and sends the SABM |
-| `hdlc-serial` | `HdlcSerialSwitchPort` | `device`, `baud`, `databits` (8 only), `parity` (`none` only), `stopbits` (1 or 2), `flow` (`rtscts` or `none`); `starts_link = yes` (this end sends the first SABM) or `no` (it waits for the peer's), and `escape_control = yes` (escape every byte below 0x20 too) or `no` (only 0x7E and 0x7D), both required with no default; the device is opened again every 2 s if it goes away. What goes on the wire is in the [RetroIO.Link README](../RetroIO.Link/README.md) |
+| `hdlc-serial` | `HdlcSerialSwitchPort` | `device`, `baud`, `databits` (8 only), `parity` (`none` only), `stopbits` (1 or 2), `flow` (`rtscts` or `none`); `starts_link = yes` (this end sends the first SABM) or `no` (it waits for the peer's), and `escape_control = yes` (escape every byte below 0x20 too) or `no` (only 0x7E and 0x7D), both required with no default; the device is opened again every 2 s if it goes away. What goes on the wire is in the [RetroIO.Link README](https://retrocorelabs.github.io/RetroIO/RetroIO.Link/README.html) |
 
 A written transport that is none of these makes `SwitchConfigLoader` throw `InvalidDataException`. The HDLC ports
 also read `lapb_t1`, `lapb_t2`, `lapb_t3`, `lapb_n2` and `lapb_k` (defaults T1 3000 ms, T2 0, T3 30000 ms, N2 10,
 K 7; modulo 8 only). Values that cannot work are refused when the port is made, naming the port and the key.
 `HdlcSerialSwitchPort` has a second constructor that takes the function that opens the line, so a test can give it
-an in-memory stream in place of a UART. The real serial device is not exercised by the tests in this repository; the RetroX25 repository tests it on two real USB serial ports (`SerialHdlcLoopbackTests`, which skip themselves without the ports).
+an in-memory stream in place of a UART. The real serial device is not exercised by the tests of this package; the [RetroX25](https://github.com/RetroCoreLabs/RetroX25) repository tests it on two real USB serial ports (`SerialHdlcLoopbackTests`, which skip themselves without the ports).
 
 The link layer is `LapbStation` from `RetroIO.Link`, over `LapbLayer`. `LapbLayer` counts `LinkResets` (a SABM or an
 FRMR received on a link that was up, and our own re-establish after N2 tries) and raises `OnLinkReset`.

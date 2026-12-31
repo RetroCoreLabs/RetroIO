@@ -2,8 +2,17 @@
 
 ## What it is
 
-The gRPC contract between an XMSG node and a plug-in server program: `src/xmsg_plugin.proto`, and the C# code
+The gRPC contract between an XMSG node and a plug-in server program:
+[`xmsg_plugin.proto`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/RetroIO.Protocols.Xmsg.Plugins.Contracts/src/xmsg_plugin.proto), and the C# code
 generated from it. Both sides use it. The `.proto` file is also shipped in the package under `proto/`.
+
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Xmsg.Plugins.Contracts --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
 
 ## Why you need it
 
@@ -39,6 +48,7 @@ A letter arrives with its XSLET header first, as XROUT hands it to a SINTRAN tas
 
 - `RetroIO.Protocols.Xmsg.Plugins`: the node's side.
 - `RetroIO.Protocols.Xmsg.Plugins.Client`: the C# plug-in side.
-- Making the code for Python, Go, Java, C++ and others, and a whole Python client: `docfx/xmsg/other-languages.md`.
-- A complete program in C#: the echo program, `tools/RetroIO.Tools.XmsgEcho`.
-- The design: `docs/XMSG-PLUGIN-SERVERS.md` in the RetroServer repository.
+- Making the code for Python, Go, Java, C++ and others, and a whole Python client:
+  [other languages](https://retrocorelabs.github.io/RetroIO/xmsg/other-languages.html).
+- A complete program in C#: the echo program,
+  [`RetroIO.Tools.XmsgEcho`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tools/RetroIO.Tools.XmsgEcho/README.md).

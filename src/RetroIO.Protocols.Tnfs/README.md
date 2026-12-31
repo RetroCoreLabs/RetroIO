@@ -6,6 +6,14 @@
 with network adapters. Both halves are here: a server that serves any RetroIO volume, and the client
 types a caller needs.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Protocols.Tnfs --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 It is how a real Atari, Commodore or ZX Spectrum with a modern network adapter (FujiNet and its
@@ -33,7 +41,7 @@ Two things in here are more careful than the protocol requires, on purpose:
   authentication is the host's policy rather than the protocol's. In RetroServer a login by name is
   checked against the user's own TNFS password (never the main one, since TNFS sends it as plain
   text) and allowed address ranges; a mount with no user name is read-only, or refused when
-  `AllowAnonymous` is off. See "Who may log in to the TNFS server" in the TNFS section of the documentation site.
+  `AllowAnonymous` is off. See ["Who may log in to the TNFS server"](https://retrocorelabs.github.io/RetroIO/tnfs/logins.html).
 - **Testing without a network**: `InMemoryTransport` gives bidirectional channels, so the protocol can be
   driven fast and deterministically.
 - Serving over TCP as well as UDP — `ITransport` has both.
@@ -44,7 +52,7 @@ Two things in here are more careful than the protocol requires, on purpose:
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| .NET SDK as pinned in `global.json` | Everything | |
+| .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Core` | Serving files | Through `IFileSystemBackend` |
 | `RetroIO.Server.Core` | The backend and path validation | |
 | A free UDP port | Serving | 16384 is the conventional TNFS port |
@@ -135,14 +143,14 @@ sequenceDiagram
 
 ## Endianness
 
-**All multi-byte TNFS values are little-endian** — the opposite of most of the ND protocols in this repo.
+**All multi-byte TNFS values are little-endian** — the opposite of most of the Norsk Data protocols in RetroIO.
 `EndianHelper` in `RetroIO.Server.Core` has the read and write helpers; use them rather than assuming the
 host's order.
 
 ## Related
 
-- [`tnfs-stress`](../tools/RetroIO.Tools.TnfsStress/README.md) — load and soak a server.
-- `TnfsFileSource` in [`RetroIO.Storage.Providers`](../RetroIO.Storage.Providers/README.md) — the
+- [`tnfs-stress`](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tools/RetroIO.Tools.TnfsStress/README.md) — load and soak a server.
+- `TnfsFileSource` in [`RetroIO.Storage.Providers`](https://retrocorelabs.github.io/RetroIO/RetroIO.Storage.Providers/README.html) — the
   client side, as a file source.
 - The management API exposes the live statistics; see
-  [`RetroIO.Management.Api`](../RetroIO.Management.Api/README.md).
+  [`RetroIO.Management.Api`](https://retrocorelabs.github.io/RetroIO/RetroIO.Management.Api/README.html).

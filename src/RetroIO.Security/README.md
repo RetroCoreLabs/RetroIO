@@ -5,11 +5,19 @@
 The security **abstractions**: authentication, authorisation, auditing, rate limiting and path validation — as
 interfaces and request/result types, with no implementation.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Security --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 Because a server that exposes a filesystem to a network needs all five, and because they must be
 **replaceable**. A home lab wants a JSON file; somebody else wants an enterprise directory. Interfaces here,
-implementations in [`RetroIO.Security.Implementation`](../RetroIO.Security.Implementation/README.md), means
+implementations in [`RetroIO.Security.Implementation`](https://retrocorelabs.github.io/RetroIO/RetroIO.Security.Implementation/README.html), means
 either is a composition choice rather than a fork.
 
 The one that is not optional is `PathValidator`. A protocol that takes a path from the network and opens it is
@@ -34,7 +42,7 @@ caller send a whole window's worth in one burst at the boundary.
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | Nothing else | These are interfaces; `RetroIO.Security.Implementation` supplies the behaviour |
 
 ## The pipeline
@@ -92,7 +100,7 @@ that records only successes cannot show an attack.
 
 ## Related
 
-- [`RetroIO.Identity`](../RetroIO.Identity/README.md) — RetroIDP, which supplies the users.
-- [`RetroIO.Security.Implementation`](../RetroIO.Security.Implementation/README.md) — the concrete providers.
-- [`RetroIO.Security.Firewall`](../RetroIO.Security.Firewall/README.md) — rule-based access control in front of
+- [`RetroIO.Identity`](https://retrocorelabs.github.io/RetroIO/RetroIO.Identity/README.html) — RetroIDP, which supplies the users.
+- [`RetroIO.Security.Implementation`](https://retrocorelabs.github.io/RetroIO/RetroIO.Security.Implementation/README.html) — the concrete providers.
+- [`RetroIO.Security.Firewall`](https://retrocorelabs.github.io/RetroIO/RetroIO.Security.Firewall/README.html) — rule-based access control in front of
   all of this.

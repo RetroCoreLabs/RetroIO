@@ -12,10 +12,18 @@ One shape for the metrics and the log of every RetroServer part (a protocol serv
   key-value attributes. It goes to the part's `ILogger` (where OpenTelemetry takes logs from) and the
   newest records are kept for the management API.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Telemetry --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 So every part of RetroServer reports in the same way, the management API (`api/v1/telemetry`) and
-RetroAdmin show them all with one page, and exporting metrics and logs with OpenTelemetry later is a
+RetroAdmin show them all with one page, and exporting metrics and logs with OpenTelemetry is a
 line in the host (`AddMeter("RetroIO.*")` and the OpenTelemetry logger provider), with nothing
 changed in the parts.
 

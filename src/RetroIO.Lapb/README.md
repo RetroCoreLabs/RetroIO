@@ -6,6 +6,14 @@ LAPB — Link Access Procedure, Balanced — is X.25's layer 2. It takes a line 
 bytes and turns it into a **reliable, ordered frame pipe** between two stations, using HDLC in
 Asynchronous Balanced Mode.
 
+## Install
+
+```powershell
+dotnet add package RetroIO.Lapb --prerelease
+```
+
+The package is on nuget.org as a pre-release version.
+
 ## Why you need it
 
 The packet layer above assumes delivery is reliable and in order: it numbers packets, not frames,
@@ -32,7 +40,7 @@ already provides what LAPB provides, and running both means two retransmission s
 
 | Requirement | Notes |
 |---|---|
-| .NET SDK as pinned in `global.json` | |
+| .NET 10 or .NET 11 | |
 | **Zero dependencies** | Including on `RetroIO.Hdlc` — framing is the caller's business |
 
 ## Where it sits, and the two dialects
@@ -97,7 +105,7 @@ The one LAPB data link layer for every RetroIO link. Zero dependencies.
 T1/T3 timers, N2 retries, go-back-N window, reject condition and FRMR reporting, and speaks either
 of two dialects, chosen by `LapbOptions.Variant`:
 
-- **`LapbVariant.Nd`** (the default) - the Norsk Data dialect the bench machines speak: address
+- **`LapbVariant.Nd`** (the default) - the dialect Norsk Data machines speak: address
   `0x01` on link management and `0x09` on data transfer, with `0x80` set when the information field
   has an odd byte count (the ND-100's word DMA needs to know), and the sender's two-octet node
   number carried in SABM, UA, DISC, DM and the supervisory frames.
@@ -115,16 +123,15 @@ the pcap tooling in `RetroIO.Protocols.Xmsg.Hdlc` reads them from here.
 
 ## Namespaces
 
-The types keep the namespaces they had before the move (`RetroIO.Protocols.Xmsg.Live` for the
-engine, `RetroIO.Protocols.Xmsg.Hdlc` for the frame types), so no consumer had to change. They
-are historical, not a statement about ownership: this project belongs to the link layer, not to
-XMSG. Renaming them is a separate cosmetic step whenever it is wanted.
+The types are not in a `RetroIO.Lapb` namespace: the engine is in `RetroIO.Protocols.Xmsg.Live` and
+the frame types are in `RetroIO.Protocols.Xmsg.Hdlc`. The names say nothing about ownership: this
+package belongs to the link layer, not to XMSG.
 
 ## Specification and tests
 
-Text: the specification set kept outside the repository (X.25 10/96 clause 2 for ITU; `DOC\LAPB-REQUIREMENTS.md` and the
-capture corpus for the ND dialect). Tests live in
-`src/RetroIO.Protocols.Xmsg.Live/tests` (`LapbLayerTests`, `LapbTimerTests`, `LapbFrmrTests`,
-`LapbConformanceVectorsTests`, `LapbItuVariantSeamTests`, ...) until they follow the code here.
+The ITU dialect follows ITU-T X.25 (10/96) clause 2. The ND dialect follows captures of real Norsk
+Data machines. The tests (`LapbLayerTests`, `LapbTimerTests`, `LapbFrmrTests`,
+`LapbConformanceVectorsTests`, `LapbItuVariantSeamTests` and more) are in the
+[RetroIO.Protocols.Xmsg.Live tests folder](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Protocols.Xmsg.Live/tests).
 
-`LapbStation` in `src/RetroIO.Link/src/Links/Lapb` is the event surface the links use over this engine.
+`LapbStation` in `RetroIO.Link` is the event surface the links use over this engine.
