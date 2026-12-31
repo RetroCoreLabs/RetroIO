@@ -379,6 +379,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - X.25 switch, end-to-end interrupt confirmation (X.25 4.3.7, X.75 3.3.5): `X25Config.ConfirmInterruptsFromFarEnd`, `X25Layer.ConfirmInterrupt`, `ISwitchPort.InterruptConfirmed` / `ConfirmInterrupt`. The switch passes the far end's confirmation back across the call instead of confirming at once; a second interrupt before it is a procedure error (reset, diagnostic 44).
 
 ### Changed
+- **Color Computer disks: a new file goes where Disk BASIC would put it.** The search for free space follows the ROM: it starts at
+  granule 33, looks at the lower granule of each track first, and goes up a track before it goes down one. Before, it started at 34 and
+  went down first. Existing disks are read as before. Tests: `DecbGranuleSearchTests`.
+- **TNFS server: the code that compares names with the lines of a `.ignore` file is new**, with the same answers. The time no longer
+  grows out of hand with many stars in a line. Tests: `TnfsIgnoreGlobTests`.
 - **Six packages have new names**, with their folders, projects and assemblies: `RetroIO.X25` is now `RetroIO.Protocols.X25.PacketLayer`, `RetroIO.Hdlc` is `RetroIO.Protocols.Hdlc`, `RetroIO.Lapb` is `RetroIO.Protocols.Lapb`, `RetroIO.Sdlc` is `RetroIO.Protocols.Sdlc`, `RetroIO.Link` is `RetroIO.Protocols.Link` and `RetroIO.Storage.Local` is `RetroIO.Storage.Formats`. The namespaces `RetroIO.Sdlc`, `RetroIO.Link` and `RetroIO.Storage.Local` changed in the same way; the namespace `RetroIO.Link.Hdlc` of the HDLC package and the namespaces of the LAPB and X.25 packet layer packages are as before.
 - **FAT12, FAT16 and FAT32 share one class**, `FatFileSystem`. The attribute text of FAT12 files is now hexadecimal, as for the others.
 - The XMSG node's single link choice `Link` / `HdlcMode` (added earlier in this release) is

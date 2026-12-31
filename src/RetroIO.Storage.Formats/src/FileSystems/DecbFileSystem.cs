@@ -1033,8 +1033,8 @@ namespace RetroIO.Storage.Formats.FileSystems
         //  - Entry: name 0-7, extension 8-10 (space padded), type 11, ASCII flag 12, first granule 13, bytes used in the
         //    last sector 14-15 (big-endian, 256 for a full sector, 0 for an empty file), 16 zero bytes.
         //  - An empty file still owns one granule (FAT value 0xC1, count 0).
-        //  - Free granule search is the Toolshed port of what the DECB ROM does (find_free_granule): first granule of a
-        //    file is searched from granule 34, each next granule from the one before it.
+        //  - Free granule search is that of the DECB ROM ("Disk Basic Unravelled II", appendix B): the first granule of a
+        //    file is searched from granule 33 (page B8), each next granule from the one before it.
 
         private void EnsureWritable()
         {
@@ -1198,62 +1198,64 @@ namespace RetroIO.Storage.Formats.FileSystems
             }
         }
 
-        // Port of Toolshed find_free_granule, which says it matches the DECB ROM: start at the first granule of the
-        // track of nextTo, then alternate outward over the tracks. Returns -1 when no granule is free.
+        /// <summary>
+        /// Finds the free granule that Disk Extended Color BASIC takes when a file grows.
+        /// </summary>
+        /// <param name="fat">The file allocation table, one byte per granule from granule 0. FFH means free.</param>
+        /// <param name="nextTo">The granule the file grows from: 0 to <paramref name="granuleCount"/> - 1.</param>
+        /// <param name="granuleCount">The number of granules on the disk, two for each track. 68 on a standard disk.</param>
+        /// <returns>The number of the free granule, or -1 when the disk is full.</returns>
+        /// <remarks>
+        /// The order is that of the ROM routine "find first free granule", at C7BFH in version 1.1 and C78FH in version
+        /// 1.0, as listed in "Disk Basic Unravelled II" (Spectral Associates, revised by Walter K. Zydhek), appendix B,
+        /// page B12:
+        ///  - First the track of <paramref name="nextTo"/> itself. In every track the even granule comes before the odd
+        ///    one, also when <paramref name="nextTo"/> is the odd one.
+        ///  - Then the tracks around it, nearest first: one up, one down, two up, two down, and so on. Up is towards the
+        ///    higher granule numbers.
+        ///  - Past one end of the disk only the other side is left. It goes on there one track at a time.
+        ///  - The disk is full when every granule has been tried.
+        /// The directory track has no granules and is not counted: granules 33 and 34 are on neighbouring tracks here.
+        /// <para>
+        /// The ROM knows only 68 granules. The 78 granules of a 40 track disk and the 156 of an 80 track disk are a later
+        /// extension. They are searched here in the same order, with the higher limit.
+        /// </para>
+        /// </remarks>
         private static int FindFreeGranule(byte[] fat, int nextTo, int granuleCount)
         {
-            int counter = 0;
-            int direction = 0;
-            int granule = nextTo & ~1;
+            const byte Free = 0xFF;
+            ReadOnlySpan<byte> granules = fat.AsSpan(0, granuleCount);
+            int home = nextTo & ~1; // the even granule of the track
 
-            while (counter < granuleCount)
+            // A distance of the whole disk is past both ends from anywhere, so every track has had its turn by then.
+            for (int distance = 0; distance < granuleCount; distance += 2)
             {
-                if (granule >= 0 && granule < granuleCount && fat[granule] == 0xFF)
+                int up = home + distance;
+                if (up < granuleCount)
                 {
-                    return granule;
-                }
-
-                counter++;
-                granule++;
-
-                if ((granule & 1) != 0)
-                {
-                    continue;
-                }
-
-                int save = granule;
-                granule -= 2;
-                direction = ~direction;
-
-                if (direction != 0)
-                {
-                    granule -= counter;
-                    if (granule < 0)
+                    if (granules[up] == Free)
                     {
-                        granule = save;
-                        direction = ~direction;
+                        return up;
+                    }
+
+                    if (granules[up + 1] == Free)
+                    {
+                        return up + 1;
                     }
                 }
-                else
+
+                // At distance 0 this is the same track again, which does no harm: it had nothing free.
+                int down = home - distance;
+                if (down >= 0)
                 {
-                    granule += counter;
-                    if (granule >= granuleCount)
+                    if (granules[down] == Free)
                     {
-                        // The upward step ran past the last granule, so there are no tracks left above: Toolshed's comment is "If
-                        // overflow, try previous granule (minus 4), in other direction". At this point save is the first granule
-                        // AFTER the lower track that was just checked, so save - 2 is that same track again and save - 4 is the
-                        // next track down. Minus 4 is therefore what lets the search go on downward one new track per step once the
-                        // top is used up. With minus 2 it would land on the track it has just checked, take the same branch again
-                        // next time, and check that one track over and over until the counter runs out, so a free granule further
-                        // down would never be found and the disk would be called full. This happens when the search starts near the
-                        // top of the disk: DecbWriteTests WriteFile_SearchPastTheTop_GoesOnDownward shows it at 68 and 78 granules
-                        // (first granule 66, the only other free granule far below). At 156 granules a search through WriteFile
-                        // cannot get there: the first granule of a file is the first free one in the order from granule 34, which
-                        // sweeps 0 to 67 before it climbs 68 to 155, so a search from a granule above 67 only has free granules
-                        // above it, and a search from 67 or below meets granule 0 before the top.
-                        granule = save;
-                        granule -= 4;
-                        direction = ~direction;
+                        return down;
+                    }
+
+                    if (granules[down + 1] == Free)
+                    {
+                        return down + 1;
                     }
                 }
             }
@@ -1329,7 +1331,7 @@ namespace RetroIO.Storage.Formats.FileSystems
 
             int granulesNeeded = Math.Max(1, (data.Length + GRANULE_SIZE - 1) / GRANULE_SIZE);
             int[] chain = new int[granulesNeeded];
-            int previous = 34;
+            int previous = 33;
             for (int i = 0; i < granulesNeeded; i++)
             {
                 int granule = FindFreeGranule(fat, previous, _granuleCount);

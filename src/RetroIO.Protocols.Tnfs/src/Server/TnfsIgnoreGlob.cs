@@ -5,258 +5,298 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+using System.Buffers;
+
 namespace RetroIO.Protocols.Tnfs.Server;
 
 /// <summary>
-/// Matches a name against one line of a .ignore file, the way the reference daemon tnfsd does when it lists a
-/// folder for OPENDIRX (src/directory.c _load_directory calls gitignore_glob_match in src/match.c).
+/// Matches the name of an entry against one line of a <c>.ignore</c> file, by the rules of the TNFS server tnfsd.
 /// </summary>
 /// <remarks>
-/// The rules, with tnfsd's settings (src/match.h: DOTGLOB 1, NOCASEGLOB 1):
-/// * matches any run of characters except /; ** at the end matches everything; ** followed by / matches zero or
-/// more folders; ** followed by anything else makes the match fail at once; ? matches one character except /;
-/// [abc], [a-z] and [!a] or [^a] match one character from (or not from) the set; \ makes the next character
-/// literal; any other character matches itself. Letters match in either case (C tolower, so ASCII letters only).
-/// A leading dot is matched by *, ? and [] like any other character. A pattern starting with / is matched
-/// against the whole path; a pattern with no / is matched against the last part of the path only.
-/// tnfsd's function is the published wildcard and gitignore matcher by Robert A. van Engelen (2019); this is
-/// the same backtracking method written out again in C#, keeping one way back to the last * and one to the
-/// last **, so the results are the same.
-/// Here the text is always one entry name, never a path, as tnfsd passes d_name.
+/// The rules look like those of the gitignore manual page (git-scm.com/docs/gitignore) and glob(7), but they are not
+/// the same. Letters match in either case, <c>**</c> is only allowed at the end of a pattern or before a <c>/</c>,
+/// <c>**/</c> does not have to stop at a folder, and in a set <c>\</c> and a first <c>]</c> are not special.
+/// <para>
+/// Lines that are blank or begin with <c>#</c> are not patterns. The caller skips them and trims the line.
+/// </para>
 /// </remarks>
 public static class TnfsIgnoreGlob
 {
     /// <summary>
-    /// The path separator tnfsd uses on POSIX (src/fileinfo.h FILEINFO_PATHSEPARATOR).
+    /// The longest pattern whose two position sets are kept on the stack. Longer ones use the array pool.
     /// </summary>
-    private const char Separator = '/';
+    private const int MaxStackPattern = 255;
 
     /// <summary>
-    /// Tells whether a name matches a .ignore pattern.
+    /// Tells whether an entry name or path matches a pattern.
     /// </summary>
-    /// <param name="text">
-    /// The entry name.
-    /// </param>
-    /// <param name="glob">
-    /// One pattern line, already trimmed.
-    /// </param>
-    /// <returns>
-    /// True when the pattern matches the name, so the entry is left out of the list.
-    /// </returns>
+    /// <param name="text">The entry name, or its path with <c>/</c> between the folders.</param>
+    /// <param name="glob">The pattern: one line of the file, trimmed.</param>
+    /// <returns><c>true</c> when the pattern matches; otherwise <c>false</c>.</returns>
+    /// <remarks>
+    /// What a pattern may hold:
+    /// <list type="bullet">
+    /// <item><description><c>*</c> matches any run of characters, also none, but no <c>/</c>.</description></item>
+    /// <item><description><c>?</c> matches one character, but not <c>/</c>.</description></item>
+    /// <item><description><c>**</c> at the end matches everything that is left.</description></item>
+    /// <item><description><c>**/</c> matches any run of characters, also none and also with <c>/</c> in it. It need not
+    /// end at a folder: <c>**/foo</c> matches <c>a/foo</c>, <c>foo</c> and <c>xfoo</c>. It can match none only
+    /// while there is text left: <c>**/</c> matches <c>a</c>, but <c>a**/</c> does not.</description></item>
+    /// <item><description><c>**</c> before anything else matches nothing.</description></item>
+    /// <item><description><c>[abc]</c> and <c>[a-z]</c> match one character of the set, <c>[!a]</c> and <c>[^a]</c>
+    /// one that is not in it, and never <c>/</c>. See <see cref="MatchSet"/>.</description></item>
+    /// <item><description><c>\</c> outside a set makes the next character an ordinary one. At the very end of the pattern it
+    /// matches nothing.</description></item>
+    /// <item><description>Any other character matches itself. The letters A to Z match in either case.</description></item>
+    /// </list>
+    /// What the pattern is compared with:
+    /// <list type="bullet">
+    /// <item><description>A pattern that begins with <c>/</c>: the whole path, without <c>./</c> pairs and one
+    /// <c>/</c> at its start.</description></item>
+    /// <item><description>A pattern without any <c>/</c>: the part of the text after its last <c>/</c>.</description></item>
+    /// <item><description>Any other pattern: the text as it is.</description></item>
+    /// </list>
+    /// A dot at the start of a name is an ordinary character. When the text is used up, only stars may be left in
+    /// the pattern. An empty text matches only a pattern of nothing or stars,
+    /// with or without a <c>/</c> before them.
+    /// <para>
+    /// The method reads the text once and keeps the set of all pattern positions that can be reached so far. The time
+    /// is at most the text length times the pattern length, however many stars there are.
+    /// </para>
+    /// </remarks>
     public static bool IsMatch(string text, string glob)
     {
-        int t = 0;
-        int g = 0;
+        ReadOnlySpan<char> name = text;
+        ReadOnlySpan<char> pattern = glob;
 
-        // Where to go back to after a failure: the text and pattern positions saved at the last * and at the last
-        // **/ (-1 when there is none).
-        int starText = -1;
-        int starGlob = -1;
-        int doubleStarText = -1;
-        int doubleStarGlob = -1;
-
-        if (At(glob, 0) == Separator)
+        if (name.IsEmpty)
         {
-            // Matched against the whole path: leading "./" pairs and one leading separator are passed over.
-            while (At(text, t) == '.' && At(text, t + 1) == Separator)
-            {
-                t += 2;
-            }
-            if (At(text, t) == Separator)
-            {
-                t++;
-            }
-            g++;
-        }
-        else if (glob.IndexOf(Separator) < 0)
-        {
-            // Matched against the last part of the path only.
-            int last = text.LastIndexOf(Separator);
-            if (last >= 0)
-            {
-                t = last + 1;
-            }
+            return OnlyStars(pattern.StartsWith('/') ? pattern[1..] : pattern);
         }
 
-        while (t < text.Length)
+        if (pattern.StartsWith('/'))
         {
-            char c = At(glob, g);
-            bool failed = false;
-
-            if (c == '*')
+            pattern = pattern[1..];
+            while (name.StartsWith("./"))
             {
-                g++;
-                if (At(glob, g) == '*')
+                name = name[2..];
+            }
+
+            if (name.StartsWith('/'))
+            {
+                name = name[1..];
+            }
+        }
+        else if (!pattern.Contains('/'))
+        {
+            name = name[(name.LastIndexOf('/') + 1)..];
+        }
+
+        // One mark per pattern position and one for its end, twice: before and after a character of the text.
+        int size = pattern.Length + 1;
+        if (pattern.Length <= MaxStackPattern)
+        {
+            Span<bool> sets = stackalloc bool[2 * (MaxStackPattern + 1)];
+            return Run(name, pattern, sets[..size], sets.Slice(size, size));
+        }
+
+        bool[] rented = ArrayPool<bool>.Shared.Rent(2 * size);
+        try
+        {
+            return Run(name, pattern, rented.AsSpan(0, size), rented.AsSpan(size, size));
+        }
+        finally
+        {
+            ArrayPool<bool>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Reads the text once and follows every way the pattern can match it.
+    /// </summary>
+    /// <param name="text">The text to compare, already cut to the part the pattern is meant for.</param>
+    /// <param name="pattern">The pattern without its leading <c>/</c>.</param>
+    /// <param name="now">Work space, one mark per pattern position and one for the end of the pattern. A mark means that
+    /// the text read so far matches the pattern up to there.</param>
+    /// <param name="next">Work space of the same size.</param>
+    /// <returns><c>true</c> when the whole text matches the whole pattern.</returns>
+    private static bool Run(ReadOnlySpan<char> text, ReadOnlySpan<char> pattern, Span<bool> now, Span<bool> next)
+    {
+        now.Clear();
+        next.Clear();
+        now[0] = true;
+
+        for (int t = 0; t < text.Length; t++)
+        {
+            char c = ToLowerAscii(text[t]);
+            bool any = false;
+
+            // Upwards, because "*" and "**/" may match nothing and then reach a later position of the same set.
+            // The end of the pattern is left out: with a character still to match it leads nowhere.
+            for (int p = 0; p < pattern.Length; p++)
+            {
+                if (!now[p])
                 {
-                    g++;
-                    // A trailing ** matches everything that is left.
-                    if (g >= glob.Length)
-                    {
+                    continue;
+                }
+
+                int to = -1;
+                switch (pattern[p])
+                {
+                    case '*' when p + 1 == pattern.Length || pattern[p + 1] != '*':
+                        now[p + 1] = true;
+                        if (c != '/')
+                        {
+                            to = p;
+                        }
+
+                        break;
+
+                    case '*' when p + 2 == pattern.Length:
                         return true;
-                    }
-                    // ** must be followed by a separator; anything else matches nothing.
-                    if (At(glob, g) != Separator)
-                    {
-                        return false;
-                    }
-                    // A new **/ loop: the way back to the last * is dropped.
-                    starText = -1;
-                    starGlob = -1;
-                    g++;
-                    doubleStarText = t;
-                    doubleStarGlob = g;
-                    continue;
-                }
-                starText = t;
-                starGlob = g;
-                continue;
-            }
-            else if (c == '?')
-            {
-                if (text[t] == Separator)
-                {
-                    failed = true;
-                }
-                else
-                {
-                    t++;
-                    g++;
-                    continue;
-                }
-            }
-            else if (c == '[')
-            {
-                if (text[t] == Separator)
-                {
-                    failed = true;
-                }
-                else
-                {
-                    bool reverse = At(glob, g + 1) == '^' || At(glob, g + 1) == '!';
-                    if (reverse)
-                    {
-                        g++;
-                    }
 
-                    // Walk the set up to ] or the end of the pattern. lastChar is the character just looked at
-                    // (256 before the first), and a - between two characters makes a range from it.
-                    bool matched = false;
-                    int lastChar = 256;
-                    char lowerText = Lower(text[t]);
-                    g++;
-                    while (g < glob.Length && glob[g] != ']')
-                    {
-                        if (lastChar < 256 && glob[g] == '-' && At(glob, g + 1) != ']' && g + 1 < glob.Length)
+                    case '*':
+                        if (pattern[p + 2] == '/')
                         {
-                            g++;
-                            if (lowerText <= Lower(glob[g]) && lowerText >= lastChar)
-                            {
-                                matched = true;
-                            }
+                            // It passes over nothing, which is allowed here because c is left, or over c and maybe more.
+                            now[p + 3] = true;
+                            next[p + 3] = true;
+                            to = p;
                         }
-                        else if (lowerText == Lower(glob[g]))
-                        {
-                            matched = true;
-                        }
-                        lastChar = Lower(glob[g]);
-                        g++;
-                    }
 
-                    if (matched == reverse)
-                    {
-                        failed = true;
-                    }
-                    else
-                    {
-                        t++;
-                        if (g < glob.Length)
+                        break;
+
+                    case '?':
+                        if (c != '/')
                         {
-                            g++;
+                            to = p + 1;
                         }
-                        continue;
-                    }
+
+                        break;
+
+                    case '[':
+                        if (MatchSet(pattern, p + 1, c, out int afterSet))
+                        {
+                            to = afterSet;
+                        }
+
+                        break;
+
+                    case '\\':
+                        if (p + 1 < pattern.Length && ToLowerAscii(pattern[p + 1]) == c)
+                        {
+                            to = p + 2;
+                        }
+
+                        break;
+
+                    default:
+                        if (ToLowerAscii(pattern[p]) == c)
+                        {
+                            to = p + 1;
+                        }
+
+                        break;
                 }
+
+                if (to >= 0)
+                {
+                    next[to] = true;
+                    any = true;
+                }
+            }
+
+            if (!any)
+            {
+                return false;
+            }
+
+            Span<bool> used = now;
+            now = next;
+            next = used;
+            next.Clear();
+        }
+
+        // The text is used up: only stars may be left in the pattern. Go back from its end for as long as there are any.
+        for (int p = pattern.Length - 1; p >= 0 && pattern[p] == '*'; p--)
+        {
+            if (now[p])
+            {
+                return true;
+            }
+        }
+
+        return now[pattern.Length];
+    }
+
+    /// <summary>
+    /// Compares one character with a set such as <c>[abc]</c>, <c>[a-z]</c> or <c>[!a]</c>.
+    /// </summary>
+    /// <param name="pattern">The pattern.</param>
+    /// <param name="at">The position after the <c>[</c>.</param>
+    /// <param name="c">The character of the text, in lower case.</param>
+    /// <param name="after">The position after the closing <c>]</c>, or the end of the pattern when there is none.</param>
+    /// <returns><c>true</c> when the set lets the character through.</returns>
+    /// <remarks>
+    /// The first <c>]</c> closes the set, also when nothing stands before it: <c>[]</c> matches nothing and <c>[!]</c>
+    /// any character but <c>/</c>. A set without a <c>]</c> ends at the end of the pattern. A <c>\</c> is an ordinary
+    /// member. A <c>/</c> never matches, not even when it is in the set.
+    /// <para>
+    /// A <c>-</c> makes a range when a character of the set stands before it and one after it; otherwise it is a member.
+    /// Both ends are taken in lower case. The lower end is also a member by itself, so <c>[b-a]</c> matches
+    /// <c>b</c>, but not <c>a</c>. The upper end of a range can be the lower end of the next one: <c>[a-c-e]</c> is a to
+    /// c and c to e.
+    /// </para>
+    /// </remarks>
+    private static bool MatchSet(ReadOnlySpan<char> pattern, int at, char c, out int after)
+    {
+        int p = at;
+        bool inverted = p < pattern.Length && pattern[p] is '!' or '^';
+        if (inverted)
+        {
+            p++;
+        }
+
+        bool found = false;
+        int first = p;
+        char low = '\0';
+        while (p < pattern.Length && pattern[p] != ']')
+        {
+            char member = ToLowerAscii(pattern[p++]);
+            if (member == '-' && p - 1 > first && p < pattern.Length && pattern[p] != ']')
+            {
+                char high = ToLowerAscii(pattern[p++]);
+                found |= c >= low && c <= high;
+                low = high;
             }
             else
             {
-                if (c == '\\')
-                {
-                    // The next character is taken literally.
-                    g++;
-                    c = At(glob, g);
-                }
-
-                // The end of the pattern (shown as 0) never matches a character of the name.
-                if (g >= glob.Length || (Lower(c) != Lower(text[t]) && !(c == '/' && text[t] == Separator)))
-                {
-                    failed = true;
-                }
-                else
-                {
-                    t++;
-                    g++;
-                    continue;
-                }
-            }
-
-            if (failed)
-            {
-                if (starGlob >= 0 && text[starText] != Separator)
-                {
-                    // Go back to the last *, which now takes one more character (but never a separator).
-                    starText++;
-                    t = starText;
-                    g = starGlob;
-                    continue;
-                }
-                if (doubleStarGlob >= 0)
-                {
-                    // Go back to the last **/, which now takes one more character.
-                    doubleStarText++;
-                    t = doubleStarText;
-                    g = doubleStarGlob;
-                    continue;
-                }
-                return false;
+                found |= c == member;
+                low = member;
             }
         }
 
-        // Stars left at the end of the pattern match nothing, which is allowed.
-        while (At(glob, g) == '*')
-        {
-            g++;
-        }
-        return g >= glob.Length;
+        after = Math.Min(p + 1, pattern.Length);
+        return c != '/' && found != inverted;
     }
 
     /// <summary>
-    /// The character at an index, or 0 past the end, as reading a C string gives.
+    /// Tells whether a pattern holds nothing but <c>*</c>.
     /// </summary>
-    /// <param name="s">
-    /// The string.
-    /// </param>
-    /// <param name="index">
-    /// The index.
-    /// </param>
-    /// <returns>
-    /// The character, or 0.
-    /// </returns>
-    private static char At(string s, int index)
+    /// <param name="pattern">The pattern.</param>
+    /// <returns><c>true</c> for an empty pattern or one of stars only.</returns>
+    private static bool OnlyStars(ReadOnlySpan<char> pattern)
     {
-        return index < s.Length ? s[index] : '\0';
+        return pattern.IndexOfAnyExcept('*') < 0;
     }
 
     /// <summary>
-    /// Lowers an ASCII capital letter, as C tolower does in the C locale.
+    /// Makes the letters A to Z small and leaves every other character as it is.
     /// </summary>
-    /// <param name="c">
-    /// The character.
-    /// </param>
-    /// <returns>
-    /// The lowered character.
-    /// </returns>
-    private static char Lower(char c)
+    /// <param name="c">The character.</param>
+    /// <returns>The character in lower case.</returns>
+    private static char ToLowerAscii(char c)
     {
-        return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        return char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : c;
     }
 }

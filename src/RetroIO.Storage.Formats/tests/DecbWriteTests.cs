@@ -324,18 +324,18 @@ namespace RetroIO.Storage.Formats.Tests
         }
 
         [Test]
-        public void WriteFile_OnABlankDisk_FirstFileStartsAtGranule34_NextGranuleFollows()
+        public void WriteFile_OnABlankDisk_FirstFileStartsAtGranule32_NextGranuleFollows()
         {
-            // Pins the port of Toolshed find_free_granule (first granule searched from 34, each next one from the one
-            // before it). The Toolshed 2.2 program installed here starts at 35; both are valid DECB, the format fixes no start.
+            // The DECB ROM searches the first granule of a file from granule 33 and looks at the even granule of a track first, so it
+            // takes 32 ("Disk Basic Unravelled II", appendix B, pages B8 and B12). Other programs start elsewhere; the format fixes no start.
             byte[] image = BlankImage();
             DecbFileSystem fs = Open(image, false);
 
             fs.WriteFile("A.BIN", Pattern(3000, 1));
 
-            Assert.That(image[EntryOffset(0) + 13], Is.EqualTo(34));
-            Assert.That(image[FatOffset + 34], Is.EqualTo(35));
-            Assert.That(image[FatOffset + 35], Is.EqualTo(0xC0 + 3), "696 bytes left in the second granule: 3 sectors");
+            Assert.That(image[EntryOffset(0) + 13], Is.EqualTo(32));
+            Assert.That(image[FatOffset + 32], Is.EqualTo(33));
+            Assert.That(image[FatOffset + 33], Is.EqualTo(0xC0 + 3), "696 bytes left in the second granule: 3 sectors");
         }
 
         [Test]
@@ -824,10 +824,9 @@ namespace RetroIO.Storage.Formats.Tests
         [TestCase(40)]
         public void WriteFile_SearchPastTheTop_GoesOnDownward(int tracks)
         {
-            // The overflow branch of the granule search (Toolshed find_free_granule, "If overflow, try previous granule (minus 4), in other
-            // direction"). Only granules 66 and 0 are free. The first granule of a file is searched from 34, alternating outward (34, 32, 36,
-            // 30, ... 64, 2, 66, 0 on 68 granules; 78 granules give the same order up to there), so it is 66. The second granule is searched
-            // from 66: 66, 64, then upward past the last granule, which is the overflow, and from there downward one track at a time to 0.
+            // Only granules 60 and 0 are free. The first granule of a file is searched from 33, alternating outward (32, 34, 30, 36 ...),
+            // which comes to 60 before 0. The second granule is searched from 60: one track up, one down and so on until the last granule is
+            // passed, and from there downward one track at a time to 0 ("Disk Basic Unravelled II", appendix B, page B12).
             // The other FAT bytes are set to "last granule, one sector" so that the search sees them as used; no directory entry owns them,
             // because only the search is under test.
             int granules = GranulesOf(tracks);
@@ -837,15 +836,15 @@ namespace RetroIO.Storage.Formats.Tests
                 image[FatOffset + i] = 0xC1;
             }
 
-            image[FatOffset + 66] = 0xFF;
+            image[FatOffset + 60] = 0xFF;
             image[FatOffset + 0] = 0xFF;
             DecbFileSystem fs = Open(image, false);
             byte[] data = Pattern(GranuleBytes + 1, 3);
 
             fs.WriteFile("TOP.BIN", data);
 
-            Assert.That(image[EntryOffset(0) + 13], Is.EqualTo(66), "first granule");
-            Assert.That(image[FatOffset + 66], Is.EqualTo(0), "second granule, found after the search ran past the top");
+            Assert.That(image[EntryOffset(0) + 13], Is.EqualTo(60), "first granule");
+            Assert.That(image[FatOffset + 60], Is.EqualTo(0), "second granule, found after the search ran past the top");
             Assert.That(image[FatOffset + 0], Is.EqualTo(0xC1));
             Assert.That(fs.ReadFile("TOP.BIN"), Is.EqualTo(data));
             Assert.That(fs.GetBlocksFree(), Is.EqualTo(0));
