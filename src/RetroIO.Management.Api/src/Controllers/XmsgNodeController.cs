@@ -112,7 +112,7 @@ public class XmsgNodeController : ControllerBase
             return BadRequest(ApiResponse<XmsgNodeSettingsDto>.Fail("A system number is 0 to 65535."));
         }
 
-        // Only the node's own number is needed (Ronny, 2026-12-25, RetroServer BUGS B1): a machine on an HDLC line says
+        // Only the node's own number is needed: a machine on an HDLC line says
         // its own number in its link start, and one on the Ethernet hub is learned when it addresses the node.
         if (request.Enabled && request.SystemNumber == 0)
         {

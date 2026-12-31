@@ -49,8 +49,7 @@ public class X25SwitchControllerTests
 
     /// <summary>
     /// Switched on with no configuration file, the switch gets its own file in the data folder, a starter switch the
-    /// switch's own reader takes. This used to be refused, which made the switch impossible to switch on from RetroAdmin
-    /// (Ronny, 2026-12-25).
+    /// switch's own reader takes. This used to be refused, which made the switch impossible to switch on from RetroAdmin.
     /// </summary>
     [Test]
     public void SwitchingOnWithNoConfigurationFile_GivesTheSwitchItsOwnStarterFile()

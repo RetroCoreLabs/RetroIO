@@ -64,7 +64,7 @@ public interface IMountChange
 
 /// <summary>
 /// The one list of mounted volumes (<c>mounts.json</c> in the data folder) while RetroServer runs: the management API
-/// saves through it, and every running server made from a volume is told at once (Ronny, 2026-12-26: changes take
+/// saves through it, and every running server made from a volume is told at once (changes take
 /// effect at once, with no restart).
 /// </summary>
 /// <remarks>

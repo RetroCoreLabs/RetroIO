@@ -10,7 +10,7 @@ namespace RetroIO.Protocols.Econet.Server;
 /// <summary>
 /// How each disc of econet-config.json <c>Discs</c> fared when the Econet file server opened them: open, or the
 /// problem that kept it closed (volume missing, folder unreadable), and whether the default disc is one of them.
-/// The management API shows it on the disc's row of the Econet settings window (Ronny, 2026-12-26).
+/// The management API shows it on the disc's row of the Econet settings window.
 /// </summary>
 /// <remarks>
 /// One object for the whole RetroServer; written when the discs are opened and read by the management API.

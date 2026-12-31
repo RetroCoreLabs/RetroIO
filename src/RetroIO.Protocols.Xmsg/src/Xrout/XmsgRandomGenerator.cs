@@ -41,7 +41,7 @@ namespace RetroIO.Protocols.Xmsg
     /// kernel loads it from SINTRAN resident cell 004137 octal before stepping: 131153 JAF skips the load when the
     /// seed is not zero, 131155 LDA I *13 reads the cell through the pointer at 131170. Every redraw jumps back to
     /// ZRAND (131166), so the check is made on each attempt. The cell is ATIM2, the low word of the 20 ms basic time
-    /// count since system start (ND's L07 SYMBOL-1-LIST; ndmonlib docs/BUGS.md M58; <see cref="XmsgSintranClock"/>).
+    /// count since system start (ND's L07 SYMBOL-1-LIST; <see cref="XmsgSintranClock"/>).
     /// Give the cell with <see cref="XmsgRandomGenerator(ushort, XmsgClockCell)"/>; with none (the one-argument
     /// constructor, for tests and replays of a known sequence) a zero seed is stepped as it is.
     /// </remarks>

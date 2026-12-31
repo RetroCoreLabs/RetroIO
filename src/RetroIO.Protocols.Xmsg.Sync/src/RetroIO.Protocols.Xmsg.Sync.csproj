@@ -5,7 +5,7 @@
 
     Deliberately references NOTHING of the XMSG stack. The engine talks to an IFileTransport and
     never names FA, XFTRA or remote batch, because which of those actually carries a file is not
-    settled - see DOC/PLAN-SYNC-DAEMON-2026-08-09.md. Keeping the seam here means the decision
+    settled. Keeping the seam here means the decision
     can be made late without rewriting the watching, settling and change-detection logic.
   -->
 

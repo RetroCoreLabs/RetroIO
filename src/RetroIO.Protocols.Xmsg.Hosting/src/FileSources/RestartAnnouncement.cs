@@ -24,9 +24,9 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
     /// it SENT the announcement. When D100 answered INNAK it kept its own count: LIST-SYSTEM read
     /// receive 1 afterwards, and after a listing that ended at 0x0215 it dropped our next 0x0000 in
     /// silence. When it answered 13h it counted
-    /// from 0 with us. sintranx measured the same on lane 2 (nd-lang
+    /// from 0 with us. sintranx measured the same on SINTRAN L (nd-lang
     /// docs/measurements/xmsg-reachability-2026-12-07.md): any completed exchange zeroes both
-    /// counters, and lane 2's first datagram after its own 19h goes out only after the 13h.
+    /// counters, and SINTRAN L's first datagram after its own 19h goes out only after the 13h.
     /// <para><b>Still open</b></para>
     /// When SINTRAN answers INNAK instead of 13h, and what a node with no saved count is meant to
     /// do after one, is not measured (asked of sintranx, 2026-12-12).

@@ -7,7 +7,7 @@
     "pdftotext rendering of Table 5-2 is unreadable; both agree and both have been seen on the wire.",
     "",
     "status: 'pass' = must pass today and always. 'knownFail:<rule>' = documents a defect the code",
-    "has TODAY (rule numbers are from Migration/X25 one-stack plan.md section 3); the C# reader runs",
+    "has TODAY (the rules are R1 to R19 of the X25PacketLayerRuleTests); the C# reader runs",
     "such a vector as a FAILING test whose message names the rule and the defect.",
     "A known failure is never counted as a pass.",
     "Never change a vector's expectation to make a test green - change the code or the status."

@@ -291,7 +291,7 @@ namespace RetroIO.Network.DialUp.Tests
             Assert.That(_ended[0], Does.StartWith("the packet side has no room: no free address left in the pool 10.42.0.10 to 10.42.0.10"));
         }
 
-        // The dial-up subnet Ronny chose, with the NAT's gateway and name server as upstream
+        // The default dial-up subnet, with the NAT's gateway and name server as upstream
         // addresses and the callers' pool from 10.42.0.10.
         private static IpRouter SharedRouter()
         {

@@ -23,7 +23,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 {
     /// <summary>
     /// The file server serves one folder per SINTRAN user, takes the user from the reserve, and
-    /// never shows a <c>.xat</c> metadata file (Ronny, 2026-11-22).
+    /// never shows a <c>.xat</c> metadata file.
     /// </summary>
     public sealed class FaPerUserFolderTests : IDisposable
     {
@@ -350,7 +350,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
-        /// Ronny, 2026-12-08: a secured pack also needs the file server right; an open pack does not.
+        /// A secured pack also needs the file server right; an open pack does not.
         /// </summary>
         [Fact]
         public void ASecurePack_RefusesTheRightPassword_WithoutTheFileServerRight_ButAnOpenPackLetsIn()

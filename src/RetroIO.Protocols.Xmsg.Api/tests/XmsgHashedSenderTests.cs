@@ -23,7 +23,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Tests
     public sealed class XmsgHashedSenderTests
     {
         /// <summary>
-        /// A message from each measured sender gives the hashed value lane 2 gave.
+        /// A message from each measured sender gives the hashed value SINTRAN L gave.
         /// </summary>
         /// <param name="system">
         /// The sender's system number.
@@ -32,7 +32,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Tests
         /// The sender's port word.
         /// </param>
         /// <param name="hashed">
-        /// The value lane 2's XFRCV gave in A.
+        /// The value SINTRAN L's XFRCV gave in A.
         /// </param>
         [Theory]
         [InlineData(901, 0x00DD, 0x28DD)] // 024335B

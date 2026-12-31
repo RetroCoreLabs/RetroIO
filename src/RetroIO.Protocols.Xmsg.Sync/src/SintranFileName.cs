@@ -178,7 +178,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
         /// <remarks>
         /// <para>
         /// No quotes are added. Quoting is the CALLER's business, and there is no single rule to
-        /// bake in - the two forms Ronny corrected live do NOT agree with each other:
+        /// bake in - the two forms measured on a live machine do NOT agree with each other:
         /// </para>
         /// <code>
         /// remote  COPY-FILE D102(SYSTEM)."BLKT7777:DATA",BRF-LINKER-C01:PROG

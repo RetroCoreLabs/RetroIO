@@ -15,7 +15,7 @@ using Xunit;
 namespace RetroIO.Protocols.Xmsg.Programs.Tests
 {
     /// <summary>
-    /// The command framework against the rules Ronny set on 2026-11-10, with CHAT-MON's own commands
+    /// The command framework against its rules, with CHAT-MON's own commands
     /// as the examples.
     /// </summary>
     public sealed class CommandTableTests

@@ -24,7 +24,7 @@ using RetroIO.Tests.TNFS;
 namespace RetroIO.Tests.Server;
 
 /// <summary>
-/// The storage's one root with the shared layout under it (Ronny, 2026-12-01): users/USER/econet,
+/// The storage's one root with the shared layout under it: users/USER/econet,
 /// users/USER/cosmos, users/USER/tnfs, users/USER/shared and public, used by TNFS, Econet and the COSMOS
 /// file server through the same storage and its rights check.
 /// </summary>
@@ -130,7 +130,7 @@ public sealed class StorageLayoutTests
     [Test]
     public void Rights_AreCheckedByDefault()
     {
-        // Ronny, 2026-12-01: rights checking is on unless a storage's settings switch it off.
+        // Rights checking is on unless a storage's settings switch it off.
         Assert.That(new StorageFolderSettings().CheckRights, Is.True, "a new settings object checks rights");
 
         Microsoft.Extensions.Configuration.IConfiguration empty = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
@@ -159,7 +159,7 @@ public sealed class StorageLayoutTests
     [Test]
     public void OldSavedCheckRightsFalse_IsIgnoredOnce_AndAChosenOffSticks()
     {
-        // Ronny, 2026-12-01: a CheckRights false saved before the update (when every value was written) is
+        // A CheckRights false saved before the update (when every value was written) is
         // ignored, so every storage checks; an off saved by an admin after the update stays off.
         StorageFolderSettings old = System.Text.Json.JsonSerializer.Deserialize<StorageFolderSettings>("{\"HomeFolderPattern\":\"home/{user}\",\"CheckRights\":false}")!;
         Assert.That(old.CheckRights, Is.True, "an old record's false is ignored");
@@ -187,7 +187,7 @@ public sealed class StorageLayoutTests
     }
 
     /// <summary>
-    /// Ronny, 2026-12-01: each user's shared folder is visible inside every protocol. Econet shows it as
+    /// Each user's shared folder is visible inside every protocol. Econet shows it as
     /// $.SHARED (the user's own users/NAME/shared), COSMOS as the pseudo-user (SHARED).
     /// </summary>
     [Test]
@@ -227,8 +227,8 @@ public sealed class StorageLayoutTests
     }
 
     /// <summary>
-    /// The name rule for the folders every protocol sees (docfx storage/name-rules.md, accepted by Ronny on
-    /// 2026-12-01): the examples of the page, the case rule, and the place it applies.
+    /// The name rule for the folders every protocol sees (docfx storage/name-rules.md):
+    /// the examples of the page, the case rule, and the place it applies.
     /// </summary>
     [TestCase("LETTER.SYMB", true)]
     [TestCase("GAME.ATR", true)]

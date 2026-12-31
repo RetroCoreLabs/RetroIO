@@ -66,7 +66,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// A type over four characters is refused in BOTH directions.
         /// </summary>
         /// <remarks>
-        /// Ronny's requirement: do not transfer a file whose type will not fit. Refusing is the
+        /// Do not transfer a file whose type will not fit. Refusing is the
         /// whole point - a truncated type puts the file where the compiler will not look for it.
         /// </remarks>
         [Fact]

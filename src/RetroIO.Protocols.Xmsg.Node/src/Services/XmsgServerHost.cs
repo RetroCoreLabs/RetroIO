@@ -524,7 +524,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         {
             ResetSequenceOnly(remoteNode);
 
-            // A completed exchange zeroes both directions (lane 2, xmsg-reachability-2026-12-07), so
+            // A completed exchange zeroes both directions (SINTRAN L, xmsg-reachability-2026-12-07), so
             // a request of OUR OWN that crossed the peer's is answered by this exchange too. Its 13h,
             // when it comes, is a 13h nobody waits for: zeroing again then would put a datagram we
             // have sent since at 0000 a second time. NOT MEASURED for two requests crossing; this

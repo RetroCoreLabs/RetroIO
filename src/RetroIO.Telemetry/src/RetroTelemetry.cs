@@ -82,7 +82,7 @@ public interface ITelemetrySource
 
 /// <summary>
 /// The metrics and the log of one RetroServer part (one protocol, one service), kept together. This
-/// is the rule for every part of RetroServer (Ronny, 2026-11-23): named counters with labels, like a
+/// is the rule for every part of RetroServer: named counters with labels, like a
 /// Windows perfmon counter list and like OpenTelemetry metrics, and the log next to them.
 /// </summary>
 /// <remarks>

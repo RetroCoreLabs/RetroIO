@@ -11,7 +11,7 @@ param(
 )
 # Every junction sits BESIDE the repos, never inside RetroIO. The test code walks UP from its own
 # binary to the drive root looking for these folder names, so one level above the repo is found
-# just as well - and the RetroIO working tree stays free of links. (Ronny's rule, 2026-09-04.)
+# just as well - and the RetroIO working tree stays free of links.
 $links = @(
   @{ Link = Join-Path $RclRoot 'demo\test-images';                 Target = $RetroFsImages },
   @{ Link = Join-Path $RclRoot 'DOC';                               Target = $XmsgDoc },

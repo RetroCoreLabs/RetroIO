@@ -212,8 +212,8 @@ namespace RetroIO.Storage.Providers.FileSources
                     catch (SocketException e) when (e.SocketErrorCode == SocketError.AccessDenied || e.SocketErrorCode == SocketError.AddressAlreadyInUse)
                     {
                         // The local port, not the server: another program holds it, or Windows keeps it in one of
-                        // its reserved ranges (Hyper-V and WinNAT add ranges that change at each start; RetroCommander
-                        // BUGS.md B16, the default 50000 refused once on GitHub's machine).
+                        // its reserved ranges (Hyper-V and WinNAT add ranges that change at each start; the default
+                        // 50000 refused once on GitHub's machine).
                         string port = localPort.ToString(CultureInfo.InvariantCulture);
                         throw new FileSourceException(FileSourceError.Protocol, "/",
                             "Cannot use local UDP port " + port + " to reach the Econet server " + host + ": " + e.Message

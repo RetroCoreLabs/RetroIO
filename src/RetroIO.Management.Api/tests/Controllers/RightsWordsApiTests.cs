@@ -14,7 +14,7 @@ using RetroIO.Management.Contracts;
 namespace RetroIO.Management.Api.Tests.Controllers;
 
 /// <summary>
-/// The new rights through the API (Ronny, 2026-12-08): a user's own setting as allow, refuse or groups, and a
+/// The new rights through the API: a user's own setting as allow, refuse or groups, and a
 /// group's grants.
 /// </summary>
 [TestFixture]

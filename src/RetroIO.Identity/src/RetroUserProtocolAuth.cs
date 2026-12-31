@@ -92,7 +92,7 @@ public static class RetroUserProtocolAuth
     /// </summary>
     /// <remarks>
     /// TNFS sends the password as plain text, so it is checked against the user's TNFS password only,
-    /// never the main one (Ronny, 2026-12-01). The checks run in this order: the user exists, is active,
+    /// never the main one. The checks run in this order: the user exists, is active,
     /// has a TNFS password, the password matches, TNFS is allowed, the address is in the user's ranges
     /// (<see cref="RetroUser.TnfsAllowedAddresses"/>). A failure for a known user records a failed
     /// login; a success records the login times. The user is saved in both cases.

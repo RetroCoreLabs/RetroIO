@@ -188,7 +188,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
                 throw new InvalidDataException(who + "baud = " + c.SerialBaud + " is not usable (300 to 921600)");
             }
 
-            // Ronny, 2026-12-03: 8 data bits and no parity only. Every octet of an HDLC frame, the FCS included, uses all
+            // 8 data bits and no parity only. Every octet of an HDLC frame, the FCS included, uses all
             // 8 bits, so 7 bits cannot carry it, and parity has no use on a line that checks each frame with its FCS.
             if (c.SerialDataBits != 8)
             {

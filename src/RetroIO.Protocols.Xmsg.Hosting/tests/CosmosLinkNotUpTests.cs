@@ -18,7 +18,7 @@ using Xunit;
 namespace RetroIO.Protocols.Xmsg.Hosting.Tests
 {
     /// <summary>
-    /// C7 (Ronny, 2026-12-12): "The COSMOS link did not come up" now says how far it got, so a user can tell a machine
+    /// "The COSMOS link did not come up" now says how far it got, so a user can tell a machine
     /// that is not there from a line that is open to a machine that does not answer.
     /// </summary>
     public sealed class CosmosLinkNotUpTests

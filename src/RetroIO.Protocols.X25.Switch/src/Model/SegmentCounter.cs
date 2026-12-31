@@ -25,7 +25,7 @@ namespace RetroIO.Protocols.X25.Switch.Model
     /// D.12 values and counts data packets only.
     /// </para>
     /// <para>
-    /// Two readings, decided with Ronny 2026-11-16 to follow the wording, the same in x25emu: a message of zero octets
+    /// Two readings that follow the wording, the same in x25emu: a message of zero octets
     /// counts 0 segments (zero "rounded off to the next higher unit" is still zero), and a message still open when the call
     /// ends (its last packet had M = 1) is not a complete packet sequence, so <see cref="Close"/> drops it.
     /// </para>
@@ -125,7 +125,7 @@ namespace RetroIO.Protocols.X25.Switch.Model
         /// <remarks>
         /// D.12 charges "each message", and a message is a complete packet sequence, which only a category B packet
         /// completes (X.25 4.3.5). A sequence the call ended in the middle of was never completed, so it is not a message
-        /// and is not charged. Decided with Ronny 2026-11-16 ("follow the spec"); until then it was counted. x25emu does
+        /// and is not charged. x25emu does
         /// the same. Safe to call more than once.
         /// </remarks>
         public void Close()

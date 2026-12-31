@@ -46,7 +46,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
     /// <see cref="HubLogin.Accepted"/>, <see cref="HubLogin.WrongNameOrPassword"/> or <see cref="HubLogin.NotAllowed"/>.
     /// </returns>
     /// <remarks>
-    /// C6 (Ronny, 2026-12-12): RetroServer checks its own users for the right "may join the Ethernet hub", so a good
+    /// RetroServer checks its own users for the right "may join the Ethernet hub", so a good
     /// password without that right is told apart from a wrong password.
     /// </remarks>
     public delegate byte HubLoginAnswerCheck(string user, string password);
@@ -208,7 +208,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// Builds an answer: the code, and after a refusal a length byte and the code's words in UTF-8.
         /// </summary>
         /// <remarks>
-        /// C7 (Ronny, 2026-12-12). A reader from before the reason codes reads one byte and treats every non-zero byte
+        /// A reader from before the reason codes reads one byte and treats every non-zero byte
         /// as refused; the connection is closed after a refusal, so such a reader never reads the bytes after it.
         /// </remarks>
         /// <param name="code">

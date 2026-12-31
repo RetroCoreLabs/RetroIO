@@ -15,7 +15,7 @@ namespace RetroIO.Storage.Azure
 {
     /// <summary>
     /// The Azure kind: one Azure Blob Storage container. Not offered by a file manager such as
-    /// RetroCommander (Ronny); a server or tool can still open it.
+    /// RetroCommander; a server or tool can still open it.
     /// </summary>
     public sealed class AzureBlobFileSourceKind : IFileSourceKind
     {

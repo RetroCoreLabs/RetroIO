@@ -19,7 +19,7 @@ namespace RetroIO.Protocols.Xmsg.Programs.Commands
     /// (<c>/join</c>, with <see cref="Prefix"/> "/"), a manager's commands (<c>LIST-TRUNKS</c>, no
     /// prefix), and the lines of a server's startup file.
     /// </para>
-    /// <para><b>The rules, as Ronny set them on 2026-11-10</b></para>
+    /// <para><b>The rules</b></para>
     /// <list type="bullet">
     /// <item><description>A command is found by SINTRAN's abbreviation rule (see
     /// <see cref="CommandDefinition.Matches"/>), in any letter case. An abbreviation that fits more
@@ -27,8 +27,8 @@ namespace RetroIO.Protocols.Xmsg.Programs.Commands
     /// <item><description>Parameters are separated by spaces or commas. An empty place between two
     /// commas means "not given": <c>CMD a,,c</c> gives the first and the third.</description></item>
     /// <item><description>Nothing is asked for. A missing required parameter fails the command, and
-    /// the message names every one that is missing and what it is. (SINTRAN would ask for it; Ronny
-    /// chose a clear failure instead.)</description></item>
+    /// the message names every one that is missing and what it is. (SINTRAN would ask for it; here it is a clear failure instead.)
+    /// </description></item>
     /// <item><description>A command gives back zero or more output lines (<see cref="CommandResult"/>),
     /// so every front end shows the same thing.</description></item>
     /// <item><description><c>HELP</c> and <c>?</c> are built in and generated from the

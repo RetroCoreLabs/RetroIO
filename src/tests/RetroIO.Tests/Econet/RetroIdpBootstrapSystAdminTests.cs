@@ -54,7 +54,7 @@ public sealed class RetroIdpBootstrapSystAdminTests
     }
 
     /// <summary>
-    /// Ronny, 2026-12-08: the admin has the four rights that are otherwise off until granted, from the first start
+    /// The admin has the four rights that are otherwise off until granted, from the first start
     /// of a fresh install, and again at every start after someone switched one off.
     /// </summary>
     [Test]

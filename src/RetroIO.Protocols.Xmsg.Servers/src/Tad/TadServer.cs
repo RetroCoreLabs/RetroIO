@@ -783,7 +783,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             ushort clientPort = request.SubHeader.SourcePort;
 
             // A re-connect (same asker system+port) must tear down the old session, not leak its wire
-            // port. GOD-LLM answer: minting a fresh terminal port per session is normal, but the old one
+            // port. Minting a fresh terminal port per session is normal, but the old one
             // must be released or 100 keeps addressing a stale port and its magic-number creation fails.
             if (_sessions.TryGetValue(SessionKey(clientSystem, clientPort), out TadServerSession? stale))
             {
@@ -1802,7 +1802,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
             // 872.190 - 872.691; retroserver-sintranx-2026-12-08.md section 3.1 row 12): letter 1 (CESC 00),
             // the asker's CERS, letter 2 (CESC 00), the asker's CERS, then letters 3 (`--EXIT--`, no CESC)
             // and 4 (CESC 01) together. SendLetter gives exactly that order from the CESC / CERS rule.
-            // Our 0xFD after the ladder is OUR OWN: on lane 2 no FD goes out at the leave (the FDs there
+            // Our 0xFD after the ladder is OUR OWN: on SINTRAN L no FD goes out at the leave (the FDs there
             // are TADADM's 57.19 s tick, see tadadm-fd-poll-lane2-2026-12-08.md); it is held behind the
             // last CERS like everything else.
             //

@@ -57,7 +57,7 @@ namespace RetroIO.Identity
         /// TNFS login is checked against this password only, never against <see cref="PasswordHash"/>.
         /// Anyone who can see the network traffic then learns only this password, not the main one.
         /// A user without one cannot log in over TNFS by name. Set it with
-        /// <see cref="IRetroIDP.SetTnfsPasswordAsync"/> (decided by Ronny, 2026-12-01).
+        /// <see cref="IRetroIDP.SetTnfsPasswordAsync"/>.
         /// </remarks>
         public string? TnfsPasswordHash { get; set; }
 
@@ -103,13 +103,13 @@ namespace RetroIO.Identity
 
         /// <summary>
         /// When null, dial-up access (RetroServer's emulated ISP) is denied until an admin turns it on
-        /// (Ronny, 2026-11-22: only ticked users may dial in).
+        /// (only ticked users may dial in).
         /// </summary>
         public bool? AllowDialUp { get; set; }
 
         /// <summary>
         /// The user's own setting for the XMSG file server; null lets the user's groups decide, and with none
-        /// granting it the user does not have it (RetroRights.Has; Ronny, 2026-12-08: off until granted).
+        /// granting it the user does not have it (RetroRights.Has: off until granted).
         /// </summary>
         public bool? AllowXmsgFileServer { get; set; }
 

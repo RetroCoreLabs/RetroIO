@@ -27,7 +27,7 @@ using RetroIO.Server.Hosting.Configuration;
 namespace RetroIO.Management.Api.Tests;
 
 /// <summary>
-/// Each protocol's Enabled is its on/off switch (Ronny, 2026-12-03): at start only an enabled server runs, and the admin
+/// Each protocol's Enabled is its on/off switch: at start only an enabled server runs, and the admin
 /// tool switching it off or on through the management API saves Enabled and stops or starts the server in the running
 /// process. Shown here with the TNFS server's TCP port, in a whole RetroServer (protocol server plus management API).
 /// </summary>
@@ -155,7 +155,7 @@ public sealed class ProtocolServerSwitchTests
     }
 
     /// <summary>
-    /// C7 (Ronny, 2026-12-12): a TNFS port that another program holds must not stop RetroServer. Only TNFS is marked as
+    /// A TNFS port that another program holds must not stop RetroServer. Only TNFS is marked as
     /// failed, with a reason that names the port, and the management API keeps answering.
     /// </summary>
     [Test]

@@ -22,8 +22,8 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The vector file is the contract between the C# stack and the C emulator (x25emu); a C reader
-    /// for the same file is planned (Migration/X25 one-stack plan.md, Phase F1). Every vector names
+    /// The vector file is the contract between the C# stack and the C emulator (x25emu). Every
+    /// vector names
     /// the X.25 clause it was read from, so a disagreement between the two implementations is
     /// settled by the text, not by whichever one happened to be written first.
     /// </para>

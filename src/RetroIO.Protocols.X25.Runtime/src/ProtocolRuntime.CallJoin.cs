@@ -21,7 +21,7 @@ namespace RetroIO.Protocols.X25.Runtime
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Decided by Ronny 2026-11-21: when the router answers an incoming call with "forward to line
+    /// When the router answers an incoming call with "forward to line
     /// N" (<see cref="X25CallAction.Forward"/>), the runtime places a call on line N and joins the two, rather than
     /// handing such calls to the switch or refusing them. Until then an incoming call went to a local service or was
     /// refused, whatever line its route named.

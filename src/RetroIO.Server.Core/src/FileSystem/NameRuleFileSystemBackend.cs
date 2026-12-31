@@ -13,7 +13,7 @@ namespace RetroIO.Server.Core.FileSystem;
 /// Refuses a name that breaks <see cref="SharedNameRule"/> when it is made in a folder every protocol sees:
 /// <c>public</c> and <c>users/USER/shared</c> under the storage's one root, and every folder below them.
 /// Also refuses a name there that differs only in case from a name already in the folder. Every other call
-/// goes through unchanged. Accepted by Ronny on 2026-12-01 (docfx storage/name-rules.md).
+/// goes through unchanged. The rule is in the documentation (docfx storage/name-rules.md).
 /// </summary>
 /// <remarks>
 /// <para>

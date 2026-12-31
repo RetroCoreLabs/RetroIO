@@ -14,7 +14,7 @@ namespace RetroIO.Server;
 /// Everything here has a working default, so a host that wants the whole server can pass nothing
 /// at all. The flags exist for the cases that genuinely differ: a test harness that wants the API
 /// without opening real sockets, or a headless deployment that does not want Swagger exposed.
-/// RetroServer itself never sets the Enable switches (Ronny, 2026-12-03: kept as the switch for a
+/// RetroServer itself never sets the Enable switches (kept as the switch for a
 /// program that embeds RetroServer); each protocol is switched on by Enabled in its own settings.
 /// </remarks>
 public sealed class RetroServerOptions

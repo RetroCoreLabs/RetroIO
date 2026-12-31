@@ -51,8 +51,8 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             ReadOnly = readOnly;
             Security = security;
 
-            // A pack with its own rights check checks rights exactly when its security is on (Ronny,
-            // 2026-11-30: with security off everyone sees everything, and can write unless the pack is
+            // A pack with its own rights check checks rights exactly when its security is on
+            // (with security off everyone sees everything, and can write unless the pack is
             // read-only). The settings object is shared with the check, so a change of the switch while
             // the server runs reaches it at once.
             if (folders.PackRights != null)
@@ -204,9 +204,9 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             ISecurityContext? known = lookup == null ? null : lookup(name);
             if (known != null && known.IsAdministrator)
             {
-                // SINTRAN's rules on COSMOS (Ronny, 2026-12-13, plan item A4): over this file server an
+                // SINTRAN's rules on COSMOS: over this file server an
                 // administrator gets only the rights the file itself gives, as SYSTEM does on SINTRAN.
-                // MEASURED 2026-12-12 on a private D100 copy (RetroIO 543dab0d): SYSTEM over *FA-SERVER
+                // MEASURED 2026-12-12 on a private D100 copy: SYSTEM over *FA-SERVER
                 // reading another user's file with public access NONE is refused with 73, replacing it
                 // with 75. So the caller is the same user, groups and properties, without the
                 // administrator flag. Only this server does this: TNFS, FTP, Econet and the management
@@ -266,7 +266,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
                 return false;
             }
 
-            // Ronny, 2026-12-08: a secured pack also needs the user's "may use the XMSG file server" right.
+            // A secured pack also needs the user's "may use the XMSG file server" right.
             // Packs with security off stay open to any name (returned above), as real ND machines use them.
             Func<string, bool>? mayUse = MayUseFileServer;
             return mayUse == null || mayUse(user.Trim());
@@ -533,7 +533,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             // every pack, because a user is the same user everywhere. Whose files are reached is not
             // asked: a secure pack shows ALL of its users (on a disk image, every user the image
             // holds, whether or not the user store knows them), and the rights check in front of the
-            // pack's storage decides what the caller may do with each file (Ronny, 2026-11-30). With
+            // pack's storage decides what the caller may do with each file. With
             // no caller given the user itself is the caller. The password word is checked by the file
             // server on every request that reaches the pack (PasswordAccepted), not here.
             if (pack.Security)

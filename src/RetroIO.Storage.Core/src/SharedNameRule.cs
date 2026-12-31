@@ -13,7 +13,7 @@ namespace RetroIO.Storage.Core
     /// <summary>
     /// The rule for names in the folders every protocol sees, <c>users/USER/shared</c> and <c>public</c> of
     /// the storage layout, so a name made by Econet, COSMOS or TNFS can be read and written by the other two.
-    /// Accepted by Ronny on 2026-12-01; written in docfx storage/name-rules.md.
+    /// The rule is written in docfx storage/name-rules.md.
     /// </summary>
     /// <remarks>
     /// <para>

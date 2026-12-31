@@ -8,7 +8,7 @@
 // =============================================================================
 // Wire pins for ProtocolRuntime - the desktop apps' X.25 engine.
 //
-// Phase A3 of Migration/X25 one-stack plan.md. ProtocolRuntime today runs the
+// ProtocolRuntime today runs the
 // old Protocols/X25.cs engine plus its own XotFlowControl; Phase C moves it onto
 // the one PacketLayer engine and deletes both. These tests record, byte for
 // byte, what the runtime puts on an XOT connection TODAY for call setup, data,

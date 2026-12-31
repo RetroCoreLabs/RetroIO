@@ -19,7 +19,7 @@ namespace RetroIO.Protocols.Xmsg.Programs.Commands
     /// <para>
     /// SINTRAN does it this way: CHATSV saves nothing, and the machine's boot file runs CHAT-MON
     /// commands at start (CHATSV.PLNC, the note on sysName). Here the server runs its own file, so the
-    /// manager is not needed at boot (Ronny, 2026-11-10).
+    /// manager is not needed at boot.
     /// </para>
     /// <para>
     /// A blank line, and a line starting with '%' (PLANC's comment sign), is skipped. <c>SAVE</c>

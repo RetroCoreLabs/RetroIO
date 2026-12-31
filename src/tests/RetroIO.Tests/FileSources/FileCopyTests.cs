@@ -153,7 +153,7 @@ namespace RetroIO.Tests.FileSources
             Assert.Throws<FormatException>(() => SideFile.FromJson("[1,2]"));
         }
 
-        // Ronny, 2026-11-29: a file copied onto a disk, from another disk or from a side file, gets
+        // A file copied onto a disk, from another disk or from a side file, gets
         // back its access word and its created, last read and last written dates.
         [Test]
         public async Task DiskToDisk_TheAccessWordAndTheThreeDatesComeBack_AsStored()

@@ -91,7 +91,7 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
-        /// Lane 2 S3AC1: owner S3A, users S3B (friend, own setting R) and S3C; S3-F:DATA in S3A.
+        /// S3AC1: owner S3A, users S3B (friend, own setting R) and S3C; S3-F:DATA in S3A.
         /// </summary>
         private INdfsFileSystem Pack(ushort access)
         {

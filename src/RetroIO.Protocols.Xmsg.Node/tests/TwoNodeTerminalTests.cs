@@ -428,7 +428,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
-        /// Ronny, 2026-12-09: with a user store, the TAD login asks it (RetroServer's users and the console right);
+        /// With a user store, the TAD login asks it (RetroServer's users and the console right);
         /// the old fixed SYSTEM/SYSTEM is refused, and every login asks for a password.
         /// </summary>
         [Fact]

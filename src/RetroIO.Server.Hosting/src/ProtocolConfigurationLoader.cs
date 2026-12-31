@@ -864,7 +864,7 @@ public static class ProtocolConfigurationLoader
     // Keeps an old install's protocol on when the default changed to off. TNFS, Econet and DriveWire were on unless
     // their file said otherwise; since 2026-11-23 every protocol is off until switched on. A file written before it
     // had the Enabled key was running that protocol, so it keeps running it: the old value, on, is written into the
-    // file on the first start after the update (Ronny's decision, 2026-11-08). A file that has the key is left as it is.
+    // file on the first start after the update. A file that has the key is left as it is.
     //
     // And a retired Econet setting (Dialect) is named in Econet's log.
     private static void MoveOldFileOn<T>(string configPath, T config, string label, SettingsNotices? notices)
@@ -902,7 +902,7 @@ public static class ProtocolConfigurationLoader
     /// </summary>
     /// <remarks>
     /// Until 2026-12-01 the Econet server could answer a few commands as the Pi Econet Bridge file
-    /// server did, chosen with <c>Dialect</c>. Ronny decided that day that the server follows Acorn's
+    /// server did, chosen with <c>Dialect</c>. Now the server follows Acorn's
     /// Level 3 file server wherever Level 3 has a rule, so the choice is gone. An old file still
     /// loads: the key is ignored (the JSON reader skips names it does not know), and a start says so in
     /// Econet's log. The file is not rewritten.

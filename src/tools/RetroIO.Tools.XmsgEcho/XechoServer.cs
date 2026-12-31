@@ -18,8 +18,7 @@ namespace RetroIO.Tools.XmsgEcho
     /// XECHO, the smallest XMSG server: claims a name, answers every message, ends on <c>STOP</c>.
     /// </summary>
     /// <remarks>
-    /// The spec is the one the ndchat repository's PLANC XECHO follows (its <c>src/tests/README.md</c>, agreed
-    /// with the sintranx session on 2026-12-05):
+    /// The spec is the one the ndchat repository's PLANC XECHO follows (its <c>src/tests/README.md</c>):
     ///  - a message that starts with <c>PING </c> is answered with those 4 bytes replaced by <c>PONG</c>, the rest kept.
     ///  - <c>STOP</c> is answered <c>STOPPED</c>, then the port is closed and the server ends.
     ///  - anything else is sent back with <c>ERR </c> in front.

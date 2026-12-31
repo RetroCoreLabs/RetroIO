@@ -272,7 +272,7 @@ namespace RetroIO.Tests
         [Test]
         public async Task CarryProperties_WhenTheCallerStrippedTheCopy_NeverOpensIt_AndStillWritesTheKey()
         {
-            // RetroCommander BUGS.md B10: another program held the new file between the opens. With
+            // Another program once held the new file between the opens. With
             // CallerParity the copy is not opened again, so a copy held with no sharing does not matter.
             using NdfsDisk a = new NdfsDisk();
             await a.Source.WriteAsync(a.Path("TEXT:SYMB"), new MemoryStream(WithParity(Plain)));

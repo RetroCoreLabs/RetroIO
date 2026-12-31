@@ -11,7 +11,7 @@ using RetroIO.Storage.Core;
 namespace RetroIO.Server.Core.FileSystem
 {
     /// <summary>
-    /// The folder layout every file server uses under one storage root (decided by Ronny, 2026-12-01).
+    /// The folder layout every file server uses under one storage root.
     /// </summary>
     /// <remarks>
     /// <para>

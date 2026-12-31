@@ -23,7 +23,7 @@ using Xunit.Abstractions;
 namespace RetroIO.Protocols.Xmsg.Node.Tests
 {
     /// <summary>
-    /// The COSMOS file server reaches another user's files by rights (Ronny, 2026-11-30):
+    /// The COSMOS file server reaches another user's files by rights:
     /// <c>(BOB)FILE</c> asked by ALICE is checked as ALICE, who is BOB's owner, friend or public, by the
     /// rights check in front of the pack's storage. A refusal is SINTRAN's own number for it: 73 NOT READ
     /// ACCESS, 70 NOT WRITE ACCESS, 56 NOT DIRECTORY ACCESS (SintranErrors, from NDIX release 3
@@ -131,7 +131,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
         /// <summary>
         /// Over the COSMOS file server an administrator gets only the rights the file itself gives, as
-        /// SYSTEM does on SINTRAN (Ronny, 2026-12-13, plan item A4): BOB's S.SYMB gives the public no
+        /// SYSTEM does on SINTRAN: BOB's S.SYMB gives the public no
         /// rights, so the read is refused with 73 and the replace with 75.
         /// </summary>
         /// <remarks>
@@ -161,7 +161,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 
         /// <summary>
         /// Every other front end (TNFS, FTP, management, Econet) calls the shared rights check with the
-        /// user's own context, and there the administrator keeps full rights (Ronny, 2026-12-13): the same
+        /// user's own context, and there the administrator keeps full rights: the same
         /// ADMIN context reads and writes BOB's S.SYMB straight through the check the COSMOS server sits on.
         /// </summary>
         [Fact]

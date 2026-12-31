@@ -13,7 +13,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
     /// </summary>
     /// <remarks>
     /// <para><b>Why</b></para>
-    /// MEASURED on lane 2 (SINTRAN III VSX/500 L on nd100x; nd-lang
+    /// MEASURED on SINTRAN III VSX/500 L (on nd100x; nd-lang
     /// <c>docs/measurements/xmsg-repeat-resend-2026-12-07.md</c>, section 4): a completed exchange
     /// while one of our datagrams waits for its ACK gives that datagram up at once and returns it to
     /// the sending port as XMTRE with XERNA; it is not resent. And a datagram that follows our own
@@ -24,7 +24,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         /// <summary>
         /// Called when our own reachability request (19h, Flags 1 <c>FFFF</c>) has gone to a remote
         /// node and its answer is not in yet. A datagram to that node sent from now on waits until
-        /// <see cref="NotifyExchangeEnded"/> (lane 2, section 3: the datagram after its own 19h went
+        /// <see cref="NotifyExchangeEnded"/> (SINTRAN L, section 3: the datagram after its own 19h went
         /// out after the 13h).
         /// </summary>
         /// <param name="remoteNode">

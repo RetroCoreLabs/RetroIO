@@ -86,7 +86,7 @@ python src\eng\check-docs.py
 
 It must exit 0. It fails on a relative link that does not resolve, a relative link that escapes the
 repository root, a machine-specific absolute path, and a Mermaid diagram that is malformed or
-breaks `MERMAID_COLOR_STANDARDS.md`.
+uses other colours than the checker allows.
 
 > [!WARNING]
 > **Never put an absolute path in anything committed here.** A drive letter or a home directory is
@@ -95,7 +95,7 @@ breaks `MERMAID_COLOR_STANDARDS.md`.
 > variable such as `%USERPROFILE%` or `~` is fine - that is the portable way to name a per-user
 > location.
 
-Every package has its own README. It follows `README-TEMPLATE.md`, beside the repositories: one
+Every package has its own README. It has this shape: one
 sentence at the top that a stranger to the subject understands, a code example early, install
 before build-from-source, licence last.
 

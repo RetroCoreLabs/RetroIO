@@ -27,30 +27,10 @@
     "",
     "The group-2 codes - H1 BADGES NAVBAR INSTALL-ORDER LICENCE-LAST ABOUT STATUS",
     "APPS-TABLE - are only ever applied to the repository's own README.md. A per-application",
-    "README follows the shortened spine and has no badge row or nav bar of its own.",
-    "",
-    "The waivers below are this repository's own, and double as a worked example."
+    "README follows the shortened spine and has no badge row or nav bar of its own."
   ],
 
   "app_folders": ["src"],
 
-  "waivers": [
-    {
-      "files": [
-        "templates/README.library.md",
-        "templates/README.app.md",
-        "templates/README.multi-app.md",
-        "templates/CONTRIBUTING.library.md",
-        "templates/CONTRIBUTING.app.md",
-        "templates/SECURITY.md"
-      ],
-      "checks": ["LINK", "H1", "BADGES", "NAVBAR", "LICENCE-LAST", "ABOUT", "STATUS"],
-      "reason": "These are skeletons, not documents. Their links point at placeholders such as src/<APP>/README.md that cannot resolve until somebody fills them in - which is the point of a skeleton."
-    },
-    {
-      "files": ["standards/README-TEMPLATE.md", "AGENTS.md"],
-      "checks": ["LINK"],
-      "reason": "Both quote example markdown, including links into repositories that are not this one. The quoted links are illustrations of the rule, not navigation."
-    }
-  ]
+  "waivers": []
 }

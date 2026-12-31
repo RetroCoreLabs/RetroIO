@@ -293,8 +293,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         /// An empty file on D100 reads as no bytes.
         /// </summary>
         /// <remarks>
-        /// RONNY-R:TXT is empty on D100 (SINTRAN's @COPY-FILE from it answers SOURCE EMPTY). Reported by the
-        /// RetroCommander session on 2026-12-05 (its BUGS.md B8): the read failed with "the server sent more
+        /// RONNY-R:TXT is empty on D100 (SINTRAN's @COPY-FILE from it answers SOURCE EMPTY). Such a read once failed
+        /// with "the server sent more
         /// content than the 0 bytes its open reply declared".
         /// </remarks>
         [LiveD100Fact]

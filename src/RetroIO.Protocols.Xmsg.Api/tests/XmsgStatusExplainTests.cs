@@ -13,7 +13,7 @@ using Xunit;
 namespace RetroIO.Protocols.Xmsg.Api.Tests
 {
     /// <summary>
-    /// C7 (Ronny, 2026-12-12): a local XMSG send error, such as XERNA, is shown in words in the COSMOS client, not as a
+    /// A local XMSG send error, such as XERNA, is shown in words in the COSMOS client, not as a
     /// bare number (audit row 39).
     /// </summary>
     public sealed class XmsgStatusExplainTests

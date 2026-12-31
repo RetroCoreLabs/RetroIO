@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Shared X.25 conformance vectors (also read by the C emulator's test suite, see Migration/X25 one-stack plan.md). -->
+    <!-- Shared X.25 conformance vectors (also read by the C emulator's test suite). -->
     <None Include="..\x25-vectors\x25-vectors.json" Link="x25-vectors\x25-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The scripted Altos chat, run against the C# engine by ScriptedAltosChatParityTests. -->
     <None Include="..\..\RetroIO.Protocols.X25.Host\scripts\altos-chat.js" Link="scripts\altos-chat.js" CopyToOutputDirectory="PreserveNewest" />

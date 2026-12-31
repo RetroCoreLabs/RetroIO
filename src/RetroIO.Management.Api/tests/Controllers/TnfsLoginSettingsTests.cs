@@ -14,7 +14,7 @@ using RetroIO.Management.Contracts;
 namespace RetroIO.Management.Api.Tests.Controllers;
 
 /// <summary>
-/// The safer TNFS login settings (Ronny, 2026-12-01) through the management API: the
+/// The safer TNFS login settings through the management API: the
 /// server's address ranges and anonymous switch, and each user's TNFS password and address ranges.
 /// The passwords are made-up test words.
 /// </summary>

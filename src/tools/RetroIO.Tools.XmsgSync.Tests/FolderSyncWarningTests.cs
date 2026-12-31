@@ -20,7 +20,7 @@ namespace RetroIO.Tools.XmsgSync.Tests
     /// </summary>
     /// <remarks>
     /// The log here is a <see cref="TextWriter"/>'s WriteLine, exactly as <c>Commands.RunAsync</c> wires it: there the
-    /// writer is <see cref="Console.Out"/> (Program.cs). Ronny, 2026-12-14: the warning line is enough as the warning,
+    /// writer is <see cref="Console.Out"/> (Program.cs). The warning line is enough as the warning,
     /// but it must come out on the console like the other internal logs.
     /// </remarks>
     public sealed class FolderSyncWarningTests

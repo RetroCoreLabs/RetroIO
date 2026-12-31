@@ -220,7 +220,7 @@ public sealed class FileServerSessionManager
             // Each user has a home of its own on the disc: users/<USER>/econet (the storage's shared
             // layout), made at the first login. Before 2026-12-01 every user without a pattern or an
             // econet.home shared ONE folder, <disc>/USER, so each could read and change the others' files.
-            // A disc of econet-config.json Discs[] that is a folder gets the same (Ronny, 2026-12-01); a disc
+            // A disc of econet-config.json Discs[] that is a folder gets the same; a disc
             // image keeps its own native layout and the rule from before (its USER folder, or its root), and
             // nothing is made in it.
             string homeUnix = DefaultHome(caller, disc, discPath, profile.Username.TrimEnd());

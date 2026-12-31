@@ -52,8 +52,8 @@ namespace RetroIO.Protocols.X25.Services
         /// <item><description>3 = 2: forward on the character CR (X.3 3.3, "character CR - represented by decimal 2").</description></item>
         /// <item><description>13 = 4: "insert linefeed after each carriage return in the echo stream to the start-stop mode
         /// DTE" (X.3 3.13, text line 1148 of the Specs copy; "NOTE 2 - This function applies only in the data transfer
-        /// state", line 1161). Without it the PAD echoed Enter as CR alone and the chat's answer overwrote the typed line
-        /// (Ronny's decision, 2026-11-18).</description></item>
+        /// state", line 1161). Without it the PAD echoed Enter as CR alone and the chat's answer overwrote the typed line.
+        /// </description></item>
         /// <item><description>15 = 1: editing in the data transfer state (X.3 3.15, "use of editing in the data transfer state - represented by decimal 1").</description></item>
         /// <item><description>16 = 127: character delete is DEL (X.3 3.16 takes any IA5 character; 127 is the value of both
         /// standard profiles, X.28 (12/97) Table 1, "Set to character 7/15 (DEL) (value 127)").</description></item>
@@ -63,7 +63,7 @@ namespace RetroIO.Protocols.X25.Services
         /// 3.19, text lines 1269-1271 of the Specs copy). A deleted character is then rubbed out on the screen: X.28 (12/97)
         /// 3.5.24, "Value 2: the characters 0/8 (BS) 2/0 (SP) 0/8 (BS) will be sent" (line 1673), and a deleted line is
         /// rubbed out the same way, once per graphic character (3.5.25). Both standard profiles have 1, the backslash of a
-        /// printing terminal (X.28 Table 1); the chat's users sit at screens (Ronny's decision, 2026-11-18).</description></item>
+        /// printing terminal (X.28 Table 1); the chat's users sit at screens.</description></item>
         /// </list>
         /// <para>
         /// The PAD answers a valid set message with nothing (X.29 3.1.4) and treats its arrival as a data forwarding

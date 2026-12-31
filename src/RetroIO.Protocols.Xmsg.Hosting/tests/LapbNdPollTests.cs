@@ -32,7 +32,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
             List<string> sent = new List<string>();
             layer.OnTransmit += body => sent.Add(Convert.ToHexString(body));
 
-            // Link up the way the real side brought it up: our SABM, its UA (lane 2 section 1).
+            // Link up the way the real side brought it up: our SABM, its UA (SINTRAN L, section 1).
             layer.Connect(0);
             layer.OnFrameReceived(new LapbFrame(Convert.FromHexString("017300C8")), 10);
             sent.Clear();

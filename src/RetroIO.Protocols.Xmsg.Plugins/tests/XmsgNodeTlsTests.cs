@@ -31,8 +31,8 @@ using Xunit.Abstractions;
 namespace RetroIO.Protocols.Xmsg.Plugins.Tests
 {
     /// <summary>
-    /// TLS and the login on the node's HDLC lines and its program port (Ronny, 2026-12-09: "do tls now and add an option
-    /// for ssh later"; RetroServer PLAN-XMSG-X25.md, Phase F). The certificates are self-signed, made in the test, and
+    /// TLS and the login on the node's HDLC lines and its program port. The
+    /// certificates are self-signed, made in the test, and
     /// kept in the test's own temporary folder, which is deleted at the end.
     /// </summary>
     /// <remarks>
@@ -108,7 +108,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): a dial-out line whose login the far node refuses used to be logged once as "could not
+        /// A dial-out line whose login the far node refuses used to be logged once as "could not
         /// be dialled" and then never again. A refused login is a setting to fix, so it is told plainly on every try.
         /// </summary>
         /// <returns>
@@ -188,7 +188,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): the node answers a line login with a reason code and its words: 01 for a wrong name or
+        /// The node answers a line login with a reason code and its words: 01 for a wrong name or
         /// password, 05 for a login version it does not know. An old reader sees only a non-zero first byte.
         /// </summary>
         /// <param name="version">
@@ -487,7 +487,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): xmsg-echo can reach a node on another computer: the address, pin and user come from
+        /// xmsg-echo can reach a node on another computer: the address, pin and user come from
         /// its options, the password from the environment. A wrong password is told in words, with no stack trace.
         /// </summary>
         /// <returns>

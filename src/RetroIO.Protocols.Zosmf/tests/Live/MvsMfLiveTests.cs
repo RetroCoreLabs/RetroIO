@@ -26,8 +26,8 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
     /// When no server is there (no <c>%USERPROFILE%\.retroterm\mvsmf-tests.json</c>, no Docker, no
     /// image, or nothing answering at the address the settings name) every test SKIPS, the way the
     /// other live tests in RetroIO do (NUnit <c>Assert.Ignore</c> in <c>OneTimeSetUp</c>). The skip
-    /// message says what they need and which address they expected. Decided by Ronny, 30 November
-    /// 2026. Where the server is there they run in full, and a server that is there but cannot be
+    /// message says what they need and which address they expected. Where
+    /// the server is there they run in full, and a server that is there but cannot be
     /// used (a host port taken, a failed docker run) still FAILS them.
     /// </remarks>
     [TestFixture]

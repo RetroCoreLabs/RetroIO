@@ -343,7 +343,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
             _seed = XmsgEnvelope.LearnSeed(
                 request.Header.Flags1, (byte)(request.Header.Checksum & 0x00FF), request.Header.Flags2);
             // CONTINUE our per-remote-node outgoing Flags1 from the persisted store (the store advances on
-            // 100's 0x03 ACKs = 100's expected-from-us / XSRSQ). GOD-LLM S6a MEASUREMENT: continuation is
+            // 100's 0x03 ACKs = 100's expected-from-us / XSRSQ). MEASURED: continuation is
             // right and its values are capture-legal at any epoch/channel - "echo (accept F1 == connect
             // F1) crashes" was DISPROVEN (it happens in 6 captures, all accepted). The counters are fully
             // independent (deltas +/-0x35 exist); the connect neither carries nor resets XSRSQ.

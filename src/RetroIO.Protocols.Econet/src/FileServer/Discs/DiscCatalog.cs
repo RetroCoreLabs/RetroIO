@@ -62,7 +62,7 @@ public sealed class DiscCatalog
     /// </param>
     /// <param name="layOutNow">
     /// True (the default) makes the folders now; false leaves that to <see cref="LayOut"/>, which the Econet module
-    /// calls at its start, so a mistake in the disc settings fails only that start (Ronny, 2026-12-26).
+    /// calls at its start, so a mistake in the disc settings fails only that start.
     /// </param>
     public DiscCatalog(IFileSystemBackend fileSystem, string rootDirectory, string defaultDiscName, bool rootIsOneDisc, bool layOutNow = true)
     {

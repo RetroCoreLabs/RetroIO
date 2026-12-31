@@ -18,7 +18,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// <para>
     /// <see cref="FolderFileStore"/> (one local folder) was the only store, and the file server took it
     /// by its class. This interface lets the server's root be any storage location - a local folder, a
-    /// TNFS endpoint or a <c>mounts.json</c> volume (Ronny, 2026-11-08; plan Phase 6).
+    /// TNFS endpoint or a <c>mounts.json</c> volume.
     /// </para>
     /// <para>
     /// The promises every store keeps, written down on <see cref="FolderFileStore"/>: a file number is

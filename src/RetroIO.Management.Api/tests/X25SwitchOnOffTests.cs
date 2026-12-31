@@ -27,7 +27,7 @@ namespace RetroIO.Management.Api.Tests;
 /// (PUT api/v1/x25switch/settings), in a whole RetroServer (protocol servers plus management API).
 /// </summary>
 /// <remarks>
-/// Found 2026-12-25 (Ronny): on a fresh install the switch could not be switched on at all. With no configuration file
+/// Once, on a fresh install the switch could not be switched on at all. With no configuration file
 /// set the server refused, and RetroAdmin shows the page where the file is set only while the switch is on. With a file
 /// that could not be read the server answered HTTP 500 with no words. Not run in parallel: the data folder is chosen by
 /// the RETROFS_DATA_PATH environment variable, which is the same for the whole test process.

@@ -13,7 +13,7 @@ namespace RetroIO.Server.Core.FileSystem;
 /// Shows each user their own shared folder, <c>users/USER/shared</c> of the storage layout, as one more
 /// folder at the top of the root, under a fixed name (Econet: <c>$.SHARED</c>). Every call for that name,
 /// or for anything below it, goes to the calling user's own shared folder; every other call goes through
-/// unchanged. Decided by Ronny, 2026-12-01.
+/// unchanged.
 /// </summary>
 /// <remarks>
 /// <para>

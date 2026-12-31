@@ -672,7 +672,7 @@ namespace RetroIO.Protocols.X25.Tests
 
         /// <summary>
         /// A transit network that refuses a call itself adds its own code to the transit list it sends back, so the caller
-        /// can see which network refused (X.75 5.3.1 leaves this open; decided by Ronny 2026-11-23). 2422 calls 2999
+        /// can see which network refused (X.75 5.3.1 leaves this open). 2422 calls 2999
         /// through 2901, which has no route to 2999: 2901 refuses with Not obtainable and the list names 2901. Before, the
         /// list went back as it had arrived, empty.
         /// </summary>

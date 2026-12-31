@@ -592,7 +592,7 @@ public class RightsController : ControllerBase
             string shownRoot = root.Name.Length == 0 ? string.Empty : root.Name + "/";
 
             // The user's folders first, so the walk below sees the files at their new place: users/OLD on
-            // every storage, and in a COSMOS folder pack the top folder OLD as well (Ronny, 2026-12-01).
+            // every storage, and in a COSMOS folder pack the top folder OLD as well.
             MoveUserFolder(storage, storageId, storage.CombinePath(root.Path, StorageLayout.UsersFolder), shownRoot + StorageLayout.UsersFolder + "/", oldName, newName, result);
             if (moveTopFolder)
             {

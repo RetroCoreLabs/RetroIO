@@ -91,7 +91,7 @@ public sealed class OpenedDisc
 
 /// <summary>
 /// Moves the Econet discs made from a <c>mounts.json</c> volume to the volume's new storage while the Econet server
-/// runs (Ronny, 2026-12-26: no restart).
+/// runs (no restart).
 /// </summary>
 /// <remarks>
 /// The new storage is opened first. When it cannot be opened (a folder that is not there, a TNFS server that does not

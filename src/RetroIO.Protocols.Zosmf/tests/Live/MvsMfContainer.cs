@@ -160,7 +160,7 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
     /// <para>
     /// When no server is there (no settings file, no Docker, no image, or nothing answering at the
     /// address the settings name) <see cref="SkipReason"/> says so and the tests skip with
-    /// <see cref="SkipMessage"/> (decided by Ronny, 30 November 2026). Anything else that stops the
+    /// <see cref="SkipMessage"/>. Anything else that stops the
     /// start, such as a host port already taken, is <see cref="StartError"/> and the tests fail.
     /// </para>
     /// <para>
@@ -181,8 +181,8 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
         public const string Image = "ghcr.io/mvslovers/tk5:latest";
 
         /// <summary>
-        /// Host port for the container's HTTPD/mvsMF (8080). Chosen by Ronny, 28 November 2026, to stay
-        /// clear of everything else on the development PC; bound to 127.0.0.1 only.
+        /// Host port for the container's HTTPD/mvsMF (8080). Chosen to stay clear of ports other programs use; bound
+        /// to 127.0.0.1 only.
         /// </summary>
         public const int HttpPort = 28080;
 
@@ -192,8 +192,7 @@ namespace RetroIO.Protocols.Zosmf.Tests.Live
         public const int FtpPort = 22121;
 
         /// <summary>
-        /// Host port for the container's 3270 terminals (3270). NEVER host port 3270: that one is
-        /// Ronny's own TK5 on the development PC. Chosen by Ronny, 28 November 2026.
+        /// Host port for the container's 3270 terminals (3270). NEVER host port 3270: that one is left free for a TK5 of your own on the same PC.
         /// </summary>
         public const int Tn3270Port = 23270;
 

@@ -126,7 +126,7 @@ public class GroupsController : ControllerBase
     }
 
     /// <summary>
-    /// Sets which rights a group grants its members; a group only grants, never refuses (Ronny, 2026-12-08).
+    /// Sets which rights a group grants its members; a group only grants, never refuses.
     /// </summary>
     /// <param name="groupId">
     /// The group.

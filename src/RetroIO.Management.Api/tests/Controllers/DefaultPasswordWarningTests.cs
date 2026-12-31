@@ -16,7 +16,7 @@ namespace RetroIO.Management.Api.Tests.Controllers;
 /// The list RetroAdmin warns from: built-in accounts that still take the public default password.
 /// </summary>
 /// <remarks>
-/// Ronny, 2026-12-08: the default password is warned about, never forced to change.
+/// The default password is warned about, never forced to change.
 /// </remarks>
 [TestFixture]
 public class DefaultPasswordWarningTests

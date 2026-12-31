@@ -26,7 +26,7 @@ namespace RetroIO.Protocols.Econet.Server;
 /// <remarks>
 /// A RetroServer module (the common module structure, 2026-12-26). With <see cref="EconetFileServerParts"/> made at
 /// the start, a mistake in the disc settings is a failed Econet start with the reason, and RetroServer and every
-/// other module start as usual (Ronny, 2026-12-26: a disc mistake must never stop RetroServer).
+/// other module start as usual (a disc mistake must never stop RetroServer).
 /// </remarks>
 public sealed class EconetFileServerService : RetroIO.Telemetry.RetroModule
 {

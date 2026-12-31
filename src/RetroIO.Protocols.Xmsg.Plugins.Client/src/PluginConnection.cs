@@ -160,7 +160,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// fails: what went wrong and why, with no stack trace.
         /// </summary>
         /// <remarks>
-        /// C7 (Ronny, 2026-12-12). gRPC's own text for a port that cannot be reached is often only "Error connecting to
+        /// gRPC's own text for a port that cannot be reached is often only "Error connecting to
         /// subchannel."; the operating system's reason (refused, no route, a certificate refused) is in the exception gRPC
         /// keeps inside the status. That reason is added here, so a user can tell "RetroServer is not running" from "the
         /// address is wrong" from "the certificate is not the pinned one".
@@ -316,7 +316,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
         /// Gets how long the Hello waits for the node's answer when no time limit is given: 15 seconds.
         /// </summary>
         /// <remarks>
-        /// C7 (Ronny, 2026-12-12): a port that takes the connection and then says nothing used to keep the Hello waiting
+        /// A port that takes the connection and then says nothing used to keep the Hello waiting
         /// for ever. A node on the same computer answers in well under a second; 15 seconds leaves room for a slow link.
         /// </remarks>
         public static TimeSpan DefaultHelloTimeout => TimeSpan.FromSeconds(15);

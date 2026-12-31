@@ -15,8 +15,8 @@ using RetroIO.Protocols.Econet.Server;
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// The server answers as Acorn's Level 3 file server wherever Level 3 has a rule (Ronny,
-/// 2026-12-01: no dialect switch). <c>*PRIV</c> takes the Level 3 letters, and the RetroSrv
+/// The server answers as Acorn's Level 3 file server wherever Level 3 has a rule
+/// (no dialect switch). <c>*PRIV</c> takes the Level 3 letters, and the RetroSrv
 /// extension letters U, + and - keep the Level 3 meanings.
 /// </summary>
 /// <remarks>

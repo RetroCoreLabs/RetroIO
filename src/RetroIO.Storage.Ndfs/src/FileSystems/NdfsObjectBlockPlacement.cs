@@ -17,7 +17,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// (index group 4b + u/64).
         /// </summary>
         /// <remarks>
-        /// Measured on lane 2 of nd-lang (OBG7, OBG13 on L; OBGK1 on K, commit 8b9885d22) and read in the carve
+        /// Measured on SINTRAN (OBG7, OBG13 on L; OBGK1 on K) and read in the carve
         /// (ROBJE 055607B-055611B, COBJE 061502B). No SINTRAN routine moves a block.
         /// </remarks>
         Sintran = 0,
@@ -28,7 +28,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// </summary>
         /// <remarks>
         /// NOT what SINTRAN K or L does (measured OBGK1, nd-lang 8b9885d22). SINTRAN K does not see a block-1 file
-        /// placed this way (OBGK2). Kept as an option nothing uses by default (Ronny, 2026-12-19).
+        /// placed this way (OBGK2). Kept as an option nothing uses by default.
         /// </remarks>
         KRecord = 1,
     }

@@ -17,7 +17,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
     /// The decisions the sync daemon makes, with no disk and no machine involved.
     /// </summary>
     /// <remarks>
-    /// <para><b>These are the cases Ronny named</b></para>
+    /// <para><b>The cases</b></para>
     /// <para>
     /// The remote file does not exist and must be created; it exists and must be overwritten; the
     /// local file has gone and the remote one should follow, but only when that has been asked
@@ -212,7 +212,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// A name SINTRAN cannot hold is refused, with the reason kept.
         /// </summary>
         /// <remarks>
-        /// Ronny's requirement: do not transfer a file whose name or type will not fit. The plan
+        /// Do not transfer a file whose name or type will not fit. The plan
         /// carries the sentence so a person sees WHICH file and WHY, not just a count.
         /// </remarks>
         [Fact]

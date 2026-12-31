@@ -66,16 +66,16 @@ namespace RetroIO.Protocols.Xmsg.Sync
 
         // Creates the machine refused for good, by path, with the content that was refused and the
         // error. Such a file is not offered again until its content changes or the sync restarts
-        // (this table lives only as long as the runner). Ronny, 2026-12-13.
+        // (this table lives only as long as the runner).
         private readonly Dictionary<string, WaitingCreate> _waitingForChange;
 
         // Fetches the machine refused for good, by path. A fetch has no content on this side to watch, and the
         // machine's listing gives only a name and a type, so nothing can show the file changed: such a fetch is not
-        // tried again until the sync restarts (this set lives only as long as the runner). Ronny, 2026-12-19.
+        // tried again until the sync restarts (this set lives only as long as the runner).
         private readonly HashSet<string> _pullsWaiting;
 
         // Creates the machine refused for good that are waiting out a back-off before the next try.
-        // Ronny, 2026-12-14: three more tries, 5 s, 10 s and 20 s apart, before the file waits for a
+        // Three more tries, 5 s, 10 s and 20 s apart, before the file waits for a
         // change. The path stays in _inFlight meanwhile, so a pass does not queue it a second time.
         private readonly List<RetryWait> _retryWaits;
 
@@ -86,7 +86,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
         /// The waits before the first, second and third retry of a create the machine refused for good.
         /// </summary>
         /// <remarks>
-        /// Chosen 2026-12-14 on Ronny's decision (three retries, a simple growing wait): 5 s, 10 s, 20 s.
+        /// Three retries, a simple growing wait: 5 s, 10 s, 20 s.
         /// </remarks>
         private static readonly TimeSpan[] RetryBackOff = new TimeSpan[]
         {
@@ -274,7 +274,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
         ///  - a create refused with 63, too many files (2026-12-12), and with 97, a write-protected pack (2026-12-18).
         ///  - an overwrite refused with 75, no read and write access (2026-12-18).
         ///  - a fetch refused with 73, no read access (2026-12-18).
-        /// 63 since Ronny's decision of 2026-12-13; 97, 75 and 73 since his decision of 2026-12-19. NOT in the set,
+        /// NOT in the set,
         /// because not measured repeating: 56 (not directory access), and 97 on an overwrite.
         /// </remarks>
         private static bool IsRefusedForGood(SyncActionKind kind, int sintranError, out string name)
@@ -561,14 +561,14 @@ namespace RetroIO.Protocols.Xmsg.Sync
                 Log?.Invoke($"[sync] FAILED {Describe(request)}: {result.Reason}");
 
                 // A transfer refused for good is not sent again until the file changes on this side or the sync
-                // restarts (Ronny, 2026-12-13 for a create refused with 63; 2026-12-19 for 97, and for overwrites and
-                // fetches). Before, it was sent again every pass for ever: MEASURED 2026-12-12, 88 tries in 7 minutes. A
+                // restarts. Before,
+                // it was sent again every pass for ever: MEASURED 2026-12-12, 88 tries in 7 minutes. A
                 // push only when the content that was refused is known; without it the file is tried again as before.
                 bool isPull = request.Kind == SyncActionKind.Pull;
                 if ((isPull || content != null)
                     && IsRefusedForGood(request.Kind, result.SintranError, out string errorName))
                 {
-                    // First three more tries, 5 s, 10 s and 20 s apart (Ronny, 2026-12-14): the machine
+                    // First three more tries, 5 s, 10 s and 20 s apart: the machine
                     // may have made room meanwhile. The path stays in flight so no pass queues it too.
                     if (retriesUsed < RetryBackOff.Length)
                     {

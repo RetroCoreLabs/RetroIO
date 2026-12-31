@@ -176,7 +176,7 @@ namespace RetroIO.Tools.XmsgEcho
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is Grpc.Core.RpcException || ex is TimeoutException)
             {
-                // C7 (Ronny, 2026-12-12): refused, not reachable or no answer, each in its own words; never a stack trace.
+                // Refused, not reachable or no answer, each in its own words; never a stack trace.
                 error.WriteLine("xmsg-echo: " + PluginConnection.DescribeConnectFailure(ex, settings.Node));
                 return 1;
             }

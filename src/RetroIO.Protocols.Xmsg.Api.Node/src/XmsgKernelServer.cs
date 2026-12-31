@@ -43,11 +43,11 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// The time between one send of an un-ACKed secure message and the next.
         /// </summary>
         /// <remarks>
-        /// MEASURED on lane 2 (SINTRAN III VSX/500 L on nd100x; nd-lang
+        /// MEASURED on SINTRAN III VSX/500 L (on nd100x; nd-lang
         /// <c>docs/measurements/xmsg-repeat-resend-2026-12-07.md</c>, section 3): gaps of 19.83 to
         /// 19.93 s in three runs, the same bytes each time. NOT MEASURED there: whether the period
         /// runs on emulated or wall-clock time. A real D100 capture showed
-        /// about 40 s between its resend sweeps; the two do not agree and only lane 2 was measured
+        /// about 40 s between its resend sweeps; the two do not agree and only SINTRAN L was measured
         /// through to the give-up.
         /// </remarks>
         public static readonly TimeSpan ResendInterval = TimeSpan.FromMilliseconds(19900);
@@ -56,7 +56,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// How many times an un-ACKed secure message is sent again after its first send.
         /// </summary>
         /// <remarks>
-        /// MEASURED on lane 2, the same file, section 3: the first send plus 3 resends, in all three runs.
+        /// MEASURED on SINTRAN L, the same file, section 3: the first send plus 3 resends, in all three runs.
         /// </remarks>
         public const int MaxResends = 3;
 
@@ -65,7 +65,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// sending port as XMTRE with XERNA.
         /// </summary>
         /// <remarks>
-        /// MEASURED on lane 2, the same file, section 3: 79.7 s after the first send in runs C and D,
+        /// MEASURED on SINTRAN L, the same file, section 3: 79.7 s after the first send in runs C and D,
         /// about 20 s after the last resend; nothing goes on the wire then and the link stays up.
         /// </remarks>
         public static readonly TimeSpan GiveUpAfter = TimeSpan.FromMilliseconds(79700);
@@ -75,7 +75,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// Guarded by <see cref="_unacked"/>.
         /// </summary>
         /// <remarks>
-        /// Non-secure messages are kept too: MEASURED on lane 2 (nd-lang
+        /// Non-secure messages are kept too: MEASURED on SINTRAN L (nd-lang
         /// <c>docs/measurements/xmsg-resend-lane2-2026-12-13.md</c>, section 3, run B) a non-secure
         /// XFSND is resent on the same timer as a secure one and only differs at the give-up, where it
         /// is dropped instead of returned.
@@ -111,12 +111,12 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// up: 19.9 s.
         /// </summary>
         /// <remarks>
-        /// MEASURED 2026-12-26 on lane 2 (SINTRAN III VSX/500 L on nd100x, new-planc
+        /// MEASURED 2026-12-26 on SINTRAN III VSX/500 L (on nd100x, new-planc
         /// <c>tools/image/lane2-innak.sh</c> with a peer that answers nothing): two letters typed 10 s
-        /// apart behind lane 2's own 19h both came back as "Remote system is not accessible" (XERNA)
+        /// apart behind SINTRAN L's own 19h both came back as "Remote system is not accessible" (XERNA)
         /// at the same moment, 19.95 s after the 19h (seen to 0.05 s), and no frame went out for
         /// them; the 19h was not sent again in 240 s, and a letter typed after the give-up sent a new
-        /// 19h first. The same 19.9 s as <see cref="ResendInterval"/>; whether lane 2 uses one timer
+        /// 19h first. The same 19.9 s as <see cref="ResendInterval"/>; whether SINTRAN L uses one timer
         /// for both is not known.
         /// </remarks>
         public static readonly TimeSpan ExchangeGiveUpAfter = TimeSpan.FromMilliseconds(19900);
@@ -416,7 +416,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// </summary>
         /// <remarks>
         /// No longer used by the datagram send: the role byte there follows the send options, as measured on a real
-        /// SINTRAN (see <see cref="XmsgOptionConversion"/>). Whether this setting goes is Ronny's to decide.
+        /// SINTRAN (see <see cref="XmsgOptionConversion"/>).
         /// </remarks>
         public byte Role { get; set; }
 
@@ -723,12 +723,12 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// waited <see cref="GiveUpAfter"/>.
         /// </summary>
         /// <remarks>
-        /// <para><b>The rule (lane 2, measured; see <see cref="ResendInterval"/>)</b></para>
+        /// <para><b>The rule (SINTRAN L, measured; see <see cref="ResendInterval"/>)</b></para>
         /// Resend number n (1 to <see cref="MaxResends"/>) goes out n times
         /// <see cref="ResendInterval"/> after the first send: the same frames, only those not ACKed
         /// yet. At <see cref="GiveUpAfter"/> the message is returned to the sending port as XMTRE with
         /// XERNA (-25, remote system not available), nothing goes on the wire, and the next datagram
-        /// to that node is preceded by our reachability request (19h FFFF): lane 2's give-up cleared
+        /// to that node is preceded by our reachability request (19h FFFF): SINTRAN L's give-up cleared
         /// "reachability exchanged" and its next datagram started with a 19h.
         /// </remarks>
         private void CheckResends()
@@ -741,7 +741,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
 
                 // A reachability request of ours with no answer after ExchangeGiveUpAfter: every send held
                 // behind it is given up at once, nothing goes on the wire, and the next send asks again
-                // (lane 2, measured; see ExchangeGiveUpAfter).
+                // (SINTRAN L, measured; see ExchangeGiveUpAfter).
                 if (_exchangeSentAt.Count > 0)
                 {
                     List<ushort>? expired = null;
@@ -799,7 +799,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                     {
                         Forget(givenUp[i]);
 
-                        // NOT MEASURED for a non-secure give-up: lane 2's run B sent nothing to 901
+                        // NOT MEASURED for a non-secure give-up: SINTRAN L's run B sent nothing to 901
                         // afterwards, so whether its next datagram would start with a 19h is not seen.
                         // It is the same give-up, so it is treated the same.
                         _needsExchange.Add(givenUp[i].RemoteNode);
@@ -809,7 +809,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
 
             ReturnSecure(givenUp);
 
-            // A held NON-secure send is dropped, as a given-up non-secure message is. NOT MEASURED: lane 2's
+            // A held NON-secure send is dropped, as a given-up non-secure message is. NOT MEASURED: SINTRAN L's
             // letters in the measurement were secure.
             if (heldGivenUp != null)
             {
@@ -825,7 +825,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
 
         /// <summary>
         /// Returns every secure message in a list of given-up messages to its sending port as XMTRE
-        /// with XERNA; a non-secure one is dropped in silence (lane 2, the 2026-12-13 resend
+        /// with XERNA; a non-secure one is dropped in silence (SINTRAN L, the 2026-12-13 resend
         /// measurement, section 3 run B). Called without the lock.
         /// </summary>
         /// <param name="givenUp">
@@ -885,11 +885,11 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// <remarks>
         /// <para><b>A completed exchange</b></para>
         /// Every secure message to that node still waiting for its ACK is given up at once and
-        /// returned as XMTRE with XERNA; it is not resent. MEASURED on lane 2 (the resend measurement,
+        /// returned as XMTRE with XERNA; it is not resent. MEASURED on SINTRAN L (the resend measurement,
         /// section 4, runs B and E: the node's 19h answered while a datagram waited).
         /// <para><b>Either way</b></para>
         /// The node no longer needs our request, and sends held for it are built now, at the count
-        /// the answer left: 0 after a completed exchange (lane 2's datagram after its own 19h went out
+        /// the answer left: 0 after a completed exchange (SINTRAN L's datagram after its own 19h went out
         /// after the 13h, at 0000), the saved count after an INNAK (measured 2026-12-12 on a D100
         /// copy: an INNAK keeps the count it expects from us).
         /// </remarks>
@@ -940,7 +940,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
                 }
             }
 
-            // A non-secure message waiting here is dropped, not returned. NOT MEASURED: lane 2 was
+            // A non-secure message waiting here is dropped, not returned. NOT MEASURED: SINTRAN L was
             // seen ending the wait for a SECURE one only.
             ReturnSecure(givenUp);
 
@@ -1216,7 +1216,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             {
                 // After a give-up the node needs a reachability exchange first: our 19h goes out
                 // once, and this send (and any after it) waits for the answer (NotifyExchangeEnded).
-                // Lane 2 did the same: the datagram after its give-up was preceded by a 19h FFFF and
+                // SINTRAN L did the same: the datagram after its give-up was preceded by a 19h FFFF and
                 // went out after the 13h (resend measurement, sections 3 and 4).
                 if (_needsExchange.Contains(node) || _exchangeSent.Contains(node))
                 {
@@ -1275,7 +1275,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             }
 
             // Keep every message until the far side ACKs it, so the resend check can send it again
-            // (CheckResends) and a refusal or give-up can return a secure one. Lane 2 resends secure
+            // (CheckResends) and a refusal or give-up can return a secure one. SINTRAN L resends secure
             // and non-secure alike (2026-12-13 resend measurement, section 3).
             uint[] keys = new uint[frames.Count];
             XmsgFrame[] copy = new XmsgFrame[frames.Count];
@@ -1445,7 +1445,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
             byte[] letter = XroutLetter.Build(serial, name, systemName, parameters, userData);
 
             // Kept, resent and returned like any secure message: the letter's role byte E4h is
-            // XFFWD with XFSEC (XmsgOptionConversion). MEASURED on lane 2 (nd-lang
+            // XFFWD with XFSEC (XmsgOptionConversion). MEASURED on SINTRAN L (nd-lang
             // docs/measurements/xmsg-resend-lane2-2026-12-13.md, section 3 run C, section 5): a
             // connect letter to 901's XROUT was resent 3 times and came back unchanged as XMTRE with
             // XERNA, its partner the address it was sent to, 901:0 (XFRCV's A 024000B). So the

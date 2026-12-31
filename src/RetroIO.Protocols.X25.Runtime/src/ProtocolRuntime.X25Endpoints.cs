@@ -735,7 +735,7 @@ namespace RetroIO.Protocols.X25.Runtime
             }
 
             // The route points at another line: a call is placed there and joined to this one
-            // (ProtocolRuntime.CallJoin.cs; decided by Ronny 2026-11-21). This call waits, unanswered, until
+            // (ProtocolRuntime.CallJoin.cs). This call waits, unanswered, until
             // the far call is connected or cleared. Until 2026-11-21 the router never answered Forward here.
             if (decision.Action == X25CallAction.Forward)
             {

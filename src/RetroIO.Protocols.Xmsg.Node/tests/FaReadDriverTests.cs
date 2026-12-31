@@ -276,8 +276,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// D100 serves an empty file exactly like a short one: the open reply declares the length, here 0, and
         /// block 0 still comes as two 1024-byte messages (measured 2026-12-05, RONNY-R:TXT empty beside RONNY:TXT
         /// with 6 bytes). The declared zero used to be skipped like a missing length, the buffer stayed empty, and
-        /// the first message failed the read as "more content than the 0 bytes its open reply declared"
-        /// (RetroCommander BUGS.md B8).
+        /// the first message failed the read as "more content than the 0 bytes its open reply declared".
         /// </remarks>
         [Fact]
         public void AnEmptyFileReadsAsNoBytes_ThoughItsBlockArrivesFull()

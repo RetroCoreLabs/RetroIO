@@ -22,8 +22,8 @@ namespace RetroIO.Protocols.X25.Switch.Hosting
     /// </summary>
     /// <remarks>
     /// RetroServer runs its switch through this class. It is a copy of the start-up body of the x25switch
-    /// program (RetroX25), made so RetroServer can run the same switch (Ronny, 2026-12-20). x25switch keeps
-    /// its own copy unchanged (Ronny, 2026-12-21), so a fix in one copy must be checked against the other.
+    /// program (RetroX25), made so RetroServer can run the same switch. x25switch keeps
+    /// its own copy unchanged, so a fix in one copy must be checked against the other.
     /// <para>
     /// A runner starts once and stops once. To run the switch again (RetroServer's on/off switch), make a new
     /// runner: every port is made new from the configuration, so nothing from the last run is left behind.

@@ -70,8 +70,8 @@ namespace RetroIO.Tests.FileSources
 
         /// <summary>
         /// A local port Windows will not give (held by another program, or in a range Windows keeps for
-        /// itself) is named in the error, with what to do: set another local port. RetroCommander BUGS.md
-        /// B16: GitHub's machine refused the default 50000 once with only Windows' own words.
+        /// itself) is named in the error, with what to do: set another local port. GitHub's
+        /// machine refused the default 50000 once with only Windows' own words.
         /// </summary>
         [Test]
         public void ALocalPortThatCannotBeTaken_IsNamed_WithWhatToDo()

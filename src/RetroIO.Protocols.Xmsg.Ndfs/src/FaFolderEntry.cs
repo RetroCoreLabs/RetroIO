@@ -22,9 +22,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// the SINTRAN on-disk object entry verbatim (VERIFIED - see
     /// <see cref="FaDirectoryListing"/>), and a plain Windows folder simply does not hold the
     /// ND-specific fields: the owner, the page allocation, the header flag bits and the three packed
-    /// ND dates have no counterpart in a Windows directory entry. That gap is written up in
-    /// <c>DOC/PLAN-CSHARP-FILE-SERVER-AND-FOLDER-SYNC-2026-08-01.md</c> section 1, which calls
-    /// serving a Windows folder "design B" and says a sidecar file is needed to do it properly.
+    /// ND dates have no counterpart in a Windows directory entry. To carry them, a sidecar file is needed.
     /// </para>
     /// <para>
     /// So everything this class puts in the fields that Windows cannot supply is INFERRED or
@@ -139,7 +137,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// </para>
         /// <para>
         /// What it does. <see cref="NdDateTime.FitNdRange"/>, the one rule every RetroIO writer
-        /// uses (Ronny Hansen, 2026-11-07): a year after 2013 moves back 30 years until it fits, a
+        /// uses: a year after 2013 moves back 30 years until it fits, a
         /// year before 1950 becomes 1950, and the month, day and time of day are carried across, so
         /// 2026 becomes 1996. Until 2026-11-07 this method had its own fold of whole 64-year
         /// cycles (2026 became 1962), which gave a served file a different year from the same file
@@ -148,8 +146,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// <para>
         /// It is still not the real year, and that is a compromise. The alternatives were a
         /// zero the wire contradicts, or a fixed made-up date that carries no information at all.
-        /// The proper fix is the sidecar that holds the ND-specific fields for a served folder - see
-        /// <c>DOC\PLAN-CSHARP-FILE-SERVER-AND-FOLDER-SYNC-2026-08-01.md</c> section 1.
+        /// The proper fix is the sidecar that holds the ND-specific fields for a served folder.
         /// </para>
         /// </remarks>
         public static uint ToListingDate(DateTime when)

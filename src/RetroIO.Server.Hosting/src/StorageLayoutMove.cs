@@ -119,7 +119,7 @@ public sealed class StorageLayoutMoveItem
 /// </summary>
 /// <remarks>
 /// <para>
-/// The rules (written for Ronny, 2026-12-01, in docfx storage/layout.md):
+/// The rules (also in docfx storage/layout.md):
 /// </para>
 /// <list type="bullet">
 /// <item><description>TNFS: a user's home from the home folder pattern goes to users/USER/tnfs; the public folder to public; everything else at the top of the TNFS folder to public/NAME.</description></item>

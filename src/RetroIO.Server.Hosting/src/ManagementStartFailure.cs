@@ -16,7 +16,7 @@ namespace RetroIO.Server.Hosting;
 /// trace.
 /// </summary>
 /// <remarks>
-/// C7 (Ronny, 2026-12-12): a user who cannot start the server must be told which reason it is. The two common ones are a
+/// A user who cannot start the server must be told which reason it is. The two common ones are a
 /// management port another program holds (Kestrel: "Failed to bind to address ...: address already in use.") and an https
 /// address with no certificate (Kestrel: "Unable to configure HTTPS endpoint. No server certificate was specified, and
 /// the default developer certificate could not be found or is out of date."). Both texts were read from Kestrel 10's

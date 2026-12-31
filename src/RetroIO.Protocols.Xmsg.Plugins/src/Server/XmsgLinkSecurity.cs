@@ -37,8 +37,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     }
 
     /// <summary>
-    /// The login a line sends before its first HDLC byte (RetroServer PLAN-XMSG-X25.md, Phase F: "login before the first
-    /// 7E"), and the reading of it on the node.
+    /// The login a line sends before its first HDLC byte (before the first 7E), and
+    /// the reading of it on the node.
     /// </summary>
     /// <remarks>
     /// <para><b>The bytes, in order (our own design, 2026-12-09; nothing on a real ND machine sends them)</b></para>
@@ -215,7 +215,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Builds an answer: the code, and after a refusal a length byte and the code's words in UTF-8.
         /// </summary>
         /// <remarks>
-        /// C7 (Ronny, 2026-12-12). A reader from before the reason codes reads one byte and treats every non-zero byte
+        /// A reader from before the reason codes reads one byte and treats every non-zero byte
         /// as refused; the line is closed after a refusal, so such a reader never reads the bytes after it. The same
         /// format as the hub's login answer (HubLogin in the hub package).
         /// </remarks>

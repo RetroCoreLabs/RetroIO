@@ -317,7 +317,7 @@ public sealed class ProtocolConfigurationLoaderTests
             Console.SetOut(originalOut);
 
             Assert.That(result.Enabled, Is.False, "a new protocol starts switched off");
-            // Ronny, 2026-12-25 (RetroServer BUGS B1): the node has an own number of its own on a fresh install; no peer number.
+            // The node has an own number of its own on a fresh install; no peer number.
             Assert.That(result.SystemNumber, Is.EqualTo(XmsgNodeServerConfiguration.DefaultSystemNumber));
             Assert.That(result.PeerSystemNumber, Is.EqualTo(0));
             Assert.That(result.Ethernet, Is.EqualTo("tcp:127.0.0.1:5010"), "RetroServer's own hub");
@@ -684,7 +684,7 @@ public sealed class ProtocolConfigurationLoaderTests
     public void AnOldFile_WithoutTheSwitch_StaysOn_AndGetsItWritten_ButAFileThatSaysOffStaysOff()
     {
         // TNFS, Econet and DriveWire were on unless the file said otherwise. An install from before
-        // the default changed to off keeps running them (Ronny, 2026-11-08).
+        // the default changed to off keeps running them.
         string tempPath = Path.Combine(Path.GetTempPath(), "retrofs-hosting-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempPath);
         TextWriter originalOut = Console.Out;

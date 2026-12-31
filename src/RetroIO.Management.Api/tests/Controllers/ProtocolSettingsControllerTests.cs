@@ -257,8 +257,8 @@ public class ProtocolSettingsControllerTests
     [Test]
     public void XmsgNode_FreshInstall_HasItsOwnNumber_AndSwitchesOnWithNoPeerNumber()
     {
-        // RetroServer BUGS B1 (2026-12-25): on a fresh install both numbers were 0 and the node could not be switched
-        // on. Ronny: the node needs its own number (a default will do); the machine it talks to is learned from its
+        // On a fresh install both numbers were once 0 and the node could not be switched
+        // on. The node needs its own number (a default will do); the machine it talks to is learned from its
         // link.
         XmsgNodeController controller = new XmsgNodeController(retroFsPath: _data);
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
@@ -487,7 +487,7 @@ public class ProtocolSettingsControllerTests
         XmsgNodeSettingsDto settings = Data(controller.GetSettings());
         settings.Enabled = true;
 
-        // Switched on with no own number (Ronny, 2026-12-25: only the node's own number is needed; a fresh install has
+        // Switched on with no own number (only the node's own number is needed; a fresh install has
         // a default, so it is set to 0 here on purpose).
         settings.SystemNumber = 0;
         Assert.That(controller.PutSettings(settings).Result, Is.InstanceOf<BadRequestObjectResult>());

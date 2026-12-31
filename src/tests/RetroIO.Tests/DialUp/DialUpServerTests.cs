@@ -410,8 +410,8 @@ public sealed class DialUpServerTests
     [Test]
     public void OneCaller_SendsAnIpPacketToAnother_OverSlip_AndItArrives()
     {
-        // Two callers on the dial-up subnet reach each other through the router (Ronny, 2026-11-22:
-        // every caller has its own reachable address).
+        // Two callers on the dial-up subnet reach each other through the router
+        // (every caller has its own reachable address).
         using DialUpServer server = StartServer(maxCalls: 4);
         using TcpClient a = Dial(server);
         using TcpClient b = Dial(server);

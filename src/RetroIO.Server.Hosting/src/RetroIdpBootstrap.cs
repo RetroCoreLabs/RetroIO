@@ -96,7 +96,7 @@ public static class RetroIdpBootstrap
     /// Lists the built-in accounts (admin and SYST) that still accept the public default password.
     /// </summary>
     /// <remarks>
-    /// Ronny, 2026-12-08: the default password is not forced to change; it is WARNED about, in the
+    /// The default password is not forced to change; it is WARNED about, in the
     /// start-up log, the banner and RetroAdmin, for as long as an account still accepts it.
     /// </remarks>
     /// <param name="idp">
@@ -156,7 +156,7 @@ public static class RetroIdpBootstrap
             changed = true;
         }
 
-        // Ronny, 2026-12-08: the admin gets the four rights that are otherwise off until granted, at every
+        // The admin gets the four rights that are otherwise off until granted, at every
         // start, the same as TNFS and Econet above, so a fresh install has someone who can use the console
         // and the file server.
         if (admin.AllowXmsgFileServer != true || admin.AllowXmsgConsole != true

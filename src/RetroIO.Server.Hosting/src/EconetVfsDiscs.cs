@@ -490,7 +490,7 @@ public static class EconetVfsDiscs
             catch (Exception ex) when (states != null && ex is not OutOfMemoryException)
             {
                 // With a list to report into, one bad disc does not close the others: it is left out, and its row
-                // in the Econet settings window says why (Ronny, 2026-12-26). The default-disc check below fails the
+                // in the Econet settings window says why. The default-disc check below fails the
                 // Econet start when it is the default disc.
                 stateList[i] = new EconetDiscState(disc.Index, disc.AcornName, from.Trim(), ex.Message);
                 continue;

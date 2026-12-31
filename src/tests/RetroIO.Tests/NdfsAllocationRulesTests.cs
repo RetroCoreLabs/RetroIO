@@ -299,8 +299,8 @@ namespace RetroIO.Tests
         /// <summary>
         /// New files carry a real date, as SINTRAN gives them (measured 2026-11-07): a written file
         /// gets the creation date and the last-write date, <c>@CREATE-FILE</c>'s contiguous file only
-        /// the creation date. Today's year does not fit the 6-bit field, so it is moved back 30 years
-        /// (Ronny's rule); before this the dates were 0 and SINTRAN showed "?0, 1950".
+        /// the creation date. Today's year does not fit the 6-bit field, so it is moved back 30 years; before
+        /// this the dates were 0 and SINTRAN showed "?0, 1950".
         /// </summary>
         [Test]
         public void NewFiles_GetADate()
@@ -415,7 +415,7 @@ namespace RetroIO.Tests
             Assert.That(PagesUsedOf(ndfs, "ALPHA"), Is.EqualTo(1u + 1u + 1u), "data page, index block and object page");
 
             ndfs.DeleteFile("ALPHA/A1:DATA");
-            // The file was the user's only one, so its object page is empty: SINTRAN gives an emptied object page back and stops charging it (WOBJE 056215B-056250B; nd-lang lane 2
+            // The file was the user's only one, so its object page is empty: SINTRAN gives an emptied object page back and stops charging it (WOBJE 056215B-056250B; nd-lang
             // OBG7 -> OBG9, row 29). Same as norskdata-ndfs ndfs-c 983534e.
             Assert.That(PagesUsedOf(ndfs, "ALPHA"), Is.EqualTo(0u), "the emptied object page is no longer charged");
             ndfs.DeleteFile("SYSTEM/Q1:DATA");

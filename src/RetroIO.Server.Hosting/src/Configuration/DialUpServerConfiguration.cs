@@ -19,8 +19,8 @@ namespace RetroIO.Server.Hosting.Configuration;
 /// and to this computer.
 /// </para>
 /// <para>
-/// OFF by default, as every protocol is (Ronny, 2026-11-08). The subnet is 10.42.0.0/24 (Ronny,
-/// 2026-11-22), with the size a setting. On it: the router at .1, the NAT's gateway at .2 (which also
+/// OFF by default, as every protocol is. The subnet is 10.42.0.0/24,
+/// with the size a setting. On it: the router at .1, the NAT's gateway at .2 (which also
 /// reaches this computer's own services), the NAT's name server at .3, callers from .15 up.
 /// </para>
 /// </remarks>

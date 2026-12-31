@@ -522,5 +522,5 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   (`sintran_identity.c`, `sintran_segments.c`); tests mirror its cases and run on copies of a K and
   an L pack named by `RETROIO_SINTRAN_K_IMAGE` / `RETROIO_SINTRAN_L_IMAGE`.
 - First import: the RetroFS, X25Emulator and NDInsight XMSG libraries, moved in by
-  `Migration/tools/rename.py` and split into one package per project.
+  a script and split into one package per project.
 

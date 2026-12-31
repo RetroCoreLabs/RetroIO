@@ -1154,7 +1154,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
 
             // A .xat file holds the metadata of the file beside it, a .xat.bad one is a damaged copy kept for a
             // person to look at, and a .xat.tmp one is the new content of a .xat file while it is written. None of them is a SINTRAN file, so none is ever listed
-            // (Ronny, 2026-11-22: metadata files that do "not show in the listing").
+            // (metadata files that do "not show in the listing").
             if (XatSidecar.IsHiddenName(fileName))
             {
                 return null;

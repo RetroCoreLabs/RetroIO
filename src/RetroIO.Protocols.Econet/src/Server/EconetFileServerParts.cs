@@ -15,7 +15,7 @@ namespace RetroIO.Protocols.Econet.Server;
 /// <summary>
 /// The parts of the Econet file server that are made at its start: the transports, the two handlers and the
 /// sessions. Made at the start, not when RetroServer starts, so a mistake in the disc settings fails only the
-/// Econet start (Ronny, 2026-12-26).
+/// Econet start.
 /// </summary>
 public sealed class EconetFileServerParts
 {

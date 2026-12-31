@@ -21,7 +21,7 @@ using RetroIO.Server.Core.FileSystem;
 namespace RetroIO.Tests.TNFS;
 
 /// <summary>
-/// The safer TNFS logins Ronny decided on 2026-12-01. TNFS sends the user name and
+/// Safer TNFS logins. TNFS sends the user name and
 /// password as plain text, so a login by name is checked only against the user's own TNFS password,
 /// never the main one. The server and each user can be limited to address ranges, and a mount with no
 /// user name is read-only, or refused when the server says so. Every refusal is EACCES (0x09,

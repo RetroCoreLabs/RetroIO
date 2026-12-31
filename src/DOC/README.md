@@ -15,6 +15,5 @@ there.
 **These are copies.** The capture dumps came from the public NDInsight repository, folder
 `SINTRAN/XMSG/DOC`. Do not edit them here.
 
-The binary recordings that other XMSG tests read (`X25Emulator/pcap`) are **not** in this
-repository, because they hold real terminal sessions. Those tests skip when the folder is missing and
-`XMSG_PCAP_OPTIONAL=1` is set, and fail otherwise.
+The binary recordings that other XMSG tests read are in [`src/X25Emulator/pcap`](../X25Emulator/pcap). When that
+folder is missing, those tests skip if `XMSG_PCAP_OPTIONAL=1` is set, and fail otherwise.

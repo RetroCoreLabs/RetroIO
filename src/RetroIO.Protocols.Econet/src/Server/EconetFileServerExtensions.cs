@@ -63,7 +63,7 @@ public static class EconetFileServerExtensions
         // when econet-config declares Discs[]. Default (back-compat) = the globally shared backend. The
         // composition root registers an override BEFORE this call, so TryAdd here does not clobber it.
         // On the storage layout (one root, one disc) each user also sees their own shared folder,
-        // users/USER/shared, as $.SHARED (Ronny, 2026-12-01).
+        // users/USER/shared, as $.SHARED.
         services.TryAddSingleton(sp => new EconetFileSystem(options.RootIsOneDisc
             ? new SharedAreaFileSystemBackend(sp.GetRequiredService<IFileSystemBackend>(), options.RootDirectory, SharedFolderName, StorageLayout.SharedArea)
             : sp.GetRequiredService<IFileSystemBackend>()));
@@ -159,7 +159,7 @@ public static class EconetFileServerExtensions
 
         // The file server's parts are made at the module's start, not when RetroServer starts: a mistake in the disc
         // settings (a disc that cannot be opened, a default disc that is not one of the discs) then fails the Econet
-        // start with its reason, and RetroServer and every other module start as usual (Ronny, 2026-12-26). Before,
+        // start with its reason, and RetroServer and every other module start as usual. Before,
         // the layout was made while the services were made and the error stopped RetroServer with a message about
         // the management API's ports. The service is registered as itself too, for the management API and tests;
         // the host still gets exactly one hosted service.

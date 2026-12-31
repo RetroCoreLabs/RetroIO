@@ -29,7 +29,7 @@ public sealed class XmsgNodeServerConfiguration
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Ronny, 2026-12-25: the node needs its own number, and a default will do (he suggested about 9999). 9999 itself
+    /// The node needs its own number, and a default will do. 9999
     /// is refused by SINTRAN: <c>X-C:DEF-REMOTE,,D9999 9999</c> answered "Virtual system number not allowed" (noted in
     /// RetroXmsg's topology-d19999.json; the message is in the SINTRAN K-version release notes, ND-60230-5, and COSMOS
     /// gives network servers virtual numbers 9800 to 9803). The rule for which numbers are virtual is not known.
@@ -267,7 +267,7 @@ public sealed class XmsgNodeServerConfiguration
     /// <summary>
     /// Gets or sets the secret every connecting program must send (in its own config file), or null or empty for
     /// insecure mode, where any program that reaches the port may connect. When set it is always checked, also for a
-    /// program on the same machine (Ronny, 2026-11-10).
+    /// program on the same machine.
     /// </summary>
     public string? ProgramToken { get; set; }
 

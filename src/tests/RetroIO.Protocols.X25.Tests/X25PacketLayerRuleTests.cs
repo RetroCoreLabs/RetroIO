@@ -15,7 +15,7 @@ namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
     /// Characterisation tests for <see cref="X25Layer"/> (the PacketLayer engine that becomes the ONE
-    /// C# X.25 stack), one group per rule R1-R19 of <c>Migration/X25 one-stack plan.md</c> section 3.
+    /// C# X.25 stack), one group per rule R1-R19.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -190,8 +190,7 @@ namespace RetroIO.Protocols.X25.Tests
             byte seenDiag = 0xFF;
             _layer.Reset += (l, c, cause, diag) => { resets++; seenDiag = diag; };
 
-            // Told at once, when the bad packet arrives, so a switch can reset the other leg then (X.25 Table C-4;
-            // decided by Ronny 2026-11-23). Until then this test asserted no report before the reset completed.
+            // Told at once, when the bad packet arrives, so a switch can reset the other leg then (X.25 Table C-4).
             _layer.ProcessPacket(Data(lci, ps: 3, pr: 0));
             Assert.That(resets, Is.EqualTo(1), "told when the bad packet arrives");
 

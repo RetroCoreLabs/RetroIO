@@ -36,8 +36,8 @@ namespace RetroIO.Server.DialUp;
 /// of the loop, which runs about every millisecond.
 /// </para>
 /// <para>
-/// Who may dial in: only users with the dial-up right (<see cref="RetroUser.AllowDialUp"/>; Ronny
-/// 2026-11-22). A user's fixed address (<see cref="RetroUser.DialUpAddress"/>) is used when set,
+/// Who may dial in: only users with the dial-up right (<see cref="RetroUser.AllowDialUp"/>).
+/// A user's fixed address (<see cref="RetroUser.DialUpAddress"/>) is used when set,
 /// otherwise the router's pool gives one. A fixed address already in use, or a full pool, ends the
 /// call with a reason.
 /// </para>

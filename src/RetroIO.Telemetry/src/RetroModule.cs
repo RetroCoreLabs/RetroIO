@@ -42,7 +42,7 @@ public enum RetroModuleState
 /// </summary>
 /// <remarks>
 /// <para>
-/// The common structure Ronny approved on 2026-12-26. A module can be started, stopped and started again any number of
+/// The common structure of every module. A module can be started, stopped and started again any number of
 /// times in one process:
 /// </para>
 /// <list type="bullet">

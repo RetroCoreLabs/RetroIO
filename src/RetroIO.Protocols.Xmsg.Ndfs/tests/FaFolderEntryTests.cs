@@ -166,7 +166,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs.Tests
         /// </para>
         /// <para>
         /// <c>2026-08-05</c> moves back 30 years to <c>1996-08-05</c>: same month, day and time
-        /// (NdDateTime.FitNdRange, Ronny's 2026-11-07 rule, the same one the pack writers use).
+        /// (NdDateTime.FitNdRange, the same rule the pack writers use).
         /// </para>
         /// </remarks>
         [Fact]

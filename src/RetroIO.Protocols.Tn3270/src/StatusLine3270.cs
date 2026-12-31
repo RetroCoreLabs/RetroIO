@@ -40,8 +40,8 @@ namespace RetroIO.Protocols.Tn3270
     /// (December 1983), p. 2-3: figure 2-4 (without extended data stream) and figure 2-5 (with
     /// extended data stream), and the symbol tables that follow them, figures 2-6 to 2-12
     /// (p. 2-3 to 2-7). IBM counts positions from 1; the constants here are columns counted from 0,
-    /// so position N is column N-1. Ronny chose IBM's columns over x3270/wc3270's on
-    /// 29 November 2026. The groups, as IBM positions:
+    /// so position N is column N-1. IBM's columns are used, not x3270's or wc3270's. The
+    /// groups, as IBM positions:
     /// </para>
     ///  - 1 to 7, readiness and system connection (figure 2-6): the boxed "4" at 1 (3274 ready),
     ///    the underlined "A" or "B" at 2 (online under A or B rules), at 3 the My Job block, the

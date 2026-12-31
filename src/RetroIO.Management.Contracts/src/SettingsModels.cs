@@ -146,7 +146,7 @@ public class UpdateTnfsSettingsRequest
 /// The general server settings as the management API returns them.
 /// </summary>
 /// <remarks>
-/// There is no AutoStart here any more (removed 2026-12-03, Ronny's decision): whether a protocol server runs is the
+/// There is no AutoStart here: whether a protocol server runs is the
 /// Enabled setting in that protocol's own config, switched with PUT api/v1/server/protocols/{name}/enabled.
 /// </remarks>
 public class ServerSettingsDto

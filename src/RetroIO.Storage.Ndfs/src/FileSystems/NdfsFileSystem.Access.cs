@@ -331,8 +331,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// <remarks>
         /// SINTRAN does not do this (measured 2026-11-04 on nd100x): it copies the default as it
         /// is, and refuses <c>@CREATE-FILE</c> with <c>NOT DIRECTORY ACCESS</c> whenever the
-        /// default's OWN part has no D - for 0 as well. Keeping the fallback was Ronny's decision
-        /// on 2026-11-05, so a tool can still put a file into such a user's area.
+        /// default's OWN part has no D - for 0 as well. The fallback is kept so
+        /// a tool can still put a file into such a user's area.
         /// </remarks>
         private static uint NewFileAccess(UserEntry owner)
         {

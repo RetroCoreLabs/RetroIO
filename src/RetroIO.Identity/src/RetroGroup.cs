@@ -36,8 +36,8 @@ namespace RetroIO.Identity
         public List<Guid> Members { get; set; } = new();
 
         /// <summary>
-        /// Gets or sets whether members may use the XMSG file server. A group only grants, never refuses
-        /// (Ronny, 2026-12-08); a member's own setting can still refuse it (RetroRights.Has).
+        /// Gets or sets whether members may use the XMSG file server. A group only grants, never refuses;
+        /// a member's own setting can still refuse it (RetroRights.Has).
         /// </summary>
         public bool GrantsXmsgFileServer { get; set; }
 

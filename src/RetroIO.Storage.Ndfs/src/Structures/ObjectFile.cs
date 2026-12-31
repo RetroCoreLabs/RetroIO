@@ -222,7 +222,7 @@ namespace RetroIO.Storage.Ndfs.Structures
         {
             const int entriesPerPage = 32;
             const int pagesPerObjectBlock = 8;
-            // Block b of user u is pages b*2048 + u*8 .. +7, as SINTRAN K and L place it (nd-lang lane 2
+            // Block b of user u is pages b*2048 + u*8 .. +7, as SINTRAN K and L place it (nd-lang
             // OBG7/OBG13/OBGK1; carve ROBJE 055607B-055611B). Read 2026-12-20 off BIGDISK0-K-100.IMG: BIGMAN
             // (user 8) has entries on pages 64-71 and 2112-2119. Until then this used b*512, the old placement
             // (PhysicalSlotKRecord), which SINTRAN K does not see (OBGK2).
@@ -327,7 +327,7 @@ namespace RetroIO.Storage.Ndfs.Structures
         /// A free physical slot, or <c>-1</c> when every block the user is permitted is full.
         /// </returns>
         /// <remarks>
-        /// A new file takes the lowest free number, block 0 first (lane 2 OBG11, COBJE 061502B).
+        /// A new file takes the lowest free number, block 0 first (OBG11, COBJE 061502B).
         /// </remarks>
         public int FindFreeUserSlot(int userIndex, int maxObjectBlocks, int allocatedObjectBlocks, bool oldPlacement)
         {

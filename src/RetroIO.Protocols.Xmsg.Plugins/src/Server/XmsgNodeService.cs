@@ -42,7 +42,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// <para>
     /// This makes RetroServer an XMSG machine. A SINTRAN machine on the segment reaches RetroServer's
     /// TAD terminal server and every name a connected program claimed. A client program opens its
-    /// port on this node and is never an XMSG machine of its own (Ronny, 2026-11-10).
+    /// port on this node and is never an XMSG machine of its own.
     /// </para>
     /// <para>
     /// ONE LOOP TOUCHES THE NODE. Packets from the link are queued and handled inside
@@ -358,7 +358,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 Telemetry.Log(LogLevel.Warning, "XMSG node: " + _options.SettingsWarnings[i]);
             }
 
-            // Only our own number is needed. The peer's is optional (Ronny, 2026-12-25): a machine on an HDLC line says
+            // Only our own number is needed. The peer's is optional: a machine on an HDLC line says
             // its own number in its link start (SABM, UA and RR carry it in their first two bytes; measured in the
             // D100-D102 recording of 2026-07-05), and a machine on the Ethernet hub is learned when it addresses us.
             if (_options.SystemNumber == 0)
@@ -553,7 +553,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 FileServer = fileServer,
                 StateDirectory = _options.StateDirectory,
                 Motd = _options.Motd,
-                // Ronny, 2026-12-09: a SINTRAN user's CONNECT-TO logs in with the same check as the console
+                // A SINTRAN user's CONNECT-TO logs in with the same check as the console
                 // (RetroServer's users, and the XMSG console right), never a fixed SYSTEM/SYSTEM. With no user
                 // store nobody can log in.
                 TadUsers = new RetroIO.Protocols.Xmsg.Servers.Tad.TadUserDirectory(TadLoginCheck),
@@ -1282,7 +1282,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                         Tuple<int, string, string>? login = await XmsgHdlcLogin.ReadLoginAfterMarkAsync(tls, setup.Token);
                         XmsgConsole.LoginCheck? check = _options.ConsoleLogin;
 
-                        // C7 (Ronny, 2026-12-12): the answer says which reason it is. Sent only after the login mark.
+                        // The answer says which reason it is. Sent only after the login mark.
                         byte answer;
                         if (login == null)
                         {
@@ -1662,7 +1662,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 }
                 catch (LoginRefusedException ex)
                 {
-                    // C7 (Ronny, 2026-12-12): said every time, as a refused certificate is: a refused login is a setting
+                    // Said every time, as a refused certificate is: a refused login is a setting
                     // to fix (the user, the password, or the user's right on the far node), not a machine still starting.
                     Telemetry.Log(LogLevel.Warning, $"XMSG node {self}: {ex.Message} Check HdlcLoginUser and its password, and that the user may use XMSG on the far node; trying again every {LineRetry.TotalSeconds:0} s.",
                         new KeyValuePair<string, string>("peer", link.Machine.ToString()));
@@ -1864,8 +1864,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Null when they are usable, or why not in plain words.
         /// </returns>
         /// <remarks>
-        /// The rules (RetroServer PLAN-XMSG-X25.md, Phase F: "no login on 127.0.0.1; TLS and login only for connections
-        /// from other machines"): the listener's dial-in lines are all plain or all TLS, because one port speaks one
+        /// The rules (no login on 127.0.0.1; TLS and login only for connections from other machines): the
+        /// listener's dial-in lines are all plain or all TLS, because one port speaks one
         /// way; a listener or program port on an address other than loopback needs TLS, a certificate and RetroServer's
         /// users, or another computer could reach it with no password or send one in the clear.
         /// </remarks>

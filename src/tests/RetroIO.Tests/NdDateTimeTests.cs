@@ -85,7 +85,7 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
-        /// Ronny's rule (2026-11-07): before 1950 becomes the same day in 1950; after 2013 moves
+        /// The rule: before 1950 becomes the same day in 1950; after 2013 moves
         /// back 30 years until it fits. Month and time never change; 29 February becomes
         /// 28 February in a year without one. The same cases are in the norskdata-ndfs C, Python
         /// and TypeScript tests.

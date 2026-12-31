@@ -311,7 +311,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.FileSources
         /// Says how far the link got, for the message when it does not come up in time.
         /// </summary>
         /// <remarks>
-        /// C7 (Ronny, 2026-12-12): a line that never opened, a line open to a machine that never answers, and a hub
+        /// A line that never opened, a line open to a machine that never answers, and a hub
         /// that was reached but the machine never confirmed, each need a different fix.
         /// </remarks>
         /// <returns>

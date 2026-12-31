@@ -20,7 +20,7 @@ using RetroIO.Server;
 namespace RetroIO.Management.Api.Tests;
 
 /// <summary>
-/// C7 (Ronny, 2026-12-12): the management client tells "not logged in" (401) apart from "logged in, but this user has no
+/// The management client tells "not logged in" (401) apart from "logged in, but this user has no
 /// right" (403), in the probe and in the text of a failed call.
 /// </summary>
 /// <remarks>

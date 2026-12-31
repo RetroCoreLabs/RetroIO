@@ -115,8 +115,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         [Fact]
         public void Responder_ContinuesFromStoredSequence()
         {
-            // The accept CONTINUES our persisted per-link outgoing Flags1 (GOD-LLM S6a MEASUREMENT:
-            // continuation is right; its values are capture-legal at any epoch/channel; "echo crashes" was
+            // The accept CONTINUES our persisted per-link outgoing Flags1 (MEASURED: continuation
+            // is right; its values are capture-legal at any epoch/channel; "echo crashes" was
             // disproven). ConnectHex is a 100-103 connect (seed 0x13), so the wrap boundary is F1 0x14;
             // 0x0004 is a normal non-boundary value and must be used verbatim.
             MemoryStore store = new MemoryStore();

@@ -111,7 +111,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins
         /// (insecure mode).
         /// </summary>
         /// <remarks>
-        /// Decided by Ronny, 2026-11-10: when a token is set it is ALWAYS checked, also for a program
+        /// When a token is set it is ALWAYS checked, also for a program
         /// on the same machine. A wrong or missing token is answered with XEPVR (privilege request
         /// refused) and the program stays unable to do anything on the stream.
         /// </remarks>
@@ -122,7 +122,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins
         /// the login console), or null when there are no users: then a program on another computer cannot log in.
         /// </summary>
         /// <remarks>
-        /// RetroServer PLAN-XMSG-X25.md, Phase F: no login on 127.0.0.1, a login for connections from other machines.
+        /// No login on 127.0.0.1, a login for connections from other machines.
         /// A program from another computer must give a user name and password that this accepts; one from 127.0.0.1
         /// need not, but a name it does give is checked. The token (<see cref="Token"/>) is checked as well, for both.
         /// </remarks>

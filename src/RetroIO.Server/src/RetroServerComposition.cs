@@ -83,7 +83,7 @@ public static class RetroServerComposition
             AtSetup(() => ProtocolConfigurationLoader.LoadEconetConfiguration(retroFsPath, configuration, econetNotices), EconetServerConfiguration.GetDefault, c => c.Enabled = true, out bool econetReadable);
 
         // The one list of mounted volumes while RetroServer runs (mounts.json): the management API saves through it and
-        // every server made from a volume is told at once (Ronny, 2026-12-26: no restart).
+        // every server made from a volume is told at once (no restart).
         RetroIO.Server.Hosting.MountRegistry mountRegistry =
             RetroIO.Server.Hosting.MountRegistry.Registered(services, Path.Combine(retroFsPath, "mounts.json"));
 
@@ -115,7 +115,7 @@ public static class RetroServerComposition
         // storage is made before any server takes a call.
         services.AddHostedService(sp => new SharedStorageStart(sp.GetRequiredService<RetroIO.Server.Core.FileSystem.IFileSystemBackend>()));
 
-        // The on/off switch of each protocol server (Ronny, 2026-12-03): the host code switch below (RetroServerOptions)
+        // The on/off switch of each protocol server: the host code switch below (RetroServerOptions)
         // decides whether a protocol is part of this process at all; Enabled in the protocol's config decides whether it
         // runs. A protocol that is part of the process is always registered, and its switch starts it only when Enabled
         // is on, so the admin tool can start and stop it later without restarting RetroServer.
@@ -285,7 +285,7 @@ public static class RetroServerComposition
                     o.TlsCertificatePassword = hubNow.TlsCertificatePassword;
 
                     // A member on the TLS port from another computer logs in with RetroServer's own users: password AND
-                    // the right "may join the Ethernet hub" (C6, Ronny 2026-12-12: the hub carries any Ethernet
+                    // the right "may join the Ethernet hub" (the hub carries any Ethernet
                     // traffic, XMSG and NDIX TCP/IP, so it is not the XMSG console right). A good password without the
                     // right is answered "not allowed". With no user store the TLS port may only listen on loopback (the
                     // hub says so at start).
@@ -473,7 +473,7 @@ public static class RetroServerComposition
                     RetroIO.Identity.IRetroIDP? consoleUsers = FindInstance<RetroIO.Identity.IRetroIDP>(services);
                     if (consoleUsers != null)
                     {
-                        // Password AND the console right (Ronny 2026-12-08: off until granted).
+                        // Password AND the console right (off until granted).
                         o.ConsoleLogin = (string user, string password) =>
                             RetroIO.Identity.RetroRights.CanLogInAsync(
                                 consoleUsers, user, password, RetroIO.Identity.RetroRight.XmsgConsole)
@@ -799,7 +799,7 @@ public static class RetroServerComposition
         {
             // A fresh install sets no storage for the file server at all: no mount, no folder, no packs, and no shared
             // folder layout. It then serves the "cosmos" folder in the data folder, made here when missing, so the file
-            // server switched on really serves something (Ronny, 2026-12-25: switched on in RetroAdmin, "ND disk packs"
+            // server switched on really serves something (switched on in RetroAdmin, "ND disk packs"
             // stayed empty). The setting itself stays empty, so the folder follows the data folder.
             if (XmsgFileServerStore.HasNoStorage(nodeConfig) && string.IsNullOrWhiteSpace(layoutRoot))
             {
@@ -876,7 +876,7 @@ public static class RetroServerComposition
             {
                 // A pack with security on checks the SINTRAN password word stored beside the hash.
                 filePacks.PasswordWordOf = name => idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult()?.SintranPasswordWord;
-                // ...and the file server right (Ronny 2026-12-08: secured packs only, off until granted).
+                // ...and the file server right (secured packs only, off until granted).
                 filePacks.MayUseFileServer = name =>
                 {
                     RetroIO.Identity.RetroUser? user = idp.GetUserByUsernameAsync(name).AsTask().GetAwaiter().GetResult();

@@ -17,7 +17,7 @@ namespace RetroIO.Tests.Econet;
 
 /// <summary>
 /// A folder made outside the Econet file server (on the host disk, by TNFS or by the admin tool), as
-/// Ronny decided on 2026-12-01: it shows Level 3's folder access 30h, and a folder of more than 255
+/// It shows Level 3's folder access 30h, and a folder of more than 255
 /// entries lists the first 255 in sorted order and takes no new entry.
 /// </summary>
 /// <remarks>

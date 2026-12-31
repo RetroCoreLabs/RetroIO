@@ -102,7 +102,7 @@ namespace RetroIO.Protocols.X25.Tests
             config.Routing.Enabled = true;
             config.Routing.SerialInterfaces.Add(serial);
 
-            // The router answers every incoming call first (decided by Ronny, 2026-11-17): a call with
+            // The router answers every incoming call first: a call with
             // no inbound route is refused with access barred before a service or the program hears of
             // it. So the line's own address gets a route to the local TAD unless a test wants none.
             if (withRoute)
@@ -1006,7 +1006,7 @@ namespace RetroIO.Protocols.X25.Tests
 
         // ------------------------------------------------------------------ the router answers first (2026-11-17)
         //
-        // Decided by Ronny, 2026-11-17: the router answers an incoming call first. A call it has no
+        // The router answers an incoming call first. A call it has no
         // inbound route for is refused at once with a Clear Request, cause 0x0D not obtainable, diagnostic
         // 67 (X.25 4.1.4 and 4.1.7, Table C.1 row 24; it was 0x0B access barred until 2026-11-18), on the line it came in on; only a call it has a route for is
         // offered to the program (wait mode) or answered by the local service (automatic mode).

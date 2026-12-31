@@ -15,7 +15,7 @@ namespace RetroIO.Management.Api.Services;
 /// The on/off switch of one protocol server (TNFS, Econet, DriveWire, the XMSG hub, the XMSG node, dial-up).
 /// </summary>
 /// <remarks>
-/// Ronny decided on 2026-12-03 that each protocol's Enabled in its own config file is the one switch: at start only the
+/// Each protocol's Enabled in its own config file is the one switch: at start only the
 /// enabled ones run, and turning one off or on from the admin tool stops or starts that server in the running process,
 /// without restarting RetroServer (as an exe or as a Windows service). This class is that switch.
 ///
@@ -191,7 +191,7 @@ public sealed class ProtocolServerSwitch : IHostedService, IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // C7 (Ronny, 2026-12-12): one server that cannot start (a taken port) must not stop RetroServer. It is marked
+            // One server that cannot start (a taken port) must not stop RetroServer. It is marked
             // failed with the reason, already logged by ApplyAsync, and every other server and the management API go on.
         }
     }

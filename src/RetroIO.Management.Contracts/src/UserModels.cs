@@ -220,7 +220,7 @@ public class CreateUserRequest
     /// </summary>
     public string? Email { get; set; }
     /// <summary>
-    /// Gets or sets the ids of the groups to put the user in (Ronny 2026-11-10: ids, not names, so a group can be
+    /// Gets or sets the ids of the groups to put the user in (ids, not names, so a group can be
     /// renamed without touching its members). An unknown id refuses the whole request. Until 2026-11-10 this list
     /// was called Groups, held names, and the server threw it away.
     /// </summary>

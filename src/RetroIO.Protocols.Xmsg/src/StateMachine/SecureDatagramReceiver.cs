@@ -39,8 +39,8 @@ namespace RetroIO.Protocols.Xmsg
         // TAD-session closed-form ACK model. When _sessionAckModel is set, the ACK Counter and channel
         // are derived per-frame from the acknowledged Flags 1 and this ACK seed (link-seed + 0x0B) via
         // the envelope arithmetic - a SINGLE continuous, STATELESS sequence across every connect.
-        // CAPTURE-VERIFIED against 904/904 subtype-0x03 frames (multiple-connect + the whole corpus,
-        // GOD-LLM sweep): ctr = ComputeCounter(seed, F1, F2) and channel = DeriveChannel(...) reproduce
+        // CAPTURE-VERIFIED against 904/904 subtype-0x03 frames (multiple-connect + every capture): ctr
+        // = ComputeCounter(seed, F1, F2) and channel = DeriveChannel(...) reproduce
         // every ACK, including the DE->DD wrap and the reboot reset. The earlier per-connect re-seed
         // reset the channel to DE where the real 102 rode DD (F1 past the baseLow), and 100 PERF_CONNCT/
         // 24B-crashed on the third connect.

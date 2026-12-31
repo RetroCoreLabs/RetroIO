@@ -122,7 +122,7 @@ public sealed class FreeSpaceCommandHandler
     /// sectors of 256 bytes.
     /// </summary>
     /// <remarks>
-    /// Ronny, 2026-11-29: a size that looks big for a 1980s file server, so a save is not refused
+    /// A size that looks big for a 1980s file server, so a save is not refused
     /// for want of room. Storage that cannot tell today: a remote source that has no call for it
     /// (FTP, SFTP, TNFS, Econet, a ZIP file), and a few disk formats not yet counted.
     /// </remarks>

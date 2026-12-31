@@ -44,7 +44,7 @@ namespace RetroIO.Network.Nat
     /// and counted, as on real Ethernet when a receive ring is full.
     /// </para>
     /// <para>
-    /// A guest on a serial line (SLIP, later PPP: item 18 of the TODO.md in the RetroCore repository) has no Ethernet. Its
+    /// A guest on a serial line (SLIP) has no Ethernet. Its
     /// bare IP packets come in through <see cref="SendPacket"/> and go out through
     /// <see cref="OnPacketReceived"/>. Inside, each packet is carried in an Ethernet frame whose
     /// guest address is <see cref="SerialGuestMac"/> (all zeros: no network card has it, since it

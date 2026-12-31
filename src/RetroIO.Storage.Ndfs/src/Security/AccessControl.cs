@@ -53,7 +53,7 @@ namespace RetroIO.Storage.Ndfs.Security
         /// <remarks>
         /// Owner: the owner group only. Friend (an in-use slot of the owner's 8 naming the user): the file's friend
         /// group AND the slot's rights (bits 12-8). Anyone else, SYSTEM included: public. Nothing falls back to public
-        /// (lane 2 S3OW1, S3AC2, S3AC3, S3SY2; nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md row 76).
+        /// (S3OW1, S3AC2, S3AC3, S3SY2; nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md row 76).
         /// </remarks>
         /// <param name="file">
         /// The file's object entry.
@@ -201,7 +201,7 @@ namespace RetroIO.Storage.Ndfs.Security
                 return false;
 
             // The rights GFIAC gives (FileRights). Until 2026-12-20 the owner always got full access here and a friend
-            // slot replaced the file's friend group; lane 2 S3OW1 (owner group only) and S3AC2 (friend group AND the
+            // slot replaced the file's friend group; S3OW1 (owner group only) and S3AC2 (friend group AND the
             // slot) measured otherwise.
             int bit = operation switch
             {

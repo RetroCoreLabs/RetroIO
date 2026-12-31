@@ -238,7 +238,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// <remarks>
         /// MEASURED 2026-12-12 on a D100 copy: user
         /// SYSTEM held its 256 files, the create was refused with 63, and the sync sent it again about
-        /// every 5 s for ever. Ronny decided 2026-12-13: wait for a change, and write a warning; and
+        /// every 5 s for ever. The rule: wait for a change, and write a warning; and
         /// 2026-12-14: three retries with a growing wait first. The time is the one passed to Pump, so
         /// the test moves the clock and never sleeps.
         /// </remarks>
@@ -253,7 +253,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// </summary>
         /// <remarks>
         /// MEASURED 2026-12-18 on a D100 copy: the create on a pack remounted read-only was refused with 97 on 4 tries
-        /// of 4. Ronny decided 2026-12-19: the same handling as 63.
+        /// of 4. The same handling as 63.
         /// </remarks>
         [Fact]
         public void ACreateRefusedOnAWriteProtectedPack_IsRetriedThreeTimes_ThenWaitsForTheFileToChange()
@@ -266,7 +266,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// </summary>
         /// <remarks>
         /// MEASURED 2026-12-18 on a D100 copy: the replace of a file with access N,N,RWACD was refused with 75 on 4
-        /// tries of 4. Ronny decided 2026-12-19: hold refused overwrites and fetches too.
+        /// tries of 4. Hold refused overwrites and fetches too.
         /// </remarks>
         [Fact]
         public void AnOverwriteRefusedWithNoWriteAccess_IsRetriedThreeTimes_ThenWaitsForTheFileToChange()
@@ -280,7 +280,7 @@ namespace RetroIO.Protocols.Xmsg.Sync.Tests
         /// </summary>
         /// <remarks>
         /// MEASURED 2026-12-18 on a D100 copy: the read of a file with access N,N,RWACD was refused with 73 on 4 tries
-        /// of 4. Ronny decided 2026-12-19: hold refused fetches too.
+        /// of 4. Hold refused fetches too.
         /// </remarks>
         [Fact]
         public void AFetchRefusedWithNoReadAccess_IsRetriedThreeTimes_ThenWaitsUntilTheSyncRestarts()

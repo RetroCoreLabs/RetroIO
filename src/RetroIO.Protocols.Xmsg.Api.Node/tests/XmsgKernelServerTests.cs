@@ -470,7 +470,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         /// <summary>
         /// A secure message nobody ACKs is sent again 3 times, 19.9 s apart, the same frame each
         /// time, and at 79.7 s comes back to the sender as XMTRE with XERNA, with nothing more on
-        /// the wire. MEASURED on lane 2 (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md,
+        /// the wire. MEASURED on SINTRAN L (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md,
         /// section 3).
         /// </summary>
         [Fact]
@@ -531,7 +531,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         /// <summary>
         /// After a give-up, the next message to that node is preceded by our reachability request
         /// (19h, Flags 1 FFFF) and waits for the answer; once the exchange completes it goes out.
-        /// MEASURED on lane 2 (the same file, sections 3 and 4).
+        /// MEASURED on SINTRAN L (the same file, sections 3 and 4).
         /// </summary>
         [Fact]
         public void AfterAGiveUp_TheNextMessageWaitsBehindAReachabilityRequest()
@@ -573,7 +573,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         /// A message sent while the node's OWN start-up reachability request (19h FFFF) waits for its
         /// answer is held, and goes out once the exchange has completed - here by the peer's own 19h
         /// crossing ours. It is not given up and comes back to nobody, and the late 13h to our request
-        /// changes nothing. The rule is the one lane 2 showed after a give-up: a datagram that follows
+        /// changes nothing. The rule is the one SINTRAN L showed after a give-up: a datagram that follows
         /// our 19h goes out only after the answer (nd-lang
         /// docs/measurements/xmsg-repeat-resend-2026-12-07.md, section 3).
         /// </summary>
@@ -615,8 +615,8 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         /// <summary>
         /// Our reachability request that nobody answers is given up 19.9 s after it was sent: every message held
         /// behind it comes back at that moment as XMTRE with XERNA, the one sent 10 s later too, and nothing goes on
-        /// the wire for them; the request is not sent again, and the next message starts a new one. MEASURED on lane 2
-        /// (2026-12-26, a peer that answers nothing): two letters typed 10 s apart behind lane 2's 19h both came back
+        /// the wire for them; the request is not sent again, and the next message starts a new one. MEASURED on SINTRAN L
+        /// (2026-12-26, a peer that answers nothing): two letters typed 10 s apart behind SINTRAN L's 19h both came back
         /// "Remote system is not accessible" 19.95 s after the 19h with no frame sent, and a letter 60 s later sent a
         /// new 19h first.
         /// </summary>
@@ -694,7 +694,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
 
         /// <summary>
         /// A completed reachability exchange while a secure message waits for its ACK gives it up at
-        /// once (XMTRE, XERNA); it is not sent again. MEASURED on lane 2 (the same file, section 4).
+        /// once (XMTRE, XERNA); it is not sent again. MEASURED on SINTRAN L (the same file, section 4).
         /// </summary>
         [Fact]
         public void CompletedExchangeDuringTheResends_ReturnsTheMessageAtOnce()
@@ -723,7 +723,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         /// <summary>
         /// A NON-secure message nobody ACKs is sent again 3 times, 19.9 s apart, the same frame, as a
         /// secure one is, and is then dropped in silence: nothing comes back to the port. MEASURED on
-        /// lane 2 (nd-lang docs/measurements/xmsg-resend-lane2-2026-12-13.md, section 3, run B).
+        /// SINTRAN L (nd-lang docs/measurements/xmsg-resend-lane2-2026-12-13.md, section 3, run B).
         /// </summary>
         [Fact]
         public void UnackedNonSecureMessage_IsSentAgainThreeTimesThenDroppedInSilence()
@@ -759,7 +759,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node.Tests
         /// A connect letter to another system's XROUT that nobody ACKs is sent again 3 times, 19.9 s
         /// apart, the same frame, and at 79.7 s comes back to the sending port unchanged as XMTRE with
         /// XERNA, its sender the address it was sent to: that system's XROUT, port word 0, so the
-        /// receive's A is (system shifted left 11) XOR 0. MEASURED on lane 2
+        /// receive's A is (system shifted left 11) XOR 0. MEASURED on SINTRAN L
         /// (nd-lang docs/measurements/xmsg-resend-lane2-2026-12-13.md, sections 3 run C and 5:
         /// 901:0 gave A 024000B).
         /// </summary>

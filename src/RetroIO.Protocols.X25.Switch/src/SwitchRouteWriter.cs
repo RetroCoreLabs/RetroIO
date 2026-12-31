@@ -20,7 +20,7 @@ namespace RetroIO.Protocols.X25.Switch
     /// <remarks>
     /// <para>
     /// Made 2026-11-21 for the RetroX25 desktop routing screen, which shows and edits the built-in switch's routes
-    /// (decided by Ronny 2026-11-21: they are saved into the switch's own .ini file, the one the switch reads at
+    /// (they are saved into the switch's own .ini file, the one the switch reads at
     /// start-up). Until then nothing wrote [route.N] sections; the file was edited by hand only.
     /// </para>
     /// <para>

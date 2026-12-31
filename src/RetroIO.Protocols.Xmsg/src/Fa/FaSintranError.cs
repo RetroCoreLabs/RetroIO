@@ -104,7 +104,7 @@ namespace RetroIO.Protocols.Xmsg.Fa
                     return " (End of directory)";
 
                 default:
-                    // C7 (Ronny, 2026-12-12): ND's words from NDIX's systemerrors.h (SintranErrors), which agrees with
+                    // ND's words from NDIX's systemerrors.h (SintranErrors), which agrees with
                     // every measured name above except 197. Marked, because no machine has sent it to us yet.
                     if (SintranErrors.IsMeaningful(status))
                     {

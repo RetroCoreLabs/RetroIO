@@ -21,7 +21,7 @@ using RetroIO.Storage.Providers;
 namespace RetroIO.Management.Api.Tests.Controllers;
 
 /// <summary>
-/// The user rename (asked for by Ronny on 2026-12-01): the store, the owner of every file, and users/OLD
+/// The user rename: the store, the owner of every file, and users/OLD
 /// moved to users/NEW; a taken name is refused.
 /// </summary>
 [TestFixture]
@@ -126,7 +126,7 @@ public class UserRenameControllerTests
     }
 
     /// <summary>
-    /// Ronny's answers of 2026-12-01: the rename also moves the user's top folder in a COSMOS folder pack,
+    /// The rename also moves the user's top folder in a COSMOS folder pack,
     /// and rewrites the old name in the saved Econet home and library paths (only the element that is the name).
     /// </summary>
     [Test]

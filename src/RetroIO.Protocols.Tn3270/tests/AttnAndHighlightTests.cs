@@ -164,7 +164,7 @@ namespace RetroIO.Protocols.Tn3270.Tests
 
         // Highlight values outside the manual's list are not refused: like the reference TN3270
         // terminal, the display keeps the low bits (mask 0x0F in SA and MF, 0x07 in SFE) and reads
-        // the rest of the record (Ronny's decision, 2026-12-07; SDSF on TK5 sends X'40').
+        // the rest of the record (SDSF on TK5 sends X'40').
         [Theory]
         [InlineData(0xF8, 0xF8)]
         [InlineData(0xF3, 0xF3)]

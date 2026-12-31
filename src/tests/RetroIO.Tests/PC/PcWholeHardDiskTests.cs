@@ -17,7 +17,7 @@ namespace RetroIO.Tests.PC
     /// plain message, not a divide by zero.
     /// </summary>
     /// <remarks>
-    /// Seen 2026-12-20 in RetroCommander (its BUGS.md B17): a blank 20 MB PC/AT disk opened whole ended
+    /// A blank 20 MB PC/AT disk opened whole once ended
     /// the command line with <c>DivideByZeroException</c> in <c>DetectFatFilesystem</c>, which read the
     /// master boot record's zero bytes as FAT fields.
     /// </remarks>

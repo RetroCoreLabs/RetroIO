@@ -69,7 +69,7 @@ public sealed class EconetDiscFolderTests
     [Test]
     public void FolderDisc_GivesEachUserTheirOwnHome_AndAnImageDiscKeepsItsLayout()
     {
-        // Ronny, 2026-12-01: a disc of Discs that is a folder gets one home per user, as the layout does;
+        // A disc of Discs that is a folder gets one home per user, as the layout does;
         // a disc image keeps its own native layout (the USER folder of the disc, or the disc root).
         string disc = _discs.GetDiscDirectoryPath(0);
         string name = _discs.GetByIndex(0)!.DirectoryName;

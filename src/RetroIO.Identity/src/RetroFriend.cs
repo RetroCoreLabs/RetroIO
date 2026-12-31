@@ -13,7 +13,7 @@ namespace RetroIO.Identity
     /// <summary>
     /// One entry on a user's friend list: another user, or a group, and the most that user (or every
     /// member of that group) may do in the owner's files at the friend level. SINTRAN III friend lists
-    /// hold users only; the user store also allows a group (Ronny, 2026-11-30), and a group takes one of
+    /// hold users only; the user store also allows a group, and a group takes one of
     /// the eight places like a user does.
     /// </summary>
     public sealed class RetroFriend

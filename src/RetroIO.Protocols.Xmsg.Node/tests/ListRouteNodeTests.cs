@@ -123,8 +123,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         /// repeat of an earlier request that also had 0000.
         /// </summary>
         /// <remarks>
-        /// MEASURED on lane 2 (SINTRAN III VSX/500 L), nd-lang
-        /// docs/measurements/xmsg-innak-lane2-2026-12-12.md section 2: after every answered 19h lane 2
+        /// MEASURED on SINTRAN III VSX/500 L, nd-lang
+        /// docs/measurements/xmsg-innak-lane2-2026-12-12.md section 2: after every answered 19h SINTRAN L
         /// took the peer's next letter at 0000 and sent its own answer at 0000.
         /// </remarks>
         [Fact]

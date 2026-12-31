@@ -517,7 +517,7 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         /// <summary>
-        /// Our choice (Ronny, 2026-11-18; no X.3/X.28/X.29 text covers it): when a call ends the PAD goes back to the
+        /// Our choice (no X.3/X.28/X.29 text covers it): when a call ends the PAD goes back to the
         /// parameters it had when the call was placed. The host set 15 = 1 and 13 = 4 during the call; after the clear
         /// both are back, and PAR shows it.
         /// </summary>

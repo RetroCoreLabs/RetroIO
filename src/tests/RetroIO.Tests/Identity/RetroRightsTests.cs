@@ -14,7 +14,7 @@ using RetroIO.Identity;
 namespace RetroIO.Tests.Identity;
 
 /// <summary>
-/// The rights rule Ronny chose on 2026-12-08: off until granted, groups only grant, the user's own setting decides.
+/// The rights rule: off until granted, groups only grant, the user's own setting decides.
 /// </summary>
 [TestFixture]
 public class RetroRightsTests
@@ -86,7 +86,7 @@ public class RetroRightsTests
     }
 
     /// <summary>
-    /// C6 (Ronny, 2026-12-12): the Ethernet hub carries any Ethernet traffic (XMSG, and NDIX TCP/IP from nd500x), so
+    /// The Ethernet hub carries any Ethernet traffic (XMSG, and NDIX TCP/IP from nd500x), so
     /// joining it is a right of its own, not the XMSG console right. The check also says WHY a login is refused, so the
     /// hub can answer "not allowed" apart from "wrong password".
     /// </summary>

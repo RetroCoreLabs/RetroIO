@@ -14,7 +14,7 @@ using RetroIO.Server.Hosting;
 namespace RetroIO.Management.Api.Tests;
 
 /// <summary>
-/// C7 (Ronny, 2026-12-12): when RetroServer's management API cannot start, the user gets one clear message that names
+/// When RetroServer's management API cannot start, the user gets one clear message that names
 /// the address, and an exit code, never a stack trace. Shown with a real Kestrel start on a port another socket holds.
 /// </summary>
 [TestFixture]

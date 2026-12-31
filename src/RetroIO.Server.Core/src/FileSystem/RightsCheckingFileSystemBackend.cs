@@ -30,7 +30,7 @@ namespace RetroIO.Server.Core.FileSystem;
 ///  - the owner of a file is the user who created it, stored under <see cref="FileRights.OwnerPropertyKey"/>;
 ///    a file from before has the owner of the home folder it sits in, or no owner when it is in none, and
 ///    so has every file on a storage with no place for an owner (a disk image of a format that keeps
-///    none): nothing is stored there for it (decided by Ronny, 2026-12-02);
+///    none): nothing is stored there for it;
 ///  - the rights word is stored under <see cref="FileRights.PropertyKey"/>; a file without one gets
 ///    <see cref="FileRights.SintranDefault"/>;
 ///  - a file with no rights word but an Acorn access byte (set by the Econet server) is checked with the
@@ -225,7 +225,7 @@ public sealed class RightsCheckingFileSystemBackend : IFileSystemBackend
 
     /// <summary>
     /// What a caller has on a storage that is not a Norsk Data storage. The parts are added together (a
-    /// union, Ronny 2026-11-30): the owner letters when the caller owns the entry, the friend letters
+    /// union): the owner letters when the caller owns the entry, the friend letters
     /// (cut down to the caller's mask) when the caller is on the owner's friend list, the letters of every
     /// grant that names the caller or a group it is in, and the other letters, which everybody has. So no
     /// part ever takes away what another gives. A caller that reached the entry by a public path (an

@@ -131,7 +131,7 @@ namespace RetroIO.Protocols.Link.Lines
             }
             _write = write ?? throw new ArgumentNullException(nameof(write));
 
-            // Which octets are escaped on the way out is set per line (Ronny, 2026-12-03: each line keeps
+            // Which octets are escaped on the way out is set per line (each line keeps
             // what it does today). Every receiver takes both, because the decoder undoes any escaped octet.
             _framing = options.EscapeControlOctets == true
                 ? HdlcFramerOptions.X25

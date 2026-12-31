@@ -33,7 +33,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Seam
     /// simply returns the link's configured binding without inspecting bytes.
     /// </summary>
     /// <remarks>
-    /// See XMSG-TRANSPORT-SEAM-PLAN.md section 5. Byte-level sniffing is deliberately deferred and
+    /// Byte-level sniffing is deliberately deferred and
     /// is known to be unreliable: <c>0x21 0x13</c> is also a valid X.25 GFI/LCN ("logical channel
     /// 19"), so a single-byte test cannot distinguish the two. A future heuristic (byte0 == 0x21 AND
     /// byte1 a HOP COUNT no greater than <c>0x13</c> AND byte3 a known XMSG subtype AND the

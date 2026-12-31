@@ -114,7 +114,7 @@ namespace RetroIO.Storage.Ndfs.Elements
             const int entriesPerPage = 32;
             const int pagesPerObjectBlock = 8;
             // Block b of user u is pages b*2048 + u*8 .. +7: one row of 256 users x 8 pages per block (measured,
-            // nd-lang lane 2 OBG7/OBG13/OBGK1; S3FN1-S3FN2 show the block comes from the position). Until
+            // nd-lang OBG7/OBG13/OBGK1; S3FN1-S3FN2 show the block comes from the position). Until
             // 2026-12-20 this used a 512-page row, which is the old placement - see ComputeFileNumberKRecord.
             const int pagesPerBlockRow = 2048;
             const int filesPerObjectBlock = pagesPerObjectBlock * entriesPerPage;
@@ -198,7 +198,7 @@ namespace RetroIO.Storage.Ndfs.Elements
         /// <remarks>
         /// Word 16B is octal: word 14, bytes 28-29. Read raw 2026-12-20: on the nd-lang OBGK1 disc SINTRAN K made
         /// KF003 (file 254) with word 16B = 0 and KF004 (file 256, first of block 1) with 010000B; on
-        /// BIGDISK0-K-100 BIGMAN F0250 = 000020B and F0500 (FILE 307) = 010020B. Lane 2 OBG7 (SINTRAN L) gives
+        /// BIGDISK0-K-100 BIGMAN F0250 = 000020B and F0500 (FILE 307) = 010020B. OBG7 (SINTRAN L) gives
         /// 010000B for F162. The low twelve bits keep the file's own flags.
         /// </remarks>
         public void SetBlockBits()

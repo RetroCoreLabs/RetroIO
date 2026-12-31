@@ -160,7 +160,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 return Array.Empty<XmsgFrame>();
             }
 
-            // C7 (Ronny, 2026-12-12): XROUT hands a letter it cannot deliver back to its sender, the same bytes with its
+            // XROUT hands a letter it cannot deliver back to its sender, the same bytes with its
             // status written over the service byte (measured on D100 2026-12-01 for the file server's letter, and
             // 2026-12-12 with XRBUS for the 31st seat). The asker does not know that shape and ignored it, so the user
             // waited for ever. Now the user is told the status in ND's words and the session ends.

@@ -114,7 +114,7 @@ public sealed class VfsBackedEconetTests
     [Test]
     public void DiscFreeSpace_WhenTheSourceCannotTell_Is100MB()
     {
-        // Ronny, 2026-11-29: 100 MB, free and in all, in sectors of 256 bytes.
+        // 100 MB, free and in all, in sectors of 256 bytes.
         _handler = BuildHandler(new SizedSource(new LocalFolderFileSource(_diskRoot, false), null, null));
         OsCli("I AM SYST \r");
         EconetMessage reply = LoggedIn(FileServerOpcodes.FreeSpace, Encoding.ASCII.GetBytes("RetroFS\r"));

@@ -115,7 +115,7 @@ public class UsersController : ControllerBase
                 TnfsAllowedAddresses = request.TnfsAllowedAddresses != null ? new List<string>(request.TnfsAllowedAddresses) : new List<string>(),
                 CreatedAt = DateTime.UtcNow
             };
-            // The new rights are off until granted (Ronny, 2026-12-08): a word left out means groups.
+            // The new rights are off until granted: a word left out means groups.
             string? rightProblem = RightWords.Apply(newUser, request.XmsgFileServer, request.XmsgConsole, request.XmsgSync, request.X25Call, request.EthernetHub);
             if (rightProblem != null)
                 return BadRequest(ApiResponse<UserDto>.Fail(rightProblem, "INVALID_FORMAT"));

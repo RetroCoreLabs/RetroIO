@@ -832,7 +832,7 @@ namespace RetroIO.Protocols.X25.Switch
         /// </summary>
         /// <remarks>
         /// X.75 5.3.1 puts the transit list in a refusal but does not say whether a transit network that refuses adds
-        /// itself. Decided by Ronny 2026-11-23: it does, so the caller can see which network refused
+        /// itself. It does, so the caller can see which network refused
         /// (<see cref="RefusalTransitList"/>). Before, the list went back as it had arrived.
         /// </remarks>
         /// <param name="inPort">
@@ -874,7 +874,7 @@ namespace RetroIO.Protocols.X25.Switch
         /// <remarks>
         /// A transit network is one the called address is not in: the address from another network is the full
         /// international number (X.121), so its first digits name the network. At the destination network the list goes
-        /// back as received, as in a Call Connected (5.3.1). Decided by Ronny 2026-11-23.
+        /// back as received, as in a Call Connected (5.3.1).
         /// </remarks>
         /// <param name="utilities">
         /// The X.75 utility field holding the list so far.
@@ -1712,7 +1712,7 @@ namespace RetroIO.Protocols.X25.Switch
 
             // X.25 Table C-4: a circuit reset for a procedure error at one interface resets the distant DTE "with the cause
             // 'Remote procedure error' (same diagnostic)". The layer reports such a reset as local procedure error the moment
-            // the bad packet arrives, so the other leg is reset at once (decided by Ronny 2026-11-23, matching x25emu
+            // the bad packet arrives, so the other leg is reset at once (matching x25emu
             // 9e40f78). The same cause toward another network: X.75 (10/96) Table 23 lists "Remote procedure error" (read
             // 2026-11-23), and network congestion would also lose the diagnostic (4.4.3.2, Table 24 maps 1-111 to 114). A
             // network-congestion rule for X.75 legs was written and taken out the same day. Added 2026-11-23; before, the other
@@ -1952,8 +1952,8 @@ namespace RetroIO.Protocols.X25.Switch
                         clearFacilities, port.GetClearUtilities(lci));
                     transitList = AnswerTransitList(stitch, refused);
 
-                    // Toward another network a refusal from inside a transit network names this network too (Ronny,
-                    // 2026-11-23; RefusalTransitList). A refusal from a network further on already names it: this switch
+                    // Toward another network a refusal from inside a transit network names this network too
+                    // (RefusalTransitList). A refusal from a network further on already names it: this switch
                     // added itself when it passed the call on.
                     if (stitch.InPort.Config.BetweenNetworks)
                     {

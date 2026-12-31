@@ -18,8 +18,7 @@ namespace RetroIO.Server.Hosting.Configuration;
 /// management console and the monitoring stream listen.
 /// </para>
 /// <para>
-/// OFF by default, as every protocol is (Ronny, 2026-11-08). Added 2026-12-20 (Ronny: RetroServer gets the
-/// X.25 switch with its management and monitor hosts).
+/// OFF by default, as every protocol is.
 /// </para>
 /// </remarks>
 public sealed class X25SwitchServerConfiguration

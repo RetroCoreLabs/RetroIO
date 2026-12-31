@@ -30,7 +30,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Ronny, 2026-12-25: the node does not need the number of the machine it talks to; it learns it over the HDLC
+    /// The node does not need the number of the machine it talks to; it learns it over the HDLC
     /// wire in the link start. Measured in the D100-D102 recording
     /// <c>2026-07-05-1629-tad-three-connect-sessions-with-d102-reboot-d100-d102.pcapng</c>: each side's SABM, UA and
     /// RR carry its own system number in their first two bytes (<c>01 3F 00 64</c> from D100, <c>01 3F 00 66</c> from

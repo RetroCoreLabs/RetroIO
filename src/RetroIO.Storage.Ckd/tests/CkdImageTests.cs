@@ -387,8 +387,6 @@ namespace RetroIO.Storage.Ckd.Tests
         /// <summary>
         /// A track whose header byte says bzip2 but whose body is not bzip2 data is reported as
         /// damaged, not returned as garbage. Writing bzip2 tracks is still refused.
-        /// (Until 2026-12-02 this test expected bzip2 tracks to be refused as not supported; Ronny
-        /// decided that day that RetroIO reads them with its own decoder.)
         /// </summary>
         [Test]
         public void Read_Bzip2TrackWithBadBody_Throws()

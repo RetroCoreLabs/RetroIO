@@ -124,7 +124,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// <para><b>Why a list</b></para>
     /// <para>
     /// The older settings give ONE HDLC line over TCP that either dials or waits (<c>HdlcTcpMode</c>), so a relay -
-    /// wait for one machine, dial another - could not be set up (Ronny, 2026-12-09). The list holds any number of
+    /// wait for one machine, dial another - could not be set up. The list holds any number of
     /// lines of both kinds at once. All of them meet the one node, as the listener's lines always did.
     /// </para>
     /// <para><b>Dial-in lines</b></para>
@@ -137,14 +137,14 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
     /// <para><b>Link security</b></para>
     /// <para>
     /// The last word of an entry says how the line is carried. <c>plain</c> (raw HDLC bytes over TCP, what nd100x's
-    /// <c>--hdlc</c> line speaks) is the default. <c>tls</c> carries the same bytes inside TLS (Ronny, 2026-12-09: "do
-    /// tls now and add an option for ssh later"). On a dial-out line the far end's certificate is checked by the
+    /// <c>--hdlc</c> line speaks) is the default. <c>tls</c> carries the same bytes inside TLS. On
+    /// a dial-out line the far end's certificate is checked by the
     /// operating system (trusted issuer, the host's name, in date); <c>tls:PIN</c>, with PIN the certificate's SHA-256
     /// thumbprint in 64 hex digits, accepts exactly that certificate instead, for a self-signed one. On the listener
     /// the dial-in entries must all say the same, because one port speaks one way: all <c>plain</c> or all
     /// <c>tls</c>. <c>ssh</c> and <c>telnet</c> are refused when the setting is read, by name, because nothing carries
-    /// an HDLC line over them: SSH is a named plan item (RetroServer PLAN-XMSG-X25.md, Phase F), telnet is not planned.
-    /// A word that does nothing must not be accepted.
+    /// an HDLC line over them: a word
+    /// that does nothing must not be accepted.
     /// </para>
     /// <para>
     /// OUR OWN RULES, NOT MEASURED: a machine may appear once in the list; machine 0 is refused.
@@ -368,8 +368,8 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
 
             if (string.Equals(word, "ssh", StringComparison.OrdinalIgnoreCase))
             {
-                error = $"'{item}': SSH as the carrier of an HDLC line is not built; it is a plan item (RetroServer PLAN-XMSG-X25.md, Phase F, "
-                    + "\"SSH carrier for host links\"). Use '{SecurityTls}' or '{SecurityPlain}'.";
+                error = $"'{item}': SSH as the carrier of an HDLC line is not built. "
+                    + $"Use '{SecurityTls}' or '{SecurityPlain}'.";
                 return false;
             }
 

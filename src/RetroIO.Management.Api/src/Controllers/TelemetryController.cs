@@ -12,8 +12,8 @@ using RetroIO.Telemetry;
 namespace RetroIO.Management.Api.Controllers;
 
 /// <summary>
-/// The metrics and logs of every part of RetroServer, side by side, in one shape for all of them
-/// (Ronny, 2026-11-23): named counters with labels, like Windows perfmon and like OpenTelemetry.
+/// The metrics and logs of every part of RetroServer, side by side, in one shape for all of them:
+/// named counters with labels, like Windows perfmon and like OpenTelemetry.
 /// </summary>
 /// <remarks>
 /// Each running part registers an <see cref="ITelemetrySource"/>; a part that is switched off has

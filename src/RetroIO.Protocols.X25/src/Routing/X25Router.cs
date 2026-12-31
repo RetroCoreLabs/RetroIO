@@ -340,7 +340,7 @@ namespace RetroIO.Protocols.X25.Transport
 
             // The router does not listen to the transport's IncomingCall event. That event is the
             // offer to the program, and it is raised only after the router passed the call: the
-            // runtime asks DecideIncomingCall first (decided by Ronny, 2026-11-17). Hearing the event
+            // runtime asks DecideIncomingCall first. Hearing the event
             // as well made the router refuse calls the program was still deciding on.
 
             _logger.LogInformation("X.25 transport interface registered: {InterfaceName} ({Type})", 
@@ -564,7 +564,7 @@ namespace RetroIO.Protocols.X25.Transport
         /// <para>
         /// An inbound route whose destination is another line of this node answers "forward to that line", checked
         /// after the barring and route checks and before the program and service checks: the runtime then places a
-        /// call on that line and joins the two (decided by Ronny 2026-11-21). Until 2026-11-21 such a
+        /// call on that line and joins the two. Until 2026-11-21 such a
         /// route was treated like a local one. A route back to the line the call came in on stays local.
         /// </para>
         /// </remarks>
@@ -606,7 +606,7 @@ namespace RetroIO.Protocols.X25.Transport
             }
 
             // A route that points at ANOTHER line of this node: the call is joined to a call placed on that line
-            // (decided by Ronny 2026-11-21; the runtime does the joining). Until 2026-11-21 such a route
+            // (the runtime does the joining). Until 2026-11-21 such a route
             // was treated like a local one and the call went to the local service lookup. A route that points back at
             // the line the call came in on is still local: sending the call back where it came from is not a join. An
             // XOT_Client route (a new XOT connection for each call, RFC 1613 section 5) is joined as well since

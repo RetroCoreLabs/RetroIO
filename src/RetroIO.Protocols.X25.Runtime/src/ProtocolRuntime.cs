@@ -1283,8 +1283,7 @@ namespace RetroIO.Protocols.X25.Runtime
         /// </summary>
         /// <remarks>
         /// Role, who starts the link and the escaping have no default (one-serial-path plan). Byte-stuffed
-        /// HDLC needs all 8 bits of every octet, so only 8 data bits with no parity are allowed (Ronny,
-        /// 2026-12-03).
+        /// HDLC needs all 8 bits of every octet, so only 8 data bits with no parity are allowed.
         /// </remarks>
         /// <param name="serialConfig">
         /// The configured serial line.

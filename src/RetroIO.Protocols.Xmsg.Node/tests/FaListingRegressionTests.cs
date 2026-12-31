@@ -152,7 +152,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         // of the creation date and of the last-write date in both file records, 0x32 to 0xBA. The
         // date word 320AB5A1 (1962-08-05 11:22:33) became BA0AB5A1 (1996-08-05 11:22:33): only the
         // 6 year bits changed, 12 to 46. FaFolderEntry.ToListingDate now uses the shared
-        // NdDateTime.FitNdRange (back 30 years, Ronny's rule) instead of its own 64-year fold, so a
+        // NdDateTime.FitNdRange (back 30 years) instead of its own 64-year fold, so a
         // served file and a file written to a pack get the same year. The header checksum covers
         // words 0 to 5 only, so it does not move.
         // RE-RECORDED 2026-11-22, deliberately. The conversation now starts with the RESERVE, as a

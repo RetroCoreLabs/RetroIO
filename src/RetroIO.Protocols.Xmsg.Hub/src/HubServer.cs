@@ -695,7 +695,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
                     HubLoginCheck? check = _loginCheck;
                     HubLoginAnswerCheck? answerCheck = LoginAnswerCheck;
 
-                    // C7 (Ronny, 2026-12-12): the answer says which reason it is. Sent only here, after the caller sent
+                    // The answer says which reason it is. Sent only here, after the caller sent
                     // the login mark: a caller on this computer may send the hub hello instead, and gets no answer byte.
                     byte answer;
                     if (!versionKnown)
@@ -827,7 +827,7 @@ namespace RetroIO.Protocols.Xmsg.Hub
         /// </summary>
         private void UplinkLoop()
         {
-            // C7 (Ronny, 2026-12-12): the reason the last try failed. A failure is logged when its reason is new, so a far
+            // The reason the last try failed. A failure is logged when its reason is new, so a far
             // hub that is down is told once, not every 2 s, and a change (down, then refusing the login) is told again.
             string lastFailure = string.Empty;
             while (!_stopRequested)

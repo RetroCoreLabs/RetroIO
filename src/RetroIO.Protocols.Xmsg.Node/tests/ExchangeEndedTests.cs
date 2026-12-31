@@ -17,7 +17,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
 {
     /// <summary>
     /// The server host tells a server (<see cref="IXmsgExchangeAware"/>) when a reachability exchange
-    /// with a node has ended, so a waiting secure message can be given up (lane 2, measured) and a
+    /// with a node has ended, so a waiting secure message can be given up (SINTRAN L, measured) and a
     /// held send released.
     /// </summary>
     public sealed class ExchangeEndedTests

@@ -23,8 +23,7 @@
 
     RetroIO.Protocols.Xmsg therefore stays free of RetroFS and treats the record as opaque bytes; only this
     adapter knows what is inside it. That keeps the wire library from acquiring RetroIO.Storage.Core and
-    RetroIO.Storage.Formats transitively, and it is the seam that disappears when the XMSG work migrates into
-    the RetroFS tree - see DOC/XMSG-RETROFS-MIGRATION-PLAN-2026-07-29.md.
+    RetroIO.Storage.Formats transitively.
   -->
   <ItemGroup>
     <ProjectReference Include="..\..\RetroIO.Protocols.Xmsg\src\RetroIO.Protocols.Xmsg.csproj" />

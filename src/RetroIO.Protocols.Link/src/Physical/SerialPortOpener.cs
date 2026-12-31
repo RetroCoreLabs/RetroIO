@@ -77,7 +77,7 @@ namespace RetroIO.Protocols.Link.Physical
     /// switch port had DTR on and RTS off, the SLIP line left both off, the others had both on. An ESP32-S2 board
     /// with the Arduino core USB serial restarts into its ROM download mode when the lines go RTS only, both on,
     /// DTR only, both off in a row (USBCDC.cpp _onLineState, core 3.3.12); the switch port's DTR-only setting
-    /// left an HDLC gateway board stuck that way on the bench (RetroX25 BUGS.md B1, fixed in 88c8b3f).
+    /// left an HDLC gateway board stuck that way on the bench.
     /// </para>
     /// <para>
     /// With RTS/CTS flow control the driver owns RTS, and setting RTS by hand would throw, so it is left alone.

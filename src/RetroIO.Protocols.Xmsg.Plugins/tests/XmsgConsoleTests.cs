@@ -186,7 +186,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): a machine that never answers the connect letter (link down, its XMSG not running, or
+        /// A machine that never answers the connect letter (link down, its XMSG not running, or
         /// whatever else keeps it quiet) used to leave the user waiting for ever. Now the console says so after its time
         /// limit and returns to the menu.
         /// </summary>
@@ -202,7 +202,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): the machine's XROUT hands the connect letter back with a status over the service byte
+        /// The machine's XROUT hands the connect letter back with a status over the service byte
         /// (for example XRBUS when no terminal is free). The user gets the status in ND's words at once, not a hang.
         /// </summary>
         [Fact]

@@ -161,7 +161,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): the hub answers a login with a reason code and words, so the caller can tell a wrong
+        /// The hub answers a login with a reason code and words, so the caller can tell a wrong
         /// password from a hub with no login set up and from a login version it does not know. Old callers read one byte
         /// and treat every non-zero byte as refused, so the code and its text come after the same first byte.
         /// </summary>
@@ -315,7 +315,7 @@ namespace RetroIO.Protocols.Xmsg.Hub.Tests
         /// An uplink that pins another certificate never joins the far hub, and says why.
         /// </summary>
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): with the far hub down, the uplink used to retry every 2 s and log nothing. Now the
+        /// With the far hub down, the uplink used to retry every 2 s and log nothing. Now the
         /// first failure is logged once with the address and the reason, and the same reason is not logged again on every
         /// try.
         /// </summary>

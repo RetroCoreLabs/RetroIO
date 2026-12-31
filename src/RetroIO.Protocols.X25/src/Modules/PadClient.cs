@@ -892,7 +892,7 @@ namespace RetroIO.Protocols.X25.Modules
         /// sent to the host: the call is over.
         /// </summary>
         /// <remarks>
-        /// OUR CHOICE, NOT A STANDARD RULE: Ronny's decision of 2026-11-18. X.3, X.28 and X.29 were searched and no
+        /// OUR CHOICE, NOT A STANDARD RULE. X.3, X.28 and X.29 were searched and no
         /// text says what a PAD's parameters are after a call. Values the person SET at the prompt before the call
         /// survive; everything changed during the call - an X.29 set from the host (the TAD's echo = 0, the Altos
         /// chat's editing and LF insertion), or a SET typed after a PAD recall - is dropped. Before this the PAD went

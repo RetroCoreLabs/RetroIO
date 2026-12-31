@@ -65,13 +65,13 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// SSH is refused with the plan item that names it (Ronny, 2026-12-09: "add an option for ssh later").
+        /// SSH is refused, and the reason says it is not built and what to use.
         /// </summary>
         [Fact]
-        public void Ssh_IsRefusedNamingThePlanItem()
+        public void Ssh_IsRefusedAsNotBuilt()
         {
             Assert.False(XmsgHdlcLinks.TryParse("out 102 host:10362 ssh", out _, out string? error));
-            Assert.Contains("SSH carrier for host links", error);
+            Assert.Contains("SSH as the carrier of an HDLC line is not built. Use 'tls' or 'plain'.", error);
         }
 
         /// <summary>

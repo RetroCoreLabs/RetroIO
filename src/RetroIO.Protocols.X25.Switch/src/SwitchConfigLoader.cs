@@ -293,9 +293,9 @@ namespace RetroIO.Protocols.X25.Switch
                 // How the called number is written in a call sent out of this port. X.121 7.8.1 and 7.12.6-7.12.7:
                 // toward another network the full international number, without prefix. Toward a local machine
                 // the spec leaves the form to the network (X.25 5.2.2.2 and Appendix IV.3, "depending on the
-                // network"); Ronny decided 2026-11-18 that every port gets the full number by default, so a machine
+                // network"). Every port gets the full number by default, so a machine
                 // sees one form whether the caller dialled 1001, 024221001 or called from abroad. x25emu's switch
-                // already did this (route_complete_number). Until then an access port kept the number as typed.
+                // does the same (route_complete_number).
                 string form = ini.GetString(section, "called_address", string.Empty).Trim().ToLowerInvariant();
                 switch (form)
                 {

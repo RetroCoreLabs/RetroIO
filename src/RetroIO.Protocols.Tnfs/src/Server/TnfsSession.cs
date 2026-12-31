@@ -69,7 +69,7 @@ public sealed class TnfsSession
 
     /// <summary>
     /// True for an anonymous session (no user name at MOUNT): it may list and read, and every write,
-    /// create, rename, delete and folder change is refused with EACCES (Ronny, 2026-12-01).
+    /// create, rename, delete and folder change is refused with EACCES.
     /// </summary>
     public bool IsReadOnly { get; init; }
 

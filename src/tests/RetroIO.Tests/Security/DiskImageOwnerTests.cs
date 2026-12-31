@@ -22,7 +22,7 @@ namespace RetroIO.Tests.Security;
 /// <summary>
 /// The owner of a file made on a disk image. A format with no place for an owner stores none: the user
 /// whose home folder the file lies in counts as its owner, a file in no home folder has none, and
-/// nothing extra is written into the image (Ronny, 2026-12-02).
+/// nothing extra is written into the image.
 /// </summary>
 [TestFixture]
 public sealed class DiskImageOwnerTests

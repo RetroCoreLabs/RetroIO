@@ -132,7 +132,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// gives up. 30 seconds by default.
         /// </summary>
         /// <remarks>
-        /// C7 (Ronny, 2026-12-12). A SINTRAN machine on a working link answers a connect letter within a second or two
+        /// A SINTRAN machine on a working link answers a connect letter within a second or two
         /// (the console tests on the D100 copy); 30 seconds leaves room for a slow line.
         /// </remarks>
         public TimeSpan ConnectAnswerTimeout { get; set; } = TimeSpan.FromSeconds(30);
@@ -379,7 +379,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
             }
         }
 
-        // C7 (Ronny, 2026-12-12): a machine that never answers the connect letter left the user waiting for ever. When
+        // A machine that never answers the connect letter left the user waiting for ever. When
         // nothing at all has come from the machine within the time limit, the user is told and the session is closed;
         // the waiting read then ends through the session's end. What SINTRAN sends when it has no free terminal is not
         // measured; if it sends nothing, this is what the user sees, and if it hands the letter back, the gateway says

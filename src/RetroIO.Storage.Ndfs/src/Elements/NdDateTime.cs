@@ -94,8 +94,8 @@ namespace RetroIO.Storage.Ndfs.Elements
         /// that fits.
         /// </returns>
         /// <remarks>
-        /// The year field has 6 bits, so today's date does not fit. Rule chosen by Ronny Hansen on
-        /// 2026-11-07: a date before 1950 becomes the same day in 1950; a date after 2013 moves back
+        /// The year field has 6 bits, so today's date does not fit. The rule here: a
+        /// date before 1950 becomes the same day in 1950; a date after 2013 moves back
         /// 30 years, again until it fits (2026-11-07 becomes 1996-11-07, 2050 becomes 1990).
         /// <see cref="DateTime.AddYears"/> turns 29 February into 28 February when the new year has
         /// no 29 February.
@@ -167,8 +167,8 @@ namespace RetroIO.Storage.Ndfs.Elements
         /// Encodes a DateTime into the raw packed NDFS date word, or 0 ("not set") if the year
         /// falls outside the representable range (1950-2013) — notably, the current real-world
         /// date, which is out of range for every year from 2014 onward. To stamp "now" on a file
-        /// use <see cref="Now"/>, which moves the date into range instead (Ronny's 2026-11-07
-        /// rule); a 0 here made SINTRAN show the file as created "?0, 1950".
+        /// use <see cref="Now"/>, which moves the date into range instead; a
+        /// 0 here made SINTRAN show the file as created "?0, 1950".
         /// </summary>
         public static uint ToNdDateOrUnset(DateTime dateTime)
         {

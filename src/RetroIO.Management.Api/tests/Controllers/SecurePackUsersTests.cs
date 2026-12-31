@@ -14,7 +14,7 @@ namespace RetroIO.Management.Api.Tests.Controllers;
 
 /// <summary>
 /// A COSMOS pack made from a SINTRAN disk image with security on shows ALL of the image's users, and
-/// the rights check decides what a logged-in user may do with each user's files (Ronny, 2026-11-30):
+/// the rights check decides what a logged-in user may do with each user's files:
 /// the SINTRAN access word of each file, public, friend or own.
 /// </summary>
 [TestFixture]

@@ -353,7 +353,7 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
-        /// Library convenience chosen by Ronny (2026-12-21), not SINTRAN behaviour: a write that needs more
+        /// Library convenience, not SINTRAN behaviour: a write that needs more
         /// pages than the user has reserved takes them off the stored unreserved count, and when that is too
         /// low first takes SYSTEM's unused reserved pages back into it (as TAKE-USER-SPACE would). A fresh
         /// floppy gives SYSTEM every page, so unreserved is 0.
@@ -403,7 +403,7 @@ namespace RetroIO.Tests
 
         /// <summary>
         /// The folder-style new user (CreateDirectory) gets 10% of the unused pages, at least 100, given with
-        /// GIVE-USER-SPACE off the stored count (Ronny, 2026-12-21).
+        /// GIVE-USER-SPACE off the stored count.
         /// </summary>
         [Test]
         public void CreateDirectory_DefaultQuota_IsGivenOffTheStoredCount()
@@ -445,7 +445,7 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
-        /// Option A (Ronny, 2026-12-21): when the default cannot be given in full, a later user gets what is
+        /// When the default cannot be given in full, a later user gets what is
         /// left (the stored count plus SYSTEM's unused pages), down to 0, and is still created.
         /// </summary>
         [Test]
@@ -483,7 +483,7 @@ namespace RetroIO.Tests
             }
         }
         /// <summary>
-        /// A1 (Ronny, 2026-12-21): when the stored count plus SYSTEM's unused pages is too small, a write
+        /// When the stored count plus SYSTEM's unused pages is too small, a write
         /// takes unused reserved pages back from the other users, the one with the most unused first,
         /// never from the writing user, only what is needed.
         /// </summary>

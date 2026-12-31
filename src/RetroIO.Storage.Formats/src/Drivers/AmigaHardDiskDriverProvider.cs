@@ -35,7 +35,7 @@ namespace RetroIO.Storage.Formats.Drivers
         private const uint TableCylinders = 2;
         private const int CylinderBytes = (int)(Heads * Sectors) * SectorSize;
 
-        // The size is typed: 2 GB at most (Ronny's choice), and 2 MB at least, which leaves room for the table and some files.
+        // The size is typed: 2 GB at most, and 2 MB at least, which leaves room for the table and some files.
         private const string AnySizeWithTable = WithTable + "custom";
         private const string AnySize = "amiga-hd-custom";
         private const int DefaultMegabytes = 100;

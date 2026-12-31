@@ -53,7 +53,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): gRPC's own text for a closed port is only "Error connecting to subchannel.", which does
+        /// gRPC's own text for a closed port is only "Error connecting to subchannel.", which does
         /// not say why. The description a program prints names the address and carries the operating system's reason,
         /// the same words a plain socket connect to that port gets.
         /// </summary>
@@ -88,7 +88,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): a port that takes the connection and then says nothing (not a node's program port, or
+        /// A port that takes the connection and then says nothing (not a node's program port, or
         /// a node that hangs) used to keep the Hello waiting for ever. Now the Hello gives up after its time limit with a
         /// <see cref="TimeoutException"/> that says what happened.
         /// </summary>

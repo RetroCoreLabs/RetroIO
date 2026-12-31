@@ -16,7 +16,7 @@ namespace RetroIO.Server.Hosting;
 
 /// <summary>
 /// Moves the COSMOS file server's own store (the pack from its single storage setting) to a <c>mounts.json</c>
-/// volume's new storage while RetroServer runs (Ronny, 2026-12-26: no restart).
+/// volume's new storage while RetroServer runs (no restart).
 /// </summary>
 /// <remarks>
 /// Only the store made from a volume (FileServerMountRef) is moved. The packs added on the "ND disk packs" page are

@@ -24,7 +24,7 @@ namespace RetroIO.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Measured on lane 2 of nd-lang and read in the SINTRAN L carve (norskdata-ndfs
+    /// Measured on SINTRAN and read in the SINTRAN L carve (norskdata-ndfs
     /// docs/NDFS-OBJECT-BLOCKS-SPEC.md section 6.1):
     /// </para>
     /// <list type="bullet">

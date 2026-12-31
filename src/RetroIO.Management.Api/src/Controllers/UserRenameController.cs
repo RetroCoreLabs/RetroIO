@@ -18,7 +18,6 @@ namespace RetroIO.Management.Api.Controllers;
 /// <summary>
 /// Gives a user a new name: in the user store, as the owner of every file and folder on every storage, and
 /// as the name of the user's own folder <c>users/NAME</c>. Admin only, like every controller here.
-/// Asked for by Ronny on 2026-12-01.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -161,7 +160,7 @@ public class UserRenameController : ControllerBase
             }
 
             // A saved Econet home or library path names the user's folder: the path element that is the old
-            // name becomes the new one (Ronny, 2026-12-01).
+            // name becomes the new one.
             RenameInPath(user, EconetMetadataKeys.Home, oldName, newName);
             RenameInPath(user, EconetMetadataKeys.Lib, oldName, newName);
 

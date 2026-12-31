@@ -14,7 +14,7 @@ namespace RetroIO.Identity;
 /// Decides whether a user has a <see cref="RetroRight"/>.
 /// </summary>
 /// <remarks>
-/// The rule (Ronny, 2026-12-08):
+/// The rule:
 ///  - an inactive user has no rights.
 ///  - the user's own setting, when set, decides: true grants, false refuses even if a group grants.
 ///  - otherwise the user has the right when any of their groups grants it.
@@ -70,7 +70,7 @@ public static class RetroRights
     /// Checks a login and says why it is refused: a wrong name or password, or a good login without the right.
     /// </summary>
     /// <remarks>
-    /// C7 and C6 (Ronny, 2026-12-12): the Ethernet hub answers each reason with its own code, so a user can tell a
+    /// The Ethernet hub answers each reason with its own code, so a user can tell a
     /// wrong password from a missing right.
     /// </remarks>
     /// <param name="idp">

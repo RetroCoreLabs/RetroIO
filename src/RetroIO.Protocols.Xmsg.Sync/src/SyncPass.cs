@@ -136,7 +136,7 @@ namespace RetroIO.Protocols.Xmsg.Sync
                 }
 
                 // A create the machine refused for good waits until the file changes here or the
-                // sync restarts (Ronny, 2026-12-13); the runner said so in a warning when it happened.
+                // sync restarts; the runner said so in a warning when it happened.
                 if (runner.IsWaitingForChange(state.Path, state.Hash))
                 {
                     continue;

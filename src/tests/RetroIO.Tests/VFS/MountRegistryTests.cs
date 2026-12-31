@@ -19,7 +19,7 @@ namespace RetroIO.Tests.VFS;
 
 /// <summary>
 /// The list of mounted volumes while RetroServer runs (<see cref="MountRegistry"/>): a change reaches a running Econet
-/// disc made from the volume at once, and a volume something uses cannot be removed (Ronny, 2026-12-26).
+/// disc made from the volume at once, and a volume something uses cannot be removed.
 /// </summary>
 [TestFixture]
 [Category("Unit")]

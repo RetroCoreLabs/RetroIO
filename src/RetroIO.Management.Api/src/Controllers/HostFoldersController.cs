@@ -20,7 +20,7 @@ namespace RetroIO.Management.Api.Controllers;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Ronny's decision: the picker sees chosen folders only, never the whole disk. The list is kept in
+/// The picker sees chosen folders only, never the whole disk. The list is kept in
 /// host-folders.json in the data folder. When that file is not there, the list holds the data folder
 /// alone.
 /// </para>

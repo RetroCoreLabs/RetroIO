@@ -23,7 +23,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// <c>(ROLF)LETTER:SYMB</c> is <c>&lt;root&gt;\ROLF\LETTER.SYMB</c>. A user with no folder under the
     /// root does not exist: <see cref="ForUser(string)"/> returns null and the server answers SINTRAN error 39,
     /// "No such user name in main directory". The server never creates a user folder by itself; a user
-    /// is made by creating the folder (Ronny, 2026-11-22: per-user always, no flat-folder setting).
+    /// is made by creating the folder (per-user always, no flat-folder setting).
     /// </para>
     /// <para>
     /// The folder name is matched without regard to case, as SINTRAN user names are. Each user's files
@@ -236,7 +236,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
             ArgumentNullException.ThrowIfNull(caller);
 
             // On the shared layout, (SHARED) is the caller's own shared folder, users/CALLER/shared, the
-            // folder every protocol sees (Ronny, 2026-12-01). A real user called SHARED is not reachable
+            // folder every protocol sees. A real user called SHARED is not reachable
             // there.
             if (_area != null && user != null && string.Equals(user, SharedPseudoUser, StringComparison.OrdinalIgnoreCase))
             {

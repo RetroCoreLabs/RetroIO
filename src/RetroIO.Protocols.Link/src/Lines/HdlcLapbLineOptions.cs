@@ -97,7 +97,7 @@ namespace RetroIO.Protocols.Link.Lines
         /// <remarks>
         /// Both are byte stuffing by the specification, and a receiver undoes either. Escaping the control
         /// octets matters only where a serial or TCP path in between might act on control codes, such as
-        /// flow-control characters (Ronny, 2026-12-04). The runtime's lines escape them today, the switch's
+        /// flow-control characters. The runtime's lines escape them today, the switch's
         /// lines do not; each keeps what it does.
         /// </remarks>
         public bool? EscapeControlOctets { get; set; }

@@ -198,7 +198,7 @@ public sealed class ModuleRestartTests
     [Test]
     public async Task Econet_DefaultDiscNotInTheDiscList_RetroServerStillStarts_AndEconetSaysWhy()
     {
-        // Ronny, 2026-12-26: a mistake in the disc settings must never stop RetroServer. Here the one listed disc is
+        // A mistake in the disc settings must never stop RetroServer. Here the one listed disc is
         // WORK and the default disc is left at RetroSrv, which is not in the list.
         string work = Path.Combine(_data, "work-disc");
         Directory.CreateDirectory(work);

@@ -496,8 +496,8 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         /// <summary>
-        /// X.75 Annex D: an STE runs no timer on a call it received and has not answered; the calling STE's T31 clears
-        /// it. Decided by Ronny 2026-11-23. Before, an STE cleared it after T11 (180 s) with # 49.
+        /// X.75 Annex D: an STE runs no timer on a call it received and has not answered; the calling STE's T31 clears it. Before,
+        /// an STE cleared it after T11 (180 s) with # 49.
         /// </summary>
         [Test]
         public void AnUnansweredReceivedCall_IsNotTimedOut_AtAnSte()
@@ -529,7 +529,7 @@ namespace RetroIO.Protocols.X25.Tests
             int reports = 0;
             ste.Reset += (layer, l, c, d) => { reportedCause = c; reportedDiagnostic = d; reports++; };
 
-            // P(S) 3 where 0 was due: diagnostic 1. The owner is told at once (Ronny, 2026-11-23), before the confirmation.
+            // P(S) 3 where 0 was due: diagnostic 1. The owner is told at once, before the confirmation.
             ste.ProcessPacket(new byte[] { 0x10, (byte)lci, 0x06, 0x41 });
             Assert.That(X25PacketParser.ParsePacket(_sink.Last, x75: true).ResetCause, Is.EqualTo((byte)0x07));
             Assert.That(reports, Is.EqualTo(1), "told when the bad packet arrived");

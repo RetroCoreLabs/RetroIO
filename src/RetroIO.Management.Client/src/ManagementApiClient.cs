@@ -158,7 +158,7 @@ public sealed class ManagementApiClient : IDisposable
             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                 return ProbeResult.NeedsCredentials;
 
-            // C7 (Ronny, 2026-12-12): 403 is not "sign in": the token is a valid login whose user has no right here.
+            // 403 is not "sign in": the token is a valid login whose user has no right here.
             if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
                 return ProbeResult.NoRight;
 
@@ -308,7 +308,7 @@ public sealed class ManagementApiClient : IDisposable
     /// Gives a refused request its reason in words: 401 is no login, 403 is a login with no right.
     /// </summary>
     /// <remarks>
-    /// C7 (Ronny, 2026-12-12). HttpClient's own text is "Response status code does not indicate success: 403
+    /// HttpClient's own text is "Response status code does not indicate success: 403
     /// (Forbidden).", which does not say what to do.
     /// </remarks>
     /// <param name="ex">

@@ -843,7 +843,7 @@ namespace RetroIO.Protocols.Xmsg.Node
                     ServerHost?.ResetSequence(incoming.Header.SourceNode);
 
                     // The count is zeroed BOTH ways: the peer's next request at 0000 is new, not a
-                    // repeat of an older one at 0000 (lane 2, xmsg-innak-lane2-2026-12-12 section 2).
+                    // repeat of an older one at 0000 (SINTRAN L, xmsg-innak-lane2-2026-12-12 section 2).
                     ForgetXroutAnswers(incoming.Header.SourceNode);
                     return BuildReachabilityReply(incoming);
 
@@ -904,7 +904,7 @@ namespace RetroIO.Protocols.Xmsg.Node
             reply.Header.Subtype = SintranPacketSubtype.ReachabilityReply;   // 0x13
             reply.Header.DestinationNode = request.SourceNode;               // swap direction
             reply.Header.SourceNode = request.DestinationNode;
-            // The 13h carries the Flags 1 of the 19h it answers. MEASURED on lane 2 (nd-lang
+            // The 13h carries the Flags 1 of the 19h it answers. MEASURED on SINTRAN L (nd-lang
             // xmsg-innak-lane2-2026-12-12 section 1): a 19h at 0003 got a 13h at 0003. This used
             // to be a fixed 0xFFFF, which only matched because every 19h seen before was FFFF.
             reply.Header.Flags1 = request.Flags1;

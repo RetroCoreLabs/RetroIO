@@ -14,8 +14,8 @@ using RetroIO.Storage.Core;
 namespace RetroIO.Management.Api.Tests.Controllers;
 
 /// <summary>
-/// Every key of every settings file the server reads has a field in the management API (Ronny 2026-11-10: "a test
-/// that fails when a setting has no field"). A key added to a file without an API field makes this test fail and
+/// Every key of every settings file the server reads has a field in the management API. A
+/// key added to a file without an API field makes this test fail and
 /// names it. The other half, that every API field has a box on a RetroAdmin page, is checked in the RetroAdmin tests.
 /// </summary>
 /// <remarks>

@@ -149,7 +149,7 @@ public class ServerManager : IServerManager
                 return Failed("No protocol servers are hosted in this process");
             }
 
-            // Only the ones switched on in their config: Enabled is the one switch (Ronny, 2026-12-03).
+            // Only the ones switched on in their config: Enabled is the one switch.
             for (int i = 0; i < protocols.Length; i++)
             {
                 await protocols[i].StartAsync(CancellationToken.None);

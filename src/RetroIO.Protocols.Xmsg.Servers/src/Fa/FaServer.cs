@@ -441,7 +441,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Fa
         /// Initialises the server over the user folders.
         /// </summary>
         /// <param name="folders">
-        /// The served root, one folder per SINTRAN user (Ronny, 2026-11-22: per-user always).
+        /// The served root, one folder per SINTRAN user (per-user always).
         /// </param>
         /// <param name="userIndex">
         /// The user index stamped into synthesised directory entries. There is no real user directory

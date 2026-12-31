@@ -94,7 +94,7 @@ namespace RetroIO.Protocols.Xmsg.Servers.Tad
         /// Initialises a directory that asks a user store for every login, instead of holding accounts itself.
         /// </summary>
         /// <remarks>
-        /// Ronny, 2026-12-09: a SINTRAN user's CONNECT-TO into RetroServer logs in with RetroServer's own users
+        /// A SINTRAN user's CONNECT-TO into RetroServer logs in with RetroServer's own users
         /// (and needs the XMSG console right), not a fixed SYSTEM/SYSTEM. Every login then asks for a password.
         /// </remarks>
         /// <param name="check">

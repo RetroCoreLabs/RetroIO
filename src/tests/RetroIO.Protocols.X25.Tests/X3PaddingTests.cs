@@ -94,7 +94,7 @@ namespace RetroIO.Protocols.X25.Tests
         }
 
         /// <summary>
-        /// The PAD reports 9600 bit/s unless it is told otherwise (decided by Ronny 2026-11-21: the PAD runs over TCP
+        /// The PAD reports 9600 bit/s unless it is told otherwise (the PAD runs over TCP
         /// or telnet, not a slow line), so its service signals carry no padding by default.
         /// </summary>
         [Test]

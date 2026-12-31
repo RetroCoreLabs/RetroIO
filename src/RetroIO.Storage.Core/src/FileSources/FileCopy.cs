@@ -85,7 +85,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <see cref="CallerTextParity.None"/> (the default): the copy is read back, checked and written again stripped.
         /// The other two open the copy neither to read nor to write: the caller checked the bytes itself (with
         /// <see cref="TextParity.IsEvenThroughout"/>) and wrote the copy once, stripped (<see cref="TextParity.Strip"/>)
-        /// or not. Asked for by RetroCommander (its BUGS.md B10, 2026-12-06): a brand-new file opened three times was
+        /// or not. Why: a brand-new file opened three times was
         /// once held by another program between the opens, and the copy failed.
         /// </remarks>
         public CallerTextParity CallerParity { get; init; }
@@ -126,7 +126,7 @@ namespace RetroIO.Storage.Core.FileSources
     ///    (<see cref="FileSystemCapabilities.WritablePropertyKeys"/>: for NDFS the access word and the
     ///    created, last read and last written dates) are written with the content, through
     ///    <see cref="IFileSource.WriteAsync"/>, so the disk's own write rules decide the rest (where
-    ///    the file goes, its size, its owner from the folder). Ronny, 2026-11-29: a copy gets these
+    ///    the file goes, its size, its owner from the folder). A copy gets these
     ///    back, from another disk or from a side file.
     ///  - The others it names and lets change are then set with
     ///    <see cref="IFileSource.SetPropertiesAsync"/>, which checks each value first.

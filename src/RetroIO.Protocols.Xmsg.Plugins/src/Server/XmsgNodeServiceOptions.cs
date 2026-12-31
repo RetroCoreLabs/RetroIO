@@ -24,7 +24,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         public ushort SystemNumber { get; set; }
 
         /// <summary>
-        /// Gets or sets the system number of a machine this node talks to, or 0 for none (Ronny, 2026-12-25).
+        /// Gets or sets the system number of a machine this node talks to, or 0 for none.
         /// </summary>
         /// <remarks>
         /// One peer only for now: the Ethernet link binds a single peer (RetroIO <c>EthernetLink</c>).
@@ -114,7 +114,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// <summary>
         /// Gets or sets a value indicating whether the node sends the XMSG restart announcement (and counts its own
         /// messages from 0 again) when LAPB comes up on an HDLC line, as it always does on a new Ethernet connection.
-        /// Default true (Ronny, 2026-12-07).
+        /// Default true.
         /// </summary>
         /// <remarks>
         /// Measured on D100 over HDLC on 2026-12-06 with this node and an empty state folder: without the announcement,
@@ -143,8 +143,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
         /// Any other address (another computer can then call) is taken ONLY when the dial-in lines say <c>tls</c>, a
         /// certificate is set (<see cref="TlsCertificatePath"/>) and RetroServer's users are there to check a login
         /// (<see cref="ConsoleLogin"/>); else the node does not start and says why. A line from another computer must log
-        /// in before its first HDLC byte (<see cref="XmsgHdlcLogin"/>). Plain lines stay on this machine (RetroServer
-        /// PLAN-XMSG-X25.md, Phase F: "no login on 127.0.0.1; TLS and login only for connections from other machines").
+        /// in before its first HDLC byte (<see cref="XmsgHdlcLogin"/>). Plain lines stay on this machine (no login on 127.0.0.1; TLS and login only for connections from other machines).
         /// </remarks>
         public string HdlcBindAddress { get; set; } = "127.0.0.1";
 

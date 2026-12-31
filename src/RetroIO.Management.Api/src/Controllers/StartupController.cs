@@ -15,7 +15,7 @@ namespace RetroIO.Management.Api.Controllers;
 
 /// <summary>
 /// RetroServer's start-up file, appsettings.json in the program's folder: log levels, file storage, Azure and the
-/// management addresses. Editable from RetroAdmin since 2026-11-10 (Ronny's decision).
+/// management addresses. Editable from RetroAdmin.
 /// </summary>
 /// <remarks>
 /// A save changes only the keys below and keeps every other key in the file as it is.

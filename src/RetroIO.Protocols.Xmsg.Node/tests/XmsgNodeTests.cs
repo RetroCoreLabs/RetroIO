@@ -42,7 +42,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tests
         }
 
         /// <summary>
-        /// The 13h carries the Flags 1 of the 19h it answers. MEASURED on lane 2, nd-lang
+        /// The 13h carries the Flags 1 of the 19h it answers. MEASURED on SINTRAN L, nd-lang
         /// docs/measurements/xmsg-innak-lane2-2026-12-12.md section 1, boot E: a 19h with Flags 1
         /// 0003 from system 901 got a 13h with Flags 1 0003; both frames below are the bytes of that
         /// run without the LAPB address and control bytes.

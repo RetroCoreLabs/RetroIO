@@ -13,8 +13,8 @@ using RetroIO.Protocols.Econet.Protocol.FileServer;
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// Function 0x60, remote management, a RetroSrv extension behind the RemoteManagement setting
-/// (Ronny, 2026-12-01): off by default, answered as Level 3 answers a function it does not have
+/// Function 0x60, remote management, a RetroSrv extension behind the RemoteManagement setting:
+/// off by default, answered as Level 3 answers a function it does not have
 /// (COERRA 0x85, checked against FCMAX before the login); on, every sub-code needs a system user.
 /// </summary>
 [TestFixture]

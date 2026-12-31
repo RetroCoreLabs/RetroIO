@@ -198,7 +198,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// other users', the user with the most unused pages first.
         /// </summary>
         /// <remarks>
-        /// A LIBRARY CONVENIENCE chosen by Ronny (2026-12-21, options A and A1), NOT SINTRAN behaviour:
+        /// A LIBRARY CONVENIENCE, NOT SINTRAN behaviour:
         /// SINTRAN never does this by itself; an operator would run TAKE-USER-SPACE first. It is done the way
         /// that command does it: the user's reservation goes down, the stored unreserved count goes up by the
         /// same number (TAUSE 145300B-145327B), and that user's entry is written. Rules:
@@ -903,15 +903,15 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 throw new ArgumentException("Invalid path: user name required", nameof(path));
             }
 
-            // RetroIO's default for a folder-style new user (Ronny, 2026-12-21): 10% of the unused pages,
+            // RetroIO's default for a folder-style new user: 10% of the unused pages,
             // at least 100. Pages SINTRAN would report free: 0 bits below the directory's capacity, not the
             // whole image (NDInsight tools/sintran-segment-carver/.../141531-DIRST/README.md).
             uint availablePages = _bitFile.GetUnusedPages();
             uint defaultQuota = Math.Max(100, availablePages / 10);
 
             // The quota is a GIVE-USER-SPACE off the stored unreserved count (AddUser checks error 54B),
-            // after WUSER's possible new user-file data page. A LIBRARY CHOICE by Ronny (2026-12-21, his
-            // option A), not SINTRAN behaviour: when that much is not there, the user gets what is left,
+            // after WUSER's possible new user-file data page. A LIBRARY CHOICE, not
+            // SINTRAN behaviour: when that much is not there, the user gets what is left,
             // down to 0, and is still created. "Left" is the stored count plus every user's unused reserved
             // pages, taken back in the order of TakeBackUnusedFor (SYSTEM, then the most unused first).
             uint pageTake = UserFilePageMissing(_userFile.GetNextAvailableIndex()) ? 1u : 0u;
@@ -1138,7 +1138,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// itself (CRUSE has no access to directory field 23B) but writes the user entry with WUSER, and
         /// then GIVE-USER-SPACE for the quota. WUSER takes T + 1 off the count when the entry needs a new
         /// user-file data page (T = 0 here: the user-file index page always exists). GIVE takes the quota.
-        /// Measured on lane 2 (DST4): CREATE-USER with the user page already there, 4986 -> 4986.
+        /// Measured on SINTRAN (DST4): CREATE-USER with the user page already there, 4986 -> 4986.
         /// </remarks>
         /// <exception cref="System.ArgumentException">
         /// Thrown when <paramref name="userName"/> is empty or longer than 16 characters.
@@ -1336,7 +1336,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, userIndex);
 
             // DELETE-USER: ALPOF (144503B-144516B) adds the user's reserved pages (word 43B) back to the
-            // stored unreserved count. Measured on lane 2 (DST4): 4981 -> 4986 for a user holding 5.
+            // stored unreserved count. Measured on SINTRAN (DST4): 4981 -> 4986 for a user holding 5.
             _masterBlock.UnreservedPages += user.PagesReserved;
             PersistMasterBlock();
             Save();
@@ -1391,7 +1391,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
             _userFile.WritePageForEntry(_device, _masterBlock.UserFilePointer, userIndex);
 
             // GIVE-USER-SPACE n takes n off the stored unreserved count, TAKE-USER-SPACE n adds n back
-            // (GIUSE 144662B-144707B, TAUSE 145300B-145327B). Measured on lane 2 (DST4): GIVE 10
+            // (GIUSE 144662B-144707B, TAUSE 145300B-145327B). Measured on SINTRAN (DST4): GIVE 10
             // 4986 -> 4976, TAKE 5 4976 -> 4981.
             if (newReservedPages > oldReservedPages)
                 _masterBlock.UnreservedPages -= newReservedPages - oldReservedPages;
@@ -2139,7 +2139,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// </summary>
         /// <remarks>
         /// <para><b>The number comes from the position</b></para>
-        /// It is <c>block * 256 + entry</c>, block b of user u being pages b*2048 + u*8. Measured, nd-lang lane 2
+        /// It is <c>block * 256 + entry</c>, block b of user u being pages b*2048 + u*8. Measured, nd-lang
         /// S3FN1-S3FN2 (commit 0eaab2174): with block 1 emptied by deletes, F512 in block 2 stays FILE 512; the rank
         /// below would give 256. SINTRAN finds a block with a fixed formula and moves none (carve ROBJE, FINDX,
         /// COBJE). Entries the old placement wrote keep their old-rule number and are marked
@@ -2959,7 +2959,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// </returns>
         /// <remarks>
         /// SINTRAN frees it in the bit file, stops charging it and clears its index slot; index and sub-index
-        /// pages stay (WOBJE 056215B-056250B; nd-lang lane 2 OBG7 -> OBG9, row 29 of
+        /// pages stay (WOBJE 056215B-056250B; nd-lang OBG7 -> OBG9, row 29 of
         /// docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md).
         /// </remarks>
         private bool ReleaseObjectDirPageIfEmpty(int objectIndex, int ownerUser)
@@ -4104,8 +4104,8 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// <summary>
         /// Counts how many of a file's logical pages are NOT sparse holes — i.e. how many pages
         /// AllocateFileBlocksSparse will actually allocate a real disk block for. Sparse-file
-        /// accounting divergence fix (docs\NDFS-VALIDATION-PLAN.md in the norskdata-ndfs repo):
-        /// user quota (PagesUsed) must reflect real disk consumption only, never the logical page
+        /// accounting rule: user
+        /// quota (PagesUsed) must reflect real disk consumption only, never the logical page
         /// count (which counts holes as if they consumed space) and never the index/sub-index
         /// structural blocks (filesystem overhead, not user data).
         /// </summary>
@@ -4292,7 +4292,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
                 return 0;
 
             // Every block the user can have: block b is index group 4b + user/64 (pages b*2048 + user*8, nd-lang
-            // lane 2 OBGK1/OBG13), and every object page is charged to its user (row 27). Until 2026-12-20 only
+            // OBGK1/OBG13), and every object page is charged to its user (row 27). Until 2026-12-20 only
             // block 0 was counted.
             const int PAGE_SIZE = NdfsBlockDeviceDescriptor.NDFS_PAGE_SIZE;
             var top = _masterBlock.ObjectFilePointer;

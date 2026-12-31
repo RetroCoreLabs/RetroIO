@@ -12,7 +12,7 @@ namespace RetroIO.Network.Router
     /// </summary>
     /// <remarks>
     /// Addresses are 32-bit numbers in host order (<see cref="Ipv4.Parse"/> reads dotted text). The
-    /// defaults are the dial-up subnet Ronny chose on 2026-11-22: 10.42.0.0/24, with the router at
+    /// defaults are the dial-up subnet 10.42.0.0/24, with the router at
     /// 10.42.0.1, inside the private range 10.0.0.0/8 (RFC 1918).
     /// </remarks>
     public sealed class RouterSettings

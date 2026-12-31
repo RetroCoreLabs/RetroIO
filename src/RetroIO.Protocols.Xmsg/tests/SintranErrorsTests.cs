@@ -193,7 +193,7 @@ namespace RetroIO.Protocols.Xmsg.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): a SINTRAN error the file server's short list has not seen on a machine used to show
+        /// A SINTRAN error the file server's short list has not seen on a machine used to show
         /// only its number. It now shows ND's words from NDIX's table, marked as not seen on a machine yet; a number the
         /// table has no words for says so.
         /// </summary>

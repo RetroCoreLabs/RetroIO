@@ -110,8 +110,8 @@ public class X25SwitchController : ControllerBase
         // Switched on with no configuration file: the switch gets its own file in the data folder, and a starter switch
         // with no ports when that file is not there yet, so it starts at once like every other module. Before
         // 2026-12-25 this was refused ("set one first"), but RetroAdmin shows the page where the file is set only
-        // while the switch is on, so from a fresh install the switch could never be switched on at all (Ronny,
-        // 2026-12-25). A file that is set but missing gets the same starter file.
+        // while the switch is on, so from a fresh install the switch could never be switched on at all.
+        // A file that is set but missing gets the same starter file.
         string file = (request.ConfigFile ?? string.Empty).Trim();
         if (request.Enabled && file.Length == 0)
         {

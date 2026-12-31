@@ -35,7 +35,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
     /// THE RULE (from the code and the measurements, 2026-12-09): a line the node opens itself gets the opening SABM at
     /// once, exactly as the older single HDLC line (<c>RunLineAsync</c>) and the COSMOS file source (<c>CosmosLink</c>)
     /// have always done toward D100. A line that called the node's listener is left to the caller, who starts it (real
-    /// SINTRAN sends its own SABM when its line starts, lane 2 run, 2026-12-08). The SABM that kills a SINTRAN
+    /// SINTRAN sends its own SABM when its line starts, measured on SINTRAN L). The SABM that kills a SINTRAN
     /// machine's XMSG is a different one: the one that would bring a dead link back after its retries are used up
     /// (LapbLayer, N2 case; LapbTimerTests), which the node never sends.
     /// </para>

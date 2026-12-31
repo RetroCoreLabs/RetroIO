@@ -127,7 +127,7 @@ public class UsersControllerTests
 
     /// <summary>
     /// Dial-up is off for a new user unless the admin ticks it, and a fixed address is kept
-    /// (Ronny, 2026-11-22: only ticked users dial in; pool, or a fixed address when set).
+    /// (only ticked users dial in; pool, or a fixed address when set).
     /// </summary>
     [Test]
     public async Task CreateUser_DialUpIsOffUnlessTicked_AndKeepsTheFixedAddress()

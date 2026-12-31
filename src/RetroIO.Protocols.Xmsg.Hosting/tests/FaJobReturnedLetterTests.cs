@@ -72,7 +72,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
         }
 
         /// <summary>
-        /// C7 (Ronny, 2026-12-12): a letter returned with XRBUS (30) says in words that every seat is in use, not only the
+        /// A letter returned with XRBUS (30) says in words that every seat is in use, not only the
         /// code name. The same returned letter with the status byte set to 30, as XROUT writes it (A2, 2026-12-12: the 31st
         /// letter came back XRBUS).
         /// </summary>

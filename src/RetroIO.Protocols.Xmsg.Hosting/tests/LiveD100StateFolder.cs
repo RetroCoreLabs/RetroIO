@@ -20,8 +20,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
     /// <para>
     /// Until 2026-12-13 every live test made a new empty state folder unless
     /// <c>RETROIO_D100_STATE_FOLDER</c> was set, so every test started its block of session port
-    /// words (RetroIO aafa67b9) at 0x0211 again and D100 saw the same port word from one test to
-    /// the next. A real node never does that, and the early ends of a listing (plan item A1) were
+    /// words at 0x0211 again and D100 saw the same port word from one test to
+    /// the next. A real node never does that, and the early ends of a listing were
     /// all on a repeated port word, so the default now is one folder for the run.
     /// </para>
     /// <para>

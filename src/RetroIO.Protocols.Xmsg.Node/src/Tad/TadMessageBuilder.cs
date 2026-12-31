@@ -408,7 +408,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         /// </summary>
         /// <remarks>
         /// <para>
-        /// MEASURED 2026-12-07 on SINTRAN L (lane 2, nd-lang docs/measurements/tad-login-lane2-2026-12-07.md,
+        /// MEASURED 2026-12-07 on SINTRAN L (nd-lang docs/measurements/tad-login-lane2-2026-12-07.md,
         /// step 5): the real CONNECT-TO sent TADADM the 9-byte request 06 00 1B 00 1C 01 00 FF 00 behind its
         /// 4-byte head 00 00 00 09. The FF sits on an ODD offset (7) with no filler before it. Before this
         /// date the client went through <see cref="Raw"/>, whose even-offset rule put a 00 in front of FF and

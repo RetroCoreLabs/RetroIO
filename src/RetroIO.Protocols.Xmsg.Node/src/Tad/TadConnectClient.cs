@@ -477,7 +477,7 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
         private XmsgFrame BuildControl(TadOp opcode, uint controlService, byte role)
         {
             byte[] tad = new TadMessageBuilder().Raw(opcode, ReadOnlySpan<byte>.Empty).Build();
-            // Frame-flags per frame class (GOD LLM correction, spec 22.6): the bare-TAD control class
+            // Frame-flags per frame class (spec 22.6): the bare-TAD control class
             // (ESCA, DCON) rides ControlBare 0x82; the terminal-data control class (RECO, CERS, DUMM)
             // rides DataA 0x96. The old code emitted 0x96 for ESCA/DCON too, which did NOT byte-match
             // the captures - fixed here.
@@ -502,14 +502,14 @@ namespace RetroIO.Protocols.Xmsg.Node.Tad
                 return;
             }
 
-            // TADADM's answer to our letter comes from its own port; the TAD open goes there (lane 2 row 3
+            // TADADM's answer to our letter comes from its own port; the TAD open goes there (SINTRAN L, row 3
             // answer from 04D5, row 5 open to 04D5).
             if (frame.XmcsmWithBodyWord == XroutSetupControlService && frame.SubHeader.SourcePort != 0)
             {
                 _tadadmPort = frame.SubHeader.SourcePort;
             }
 
-            // The 7CORS accept names the TAD: five data bytes, the last two are its port (lane 2 row 7:
+            // The 7CORS accept names the TAD: five data bytes, the last two are its port (SINTRAN L, row 7:
             // 07 05 00 00 C8 05 68 = system 200, port 0568).
             if (frame.Tad != null)
             {

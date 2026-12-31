@@ -3,7 +3,7 @@
   <!--
     The toolkit every XMSG program shares - server, client and manager ("-mon") alike. First part: the
     command framework (register a command with its parameters, SINTRAN abbreviations, generated help,
-    output lines). Plan: docs/PLAN-XMSG-X25.md in the RetroServer repository, "XMSG program toolkit".
+    output lines).
   -->
 
   <PropertyGroup>

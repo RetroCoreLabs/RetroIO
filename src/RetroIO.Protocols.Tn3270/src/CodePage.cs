@@ -37,8 +37,7 @@ namespace RetroIO.Protocols.Tn3270
         private readonly bool _graphicEscape;
 
         /// <summary>
-        /// Code page 037, USA and Canada: the default for a new 3270 connection (Ronny's decision,
-        /// 22 November 2026).
+        /// Code page 037, USA and Canada: the default for a new 3270 connection.
         /// </summary>
         public static readonly CodePage Cp037 = Add(37, 697, "USA, Canada", CodePageTables.Cp37);
 

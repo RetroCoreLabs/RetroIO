@@ -28,7 +28,7 @@ using Xunit.Abstractions;
 namespace RetroIO.Protocols.Xmsg.Plugins.Tests
 {
     /// <summary>
-    /// The node's list of HDLC lines (setting <c>HdlcLinks</c>, Ronny 2026-12-09): machines that dial in and machines
+    /// The node's list of HDLC lines (setting <c>HdlcLinks</c>): machines that dial in and machines
     /// the node dials out to, at the same time, on one node; a frame relayed from a dial-in line to a dial-out line;
     /// a caller that is not in the list, and a dialled machine that is not the one named, are closed.
     /// </summary>

@@ -188,7 +188,7 @@ namespace RetroIO.Protocols.X25.Protocols
             /// Default value of the binary speed parameter: 14, 9600 bit/s (X.3 3.11).
             /// Parameter 11 is read only (the speed of the terminal, known to the PAD) and Table 1/X.28
             /// says only "indicate speed of DTE", with no number. Our PAD runs over TCP or telnet, not a
-            /// slow line, so it reports 9600 (decided by Ronny 2026-11-21). The speed decides the padding of
+            /// slow line, so it reports 9600. The speed decides the padding of
             /// the PAD service signals (X.28 3.5.2): none at 9600. Until 2026-11-21 the default was 0, which
             /// X.3 3.11 reads as 110 bit/s.
             /// </summary>

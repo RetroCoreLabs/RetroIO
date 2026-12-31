@@ -2165,7 +2165,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
             // stops it there, and one that answers later stops it then. Until 2026-11-17 there was
             // no T11 at all, so a call nobody answered sat in p3 for ever.
             // X.75 Annex D has no timer for a call received and not yet answered: only the CALLING STE times it (T31,
-            // 200 s, 3.1.2) and clears it. Decided by Ronny 2026-11-23: follow X.75, so an STE arms nothing here. Before,
+            // 200 s, 3.1.2) and clears it. Follow X.75, so an STE arms nothing here. Before,
             // an STE ran T11 and cleared after 180 s with # 49, 20 s before the caller's own T31.
             vc.TimerExpiryMs = _config.IsSte ? 0 : Now() + _config.IncomingCallTimeoutMs;
             RaiseIncomingCall(lci, info.CalledAddress, info.CallingAddress, info.CallUserData);
@@ -2854,7 +2854,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
             Send(X25PacketBuilder.CreateResetRequest(vc.Lci, cause, diagnostic));
 
             // The owner is told at once, as local procedure error with the diagnostic, so a switch resets the other leg the
-            // moment the bad packet arrives (X.25 Table C-4; decided by Ronny 2026-11-23, as x25emu 9e40f78 error_reset does).
+            // moment the bad packet arrives (X.25 Table C-4, as x25emu 9e40f78 error_reset does).
             // The wire cause (0 at a DTE, network congestion at an STE) does not say this side found the error. It is not
             // told again when the reset completes. Before 2026-11-23 the owner heard of it only on completion.
             RaiseReset(vc.Lci, X25Cause.ResettingLocalProcedureError, diagnostic);
