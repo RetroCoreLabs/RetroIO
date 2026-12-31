@@ -66,6 +66,9 @@ namespace RetroIO.Storage.Formats.Drivers
                 SupportedPropertyKeys = keys,
                 WritablePropertyKeys = (string[])keys.Clone(),
                 PropertyDescriptions = PropertyDescriptionList,
+
+                // AmigaDOS refuses only / and : in a name (AmigaDosFileSystem.CheckName does the same).
+                BackslashInNames = true,
             };
         }
 
@@ -83,7 +86,9 @@ namespace RetroIO.Storage.Formats.Drivers
                 }
             }
 
-            return ExtendedAttributeValues.ReadOnly(keys.ToArray(), descriptions.ToArray());
+            FileSystemCapabilities capabilities = ExtendedAttributeValues.ReadOnly(keys.ToArray(), descriptions.ToArray());
+            capabilities.BackslashInNames = true;
+            return capabilities;
         }
 
         private static bool IsInArchive(string key) => key is not (AmigaFloppyDriver.OtherProtectionKey or AmigaFloppyDriver.UserKey or AmigaFloppyDriver.GroupKey);

@@ -184,7 +184,7 @@ namespace RetroIO.Storage.Formats.Drivers
         /// </returns>
         public FileSystemCapabilities GetCapabilities()
         {
-            return ExtendedAttributeValues.ReadOnly(UnixFileProperties.Keys, UnixFileProperties.Descriptions);
+            return UnixFileProperties.Capabilities();
         }
 
         /// <summary>

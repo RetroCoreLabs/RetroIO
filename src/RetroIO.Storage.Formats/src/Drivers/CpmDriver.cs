@@ -1079,6 +1079,9 @@ namespace RetroIO.Storage.Formats.Drivers
                 SupportedPropertyKeys = new[] { UserKey, ReadOnlyKey, SystemKey, ArchiveKey, PasswordModeKey, PasswordKey },
                 WritablePropertyKeys = new[] { ReadOnlyKey, SystemKey, ArchiveKey },
                 PropertyDescriptions = PropertyDescriptionList,
+
+                // Not one of the characters CP/M keeps out of a name (CpmFileSystem checks them).
+                BackslashInNames = true,
             };
         }
 

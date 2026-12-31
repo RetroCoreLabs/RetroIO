@@ -91,6 +91,16 @@ namespace RetroIO.Storage.Core
         public bool HostPropertiesOnly { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether a backslash is an ordinary letter in the names of
+        /// this file system, as on AmigaDOS, Unix and CP/M. False means it can only be a folder sign.
+        /// </summary>
+        /// <remarks>
+        /// A program that cleans a path for a disk asks this before it turns <c>\</c> into <c>/</c>:
+        /// <see cref="FileSources.FileSourceBase.NormalizePath(string?, bool)"/> takes the answer.
+        /// </remarks>
+        public bool BackslashInNames { get; set; }
+
+        /// <summary>
         /// Gets a value indicating whether the source keeps the properties of other sources on its
         /// files itself, so no side file is needed: it has property keys and they are not
         /// <see cref="HostPropertiesOnly"/>.
