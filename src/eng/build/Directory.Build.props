@@ -14,7 +14,9 @@
   </PropertyGroup>
   <!-- ImplicitUsings and GenerateDocumentationFile are deliberately NOT set here: each project keeps its own. -->
   <PropertyGroup>
-    <Authors>Ronny Hansen</Authors>
+    <!-- The author shown on a package is the organisation that owns the packages on nuget.org.
+         The copyright below stays with the person who holds it. -->
+    <Authors>RetroCoreLabs</Authors>
     <Company>RetroCore Labs</Company>
     <Copyright>Copyright (c) 1985-$([System.DateTime]::Now.Year) Ronny Hansen</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
