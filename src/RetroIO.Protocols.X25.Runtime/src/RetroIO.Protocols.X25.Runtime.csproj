@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.X25.Runtime</PackageId>
     <AssemblyName>RetroIO.Protocols.X25.Runtime</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Runtime</RootNamespace>
-    <Description>The X.25 protocol runtime that hosts links, routing, PVC bindings and protocol services for the X.25 front ends.</Description>
-    <PackageTags>retroio;x25;x25emulator.core</PackageTags>
+    <Description>Runs a complete X.25 node from one configuration: serial, TCP and XOT (X.25 over TCP) connections, timers, routing, permanent virtual circuits, packet history and a PAD reached by telnet.</Description>
+    <PackageTags>retroio;x25;xot;pad;serial;runtime</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

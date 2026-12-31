@@ -14,8 +14,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Api</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Api</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Api</RootNamespace>
-    <Description>The XMSG kernel API (XMSG monitor calls) and the RR request-response client/server model, in process.</Description>
-    <PackageTags>retroio;xmsg;xmsg.api</PackageTags>
+    <Description>The XMSG calls a SINTRAN III program makes, in process: reserve a buffer, send, receive and port status, plus the request-and-response library and the name directory built on them. XMSG is the message system of Norsk Data SINTRAN III.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;api</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

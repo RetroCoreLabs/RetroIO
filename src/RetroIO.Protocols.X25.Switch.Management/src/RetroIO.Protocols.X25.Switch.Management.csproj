@@ -9,8 +9,8 @@
     <PackageId>RetroIO.Protocols.X25.Switch.Management</PackageId>
     <AssemblyName>RetroIO.Protocols.X25.Switch.Management</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Switch.Management</RootNamespace>
-    <Description>Telnet CLI and in-band NMC management of the X.25 switch, byte-compatible with the C x25switch/x25nmc.</Description>
-    <PackageTags>retroio;x25;x25emulator.switch.management</PackageTags>
+    <Description>Management of the X.25 switch: a command line for people over telnet, with line editing, and a line-based interface for monitoring programs, both behind one login and also reachable by a call over X.25.</Description>
+    <PackageTags>retroio;x25;switch;management;telnet;cli</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

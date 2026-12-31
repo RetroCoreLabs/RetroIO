@@ -16,7 +16,7 @@
     <AssemblyName>RetroIO.Management.Api</AssemblyName>
     <RootNamespace>RetroIO.Management.Api</RootNamespace>
     <Description>Management HTTP API for RetroIO: the server-side endpoints and SignalR hub behind the admin client.</Description>
-    <PackageTags>retroio;retrofs;retrofs.management.api</PackageTags>
+    <PackageTags>retroio;management;rest;signalr;aspnetcore;admin</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

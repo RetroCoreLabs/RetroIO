@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Hdlc</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Hdlc</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Hdlc</RootNamespace>
-    <Description>Decode-only HDLC/LAPB frame parser with FCS-16 and a pcapng reader for XMSG captures.</Description>
-    <PackageTags>retroio;xmsg;xmsg.hdlc</PackageTags>
+    <Description>Decode-only HDLC/LAPB frame parser with FCS-16 and a pcapng reader, for captures of XMSG, the message system of Norsk Data SINTRAN III.</Description>
+    <PackageTags>retroio;xmsg;hdlc;lapb;pcapng;norsk-data</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

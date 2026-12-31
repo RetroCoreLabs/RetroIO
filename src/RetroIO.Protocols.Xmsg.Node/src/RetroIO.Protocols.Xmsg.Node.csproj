@@ -12,8 +12,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Node</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Node</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Node</RootNamespace>
-    <Description>An XMSG node: link seam, XMSG layer, named server hosting, TAD terminal service, sequence and seed stores.</Description>
-    <PackageTags>retroio;xmsg;xmsg.node</PackageTags>
+    <Description>A node on a Norsk Data network speaking XMSG, the message system of SINTRAN III: links, message relay between links, named servers, and remote terminal (TAD) sessions on both the calling and the answering side.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;node;terminal</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

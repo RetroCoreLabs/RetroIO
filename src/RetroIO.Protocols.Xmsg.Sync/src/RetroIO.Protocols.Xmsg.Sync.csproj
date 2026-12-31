@@ -13,8 +13,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Sync</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Sync</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Sync</RootNamespace>
-    <Description>Folder-watch synchronisation engine: scanner, settle tracker, planner, ledger and the transfer agent seam.</Description>
-    <PackageTags>retroio;xmsg;xmsg.sync</PackageTags>
+    <Description>Folder synchronisation with a Norsk Data SINTRAN III machine: scans local folders, waits for files to settle, compares with the remote file list, plans what to copy each way and records what was done.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;file-sync</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

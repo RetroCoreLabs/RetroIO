@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Ndfs</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Ndfs</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Ndfs</RootNamespace>
-    <Description>COSMOS file-access (FA) file store over a folder, synthesising SINTRAN object entries through RetroIO.Storage.Ndfs.</Description>
-    <PackageTags>retroio;xmsg;xmsg.ndfs</PackageTags>
+    <Description>The file store behind file access on COSMOS, Norsk Data's network: serves a folder as a SINTRAN directory, with the users, file names, access rights and directory entries a SINTRAN machine expects.</Description>
+    <PackageTags>retroio;xmsg;cosmos;sintran;norsk-data;file-access</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

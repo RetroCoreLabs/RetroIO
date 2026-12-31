@@ -4,7 +4,7 @@
     <PackageId>RetroIO.Telemetry</PackageId>
     <AssemblyName>RetroIO.Telemetry</AssemblyName>
     <RootNamespace>RetroIO.Telemetry</RootNamespace>
-    <Description>One shape for the metrics and the log of every RetroServer part: named counters with labels on a .NET Meter, ready for OpenTelemetry, and the log beside them.</Description>
+    <Description>One shape for the metrics and the log of every part of a RetroIO server: named counters with labels on a .NET Meter, ready for OpenTelemetry, and the log beside them.</Description>
     <PackageTags>retroio;telemetry;metrics;opentelemetry</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>

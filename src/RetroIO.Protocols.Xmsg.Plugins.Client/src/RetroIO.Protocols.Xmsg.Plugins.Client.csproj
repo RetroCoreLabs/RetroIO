@@ -11,7 +11,7 @@
     <AssemblyName>RetroIO.Protocols.Xmsg.Plugins.Client</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Plugins.Client</RootNamespace>
     <Description>For C# XMSG plug-in server programs: the connection to the node, and the XMSG kernel and XROUT name calls carried over it.</Description>
-    <PackageTags>retroio;xmsg;xmsg.plugins;grpc</PackageTags>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;plugins;grpc</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

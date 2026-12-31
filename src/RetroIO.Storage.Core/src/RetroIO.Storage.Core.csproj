@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Storage.Core</PackageId>
     <AssemblyName>RetroIO.Storage.Core</AssemblyName>
     <RootNamespace>RetroIO.Storage.Core</RootNamespace>
-    <Description>Core interfaces and types of RetroIO: URN-addressed volumes, streams and the driver contracts every storage backend implements.</Description>
-    <PackageTags>retroio;retrofs;retrofs.core</PackageTags>
+    <Description>Core interfaces and types of RetroIO storage: file system drivers, block devices, file sources (a disk image, a folder or a server in one shape), volumes addressed by URN, and detection of what an unknown disk image is.</Description>
+    <PackageTags>retroio;storage;disk-image;filesystem;block-device;retrocomputing</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>

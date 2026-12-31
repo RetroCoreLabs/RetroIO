@@ -5,7 +5,7 @@
     <AssemblyName>RetroIO.Security.Firewall</AssemblyName>
     <RootNamespace>RetroIO.Security.Firewall</RootNamespace>
     <Description>IP firewall for RetroIO protocol servers: rule engine, persistence and rule management.</Description>
-    <PackageTags>retroio;retrofs;retrofs.security.firewall</PackageTags>
+    <PackageTags>retroio;security;firewall;ip-filter;rules</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -8,8 +8,8 @@
     <PackageId>RetroIO.Security.Implementation</PackageId>
     <AssemblyName>RetroIO.Security.Implementation</AssemblyName>
     <RootNamespace>RetroIO.Security.Implementation</RootNamespace>
-    <Description>Rate limiting and audit logging implementations for RetroIO servers.</Description>
-    <PackageTags>retroio;retrofs;retrofs.security.implementation</PackageTags>
+    <Description>Rate limiting kept in memory and saved to disk, and audit logging to a file, for RetroIO servers.</Description>
+    <PackageTags>retroio;security;audit;rate-limiting;logging</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

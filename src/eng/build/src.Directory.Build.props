@@ -4,7 +4,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Ship the XML documentation with every package, so callers get IntelliSense text. With TreatWarningsAsErrors on, a public member without a comment (CS1591) fails the build. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- Check each package at pack time (lib layout, target frameworks). No baseline version is set on purpose: nothing has been published yet, so there is nothing to compare against. After the first release, add PackageValidationBaselineVersion to catch breaking API changes. -->
+    <!-- Check each package at pack time (lib layout, target frameworks). No baseline version is set, so the public API is not compared with an earlier release. Setting PackageValidationBaselineVersion to a released version makes the pack fail on a breaking API change against that version. -->
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
   <ItemGroup>

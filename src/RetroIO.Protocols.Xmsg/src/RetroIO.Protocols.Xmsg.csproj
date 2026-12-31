@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.Xmsg</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg</RootNamespace>
-    <Description>SINTRAN XMSG wire protocol: frame codec, envelope, COSMOS file-access (FA), QFORM and list-routing protocols.</Description>
-    <PackageTags>retroio;xmsg;xmsg.protocol</PackageTags>
+    <Description>The wire protocol of XMSG, the message system of Norsk Data SINTRAN III: frame and packet encode and decode, named service, function and error codes, and the file-access, name-list and routing-list messages of COSMOS, Norsk Data's network.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;cosmos;protocol</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

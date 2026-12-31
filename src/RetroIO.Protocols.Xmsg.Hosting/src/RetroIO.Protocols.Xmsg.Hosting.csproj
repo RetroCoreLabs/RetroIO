@@ -14,8 +14,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Hosting</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Hosting</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Hosting</RootNamespace>
-    <Description>Running an XMSG node: topology, node builder, state files, clean shutdown, restart announcer, folder sync daemon and file push/pull drivers.</Description>
-    <PackageTags>retroio;xmsg;xmsg.hosting</PackageTags>
+    <Description>What a program needs to run a node of XMSG, the message system of Norsk Data SINTRAN III: the network layout file, node set-up, saved state, orderly shutdown, a restart notice to neighbours, folder synchronisation and file push and pull.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;hosting;file-sync</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

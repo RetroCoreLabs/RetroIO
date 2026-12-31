@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Security</PackageId>
     <AssemblyName>RetroIO.Security</AssemblyName>
     <RootNamespace>RetroIO.Security</RootNamespace>
-    <Description>Security abstractions for RetroIO servers: authentication, authorization, validation, rate limiting and audit contracts.</Description>
-    <PackageTags>retroio;retrofs;retrofs.security</PackageTags>
+    <Description>Security interfaces for RetroIO servers: authentication, authorisation, path validation, rate limiting and auditing.</Description>
+    <PackageTags>retroio;security;authentication;authorization;audit;rate-limiting</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>

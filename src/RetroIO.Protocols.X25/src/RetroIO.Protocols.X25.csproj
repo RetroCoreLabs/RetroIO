@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.X25</PackageId>
     <AssemblyName>RetroIO.Protocols.X25</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25</RootNamespace>
-    <Description>X.25 packet layer: packet builder/parser, the clean X25Layer state machine, X.3/X.28/X.29 PAD protocols, XOT transports.</Description>
-    <PackageTags>retroio;x25;x25emulator.x25</PackageTags>
+    <Description>X.25 services built on the RetroIO.X25 packet layer: PAD with X.3, X.28 and X.29, X.121 addressing, X.25 over TCP (XOT), call routing and packet history.</Description>
+    <PackageTags>retroio;x25;pad;x29;x28;x3;x121;xot</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -11,7 +11,7 @@
     <AssemblyName>RetroIO.Protocols.X25.Switch</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Switch</RootNamespace>
     <Description>The X.25 switch core: switch node, call switching, port abstraction and configuration loader.</Description>
-    <PackageTags>retroio;x25;x25emulator.switch.core</PackageTags>
+    <PackageTags>retroio;x25;switch;xot;hdlc;call-records</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

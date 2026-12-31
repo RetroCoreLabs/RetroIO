@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Link</PackageId>
     <AssemblyName>RetroIO.Link</AssemblyName>
     <RootNamespace>RetroIO.Link</RootNamespace>
-    <Description>Link layer: HDLC/RFC 1662 and SLIP framing, LAPB, XOT framing, serial/TCP/XOT transports and the ILink/ILinkTransport seam.</Description>
-    <PackageTags>retroio;x25;x25emulator.link</PackageTags>
+    <Description>Links that carry frames over a serial port, TCP or X.25 over TCP (XOT): HDLC (RFC 1662), SLIP and XOT framing, LAPB, a manager for several links at once, and detection of whether a line carries X.25 or Norsk Data SINTRAN traffic.</Description>
+    <PackageTags>retroio;x25;hdlc;lapb;slip;xot;serial;link</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

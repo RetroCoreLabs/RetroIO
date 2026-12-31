@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Diagnostics</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Diagnostics</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Diagnostics</RootNamespace>
-    <Description>Diagnostics helpers for XMSG traffic.</Description>
-    <PackageTags>retroio;xmsg;xmsg.diagnostics</PackageTags>
+    <Description>Two views of a frame of XMSG, the message system of Norsk Data SINTRAN III: a stable text dump for reading a capture, and JSON that converts back to the same bytes.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;diagnostics;json</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

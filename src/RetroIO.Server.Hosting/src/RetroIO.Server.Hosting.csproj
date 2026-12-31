@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Server.Hosting</PackageId>
     <AssemblyName>RetroIO.Server.Hosting</AssemblyName>
     <RootNamespace>RetroIO.Server.Hosting</RootNamespace>
-    <Description>Hosting glue for RetroServer: data directory, identity and security registration, protocol configuration files, VFS discs.</Description>
-    <PackageTags>retroio;retrofs;retrofs.server.hosting</PackageTags>
+    <Description>Hosting parts for a RetroIO server: the data folder, identity and security set-up, the configuration file of each protocol server, mounted volumes and Econet discs.</Description>
+    <PackageTags>retroio;server;hosting;configuration;file-server</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

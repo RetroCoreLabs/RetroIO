@@ -11,8 +11,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Servers</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Servers</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Servers</RootNamespace>
-    <Description>The *FA-SERVER file server and *TADADM terminal server that answer real SINTRAN machines.</Description>
-    <PackageTags>retroio;xmsg;xmsg.servers</PackageTags>
+    <Description>Two servers that answer real Norsk Data SINTRAN III machines over XMSG, the SINTRAN message system: the COSMOS file-access server and the remote terminal (TAD) server with login.</Description>
+    <PackageTags>retroio;xmsg;cosmos;sintran;norsk-data;file-server;terminal-server</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Ethernet</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Ethernet</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Ethernet</RootNamespace>
-    <Description>ND/COSMOS Ethernet link layer over IEEE 802.3 with TCP-hub, UDP-multicast and in-process backends.</Description>
-    <PackageTags>retroio;xmsg;xmsg.ethernet</PackageTags>
+    <Description>The link layer of COSMOS, Norsk Data's network, on Ethernet: IEEE 802.3 frames with the Norsk Data link header, carried over a TCP hub, UDP multicast or an in-process connection.</Description>
+    <PackageTags>retroio;xmsg;cosmos;norsk-data;ethernet;ieee8023</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

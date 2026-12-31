@@ -9,7 +9,7 @@
     <AssemblyName>RetroIO.Protocols.X25.Routing</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Routing</RootNamespace>
     <Description>X.121 routing table, routes and hunt groups for the X.25 switch.</Description>
-    <PackageTags>retroio;x25;x25emulator.routing</PackageTags>
+    <PackageTags>retroio;x25;x121;routing;hunt-group</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

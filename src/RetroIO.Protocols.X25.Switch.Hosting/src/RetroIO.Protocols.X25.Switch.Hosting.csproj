@@ -11,7 +11,7 @@
     <AssemblyName>RetroIO.Protocols.X25.Switch.Hosting</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Switch.Hosting</RootNamespace>
     <Description>Runs a complete X.25 switch from its configuration: ports, routing, call records, the telnet management console, management calls over X.25 and the monitoring stream.</Description>
-    <PackageTags>retroio;x25;switch;hosting</PackageTags>
+    <PackageTags>retroio;x25;switch;hosting;configuration</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

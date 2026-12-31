@@ -5,7 +5,7 @@
     <AssemblyName>RetroIO.Identity</AssemblyName>
     <RootNamespace>RetroIO.Identity</RootNamespace>
     <Description>JSON-backed user and group store for RetroIO, with Argon2id passwords and per-protocol access flags.</Description>
-    <PackageTags>retroio;retrofs;retrofs.retroidp</PackageTags>
+    <PackageTags>retroio;identity;users;groups;authentication;argon2</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

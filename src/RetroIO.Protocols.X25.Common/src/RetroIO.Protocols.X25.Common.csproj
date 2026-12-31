@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.X25.Common</PackageId>
     <AssemblyName>RetroIO.Protocols.X25.Common</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Common</RootNamespace>
-    <Description>Shared helpers of the X.25 family: logger, INI config reader, LAPB timer interfaces.</Description>
-    <PackageTags>retroio;x25;x25emulator.common</PackageTags>
+    <Description>Small parts the RetroIO X.25 packages share: a logger, an INI configuration reader, an XOT header helper and LAPB timer interfaces.</Description>
+    <PackageTags>retroio;x25;logging;ini;xot</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

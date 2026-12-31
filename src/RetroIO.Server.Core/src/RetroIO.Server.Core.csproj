@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Server.Core</PackageId>
     <AssemblyName>RetroIO.Server.Core</AssemblyName>
     <RootNamespace>RetroIO.Server.Core</RootNamespace>
-    <Description>The storage seam RetroIO protocol servers serve from: IFileSystemBackend, the local backend and path validation.</Description>
-    <PackageTags>retroio;retrofs;retrofs.server.core</PackageTags>
+    <Description>The storage layer RetroIO file servers serve from: one file system interface, a local-folder implementation, file rights checks, shared-name rules, a common folder layout and path validation.</Description>
+    <PackageTags>retroio;server;storage;file-server;filesystem</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

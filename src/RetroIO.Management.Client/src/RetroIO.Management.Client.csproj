@@ -10,8 +10,8 @@
     <PackageId>RetroIO.Management.Client</PackageId>
     <AssemblyName>RetroIO.Management.Client</AssemblyName>
     <RootNamespace>RetroIO.Management.Client</RootNamespace>
-    <Description>REST and SignalR client for the RetroServer management API.</Description>
-    <PackageTags>retroio;retrofs;retrofs.management.client</PackageTags>
+    <Description>REST and SignalR client for the management API of a RetroIO server.</Description>
+    <PackageTags>retroio;management;rest;signalr;client;admin</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>

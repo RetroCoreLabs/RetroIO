@@ -10,8 +10,8 @@
     <PackageId>RetroIO.Management.Contracts</PackageId>
     <AssemblyName>RetroIO.Management.Contracts</AssemblyName>
     <RootNamespace>RetroIO.Management.Contracts</RootNamespace>
-    <Description>DTOs and the SignalR hub contract shared by the RetroServer management API and its clients.</Description>
-    <PackageTags>retroio;retrofs;retrofs.management.contracts</PackageTags>
+    <Description>Request and response types and the SignalR message names shared by the management API of a RetroIO server and its clients.</Description>
+    <PackageTags>retroio;management;rest;signalr;contracts</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>

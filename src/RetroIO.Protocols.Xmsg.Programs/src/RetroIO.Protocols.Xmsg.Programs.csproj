@@ -11,7 +11,7 @@
     <AssemblyName>RetroIO.Protocols.Xmsg.Programs</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Programs</RootNamespace>
     <Description>What every XMSG program shares: commands with parameters, SINTRAN abbreviations and generated help.</Description>
-    <PackageTags>retroio;xmsg;commands</PackageTags>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;commands</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

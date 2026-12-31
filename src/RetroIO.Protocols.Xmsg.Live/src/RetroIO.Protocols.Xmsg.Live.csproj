@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Live</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Live</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Live</RootNamespace>
-    <Description>Live XMSG links: LAPB state machine with injected clock, HDLC encoder, TCP bridge transport, link adapters.</Description>
-    <PackageTags>retroio;xmsg;xmsg.live</PackageTags>
+    <Description>Connects a node of XMSG, the message system of Norsk Data SINTRAN III, to a real line: HDLC framing with LAPB over a TCP bridge or a serial port, a COSMOS Ethernet link, and rotating log files.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;hdlc;lapb;tcp</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

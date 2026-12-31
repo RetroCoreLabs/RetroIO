@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.X25.Monitor</PackageId>
     <AssemblyName>RetroIO.Protocols.X25.Monitor</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Monitor</RootNamespace>
-    <Description>X25MON/1 monitor stream server, client and codec for X.25 switch viewers.</Description>
-    <PackageTags>retroio;x25;x25emulator.monitor</PackageTags>
+    <Description>Monitoring for X.25 switches: a server that decodes captured packets and streams them to viewers over TCP, the client that receives them, and the compact binary protocol between the two.</Description>
+    <PackageTags>retroio;x25;monitor;capture;decoder</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

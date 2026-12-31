@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Storage.Ndfs</PackageId>
     <AssemblyName>RetroIO.Storage.Ndfs</AssemblyName>
     <RootNamespace>RetroIO.Storage.Ndfs</RootNamespace>
-    <Description>Nord Disk File System (NDFS) support for RetroIO: reads and writes the filesystem of the Norsk Data ND-100 and ND-500.</Description>
-    <PackageTags>retroio;retrofs;retrofs.ndfs</PackageTags>
+    <Description>NDFS, the file system of Norsk Data SINTRAN III on the ND-100 and ND-500: reads and writes disk images, with users, access rights, image creation, checking and repair.</Description>
+    <PackageTags>retroio;storage;ndfs;norsk-data;sintran;nd-100;nd-500;disk-image</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

@@ -5,7 +5,7 @@
     <AssemblyName>RetroIO.Protocols.Tnfs</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Tnfs</RootNamespace>
     <Description>TNFS (Trivial Network File System) server and client over UDP and TCP, as used by FujiNet and other 8-bit network adapters.</Description>
-    <PackageTags>retroio;retrofs;retrofs.protocols.tnfs</PackageTags>
+    <PackageTags>retroio;tnfs;fujinet;8-bit;file-server;udp</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

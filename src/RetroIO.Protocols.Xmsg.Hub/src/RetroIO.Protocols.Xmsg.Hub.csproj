@@ -16,8 +16,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Hub</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Hub</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Hub</RootNamespace>
-    <Description>The COSMOS Ethernet hub: a virtual Ethernet segment for ND machines over TCP, with hub chaining, pcap capture, a buffer of recent frames and a hosted service.</Description>
-    <PackageTags>retroio;xmsg;xmsg.hub;cosmos;ethernet</PackageTags>
+    <Description>A hub for COSMOS, Norsk Data's network: a virtual Ethernet segment that Norsk Data machines join over TCP, with hub chaining, pcap capture, a buffer of recent frames and a hosted service.</Description>
+    <PackageTags>retroio;xmsg;cosmos;norsk-data;ethernet;hub;pcap</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

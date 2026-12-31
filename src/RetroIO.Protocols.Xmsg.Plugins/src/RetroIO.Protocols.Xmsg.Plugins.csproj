@@ -11,7 +11,7 @@
     <AssemblyName>RetroIO.Protocols.Xmsg.Plugins</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Plugins</RootNamespace>
     <Description>The XMSG node's side of plug-in server programs connected over gRPC.</Description>
-    <PackageTags>retroio;xmsg;xmsg.plugins;grpc</PackageTags>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;plugins;grpc</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Storage.Providers</PackageId>
     <AssemblyName>RetroIO.Storage.Providers</AssemblyName>
     <RootNamespace>RetroIO.Storage.Providers</RootNamespace>
-    <Description>Volume providers for RetroIO: FTP, SFTP, TNFS and the native filesystem.</Description>
-    <PackageTags>retroio;retrofs;retrofs.providers</PackageTags>
+    <Description>File sources for RetroIO that are not disk images: a local folder, FTP, SFTP, TNFS and Econet servers, and ZIP files (read-only).</Description>
+    <PackageTags>retroio;storage;ftp;sftp;tnfs;econet;zip</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>

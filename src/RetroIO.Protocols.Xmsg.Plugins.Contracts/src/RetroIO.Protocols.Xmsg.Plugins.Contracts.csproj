@@ -12,7 +12,7 @@
     <AssemblyName>RetroIO.Protocols.Xmsg.Plugins.Contracts</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Plugins.Contracts</RootNamespace>
     <Description>The gRPC contract for XMSG plug-in server programs: the .proto file and the C# code generated from it.</Description>
-    <PackageTags>retroio;xmsg;xmsg.plugins;grpc</PackageTags>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;plugins;grpc;protobuf</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

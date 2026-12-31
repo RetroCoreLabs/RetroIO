@@ -11,8 +11,8 @@
     <PackageId>RetroIO.Protocols.Xmsg.Api.Node</PackageId>
     <AssemblyName>RetroIO.Protocols.Xmsg.Api.Node</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Xmsg.Api.Node</RootNamespace>
-    <Description>Bridges the in-process XMSG kernel API to a live node as a named server.</Description>
-    <PackageTags>retroio;xmsg;xmsg.api.node</PackageTags>
+    <Description>Puts the in-process XMSG call interface on a running node as a named server, so programs written against it exchange messages with other systems. XMSG is the message system of Norsk Data SINTRAN III.</Description>
+    <PackageTags>retroio;xmsg;sintran;norsk-data;node</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

@@ -5,7 +5,7 @@
     <AssemblyName>RetroIO.Storage.Azure</AssemblyName>
     <RootNamespace>RetroIO.Storage.Azure</RootNamespace>
     <Description>Azure Blob Storage backend and volume provider for RetroIO: serves volumes straight from a blob container.</Description>
-    <PackageTags>retroio;retrofs;retrofs.azure</PackageTags>
+    <PackageTags>retroio;storage;azure;blob-storage;cloud</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -5,7 +5,7 @@
     <AssemblyName>RetroIO.Protocols.Econet</AssemblyName>
     <RootNamespace>RetroIO.Protocols.Econet</RootNamespace>
     <Description>Econet file server protocol for RetroIO: serves volumes to Acorn BBC and Archimedes machines over AUN/Econet.</Description>
-    <PackageTags>retroio;retrofs;retrofs.protocols.econet</PackageTags>
+    <PackageTags>retroio;econet;acorn;bbc-micro;archimedes;aun;file-server</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

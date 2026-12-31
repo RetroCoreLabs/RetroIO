@@ -4,8 +4,8 @@
     <PackageId>RetroIO.Protocols.X25.Client</PackageId>
     <AssemblyName>RetroIO.Protocols.X25.Client</AssemblyName>
     <RootNamespace>RetroIO.Protocols.X25.Client</RootNamespace>
-    <Description>X25Client: an X.25 DTE over XOT for tools such as x25pad, x25echo, x25nmc and x25traffic.</Description>
-    <PackageTags>retroio;x25;x25emulator.client</PackageTags>
+    <Description>X.25 client (DTE) over X.25 over TCP (XOT): open a connection, place and accept calls, send and receive data on each virtual circuit, with a transport for a PAD terminal.</Description>
+    <PackageTags>retroio;x25;xot;client;dte</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

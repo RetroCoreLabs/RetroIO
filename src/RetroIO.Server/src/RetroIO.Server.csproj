@@ -13,8 +13,8 @@
     <PackageId>RetroIO.Server</PackageId>
     <AssemblyName>RetroIO.Server</AssemblyName>
     <RootNamespace>RetroIO.Server</RootNamespace>
-    <Description>ASP.NET Core composition of the RetroServer daemon: AddRetroServer wires identity, security, storage, TNFS, Econet, DriveWire, the XMSG Ethernet hub and the management API.</Description>
-    <PackageTags>retroio;retrofs;retrofs.server</PackageTags>
+    <Description>ASP.NET Core set-up of a complete RetroIO server: identity, security, storage, TNFS, Econet and DriveWire file servers, a dial-up server, an X.25 switch, the COSMOS Ethernet hub and XMSG node for Norsk Data machines, and the management API.</Description>
+    <PackageTags>retroio;server;aspnetcore;file-server;tnfs;econet;drivewire</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
