@@ -9,10 +9,10 @@
 // Wire pins for ProtocolRuntime - the desktop apps' X.25 engine.
 //
 // ProtocolRuntime today runs the
-// old Protocols/X25.cs engine plus its own XotFlowControl; Phase C moves it onto
+// old Protocols/X25.cs engine plus its own XotFlowControl; a later change moves it onto
 // the one PacketLayer engine and deletes both. These tests record, byte for
 // byte, what the runtime puts on an XOT connection TODAY for call setup, data,
-// flow control, reset and clear, so that Phase C is a measured change and not
+// flow control, reset and clear, so that the move is a measured change and not
 // a hopeful one. Where today's bytes are wrong the test name says so.
 //
 // The fake DCE below is the whole peer; nothing has to be running.
@@ -383,7 +383,7 @@ namespace RetroIO.Protocols.X25.Tests
             using PadClient pad = ConnectPad(runtime, dce, "PinCall");
 
             // The Call Request is the first packet on the connection: RFC 1613 6.4 says a Restart is not
-            // sent over XOT (see the test below). Since Phase C1c (2026-09-06) the one engine picks the
+            // sent over XOT (see the test below). Since 2026-09-06 the one engine picks the
             // channel: as a DTE it takes the highest of the interface's range (X.25 Annex A note 6), where
             // the old runtime always sent its local LCN 1. Since 2026-11-18 a line with no channel count
             // has every channel up to 4095 (X.25 3.1), so that is 4095; it was 16 before.
@@ -613,7 +613,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             X25PacketInfo reply = X25PacketParser.ParsePacket(dce.At(before));
 
-            // FIXED 2026-09-06 (Phase C1c); the old handler acknowledged the gap with an RR P(R)=4.
+            // FIXED 2026-09-06; the old handler acknowledged the gap with an RR P(R)=4.
             // X.25 4.4.1.3: a gap is a local procedure error - Reset, diagnostic 1; cause 0 from a DTE.
             Assert.That(reply.PacketType, Is.EqualTo(X25PacketType.ResetRequest), Hex(dce.At(before)));
             Assert.That(reply.ResetCause, Is.EqualTo(0));
@@ -666,7 +666,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             dce.SendOnLcn(0x13, 0x00, 0x00);   // Clear Indication, DTE originated
 
-            // FIXED 2026-09-06 (Phase C1c); nothing used to go back and the PAD was never told.
+            // FIXED 2026-09-06; nothing used to go back and the PAD was never told.
             // X.25 4.1.8: the DTE responds with a Clear Confirmation.
             Assert.That(dce.WaitFor(() => dce.CountOf(X25PacketType.ClearConfirmation) == 1, 3000), Is.True, "no Clear Confirmation");
             Assert.That(disconnected.Wait(3000), Is.True, "the PAD did not learn about the clear");
@@ -682,7 +682,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             pad.Disconnect();
 
-            // FIXED 2026-09-06 (Phase C1c); nothing used to reach the wire, so the far DCE kept the
+            // FIXED 2026-09-06; nothing used to reach the wire, so the far DCE kept the
             // call up for ever. X.25 4.1.7: the DTE clears with a Clear Request; Table 5-7 note a:
             // a DTE's clearing cause is 0.
             Assert.That(dce.WaitFor(() => dce.CountOf(X25PacketType.ClearRequest) == 1, 3000), Is.True, "no Clear Request");

@@ -25,7 +25,7 @@ using Xunit;
 namespace RetroIO.Protocols.Xmsg.Hub.Tests
 {
     /// <summary>
-    /// The hub's TLS port and the login before joining it (RetroServer plan Phase F): a member on the TLS port hears and
+    /// The hub's TLS port and the login before joining it: a member on the TLS port hears and
     /// is heard by members on the plain port, a login that is sent is always checked, a member from another computer must
     /// log in, an uplink to a far hub can run TLS with a pinned certificate and a login, and the hosted service refuses to
     /// start a TLS port it cannot run safely.

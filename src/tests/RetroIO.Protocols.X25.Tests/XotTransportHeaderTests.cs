@@ -31,7 +31,7 @@ namespace RetroIO.Protocols.X25.Tests
     /// </para>
     /// <para>
     /// These tests were written as pins that said the old behaviour was wrong in their names, and
-    /// rewritten when Phase E3 fixed it. Real sockets on 127.0.0.1 and a free port picked by the
+    /// rewritten when it was fixed. Real sockets on 127.0.0.1 and a free port picked by the
     /// operating system; each test is bounded by a short wait and disposes what it opened.
     /// </para>
     /// </remarks>

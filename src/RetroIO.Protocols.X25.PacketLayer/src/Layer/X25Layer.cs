@@ -819,7 +819,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
 
             // The state change stands even when the packet is refused: the application has decided
             // the call is over, and the clear-request timer is what carries that decision to the
-            // peer if this attempt did not (retransmission arrives with the T23 work, plan B5).
+            // peer if this attempt did not (retransmission arrives with the T23 work).
             // X.75 5.3.1: "A transit network identification is always present for each transit network in ... the clear
             // request packet issued as a direct response to the call request packet", and is "not present in a clear request
             // packet issued either after receipt of the corresponding call connected packet or after transmission of the
@@ -963,7 +963,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
                 return false;
             }
 
-            // As for ClearCall: the requesting state stands and the timer carries it (plan B5).
+            // As for ClearCall: the requesting state stands and the timer carries it.
             vc.State = X25VcState.ResetRequest;
             vc.Cause = cause;
             vc.Diagnostic = diagnostic;
@@ -1066,7 +1066,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
             cause = ApplyCauseRule(cause);
             // The local circuits are freed whether or not the packet leaves: a restart is the
             // application saying "forget everything", and that must hold locally. Telling the peer
-            // is what the T20 retransmission will guarantee (plan B5); until then a refused Restart
+            // is what the T20 retransmission will guarantee; until then a refused Restart
             // Request is counted and reported.
             FreeSwitchedCircuits(cause, diagnostic);
             _restartOutstanding = true;
@@ -1329,7 +1329,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
         {
             X25PacketType type = info.PacketType;
 
-            // Table C.1: an invalid GFI. Modulo 128 is not supported by this engine yet (plan R18).
+            // Table C.1: an invalid GFI. Modulo 128 is not supported by this engine yet.
             if (info.Modulo128 || (pkt[0] & 0x30) == 0)
             {
                 SendDiagnostic(X25Diagnostic.InvalidGfi, pkt);
@@ -2634,7 +2634,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
             ToReady(vc);
             vc.CallRequestHeld = false;
 
-            // Kept for whoever is told of the clear (a switch passes it to the other leg, PLAN B1).
+            // Kept for whoever is told of the clear (a switch passes it to the other leg).
             vc.ClearFacilities = info.Facilities ?? System.Array.Empty<byte>();
 
             // And the utility field between networks: a refusal carries the transit list of the networks past this one
@@ -2768,7 +2768,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
             // RR and RNR mean something only in the flow-control states of data transfer (X.25
             // Annex B). Anywhere else they are dropped and counted here; the Table D-1 reaction
             // (a Diagnostic or a Clear with "packet type invalid for state pN") arrives with the
-            // protocol-error work (plan B8, R17). Until 2026-09-06 an RNR in call-request state set
+            // protocol-error work. Until 2026-09-06 an RNR in call-request state set
             // PeerBusy on a circuit that was not even connected.
             if (vc.State != X25VcState.DataTransfer && vc.State != X25VcState.PvcReady)
             {

@@ -101,7 +101,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// X.25 4.4: a reset returns the circuit to the state it had at the start of data transfer.
     /// Both sequence numbers go back to zero and everything in flight is discarded, so a switch
     /// that carries the circuit must pass the reset on and throw away what it had queued. Nothing
-    /// on the port contract could report one before Phase E1.
+    /// on the port contract could report one before.
     /// </remarks>
     /// <param name="port">
     /// The port whose circuit was reset.

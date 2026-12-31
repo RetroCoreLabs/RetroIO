@@ -25,7 +25,7 @@ namespace RetroIO.Tests
     /// </summary>
     /// <remarks>
     /// The same cases as norskdata-ndfs ndfs-c tests/test_file_access.c, ndfs-py tests/test_file_access.py and
-    /// ndfs-ts tests/file-access.test.ts. Every expected answer comes from a lane-2 run or a read of the carve: nd-lang
+    /// ndfs-ts tests/file-access.test.ts. Every expected answer comes from a run on SINTRAN L or a read of the carve: nd-lang
     /// docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md row 76 and the sections after it; NDInsight
     /// tools/sintran-segment-carver/versions/L-VSX-500/re/file-system-s3fs/routines/057771-GFIAC/README.md.
     /// </remarks>

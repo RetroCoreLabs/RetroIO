@@ -21,7 +21,7 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is the fence for stage 3 of Phase C2. Before it, link traffic went into a single
+    /// Before this, link traffic went into a single
     /// process-wide engine whose outlet asked <c>IsLocalConnection</c>, which answered true for
     /// every channel, so nothing the engine produced ever reached a link. A call arriving on a link
     /// was therefore never answered on that link, and no test said so.

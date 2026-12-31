@@ -399,7 +399,7 @@ namespace RetroIO.Protocols.X25.Switch
         /// <remarks>
         /// The charging answer belongs to the DCE of the DTE to be charged (6.22). A charging element that came from
         /// another switch was that switch's answer to its own DTE, not to this one, so it is dropped before this switch's
-        /// own is added; with no answer owed here, the field goes on as it came (PLAN B1).
+        /// own is added; with no answer owed here, the field goes on as it came.
         /// </remarks>
         private byte[] ClearFacilitiesFor(VcStitch stitch, bool toCaller, byte[] passed)
         {
@@ -1930,7 +1930,7 @@ namespace RetroIO.Protocols.X25.Switch
                 return;
             }
 
-            // The clear's facility field goes to the other leg as it came (X.25 5.2.4.2; PLAN B1): charging information,
+            // The clear's facility field goes to the other leg as it came (X.25 5.2.4.2): charging information,
             // called line address modified and anything this switch does not act on.
             byte[] clearFacilities = port.GetClearFacilities(lci);
 
@@ -2086,7 +2086,7 @@ namespace RetroIO.Protocols.X25.Switch
         }
 
         /// <summary>
-        /// Ends one billing period of a PVC (RetroX25 PLAN B1b, the same rule as x25emu's <c>sw_pvc_period_end</c>):
+        /// Ends one billing period of a PVC (the same rule as x25emu's <c>sw_pvc_period_end</c>):
         /// writes its record line and starts the next period from zero.
         /// </summary>
         /// <remarks>

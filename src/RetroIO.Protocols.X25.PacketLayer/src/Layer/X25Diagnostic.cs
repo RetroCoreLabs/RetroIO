@@ -56,7 +56,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
 
         /// <summary>
         /// 37 - Reject not subscribed to: a REJ arrived and packet retransmission is not supported.
-        /// (Phase B3 first used 21 for this, which is "packet type invalid for state p2"; corrected
+        /// (The code first used 21 for this, which is "packet type invalid for state p2"; corrected
         /// 2026-09-06 against Annex E rows 32..46.)
         /// </summary>
         public const byte RejectNotSubscribed = 37;

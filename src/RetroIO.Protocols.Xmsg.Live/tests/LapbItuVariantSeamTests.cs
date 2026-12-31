@@ -29,7 +29,7 @@ namespace RetroIO.Protocols.Xmsg.Live.Tests
     /// </para>
     /// <para>
     /// Written 2026-09-06 pinning ND-only behaviour before the variant existed; rewritten the same
-    /// day when Phase D1 added it.
+    /// day when it was added.
     /// </para>
     /// </remarks>
     public class LapbItuVariantSeamTests

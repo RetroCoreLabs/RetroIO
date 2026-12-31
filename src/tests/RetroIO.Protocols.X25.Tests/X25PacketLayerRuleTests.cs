@@ -19,10 +19,10 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Written BEFORE the engine is changed (Phase A2), so most of these tests PIN WHAT THE CODE DOES
+    /// Written BEFORE the engine is changed, so most of these tests PIN WHAT THE CODE DOES
     /// TODAY rather than what X.25 says it should do. Where today's behaviour is wrong, the test name
     /// ends in <c>_WHICH_IS_WRONG</c>, the comment quotes the clause, and the assertion is the wrong
-    /// behaviour. When Phase B fixes a rule, its test goes red and has to be rewritten on purpose -
+    /// behaviour. When a rule is fixed, its test goes red and has to be rewritten on purpose -
     /// the same fence the HDLC merge used, so no behaviour change on the wire can pass unnoticed.
     /// </para>
     /// <para>
@@ -153,7 +153,7 @@ namespace RetroIO.Protocols.X25.Tests
             // Expected P(S) is 0; the peer sends 3.
             _layer.ProcessPacket(Data(lci, ps: 3, pr: 0));
 
-            // FIXED 2026-09-06 (Phase B3), test rewritten deliberately. It used to assert that the
+            // FIXED 2026-09-06, test rewritten deliberately. It used to assert that the
             // packet was delivered and acknowledged with P(R)=4 and no reset - the engine took
             // whatever P(S) arrived. X.25 4.4.1.3: a gap is a local procedure error; the circuit is
             // reset with diagnostic 1 (Annex E). As a DTE the cause is 0 (Table 5-8 note a).
@@ -176,7 +176,7 @@ namespace RetroIO.Protocols.X25.Tests
             _layer.ProcessPacket(Data(lci, ps: 0, pr: 0));
             _layer.ProcessPacket(Data(lci, ps: 0, pr: 0));   // duplicate
 
-            // FIXED 2026-09-06 (Phase B3); used to assert two deliveries and no reset.
+            // FIXED 2026-09-06; used to assert two deliveries and no reset.
             Assert.That(delivered, Is.EqualTo(1));
             Assert.That(_sink.CountOfType(X25PacketType.ResetRequest), Is.EqualTo(1));
             Assert.That(_sink.LastInfo.DiagnosticCode, Is.EqualTo(X25Diagnostic.InvalidPS));
@@ -236,7 +236,7 @@ namespace RetroIO.Protocols.X25.Tests
             // Only P(R) 0 or 1 is valid here. The peer sends 5.
             _layer.ProcessPacket(X25PacketBuilder.CreateRR(lci, pr: 5));
 
-            // FIXED 2026-09-06 (Phase B3); used to assert AckedSeq == 5 and a circuit that could
+            // FIXED 2026-09-06; used to assert AckedSeq == 5 and a circuit that could
             // never send again because (SendSeq - AckedSeq) & 7 looked like a full window.
             Assert.That(_layer.Circuits[lci].AckedSeq, Is.EqualTo(0), "an invalid P(R) must not be applied");
             Assert.That(_sink.CountOfType(X25PacketType.ResetRequest), Is.EqualTo(1));
@@ -350,7 +350,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ProcessPacket(X25PacketBuilder.CreateRNR(lci, pr: 0));
 
-            // Phase B3 dropped and counted it; Phase B8 (2026-09-06) applies Annex C Table C.3: flow
+            // It was first dropped and counted; since 2026-09-06 it applies Annex C Table C.3: flow
             // control in p2 is ERROR (p7) # 21 - the channel is cleared with "packet type invalid for
             // state p2" and the caller is told its call is gone.
             Assert.That(_layer.Circuits[lci].PeerBusy, Is.False);
@@ -371,7 +371,7 @@ namespace RetroIO.Protocols.X25.Tests
             _layer.ProcessPacket(X25PacketBuilder.CreateREJ(lci, pr: 0));
 
             Assert.That(_sink.CountOfType(X25PacketType.ResetRequest), Is.EqualTo(1));
-            Assert.That(_sink.LastInfo.DiagnosticCode, Is.EqualTo(37), "Annex E 37 - Phase B3 had 21, which is 'invalid for state p2'; corrected 2026-09-06");
+            Assert.That(_sink.LastInfo.DiagnosticCode, Is.EqualTo(37), "Annex E 37 - the code had 21, which is 'invalid for state p2'; corrected 2026-09-06");
         }
 
         // ================================================================== R4  reset collision
@@ -394,7 +394,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ProcessPacket(X25PacketBuilder.CreateResetRequest(lci, resetCause: 0x05, diagnosticCode: 0x01));
 
-            // FIXED 2026-09-06 (Phase B4); used to assert the colliding Reset was dropped and the
+            // FIXED 2026-09-06; used to assert the colliding Reset was dropped and the
             // circuit stayed in ResetRequest until T22 (180 s). X.25 4.4.3.3: both sides consider
             // the reset complete, no confirmation crosses, the channel is in d1.
             Assert.That(_layer.Circuits[lci].State, Is.EqualTo(X25VcState.DataTransfer));
@@ -423,7 +423,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ProcessPacket(X25PacketBuilder.CreateClearRequest(lci, clearingCause: 0, diagnosticCode: 0));
 
-            // FIXED 2026-09-06 (Phase B4); used to assert a Clear Confirmation the peer did not
+            // FIXED 2026-09-06; used to assert a Clear Confirmation the peer did not
             // expect (X.25 4.1.9) and a Cleared event that looked like the peer's doing.
             Assert.That(_sink.CountOfType(X25PacketType.ClearConfirmation), Is.EqualTo(0));
             Assert.That(cleared, Is.EqualTo(1), "told once that the channel is free");
@@ -443,7 +443,7 @@ namespace RetroIO.Protocols.X25.Tests
             _layer.ProcessPacket(X25PacketBuilder.CreateClearConfirmation(lci));
 
             // Cleared means "the channel is now free" whichever side started the clearing. Before
-            // Phase B4 an application that cleared a call was never told when that completed.
+            // 2026-09-06 an application that cleared a call was never told when that completed.
             Assert.That(cleared, Is.EqualTo(1));
             Assert.That(_layer.Circuits[lci].State, Is.EqualTo(X25VcState.Ready));
         }
@@ -470,7 +470,7 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(_layer.Circuits[a].State, Is.EqualTo(X25VcState.Ready));
             Assert.That(_layer.Circuits[b].State, Is.EqualTo(X25VcState.Ready));
 
-            // FIXED 2026-09-06 (Phase B5); used to assert zero Cleared events. X.25 4.1: a restart
+            // FIXED 2026-09-06; used to assert zero Cleared events. X.25 4.1: a restart
             // clears every virtual call - each holder is told, then the restart itself is reported.
             Assert.That(cleared, Is.EqualTo(2));
             Assert.That(restarts, Is.EqualTo(1));
@@ -527,7 +527,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ProcessPacket(X25PacketBuilder.CreateRestartRequest(restartCause: 0, diagnosticCode: 0));
 
-            // FIXED 2026-09-06 (Phase B4); used to assert a Restart Confirmation was sent. X.25
+            // FIXED 2026-09-06; used to assert a Restart Confirmation was sent. X.25
             // 4.1.2: on collision no confirmation crosses and both restarts are complete.
             Assert.That(_sink.CountOfType(X25PacketType.RestartConfirmation), Is.EqualTo(0));
             Assert.That(_layer.RestartOutstanding, Is.False);
@@ -557,7 +557,7 @@ namespace RetroIO.Protocols.X25.Tests
             _layer.Restart();
             Assert.That(_sink.CountOfType(X25PacketType.RestartRequest), Is.EqualTo(1));
 
-            // FIXED 2026-09-06 (Phase B5); there used to be no T20 at all. X.25 Table D.2: T20 =
+            // FIXED 2026-09-06; there used to be no T20 at all. X.25 Table D.2: T20 =
             // 180 s, "to retransmit the restart request"; note 1: after the retries, higher layers
             // decide. Five retransmissions, then RestartTimedOut.
             long now = Environment.TickCount64;
@@ -670,7 +670,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.Tick(FarFuture);
 
-            // FIXED 2026-09-06 (Phase B5); used to assert Ready with nothing on the wire, leaving
+            // FIXED 2026-09-06; used to assert Ready with nothing on the wire, leaving
             // the peer holding the channel in p3. X.25 Table D.2, T21: "To transmit a clear request".
             // The application hears now (diagnostic 49, time expired for the call); the channel is
             // busy clearing until the peer confirms.
@@ -747,7 +747,7 @@ namespace RetroIO.Protocols.X25.Tests
             _layer.ClearCall(lci, cause: 0, diagnostic: 0x0A);
             Assert.That(_sink.CountOfType(X25PacketType.ClearRequest), Is.EqualTo(1));
 
-            // FIXED 2026-09-06 (Phase B5); used to give up after one attempt. Table D.2, T23: "To
+            // FIXED 2026-09-06; used to give up after one attempt. Table D.2, T23: "To
             // retransmit the clear request"; note 2: after the retries the channel is out of order.
             long now = Environment.TickCount64;
             for (int i = 1; i <= 5; i++)
@@ -775,7 +775,7 @@ namespace RetroIO.Protocols.X25.Tests
             _layer.ResetCall(lci);
             Assert.That(_sink.CountOfType(X25PacketType.ResetRequest), Is.EqualTo(1));
 
-            // FIXED 2026-09-06 (Phase B5); used to flip back to DataTransfer as if the peer had
+            // FIXED 2026-09-06; used to flip back to DataTransfer as if the peer had
             // confirmed. Table D.2, T22: "For virtual calls, to retransmit the reset request or to
             // transmit a clear request" - retransmit five times, then clear (diagnostic 51).
             long now = Environment.TickCount64;
@@ -833,7 +833,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ProcessPacket(X25PacketBuilder.CreateCallRequest(lci, LocalAddress, "9999"));
 
-            // FIXED 2026-09-06 (Phase B4); used to assert the incoming call overwrote ours. X.25
+            // FIXED 2026-09-06; used to assert the incoming call overwrote ours. X.25
             // 4.1.6: "The DCE will proceed with the call request and cancel the incoming call" - at
             // the DTE, its own call is the one that proceeds.
             Assert.That(_layer.Circuits[lci].State, Is.EqualTo(X25VcState.CallRequest));
@@ -869,7 +869,7 @@ namespace RetroIO.Protocols.X25.Tests
         {
             // X.25 Annex A note 6: the DTE search starts with the highest numbered channel, the DCE
             // with the lowest, so that a DTE and a DCE calling at once do not collide. FIXED
-            // 2026-09-06 (Phase B4); used to assert 1 then 2 for a DTE.
+            // 2026-09-06; used to assert 1 then 2 for a DTE.
             ushort first = _layer.PlaceCall(RemoteAddress);
             ushort second = _layer.PlaceCall(RemoteAddress);
             Assert.That(first, Is.EqualTo((ushort)16));
@@ -901,7 +901,7 @@ namespace RetroIO.Protocols.X25.Tests
             X25PacketInfo sent = _sink.LastInfo;
 
             Assert.That(sent.PacketType, Is.EqualTo(X25PacketType.CallRequest));
-            // FIXED 2026-09-06 (Phase B7); the facility length used to be zero. RFC 1613 6.1 makes
+            // FIXED 2026-09-06; the facility length used to be zero. RFC 1613 6.1 makes
             // the request a MUST over XOT; X.25 7.2.2.1 is how the peer learns what we want. The
             // configured defaults are 128 and 2: 42 07 07 43 02 02.
             Assert.That(BitConverter.ToString(sent.Facilities).Replace('-', ' '), Is.EqualTo("42 07 07 43 02 02"));
@@ -924,7 +924,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             Assert.That(layer.Circuits[lci].State, Is.EqualTo(X25VcState.DataTransfer));
 
-            // FIXED 2026-09-06 (Phase B7); the body used to be ignored and the request stood, so a
+            // FIXED 2026-09-06; the body used to be ignored and the request stood, so a
             // caller granted less than it asked sent into a window the peer had not authorised.
             Assert.That(layer.Circuits[lci].WindowSizeOut, Is.EqualTo(3));
             Assert.That(layer.Circuits[lci].WindowSizeIn, Is.EqualTo(3));
@@ -997,7 +997,7 @@ namespace RetroIO.Protocols.X25.Tests
             // No addresses, facility length 0x32 = 50, three octets follow.
             _layer.ProcessPacket(new byte[] { 0x10, 0x05, 0x0B, 0x00, 0x32, 0x42, 0x07, 0x07 });
 
-            // FIXED 2026-09-06 (Phase B7); it used to be offered as a normal call with the leftover
+            // FIXED 2026-09-06; it used to be offered as a normal call with the leftover
             // octets as user data. Annex E 69 "Invalid facility length".
             Assert.That(incoming, Is.EqualTo(0));
             Assert.That(_sink.CountOfType(X25PacketType.ClearRequest), Is.EqualTo(1));
@@ -1027,7 +1027,7 @@ namespace RetroIO.Protocols.X25.Tests
             byte[] cud = { 0x01, 0x00, 0x00, 0x00 };   // the X.29 PAD protocol identifier
             _layer.ProcessPacket(X25PacketBuilder.CreateCallRequest(5, LocalAddress, RemoteAddress, null, cud));
 
-            // FIXED 2026-09-06 (Phase B7); the callback used to receive an empty array. The CUD is
+            // FIXED 2026-09-06; the callback used to receive an empty array. The CUD is
             // where SINTRAN says which protocol a call wants.
             Assert.That(seenCud, Is.EqualTo(cud));
             Assert.That(_layer.Circuits[5].CallUserData, Is.EqualTo(cud));
@@ -1073,7 +1073,7 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void R13_APvcCarriesDataFromTheStartAndCannotBeCleared()
         {
-            // Phase B9 (2026-09-06): AddPvc exists. X.25 4.3: a permanent virtual circuit is in flow
+            // AddPvc exists. X.25 4.3: a permanent virtual circuit is in flow
             // control ready state from the start and has no clearing procedure.
             RecordingSink sink = new RecordingSink();
             X25Layer layer = new X25Layer(sink, new X25Config { LocalAddress = LocalAddress, LciBase = 16, LciCount = 16 });
@@ -1237,7 +1237,7 @@ namespace RetroIO.Protocols.X25.Tests
 
         // ================================================================== R14  send results
         //
-        // FIXED 2026-09-06 (Phase B2) and these tests were rewritten deliberately. Until then
+        // FIXED 2026-09-06 and these tests were rewritten deliberately. Until then
         // IX25PacketSink.SendPacket returned void, so the engine could not know whether the layer
         // below took its packet, reported success anyway and spent P(S) on a packet that never
         // left - the C audit's first root cause ("return values are produced but not consumed"),
@@ -1367,7 +1367,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ProcessPacket(Data(lci, ps: 0, pr: 0, length: 300));
 
-            // FIXED 2026-09-06 (Phase B7); the circuit had no packet size and 300 octets were
+            // FIXED 2026-09-06; the circuit had no packet size and 300 octets were
             // delivered and acknowledged. Annex E 39 "Packet too long".
             Assert.That(delivered, Is.EqualTo(0));
             Assert.That(_sink.CountOfType(X25PacketType.ResetRequest), Is.EqualTo(1));
@@ -1660,7 +1660,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// The facilities this layer does not act on cross the call unchanged, both ways: what the caller puts in its Call
         /// Request beside window and packet size reaches the called side, and what the called side answers with reaches the
         /// caller. A switch relays a call through two of these layers, so without this every facility but window and packet
-        /// size was lost at the first switch (PLAN B1). X.25 7.1: "requests for X.25 facilities must precede the other
+        /// size was lost at the first switch. X.25 7.1: "requests for X.25 facilities must precede the other
         /// requests", so they go after window and packet size.
         /// </summary>
         [Test]
@@ -1804,7 +1804,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ProcessPacket(X25PacketBuilder.CreateInterrupt(lci, new byte[] { 0x01 }));
 
-            // FIXED 2026-09-06 (Phase B10); the packet used to fall through the dispatch unseen.
+            // FIXED 2026-09-06; the packet used to fall through the dispatch unseen.
             Assert.That(seen, Is.EqualTo(new byte[] { 0x01 }));
             Assert.That(_sink.CountOfType(X25PacketType.InterruptConfirmation), Is.EqualTo(1));
         }
@@ -1881,7 +1881,7 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void R17_DataOnAReadyChannelInRange_ClearsItWithDiagnostic20()
         {
-            // FIXED 2026-09-06 (Phase B8); it used to be dropped silently. Annex C Table C.3, state
+            // FIXED 2026-09-06; it used to be dropped silently. Annex C Table C.3, state
             // p1, row "data, interrupt, reset or flow control": ERROR (p7) # 20.
             _layer.ProcessPacket(Data(9, ps: 0, pr: 0));
 
@@ -2061,7 +2061,7 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void R18_AConfiguredRangeRunningPast4095_IsRefusedAtConstruction()
         {
-            // FIXED 2026-09-06 (Phase B9); it used to hand out channels 4096..4105. X.25 5.1.3: twelve
+            // FIXED 2026-09-06; it used to hand out channels 4096..4105. X.25 5.1.3: twelve
             // bits, 0..4095.
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new X25Layer(new RecordingSink(), new X25Config { LocalAddress = LocalAddress, LciBase = 4090, LciCount = 16 }));
@@ -2112,7 +2112,7 @@ namespace RetroIO.Protocols.X25.Tests
 
             _layer.ClearCall(lci, cause: 0x09, diagnostic: 0x42);
 
-            // FIXED 2026-09-06 (Phase B9); 0x09 "out of order" used to go out unchanged. Table 5-7
+            // FIXED 2026-09-06; 0x09 "out of order" used to go out unchanged. Table 5-7
             // note a: a DTE's clearing cause is 0, or a value with bit 8 set; the diagnostic still
             // carries the reason.
             Assert.That(_sink.LastInfo.PacketType, Is.EqualTo(X25PacketType.ClearRequest));

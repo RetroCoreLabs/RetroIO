@@ -252,8 +252,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// A call out of a listening port that has no fresh connection is HELD, and the thread placing it returns at
         /// once; the Call Request goes on the next connection the peer opens. x25emu does the same (tools/x25switch.c,
         /// conn_for_tx, the held queue). Before 2026-11-21 the placing thread - another port's reader - waited up to
-        /// five seconds inside PlaceCall, and every circuit on that other port stood still meanwhile (RetroX25 PLAN
-        /// H3-8).
+        /// five seconds inside PlaceCall, and every circuit on that other port stood still meanwhile.
         /// </summary>
         [Test]
         public void ACallWithNoFreshConnection_IsHeldWithoutBlocking_AndGoesOnTheNextConnection()

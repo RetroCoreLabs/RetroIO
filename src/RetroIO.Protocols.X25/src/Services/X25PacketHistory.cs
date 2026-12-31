@@ -19,7 +19,7 @@ namespace RetroIO.Protocols.X25.Services
     /// Until 2026-09-06 this role was played by the old <c>X25Layer</c> wrapper's
     /// <c>FirePacketReceived</c> / <c>FirePacketTransmitted</c>, which meant that services, the
     /// serial transport and the display all took a dependency on the old packet-layer engine just
-    /// to log a packet. Splitting the bus out is Phase C2 stage 1 of the one-stack plan; the old
+    /// to log a packet. The history now stands on its own; the old
     /// engine's own events keep flowing into the same two handlers until it is gone.
     /// </remarks>
     public sealed class X25PacketHistory

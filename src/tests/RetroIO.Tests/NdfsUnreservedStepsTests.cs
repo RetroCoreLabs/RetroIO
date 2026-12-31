@@ -141,7 +141,7 @@ namespace RetroIO.Tests
         }
 
         /// <summary>
-        /// The measured lane-2 sequence (DST4, SINTRAN III L): CREATE-USER on a user page that already
+        /// The measured sequence (DST4, SINTRAN III L): CREATE-USER on a user page that already
         /// exists changes nothing, GIVE-USER-SPACE 10 takes 10, TAKE-USER-SPACE 5 gives 5 back,
         /// DELETE-USER gives the user's reserved pages back.
         /// </summary>

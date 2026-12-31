@@ -21,7 +21,7 @@ using RetroIO.Protocols.X25.Switch.Ports;
 namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
-    /// Network user identification at the switch (X.25 6.21, 7.3.7, Annex C; PLAN B1a): the NUI names the account a call
+    /// Network user identification at the switch (X.25 6.21, 7.3.7, Annex C): the NUI names the account a call
     /// is billed to, an unknown one clears the call, a port can require one, and a port can name a default.
     /// </summary>
     /// <remarks>

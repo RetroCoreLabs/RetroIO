@@ -154,7 +154,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// X.3 (03/2000) 3.1, PAD recall using a character: 0 not possible, 1 DLE, "possible by graphic character
         /// defined by the user - represented by decimal 32 to 126", "the binary representation of the decimal value in
         /// accordance with Recommendation T.50". So 43 is '+'. Until 2026-11-21 the PAD accepted 43 for parameter 1 and
-        /// then never recalled on any character but DLE (RetroX25 PLAN H2).
+        /// then never recalled on any character but DLE.
         /// </remarks>
         [Test]
         public void AUserChosenRecallCharacter_RecallsThePad_AndDleNoLonger()

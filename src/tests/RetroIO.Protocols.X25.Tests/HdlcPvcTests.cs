@@ -14,7 +14,7 @@ using RetroIO.Protocols.X25.Switch.Ports;
 namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
-    /// PVCs on a real HDLC line: two packet layers over LAPB over TCP (RetroX25 PLAN C2, the part loopback ports cannot
+    /// PVCs on a real HDLC line: two packet layers over LAPB over TCP (the part loopback ports cannot
     /// show). The PVC channels 100..104 lie outside the pair's call channels 1..16 (X.25 Annex A).
     /// </summary>
     [TestFixture]

@@ -14,7 +14,7 @@ namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
     /// The call record line: x25emu's fourteen columns in its order, then segments forward, segments back and the paying
-    /// account (PLAN B1c).
+    /// account.
     /// </summary>
     [TestFixture]
     public class CdrFileWriterTests

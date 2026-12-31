@@ -18,7 +18,7 @@ using RetroIO.Protocols.X25.Switch.Ports;
 namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
-    /// The facilities a switch does not act on cross every switch of a call unchanged, both ways (PLAN B1).
+    /// The facilities a switch does not act on cross every switch of a call unchanged, both ways.
     /// </summary>
     /// <remarks>
     /// <para>

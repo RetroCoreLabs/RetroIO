@@ -341,7 +341,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
 
         /// <summary>
         /// Clears a circuit with a Clear Request that carries a facility field (X.25 5.2.4.2, the extended format): what
-        /// the other leg's clear carried, passed on by the switch (PLAN B1).
+        /// the other leg's clear carried, passed on by the switch.
         /// </summary>
         /// <param name="lci">
         /// Logical channel to clear.

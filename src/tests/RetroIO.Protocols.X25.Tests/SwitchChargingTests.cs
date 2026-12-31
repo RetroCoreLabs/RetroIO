@@ -19,7 +19,7 @@ using RetroIO.Protocols.X25.Switch.Ports;
 namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
-    /// The charging information facility at the switch (X.25 6.22, 7.3.8; ITU-T D.12; PLAN B1b): segments counted per
+    /// The charging information facility at the switch (X.25 6.22, 7.3.8; ITU-T D.12): segments counted per
     /// message, call duration from the switch's clock, and the answer given to the DTE to be charged in its Clear
     /// Indication or DCE Clear Confirmation.
     /// </summary>
@@ -257,7 +257,7 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(lineA.SegmentsReceived, Is.EqualTo(2ul));
 
             // The read-out and the record file must never disagree: this account paid for this one call only, so every
-            // total it shows is that call's line (PLAN B1c).
+            // total it shows is that call's line.
             Assert.That(lineA.CallsMade, Is.EqualTo(1u));
             Assert.That(lineA.CallsActive, Is.EqualTo(0u));
             Assert.That(cdr.PacketsForward, Is.GreaterThan(0u), "this call carries data, so the comparison below means something");

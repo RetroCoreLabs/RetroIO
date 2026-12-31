@@ -397,7 +397,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Server
                 }
             }
 
-            // TLS AND WHO MAY CALL FROM ANOTHER COMPUTER, checked before anything opens (XmsgLinkSecurity, Phase F).
+            // TLS AND WHO MAY CALL FROM ANOTHER COMPUTER, checked before anything opens (XmsgLinkSecurity).
             string? securityRefused = CheckSecurity(hdlcLinks, dialOut);
             if (securityRefused != null)
             {

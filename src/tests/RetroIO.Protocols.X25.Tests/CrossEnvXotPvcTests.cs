@@ -16,7 +16,7 @@ using RetroIO.Protocols.X25.Switch.Ports;
 namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
-    /// The RFC 1613 6.5 PVC setup between C# and x25emu (RetroX25 PLAN C3). x25emu's switch is the responder
+    /// The RFC 1613 6.5 PVC setup between C# and x25emu. x25emu's switch is the responder
     /// (<c>xot_pvc_respond</c>), so here the C# XOT port is the initiator.
     /// </summary>
     /// <remarks>

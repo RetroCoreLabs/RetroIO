@@ -27,7 +27,7 @@ namespace RetroIO.Protocols.X25.Tests
     /// X.25 (10/96) 4.6.2 names a reset of the data link layer as an out of order condition; 4.6.5 says that when it
     /// is recovered "the DCE will send a restart indication packet with the cause 'Network operational'"; Table 5-9
     /// gives a DCE only 01, 03 and 07, and a DTE 0 (note a). So whichever program is the DCE sends `10 00 FB 07 00`
-    /// when the link comes up and again after a SABM on the up link, and the DTE sends cause 0. RetroX25 PLAN H4-1;
+    /// when the link comes up and again after a SABM on the up link, and the DTE sends cause 0.
     /// C# fixed in RetroIO ce2fa5a, x25emu in b3b7ab1 (both 2026-11-20).
     /// </para>
     /// <para>

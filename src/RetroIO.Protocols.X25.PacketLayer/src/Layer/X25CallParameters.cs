@@ -139,7 +139,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// <para>
         /// For an incoming call these are what the caller put in its Call Request; for an outgoing call, once connected, what
         /// the called side put in its Call Connected. A switch does not act on them; it hands them to the onward call so the
-        /// far end receives what was sent (PLAN B1). They have no direction, so <see cref="Swapped"/> leaves them as they are.
+        /// far end receives what was sent. They have no direction, so <see cref="Swapped"/> leaves them as they are.
         /// </para>
         /// </remarks>
         public byte[] OtherFacilities => _otherFacilities ?? Array.Empty<byte>();

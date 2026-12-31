@@ -256,7 +256,7 @@ namespace RetroIO.Protocols.X25.Tests
                 DefaultWindowSize = 7,
                 LapbT1Ms = 500,
 
-                // What the serial port always did before these two keys existed (plan step 2 writes them in).
+                // What the serial port always did before these two keys existed.
                 HdlcStartsLink = true,
                 HdlcEscapeControlOctets = false,
             };

@@ -10,8 +10,7 @@
 // bytes to the same session in the same order, the same calls cleared, the same log lines.
 //
 // The C# engine is the reference: it is checked against the original 1987 source by AltosChatEngineTests. This
-// test is what proves the scripted-host API is enough to write a real multi-user service, the job of PLAN G6 in
-// RetroX25.
+// test is what proves the scripted-host API is enough to write a real multi-user service.
 
 using System.Text;
 using NUnit.Framework;

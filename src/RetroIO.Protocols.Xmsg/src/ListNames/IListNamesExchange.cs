@@ -53,7 +53,7 @@ namespace RetroIO.Protocols.Xmsg.ListNames
         /// 13h) while the request still waits for its answer. MEASURED 2026-12-12 on a freshly
         /// booted D100 copy: D100 refused our restart announcement (INNAK), dropped our first
         /// request without an ACK and sent a 19h echoing its Flags 1; after our 13h both sides
-        /// count from 0 and the dropped request is never answered. sintranx's lane-2 measurement
+        /// count from 0 and the dropped request is never answered. sintranx's measurement on SINTRAN L
         /// of 2026-12-07 (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md section 4)
         /// shows SINTRAN doing the same to its own waiting datagram: an exchange completing during
         /// the wait returns it to the program at once (XMTRE, XERNA -25), and it is not resent.

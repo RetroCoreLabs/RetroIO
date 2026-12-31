@@ -189,7 +189,7 @@ namespace RetroIO.Protocols.X25.Switch.Management
 
         private string Accounts()
         {
-            // The same line as x25emu's GET_ACCOUNTS (PLAN B1c: one read-out in both switches), field for field. '|' between
+            // The same line as x25emu's GET_ACCOUNTS (one read-out in both switches), field for field. '|' between
             // fields because an account name may contain a space; "up" is x25emu's name for the summed call time in
             // seconds. Segments are the charging units (X.25 7.3.8.3), not bytes divided by the segment size.
             StringBuilder sb = new StringBuilder();

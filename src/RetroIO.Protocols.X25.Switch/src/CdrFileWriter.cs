@@ -15,7 +15,7 @@ namespace RetroIO.Protocols.X25.Switch
 {
     /// <summary>
     /// Writes call records to the file named by <c>cdr_file</c> in the switch config, one line per call, in the same
-    /// column order as the C emulator's x25switch (PLAN B1c: one format, so a billing test can compare the two).
+    /// column order as the C emulator's x25switch (one format, so a billing test can compare the two).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -46,7 +46,7 @@ namespace RetroIO.Protocols.X25.Switch
     ///  - 23: charging answer given, 1 or 0 (X.25 6.22).
     /// <para>
     /// The first fourteen are x25emu's old columns in their old places; columns 15 to 23 are new on 2026-11-16, at the end
-    /// so a reader that counts columns keeps working. The rest of PLAN D2 (facilities, clearing network, transit list)
+    /// so a reader that counts columns keeps working. The rest (facilities, clearing network, transit list)
     /// will go after them. "Forward" is from the calling DTE toward the called one. A comma in an account name or NUI would
     /// split the column, so it is written as a space rather than producing a line with the wrong number of columns.
     /// </para>

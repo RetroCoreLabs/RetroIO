@@ -22,7 +22,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting.Tests
     /// MEASURED 2026-12-12 on a private D100 copy: after an INNAK (<c>21FE 0017 ... FFFF FFFD</c>)
     /// D100 kept expecting the count it had (LIST-SYSTEM receive 1; after a listing that ended at
     /// 0x0215 it dropped our 0x0000 in silence). After a 13h it counted from 0 with us. sintranx's
-    /// lane-2 measurement (nd-lang docs/measurements/xmsg-reachability-2026-12-07.md, rule): any
+    /// measurement on SINTRAN L (nd-lang docs/measurements/xmsg-reachability-2026-12-07.md, rule): any
     /// completed exchange zeroes both counters.
     /// </remarks>
     public sealed class RestartAnnouncementTests

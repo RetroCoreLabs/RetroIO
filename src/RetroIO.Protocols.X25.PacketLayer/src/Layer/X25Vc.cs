@@ -89,7 +89,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
 
         /// <summary>
         /// Negotiated maximum data field length for packets we send (X.25 7.3.1.1). A send longer than
-        /// this is refused until M-bit segmentation exists (plan B11).
+        /// this is refused until M-bit segmentation exists.
         /// </summary>
         public int PacketSizeOut { get; set; } = X25Facilities.DefaultPacketSize;
 
@@ -109,7 +109,7 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// <summary>
         /// Every facility element other than window and packet size, byte for byte (<see cref="Models.X25Facilities.PassThrough"/>):
         /// for an incoming call what the caller asked for, for an outgoing call first what we ask for and, once connected, what
-        /// the called side answered. A switch hands them from one leg of a call to the other (PLAN B1); this layer does not
+        /// the called side answered. A switch hands them from one leg of a call to the other; this layer does not
         /// act on them.
         /// </summary>
         public byte[] OtherFacilities { get; set; } = System.Array.Empty<byte>();

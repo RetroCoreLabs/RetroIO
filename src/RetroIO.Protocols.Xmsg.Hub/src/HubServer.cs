@@ -121,8 +121,8 @@ namespace RetroIO.Protocols.Xmsg.Hub
         // Queueing never waits (Member.Enqueue uses TryAdd), so the lock is held only briefly.
         private readonly object _passageLock = new object();
 
-        // The TLS port (2026-12-12, RetroServer plan Phase F: "TLS on the Ethernet hub (own port and switch, off by
-        // default), and a login before joining it"). A port of its own beside the plain one, so the plain port and every
+        // The TLS port: TLS on the Ethernet hub (own port and switch, off by
+        // default), and a login before joining it. A port of its own beside the plain one, so the plain port and every
         // machine that uses it are not changed at all. Null certificate means the TLS port is off.
         private X509Certificate2? _tlsCertificate;
         private IPAddress _tlsBindAddress = IPAddress.Loopback;

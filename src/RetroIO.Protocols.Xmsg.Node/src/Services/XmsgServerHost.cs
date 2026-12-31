@@ -555,8 +555,8 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         /// is marked the same way.
         /// <para><b>Sends wait for the answer</b></para>
         /// Every server that wants it (<see cref="IXmsgExchangeAware"/>) is told the request is out,
-        /// so a program's datagram to that machine is held until the exchange ends. MEASURED on lane
-        /// 2 (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md, section 3): the datagram
+        /// so a program's datagram to that machine is held until the exchange ends. MEASURED on
+        /// SINTRAN L (nd-lang docs/measurements/xmsg-repeat-resend-2026-12-07.md, section 3): the datagram
         /// after its own 19h went out after the 13h. Without the hold, a letter sent at once was given
         /// up when the exchange completed and came back to the program as XERNA, although the peer
         /// had served it (seen in an xmsg-sync pull test).

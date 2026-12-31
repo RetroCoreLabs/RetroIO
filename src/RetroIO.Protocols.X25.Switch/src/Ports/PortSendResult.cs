@@ -18,7 +18,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// piles up behind one that will never leave.
     /// </para>
     /// <para>
-    /// Until Phase E1 this was a <c>bool</c> that no caller read. A refused packet was dropped in
+    /// Earlier this was a <c>bool</c> that no caller read. A refused packet was dropped in
     /// silence, counted as forwarded, and the far end saw a gap in P(S) and reset the circuit
     /// (X.25 4.4.1.3). The same shape lost packets in five places in the C switch.
     /// </para>

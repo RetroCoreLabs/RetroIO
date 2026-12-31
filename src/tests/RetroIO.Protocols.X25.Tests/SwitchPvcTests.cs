@@ -17,7 +17,7 @@ using RetroIO.Protocols.X25.Switch.Ports;
 namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
-    /// Permanent virtual circuits through the switch (RetroX25 PLAN C2): the configuration the loader accepts and
+    /// Permanent virtual circuits through the switch: the configuration the loader accepts and
     /// refuses, the join, data both ways with no call, and X.25 4.6 when one end's interface goes out of order and comes
     /// back. Expected causes are X.25 Table 5-8, not another switch's output.
     /// </summary>

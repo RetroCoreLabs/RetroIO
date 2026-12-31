@@ -1905,7 +1905,7 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// sent, so its circuit waits for the far end (X.25 state p2) as after any Call Request.
         /// Until 2026-11-21 the thread placing the call waited for a connection instead, up to five seconds. That
         /// thread is another port's reader (through the switch core), so every circuit on that port stood still
-        /// meanwhile (RetroX25 PLAN H3-8).
+        /// meanwhile.
         /// </remarks>
         /// <param name="lci">
         /// The engine's channel of the call.

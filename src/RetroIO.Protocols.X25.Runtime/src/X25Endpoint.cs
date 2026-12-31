@@ -21,7 +21,7 @@ namespace RetroIO.Protocols.X25.Runtime
     /// <para>
     /// The desktop runtime used to run its own flow control for XOT (<c>XotFlowControl</c>: a
     /// second P(S)/P(R) keeper beside the old engine's, on the same circuit) and decode packet types
-    /// by hand. Since 2026-09-06 (one-stack plan, Phase C1b) each XOT connection and each link
+    /// by hand. Since 2026-09-06 each XOT connection and each link
     /// owns one of these instead, and the runtime only routes the engine's events to its modules
     /// and services by local channel.
     /// </para>

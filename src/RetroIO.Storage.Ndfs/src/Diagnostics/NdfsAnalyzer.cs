@@ -599,7 +599,7 @@ namespace RetroIO.Storage.Ndfs.Diagnostics
             // the pool the users' quotas are given from, not a free page count. SINTRAN keeps it as a
             // stored count changed step by step (CREATE-DIRECTORY, WUSER, WOBJE, GIVE-/TAKE-USER-SPACE,
             // DELETE-USER; carve of DIRST 141531B in NDInsight tools/sintran-segment-carver/versions/
-            // L-VSX-500/re/file-system-s3fs/routines/141531-DIRST/README.md). On the lane-2 pack it is
+            // L-VSX-500/re/file-system-s3fs/routines/141531-DIRST/README.md). On the measured SINTRAN L pack it is
             // 4986 while 19376 pages are unused. No number can be worked out from the pack to compare it
             // with: a bound such as "size - 1 - bit-file pages - the reserved pages" has NOT been read
             // in SINTRAN's code, so it is not used here.

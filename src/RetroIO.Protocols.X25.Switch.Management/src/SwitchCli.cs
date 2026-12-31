@@ -482,7 +482,7 @@ namespace RetroIO.Protocols.X25.Switch.Management
 
         private string ShowAccount()
         {
-            // The same layout as x25emu's `show x25 account` (PLAN B1c: one read-out in both switches). "Reached by" is the
+            // The same layout as x25emu's `show x25 account` (one read-out in both switches). "Reached by" is the
             // address range or "nui <identifier>" (X.25 6.21); Up is the account's calls up now; Segs are the charging
             // segments (D.12), which are not bytes divided by 64, because a part-used segment counts whole.
             StringBuilder sb = new StringBuilder();

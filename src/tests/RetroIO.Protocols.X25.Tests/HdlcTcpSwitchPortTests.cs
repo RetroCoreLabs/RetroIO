@@ -561,7 +561,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// operational", 0x07, never 0. X.25 4.6.2 names a "reset of the data link layer" as an out of order
         /// condition, 4.6.5 says that on recovery "the DCE will send a restart indication packet with the cause
         /// 'Network operational'", and Table 5-9 gives a DCE only 01, 03 and 07. Before 2026-11-20 the switch
-        /// sent `10 00 FB 00 00` here (RetroX25 PLAN H4-1).
+        /// sent `10 00 FB 00 00` here.
         /// </summary>
         [Test]
         public void ALinkResetOnAnUpLink_TheDceRestartsWithNetworkOperational()
