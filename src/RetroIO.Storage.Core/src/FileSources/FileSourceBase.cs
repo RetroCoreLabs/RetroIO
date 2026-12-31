@@ -30,14 +30,36 @@ namespace RetroIO.Storage.Core.FileSources
         /// Thrown with <see cref="FileSourceError.InvalidValue"/> when the path holds a <c>.</c> or
         /// <c>..</c> part.
         /// </exception>
-        public static string NormalizePath(string? path)
+        public static string NormalizePath(string? path) => NormalizePath(path, backslashIsLetter: false);
+
+        /// <summary>
+        /// Puts a path in the one form as <see cref="NormalizePath(string?)"/> does, for a source
+        /// whose names may hold a backslash.
+        /// </summary>
+        /// <param name="path">
+        /// The path as given; null or empty is the root.
+        /// </param>
+        /// <param name="backslashIsLetter">
+        /// Whether a backslash stays as a letter of the name
+        /// (<see cref="FileSystemCapabilities.BackslashInNames"/>). Only for the inside of a disk or
+        /// an archive: on a folder of a Windows computer a backslash always separates, and a path
+        /// with <c>..\</c> in it must be refused there.
+        /// </param>
+        /// <returns>
+        /// The path.
+        /// </returns>
+        /// <exception cref="FileSourceException">
+        /// Thrown with <see cref="FileSourceError.InvalidValue"/> when the path holds a <c>.</c> or
+        /// <c>..</c> part.
+        /// </exception>
+        public static string NormalizePath(string? path, bool backslashIsLetter)
         {
             if (string.IsNullOrEmpty(path))
             {
                 return "/";
             }
 
-            string[] parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            string[] parts = (backslashIsLetter ? path : path.Replace('\\', '/')).Split('/', StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < parts.Length; i++)
             {
                 if (parts[i] == "." || parts[i] == "..")

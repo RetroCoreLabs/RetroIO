@@ -35,7 +35,7 @@ namespace RetroIO.Storage.Local.Drivers
             | DriverCapabilities.HardLinks;
 
         /// <inheritdoc/>
-        public FileSystemCapabilities GetCapabilities() => ExtendedAttributeValues.ReadOnly(UnixFileProperties.Keys, UnixFileProperties.Descriptions);
+        public FileSystemCapabilities GetCapabilities() => UnixFileProperties.Capabilities();
 
         /// <inheritdoc/>
         public IDictionary<string, object>? GetFileProperties(string path) => ExtendedAttributeValues.FromMetadata(GetMetadata(path), UnixFileProperties.Keys);

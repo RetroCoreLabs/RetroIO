@@ -341,5 +341,19 @@ namespace RetroIO.Storage.Core
 
             return x ? 'x' : '-';
         }
+
+        /// <summary>
+        /// Gives what the read-only Unix drivers can do with a file's properties.
+        /// </summary>
+        /// <returns>
+        /// The capabilities: every key is read and none is written, and a backslash is a letter,
+        /// since a Unix name may hold every character but <c>/</c> and the zero byte.
+        /// </returns>
+        public static FileSystemCapabilities Capabilities()
+        {
+            FileSystemCapabilities capabilities = ExtendedAttributeValues.ReadOnly(Keys, Descriptions);
+            capabilities.BackslashInNames = true;
+            return capabilities;
+        }
     }
 }
