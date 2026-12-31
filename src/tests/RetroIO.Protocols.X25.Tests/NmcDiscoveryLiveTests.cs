@@ -30,7 +30,7 @@ namespace RetroIO.Protocols.X25.Tests
         {
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NMC_DEMO")))
             {
-                Assert.Ignore("Start the C# demo of the RetroX25 repository (src/demo/demo.ps1 start; the copy in this repository does not work, see src/tests/demo/README.md) and set NMC_DEMO=1 to run this test.");
+                Assert.Ignore("Start the C# demo of the RetroX25 repository (src/demo/demo.ps1 start; this repository holds only the three switch settings files of that demo, in src/tests/demo) and set NMC_DEMO=1 to run this test.");
             }
 
             NmcDiscoveryOptions options = new NmcDiscoveryOptions
