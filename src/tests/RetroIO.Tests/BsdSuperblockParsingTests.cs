@@ -8,7 +8,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using RetroIO.Storage.Local.BSD.Structures;
+using RetroIO.Storage.Formats.BSD.Structures;
 
 namespace RetroIO.Tests
 {

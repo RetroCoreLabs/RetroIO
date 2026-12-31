@@ -130,8 +130,8 @@ namespace RetroIO.Storage.Core
             try
             {
                 // Use reflection to call DriverFactory.Detect()
-                var assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Local");
-                var factoryType = assembly.GetType("RetroIO.Storage.Local.DriverFactory");
+                var assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Formats");
+                var factoryType = assembly.GetType("RetroIO.Storage.Formats.DriverFactory");
                 if (factoryType == null)
                     return ("Unknown", 0.0f);
 

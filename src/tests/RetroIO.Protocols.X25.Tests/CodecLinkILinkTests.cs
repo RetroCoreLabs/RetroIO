@@ -9,8 +9,8 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using RetroIO.Link;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Runtime.Models;
 

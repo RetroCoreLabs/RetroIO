@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Threading;
 using NUnit.Framework;
-using RetroIO.Link.Framing;
+using RetroIO.Protocols.Link.Framing;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Switch;
 using RetroIO.Protocols.X25.Switch.Ports;

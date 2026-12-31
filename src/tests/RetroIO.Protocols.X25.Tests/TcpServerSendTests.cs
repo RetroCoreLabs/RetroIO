@@ -11,7 +11,7 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using RetroIO.Link.Physical;
+using RetroIO.Protocols.Link.Physical;
 
 namespace RetroIO.Protocols.X25.Tests
 {

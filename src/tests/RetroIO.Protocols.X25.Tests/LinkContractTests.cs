@@ -13,8 +13,8 @@ using System.Reflection;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using RetroIO.Link;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Models;
 
 namespace RetroIO.Protocols.X25.Tests
 {

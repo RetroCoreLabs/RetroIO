@@ -70,7 +70,7 @@ namespace RetroIO.Protocols.Xmsg.Hdlc
         /// </returns>
         /// <remarks>
         /// <para>
-        /// Since 2026-09-06 this drives the shared streaming framer in <c>RetroIO.Link.Hdlc</c>
+        /// Since 2026-09-06 this drives the shared streaming framer in <c>RetroIO.Protocols.Hdlc</c>
         /// rather than its own loop - one of five HDLC implementations that were merged. The
         /// whole-buffer shape is kept because the pcap tooling wants it, but there is only one
         /// engine underneath now.
@@ -96,28 +96,28 @@ namespace RetroIO.Protocols.Xmsg.Hdlc
             // Minimum length one: without an FCS check there is no four-octet floor, and this
             // function has always returned whatever lay between two flags and left the judgement
             // to the caller.
-            RetroIO.Link.Hdlc.HdlcFramerOptions options =
-                RetroIO.Link.Hdlc.HdlcFramerOptions.Xmsg with
+            RetroIO.Protocols.Hdlc.HdlcFramerOptions options =
+                RetroIO.Protocols.Hdlc.HdlcFramerOptions.Xmsg with
                 {
                     UseFcs = false,
                     MinFrameLength = 1,
                 };
 
-            using RetroIO.Link.Hdlc.HdlcDecoder decoder = new RetroIO.Link.Hdlc.HdlcDecoder(options);
+            using RetroIO.Protocols.Hdlc.HdlcDecoder decoder = new RetroIO.Protocols.Hdlc.HdlcDecoder(options);
 
             int offset = 0;
             while (offset < stream.Length)
             {
-                RetroIO.Link.Hdlc.HdlcDecodeStatus status =
+                RetroIO.Protocols.Hdlc.HdlcDecodeStatus status =
                     decoder.Decode(stream.Slice(offset), out int consumed);
                 offset += consumed;
 
-                if (status == RetroIO.Link.Hdlc.HdlcDecodeStatus.NeedMoreData)
+                if (status == RetroIO.Protocols.Hdlc.HdlcDecodeStatus.NeedMoreData)
                 {
                     break;
                 }
 
-                if (status == RetroIO.Link.Hdlc.HdlcDecodeStatus.FrameComplete)
+                if (status == RetroIO.Protocols.Hdlc.HdlcDecodeStatus.FrameComplete)
                 {
                     frames.Add(decoder.Frame.ToArray());
                     frameEndOffsets?.Add(offset);

@@ -4,17 +4,17 @@
   <Folder Name="/src/RetroIO.Identity/src/">
     <Project Path="RetroIO.Identity/src/RetroIO.Identity.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Hdlc/" />
-  <Folder Name="/src/RetroIO.Hdlc/src/">
-    <Project Path="RetroIO.Hdlc/src/RetroIO.Hdlc.csproj" />
+  <Folder Name="/src/RetroIO.Protocols.Hdlc/" />
+  <Folder Name="/src/RetroIO.Protocols.Hdlc/src/">
+    <Project Path="RetroIO.Protocols.Hdlc/src/RetroIO.Protocols.Hdlc.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Lapb/" />
-  <Folder Name="/src/RetroIO.Lapb/src/">
-    <Project Path="RetroIO.Lapb/src/RetroIO.Lapb.csproj" />
+  <Folder Name="/src/RetroIO.Protocols.Lapb/" />
+  <Folder Name="/src/RetroIO.Protocols.Lapb/src/">
+    <Project Path="RetroIO.Protocols.Lapb/src/RetroIO.Protocols.Lapb.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Link/" />
-  <Folder Name="/src/RetroIO.Link/src/">
-    <Project Path="RetroIO.Link/src/RetroIO.Link.csproj" />
+  <Folder Name="/src/RetroIO.Protocols.Link/" />
+  <Folder Name="/src/RetroIO.Protocols.Link/src/">
+    <Project Path="RetroIO.Protocols.Link/src/RetroIO.Protocols.Link.csproj" />
   </Folder>
   <Folder Name="/src/RetroIO.Management.Api/" />
   <Folder Name="/src/RetroIO.Management.Api/src/">
@@ -93,9 +93,9 @@
     <Project Path="RetroIO.Protocols.X25.Switch/src/RetroIO.Protocols.X25.Switch.csproj" />
   </Folder>
   <Folder Name="/src/RetroIO.Protocols.X25/" />
-  <Folder Name="/src/RetroIO.X25/" />
-  <Folder Name="/src/RetroIO.X25/src/">
-    <Project Path="RetroIO.X25/src/RetroIO.X25.csproj" />
+  <Folder Name="/src/RetroIO.Protocols.X25.PacketLayer/" />
+  <Folder Name="/src/RetroIO.Protocols.X25.PacketLayer/src/">
+    <Project Path="RetroIO.Protocols.X25.PacketLayer/src/RetroIO.Protocols.X25.PacketLayer.csproj" />
   </Folder>
   <Folder Name="/src/RetroIO.Protocols.X25/src/">
     <Project Path="RetroIO.Protocols.X25/src/RetroIO.Protocols.X25.csproj" />
@@ -204,12 +204,12 @@
   <Folder Name="/src/RetroIO.Protocols.Xmsg/tests/">
     <Project Path="RetroIO.Protocols.Xmsg/tests/RetroIO.Protocols.Xmsg.Tests.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Sdlc/" />
-  <Folder Name="/src/RetroIO.Sdlc/src/">
-    <Project Path="RetroIO.Sdlc/src/RetroIO.Sdlc.csproj" />
+  <Folder Name="/src/RetroIO.Protocols.Sdlc/" />
+  <Folder Name="/src/RetroIO.Protocols.Sdlc/src/">
+    <Project Path="RetroIO.Protocols.Sdlc/src/RetroIO.Protocols.Sdlc.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Sdlc/tests/">
-    <Project Path="RetroIO.Sdlc/tests/RetroIO.Sdlc.Tests.csproj" />
+  <Folder Name="/src/RetroIO.Protocols.Sdlc/tests/">
+    <Project Path="RetroIO.Protocols.Sdlc/tests/RetroIO.Protocols.Sdlc.Tests.csproj" />
   </Folder>
   <Folder Name="/src/RetroIO.Security.Firewall/" />
   <Folder Name="/src/RetroIO.Security.Firewall/src/">
@@ -261,12 +261,12 @@
   <Folder Name="/src/RetroIO.Storage.Core/src/">
     <Project Path="RetroIO.Storage.Core/src/RetroIO.Storage.Core.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Storage.Local/" />
-  <Folder Name="/src/RetroIO.Storage.Local/src/">
-    <Project Path="RetroIO.Storage.Local/src/RetroIO.Storage.Local.csproj" />
+  <Folder Name="/src/RetroIO.Storage.Formats/" />
+  <Folder Name="/src/RetroIO.Storage.Formats/src/">
+    <Project Path="RetroIO.Storage.Formats/src/RetroIO.Storage.Formats.csproj" />
   </Folder>
-  <Folder Name="/src/RetroIO.Storage.Local/tests/">
-    <Project Path="RetroIO.Storage.Local/tests/RetroIO.Storage.Local.Tests.csproj" />
+  <Folder Name="/src/RetroIO.Storage.Formats/tests/">
+    <Project Path="RetroIO.Storage.Formats/tests/RetroIO.Storage.Formats.Tests.csproj" />
   </Folder>
   <Folder Name="/src/RetroIO.Storage.Ndfs/" />
   <Folder Name="/src/RetroIO.Storage.Ndfs/src/">

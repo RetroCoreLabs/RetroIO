@@ -10,9 +10,9 @@ using System.Collections.Generic;
 using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using RetroIO.Link;
-using RetroIO.Link.Lapb;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Lapb;
+using RetroIO.Protocols.Link.Models;
 
 namespace RetroIO.Protocols.X25.Tests
 {

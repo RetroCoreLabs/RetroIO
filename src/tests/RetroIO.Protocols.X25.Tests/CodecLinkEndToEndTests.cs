@@ -10,9 +10,9 @@ using System.Collections.Generic;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using RetroIO.Link;
-using RetroIO.Link.Framing;
-using RetroIO.Link.Lapb;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Framing;
+using RetroIO.Protocols.Link.Lapb;
 using RetroIO.Protocols.X25.Layers;
 using RetroIO.Protocols.X25.Runtime.Layers;
 

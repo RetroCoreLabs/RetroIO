@@ -10,7 +10,7 @@ using System.IO;
 using System.IO.Ports;
 using System.Threading;
 using Microsoft.Extensions.Logging;
-using RetroIO.Link.Physical;
+using RetroIO.Protocols.Link.Physical;
 
 namespace RetroIO.Protocols.X25.Switch.Ports
 {

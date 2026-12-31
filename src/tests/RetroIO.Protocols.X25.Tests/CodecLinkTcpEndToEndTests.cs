@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using RetroIO.Link;
+using RetroIO.Protocols.Link;
 
 namespace RetroIO.Protocols.X25.Tests
 {

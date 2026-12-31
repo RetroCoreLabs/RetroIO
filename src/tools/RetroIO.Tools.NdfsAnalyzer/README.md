@@ -148,7 +148,7 @@ flowchart TB
 flowchart LR
     TOOL["ndfs-analyzer"]
     NDFS["RetroIO.Storage.Ndfs<br/>NdfsAnalyzer, NdfsRepairTool,<br/>SintranInitialCommands"]
-    LOCAL["RetroIO.Storage.Local<br/>GenericBlockDevice"]
+    LOCAL["RetroIO.Storage.Formats<br/>GenericBlockDevice"]
     CORE["RetroIO.Storage.Core"]
     IMG["The image file"]
 

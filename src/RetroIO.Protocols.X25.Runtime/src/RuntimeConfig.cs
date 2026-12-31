@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroIO.Link;
+using RetroIO.Protocols.Link;
 using RetroIO.Protocols.X25;
 using RetroIO.Protocols.X25.Modules;
 using RetroIO.Protocols.X25.Runtime.Transport;
@@ -87,7 +87,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 RemoteMachineId = "100",
                 Description = "Connection to remote X.25 switch at machine ID 100",
                 // Every X.25 serial line states its role, who starts the link and the escaping (no defaults).
-                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
+                X25Link = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
             });
             
             // Add routing table entries
@@ -133,7 +133,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 RemoteMachineId = "100",
                 Description = "Primary serial link to X.25 network A (machine 100)",
                 // Every X.25 serial line states its role, who starts the link and the escaping (no defaults).
-                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
+                X25Link = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
             });
             
             config.Routing.SerialInterfaces.Add(new SerialInterfaceConfig
@@ -145,7 +145,7 @@ namespace RetroIO.Protocols.X25.Runtime
                 RemoteMachineId = "150",
                 Description = "Secondary serial link to X.25 network B (machine 150)",
                 // Every X.25 serial line states its role, who starts the link and the escaping (no defaults).
-                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
+                X25Link = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dte, true) { EscapeControlOctets = true },
             });
 
             // XOT interfaces
@@ -653,7 +653,7 @@ namespace RetroIO.Protocols.X25.Runtime
         /// role, start-up or escaping unset, stops the runtime's start with the setting named. The old
         /// link-manager serial link is no longer used for X.25 lines.
         /// </remarks>
-        public RetroIO.Link.Lines.HdlcLapbLineOptions? X25Link { get; set; }
+        public RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions? X25Link { get; set; }
     }
 
     /// <summary>

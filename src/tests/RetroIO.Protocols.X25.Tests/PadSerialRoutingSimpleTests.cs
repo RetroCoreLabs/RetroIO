@@ -9,7 +9,7 @@ using System;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Modules;
@@ -58,7 +58,7 @@ namespace RetroIO.Protocols.X25.Tests
                 RemoteMachineId = "100",
                 Description = "Test serial interface",
                 // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
-                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
+                X25Link = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
             
             // Add routing table entry to route address 100 to the TestSerial interface

@@ -6,7 +6,7 @@
 //
 
 using NUnit.Framework;
-using RetroIO.Storage.Local.FileSystems;
+using RetroIO.Storage.Formats.FileSystems;
 using RetroIO.Storage.Ndfs.BlockDevices;
 using RetroIO.Storage.Ndfs.Drivers;
 using RetroIO.Storage.Ndfs.FileSystems;

@@ -36,14 +36,14 @@ checked rather than assumed.
 - Checking which side sent what — the flow is attached to every frame.
 - Verifying that our own framing produces what the machine produces.
 - Reusing the LAPB frame decode: `LapbFrame` and `LapbControl` come from
-  [`RetroIO.Lapb`](https://retrocorelabs.github.io/RetroIO/RetroIO.Lapb/README.html), so the capture path and the live path decode identically.
+  [`RetroIO.Protocols.Lapb`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.Lapb/README.html), so the capture path and the live path decode identically.
 
 ## Prerequisites
 
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
-| `RetroIO.Lapb` | The frame types | Shared with the live stack, on purpose |
+| `RetroIO.Protocols.Lapb` | The frame types | Shared with the live stack, on purpose |
 | A pcapng capture | Anything | Of the `nd100x --hdlc` TCP bridge |
 
 ## The pipeline

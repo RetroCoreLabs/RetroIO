@@ -118,8 +118,8 @@ namespace RetroIO.Storage.Core
         /// </summary>
         private static List<PartitionMetadata> DetectBsdPartitions(string imagePath)
         {
-            // Calls RetroIO.Storage.Local.BSD.Partitions.BsdPartitionManager.DetectFromFile()
-            return CallFinder("RetroIO.Storage.Local.BSD.Partitions.BsdPartitionManager", imagePath);
+            // Calls RetroIO.Storage.Formats.BSD.Partitions.BsdPartitionManager.DetectFromFile()
+            return CallFinder("RetroIO.Storage.Formats.BSD.Partitions.BsdPartitionManager", imagePath);
         }
 
         /// <summary>
@@ -130,8 +130,8 @@ namespace RetroIO.Storage.Core
         /// </summary>
         private static List<PartitionMetadata> DetectSunPartitions(string imagePath)
         {
-            // Calls RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager.DetectFromFile()
-            return CallFinder("RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager", imagePath);
+            // Calls RetroIO.Storage.Formats.Sun.Partitions.SunPartitionManager.DetectFromFile()
+            return CallFinder("RetroIO.Storage.Formats.Sun.Partitions.SunPartitionManager", imagePath);
         }
 
         /// <summary>
@@ -139,15 +139,15 @@ namespace RetroIO.Storage.Core
         /// </summary>
         private static List<PartitionMetadata> DetectMbrPartitions(string imagePath)
         {
-            // Calls RetroIO.Storage.Local.MBR.Partitions.MbrPartitionManager.DetectFromFile()
-            return CallFinder("RetroIO.Storage.Local.MBR.Partitions.MbrPartitionManager", imagePath);
+            // Calls RetroIO.Storage.Formats.MBR.Partitions.MbrPartitionManager.DetectFromFile()
+            return CallFinder("RetroIO.Storage.Formats.MBR.Partitions.MbrPartitionManager", imagePath);
         }
 
         /// <summary>
-        /// Calls the static DetectFromFile of one partition finder in RetroIO.Storage.Local.
+        /// Calls the static DetectFromFile of one partition finder in RetroIO.Storage.Formats.
         /// </summary>
         /// <remarks>
-        /// Reflection is used because RetroIO.Storage.Local references this assembly, so a direct
+        /// Reflection is used because RetroIO.Storage.Formats references this assembly, so a direct
         /// reference back would be circular.
         /// Every failure comes through to the caller:
         ///  - the assembly cannot be loaded: the load error.
@@ -169,10 +169,10 @@ namespace RetroIO.Storage.Core
         /// </returns>
         private static List<PartitionMetadata> CallFinder(string typeName, string imagePath)
         {
-            System.Reflection.Assembly assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Local");
+            System.Reflection.Assembly assembly = System.Reflection.Assembly.Load("RetroIO.Storage.Formats");
             System.Type? type = assembly.GetType(typeName);
             if (type == null)
-                throw new System.InvalidOperationException($"Partition finder {typeName} not found in RetroIO.Storage.Local.");
+                throw new System.InvalidOperationException($"Partition finder {typeName} not found in RetroIO.Storage.Formats.");
 
             System.Reflection.MethodInfo? method = type.GetMethod("DetectFromFile", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
             if (method == null)

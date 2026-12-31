@@ -9,7 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Models;
 namespace RetroIO.Protocols.X25.Models
 {
 

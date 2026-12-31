@@ -8,7 +8,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using RetroIO.Storage.Local;
+using RetroIO.Storage.Formats;
 
 namespace RetroIO.Tests
 {
@@ -29,7 +29,7 @@ namespace RetroIO.Tests
             }
 
             var driverFactory = new DriverFactory();
-            driverFactory.Register(new RetroIO.Storage.Local.Drivers.FfsDriverProvider());  // Register FFS driver
+            driverFactory.Register(new RetroIO.Storage.Formats.Drivers.FfsDriverProvider());  // Register FFS driver
 
             // Act
             var driver = driverFactory.Detect(SunDiskImagePath);
@@ -55,7 +55,7 @@ namespace RetroIO.Tests
             }
 
             var driverFactory = new DriverFactory();
-            driverFactory.Register(new RetroIO.Storage.Local.Drivers.FfsDriverProvider());  // Register FFS driver
+            driverFactory.Register(new RetroIO.Storage.Formats.Drivers.FfsDriverProvider());  // Register FFS driver
 
             // Act
             var confidences = driverFactory.GetDetectionConfidences(
@@ -95,7 +95,7 @@ namespace RetroIO.Tests
             }
 
             var driverFactory = new DriverFactory();
-            driverFactory.Register(new RetroIO.Storage.Local.Drivers.FfsDriverProvider());  // Register FFS driver
+            driverFactory.Register(new RetroIO.Storage.Formats.Drivers.FfsDriverProvider());  // Register FFS driver
             var driver = driverFactory.Detect(SunDiskImagePath);
 
             if (driver == null)
@@ -142,7 +142,7 @@ namespace RetroIO.Tests
             }
 
             // Act
-            var partitions = RetroIO.Storage.Local.Partitions.PartitionDetectionService.DetectPartitions(SunDiskImagePath);
+            var partitions = RetroIO.Storage.Formats.Partitions.PartitionDetectionService.DetectPartitions(SunDiskImagePath);
 
             // Assert
             Assert.That(partitions, Is.Not.Null, "Partition detection should return a result");
@@ -195,7 +195,7 @@ namespace RetroIO.Tests
                 return;
             }
 
-            var partitions = RetroIO.Storage.Local.Partitions.PartitionDetectionService.DetectPartitions(SunDiskImagePath);
+            var partitions = RetroIO.Storage.Formats.Partitions.PartitionDetectionService.DetectPartitions(SunDiskImagePath);
 
             if (partitions.Count == 0)
             {
@@ -204,7 +204,7 @@ namespace RetroIO.Tests
             }
 
             var driverFactory = new DriverFactory();
-            driverFactory.Register(new RetroIO.Storage.Local.Drivers.FfsDriverProvider());  // Register FFS driver for Sun partitions
+            driverFactory.Register(new RetroIO.Storage.Formats.Drivers.FfsDriverProvider());  // Register FFS driver for Sun partitions
             // Act: open the first partition through the disk image source.
             var firstPartition = partitions[0];
             using RetroIO.Storage.Core.FileSources.IFileSource source =
@@ -254,7 +254,7 @@ namespace RetroIO.Tests
             }
 
             var driverFactory = new DriverFactory();
-            driverFactory.Register(new RetroIO.Storage.Local.Drivers.FfsDriverProvider());  // Register FFS driver
+            driverFactory.Register(new RetroIO.Storage.Formats.Drivers.FfsDriverProvider());  // Register FFS driver
 
             // Act - Get confidence for all major filesystem types
             var confidences = driverFactory.GetDetectionConfidences(

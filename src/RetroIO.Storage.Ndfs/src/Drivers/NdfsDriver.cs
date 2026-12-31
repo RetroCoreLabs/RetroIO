@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using System.IO;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
+using RetroIO.Storage.Formats.BlockDevices;
 using RetroIO.Storage.Ndfs.BlockDevices;
 using RetroIO.Storage.Ndfs.Elements;
 using RetroIO.Storage.Ndfs.FileSystems;

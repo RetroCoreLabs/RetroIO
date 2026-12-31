@@ -7,7 +7,7 @@
 
 using System;
 using NUnit.Framework;
-using RetroIO.Link.Lapb;
+using RetroIO.Protocols.Link.Lapb;
 
 namespace RetroIO.Protocols.X25.Tests
 {

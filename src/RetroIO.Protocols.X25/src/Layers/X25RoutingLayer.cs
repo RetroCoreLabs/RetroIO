@@ -7,8 +7,8 @@
 
 using System;
 using Microsoft.Extensions.Logging;
-using RetroIO.Link.Lapb;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Lapb;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Modules;
 using RetroIO.Protocols.X25.PacketLayer;

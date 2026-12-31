@@ -3,7 +3,7 @@
 ## What it is
 
 The X.25 **runtime and services** package, and the index for the twelve-package X.25 family. Where
-[`RetroIO.X25`](https://retrocorelabs.github.io/RetroIO/RetroIO.X25/README.html) is the pure packet layer with no dependencies, this is
+[`RetroIO.Protocols.X25.PacketLayer`](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.PacketLayer/README.html) is the pure packet layer with no dependencies, this is
 everything built around it: the PAD and TAD services, X.3/X.28/X.29, X.121 addressing, the XOT
 transports, the router, the packet-history bus, and the service registry that decides which service
 answers an incoming call.
@@ -46,8 +46,8 @@ packet through HDLC, LAPB and X.25 under a single id, and the statistics each la
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
-| `RetroIO.X25` | The packet layer | All circuit state lives there, never here |
-| `RetroIO.Link`, `.Lapb`, `.Hdlc` | Links and framing | |
+| `RetroIO.Protocols.X25.PacketLayer` | The packet layer | All circuit state lives there, never here |
+| `RetroIO.Protocols.Link`, `RetroIO.Protocols.Lapb`, `RetroIO.Protocols.Hdlc` | Links and framing | |
 | `RetroIO.Protocols.X25.Common` | Logging, INI config, shared seams | |
 | A reachable peer or a loopback | Anything that opens a transport | `TadServer`'s address 200 echo needs nothing |
 
@@ -55,7 +55,7 @@ packet through HDLC, LAPB and X.25 under a single id, and the statistics each la
 
 ```mermaid
 flowchart TB
-    CLEAN["RetroIO.X25<br/>packet layer, zero dependencies"]
+    CLEAN["RetroIO.Protocols.X25.PacketLayer<br/>packet layer, zero dependencies"]
 
     subgraph RUNTIME["This package and its runtime"]
         THIS["Protocols.X25<br/>PAD, TAD, X.121, XOT, router, history"]
@@ -93,7 +93,7 @@ flowchart TB
 
 | Package | Reach for it when you want to | README |
 |---|---|---|
-| `RetroIO.X25` | Encode, decode or drive the packet layer itself | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.X25/README.html) |
+| `RetroIO.Protocols.X25.PacketLayer` | Encode, decode or drive the packet layer itself | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.PacketLayer/README.html) |
 | `RetroIO.Protocols.X25` | Answer calls with a service; PAD, TAD, routing, XOT | this file |
 | `.X25.Client` | Write an application: open, call, send, clear | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Client/README.html) |
 | `.X25.Common` | The logger, INI config and seams the others share | [README](https://retrocorelabs.github.io/RetroIO/RetroIO.Protocols.X25.Common/README.html) |
@@ -164,7 +164,7 @@ the clause rather than citing it from memory.
 ## Tests
 
 The tests are in the [RetroIO.Protocols.X25.Tests folder](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/tests/RetroIO.Protocols.X25.Tests),
-which spans this package and `RetroIO.X25`. `X25VectorTests` runs
+which spans this package and `RetroIO.Protocols.X25.PacketLayer`. `X25VectorTests` runs
 [x25-vectors.json](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tests/x25-vectors/x25-vectors.json) —
 **the same file a second implementation of the stack, written in C, reads**, so the two
 implementations cannot drift apart silently.

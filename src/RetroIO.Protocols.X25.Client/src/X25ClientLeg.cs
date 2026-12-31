@@ -7,8 +7,8 @@
 
 using System;
 using System.Collections.Generic;
-using RetroIO.Link;
-using RetroIO.Link.Framing;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Framing;
 using RetroIO.Protocols.X25.PacketLayer;
 
 namespace RetroIO.Protocols.X25.Client

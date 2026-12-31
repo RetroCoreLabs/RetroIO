@@ -8,9 +8,9 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using RetroIO.Storage.Local;
-using RetroIO.Storage.Local.Drivers;
-using RetroIO.Storage.Local.FFS.Structures;
+using RetroIO.Storage.Formats;
+using RetroIO.Storage.Formats.Drivers;
+using RetroIO.Storage.Formats.FFS.Structures;
 
 namespace RetroIO.Tests
 {

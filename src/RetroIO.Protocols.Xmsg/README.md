@@ -51,7 +51,7 @@ lets a captured frame be parsed with no node, no link and no sequence state at a
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
-| `RetroIO.Lapb`, `RetroIO.Hdlc` | A live link | Not needed to parse a captured frame |
+| `RetroIO.Protocols.Lapb`, `RetroIO.Protocols.Hdlc` | A live link | Not needed to parse a captured frame |
 | The research notes | Understanding any of it | The [NDInsight XMSG notes](https://github.com/RetroCoreLabs/NDInsight/tree/main/SINTRAN/XMSG) are cited throughout the code |
 
 ## A frame

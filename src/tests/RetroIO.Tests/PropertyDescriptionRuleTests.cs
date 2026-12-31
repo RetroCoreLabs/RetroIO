@@ -12,7 +12,7 @@ using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats.Drivers;
 using RetroIO.Storage.Ndfs.Drivers;
 
 namespace RetroIO.Tests

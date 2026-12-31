@@ -5,9 +5,9 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
-using RetroIO.Link.Lines;
+using RetroIO.Protocols.Link.Lines;
 using Microsoft.Extensions.Logging;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Runtime.Models;
 

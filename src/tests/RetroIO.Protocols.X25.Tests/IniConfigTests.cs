@@ -7,7 +7,7 @@
 
 using System.Collections.Generic;
 using NUnit.Framework;
-using RetroIO.Link.Lapb;
+using RetroIO.Protocols.Link.Lapb;
 using RetroIO.Protocols.X25;
 using RetroIO.Protocols.X25.Common;
 

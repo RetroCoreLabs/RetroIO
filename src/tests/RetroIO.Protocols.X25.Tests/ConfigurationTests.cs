@@ -11,7 +11,7 @@ using System.Linq;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Runtime;
@@ -169,7 +169,7 @@ namespace RetroIO.Protocols.X25.Tests
                 RemoteMachineId = "100",
                 Description = "Test serial connection",
                 // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
-                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
+                X25Link = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
 
             // Add routing for serial interface
@@ -359,7 +359,7 @@ namespace RetroIO.Protocols.X25.Tests
                 PortName = "COM99",
                 RemoteMachineId = "100",
                 // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
-                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
+                X25Link = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
 
             // XOT interface

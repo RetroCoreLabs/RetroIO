@@ -12,7 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using Microsoft.Extensions.Logging;
-using RetroIO.Link.Physical;
+using RetroIO.Protocols.Link.Physical;
 
 namespace RetroIO.Protocols.X25.Tests
 {

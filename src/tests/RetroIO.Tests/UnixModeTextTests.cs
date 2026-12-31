@@ -10,7 +10,7 @@ using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats.Drivers;
 
 namespace RetroIO.Tests
 {
@@ -46,9 +46,9 @@ namespace RetroIO.Tests
                 Assert.Ignore("Test image not found: " + path);
             }
 
-            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            RetroIO.Storage.Formats.DriverFactory factory = new RetroIO.Storage.Formats.DriverFactory();
             factory.Register(new V7DriverProvider());
-            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true, "V7");
+            using IFileSource source = RetroIO.Storage.Formats.DiskImageFileSource.Open(factory, path, true, "V7");
             IReadOnlyList<FileMetadata> top = source.ListAsync("/").GetAwaiter().GetResult();
             int checkedFiles = 0;
             for (int i = 0; i < top.Count; i++)
@@ -131,10 +131,10 @@ namespace RetroIO.Tests
                 Assert.Ignore("Test image not found: " + path);
             }
 
-            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            RetroIO.Storage.Formats.DriverFactory factory = new RetroIO.Storage.Formats.DriverFactory();
             factory.Register(new V7DriverProvider());
             factory.Register(new FfsDriverProvider());
-            return RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true, kind);
+            return RetroIO.Storage.Formats.DiskImageFileSource.Open(factory, path, true, kind);
         }
 
         private static FileMetadata Find(IFileSource source, string folder, string path)

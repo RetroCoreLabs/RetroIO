@@ -47,7 +47,7 @@ instead of being configured with it.
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
-| `RetroIO.X25` | Decoding packets | It reuses `X25PacketParser`, so the decode cannot drift |
+| `RetroIO.Protocols.X25.PacketLayer` | Decoding packets | It reuses `X25PacketParser`, so the decode cannot drift |
 | A free TCP port | `MonitorServer` | One per monitored node |
 | Traffic | Seeing anything | It is passive; it generates nothing |
 

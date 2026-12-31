@@ -54,7 +54,7 @@ a third a remote TNFS share, as one filesystem to a BBC Micro that knows nothing
 flowchart TB
     subgraph OPEN["Opening: these become file sources"]
         NAT["LocalFolderFileSource<br/>a folder on this computer"]
-        IMG["DiskImageFileSource<br/>in Storage.Local"]
+        IMG["DiskImageFileSource<br/>in Storage.Formats"]
         TNFS["TnfsFileSource"]
         ECO["EconetFileSource<br/>Acorn Level-3 over AUN"]
         FTP["FtpFileSource"]

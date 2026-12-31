@@ -12,8 +12,8 @@ using System.IO;
 using System.Text;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
-using RetroIO.Storage.Local;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats;
+using RetroIO.Storage.Formats.Drivers;
 using RetroIO.Storage.Ndfs.Drivers;
 using RetroIO.Storage.Providers.FileSources;
 

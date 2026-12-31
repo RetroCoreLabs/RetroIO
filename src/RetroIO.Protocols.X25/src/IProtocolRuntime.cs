@@ -6,8 +6,8 @@
 //
 
 using System.Collections.Generic;
-using RetroIO.Link.Lapb;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Lapb;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Layers;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Modules;

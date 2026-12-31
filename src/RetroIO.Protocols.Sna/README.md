@@ -36,8 +36,8 @@ The package is on nuget.org as a pre-release version.
 ```mermaid
 flowchart TB
     SNA["RetroIO.Protocols.Sna<br/>TH, RH, RU, BIND, XID"]
-    SDLC["RetroIO.Sdlc<br/>frames and stations"]
-    HDLC["RetroIO.Hdlc<br/>flags, escapes, FCS"]
+    SDLC["RetroIO.Protocols.Sdlc<br/>frames and stations"]
+    HDLC["RetroIO.Protocols.Hdlc<br/>flags, escapes, FCS"]
 
     SNA -. "PIU bytes from I frames<br/>XID fields from XID frames" .-> SDLC
     SDLC --> HDLC

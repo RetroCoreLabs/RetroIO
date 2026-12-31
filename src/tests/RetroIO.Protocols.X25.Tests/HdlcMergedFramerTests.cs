@@ -6,7 +6,7 @@
 //
 
 // =============================================================================
-// Tests for the merged HDLC framer, RetroIO.Link.Hdlc.
+// Tests for the merged HDLC framer, RetroIO.Protocols.Hdlc.
 //
 // This class replaces five separate framing engines. The job of this file is to
 // prove it can be BOTH of the two wire formats that were in use, and that it
@@ -29,7 +29,7 @@ using System.Collections.Generic;
 
 using NUnit.Framework;
 
-using RetroIO.Link.Hdlc;
+using RetroIO.Protocols.Hdlc;
 
 namespace RetroIO.Protocols.X25.Tests
 {
@@ -79,7 +79,7 @@ namespace RetroIO.Protocols.X25.Tests
             {
                 byte[] data = { (byte)i, 0x3F, (byte)(i >> 1), 0x64 };
                 Assert.That(HdlcFcs.ComputeTransmitFcs(data),
-                    Is.EqualTo(RetroIO.Link.Lapb.Fcs16.Compute(data)),
+                    Is.EqualTo(RetroIO.Protocols.Link.Lapb.Fcs16.Compute(data)),
                     $"transmit FCS differs from the verified implementation for i={i}");
             }
         }

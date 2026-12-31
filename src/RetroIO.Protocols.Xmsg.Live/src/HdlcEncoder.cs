@@ -58,7 +58,7 @@ namespace RetroIO.Protocols.Xmsg.Live
         /// </returns>
         public static byte[] Encode(ReadOnlySpan<byte> body)
         {
-            // Since 2026-09-06 this delegates to the shared framer in RetroIO.Link.Hdlc - one of
+            // Since 2026-09-06 this delegates to the shared framer in RetroIO.Protocols.Hdlc - one of
             // five separate HDLC implementations that were merged into it. The wire format is
             // unchanged, and HdlcEncoderTests still asserts the captured SABM anchor byte for byte:
             // body 01 3F 00 64 -> 7E 01 3F 00 64 2E 09 7E.
@@ -68,7 +68,7 @@ namespace RetroIO.Protocols.Xmsg.Live
             // the RFC 1662 default ACCM would. The captures settle it: across the whole corpus the
             // only octets ever following 0x7D are 0x5D and 0x5E, so the real ND machines do not
             // ACCM-escape and neither may we.
-            return RetroIO.Link.Hdlc.HdlcEncoder.Encode(body, RetroIO.Link.Hdlc.HdlcFramerOptions.Xmsg);
+            return RetroIO.Protocols.Hdlc.HdlcEncoder.Encode(body, RetroIO.Protocols.Hdlc.HdlcFramerOptions.Xmsg);
         }
     }
 }

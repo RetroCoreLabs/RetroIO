@@ -8,7 +8,7 @@
 using System;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using RetroIO.Link;
+using RetroIO.Protocols.Link;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Transport;
 using RetroIO.Protocols.X25.Runtime;

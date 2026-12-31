@@ -8,7 +8,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Diagnostics;
 using RetroIO.Protocols.X25.Models;
 

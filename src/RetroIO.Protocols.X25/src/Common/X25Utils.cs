@@ -7,7 +7,7 @@
 
 using System;
 
-using RetroIO.Link.Lapb;
+using RetroIO.Protocols.Link.Lapb;
 using RetroIO.Protocols.X25.Common;
 namespace RetroIO.Protocols.X25
 {

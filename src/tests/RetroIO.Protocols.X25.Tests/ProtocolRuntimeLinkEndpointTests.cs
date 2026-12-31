@@ -9,8 +9,8 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using RetroIO.Link;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Runtime;
 
@@ -59,7 +59,7 @@ namespace RetroIO.Protocols.X25.Tests
         /// router like a call on any other line (2026-11-18), so the local machine's address gets an
         /// inbound route to the local TAD unless a test wants none.
         /// </summary>
-        private void Build(bool withRoute, RetroIO.Link.X25LinkRole role = RetroIO.Link.X25LinkRole.Dte)
+        private void Build(bool withRoute, RetroIO.Protocols.Link.X25LinkRole role = RetroIO.Protocols.Link.X25LinkRole.Dte)
         {
             if (_runtime != null)
             {
@@ -94,8 +94,8 @@ namespace RetroIO.Protocols.X25.Tests
 
             _runtime = new ProtocolRuntime(NullLogger.Instance, config);
             // A DCE link is a test link of its own; the default test link is the DTE every link was before 2026-11-21.
-            _link = role == RetroIO.Link.X25LinkRole.Dte ? _runtime.DefaultTestLink : _runtime.Links.CreateTestLink("dce-link", x25Role: role);
-            if (role != RetroIO.Link.X25LinkRole.Dte)
+            _link = role == RetroIO.Protocols.Link.X25LinkRole.Dte ? _runtime.DefaultTestLink : _runtime.Links.CreateTestLink("dce-link", x25Role: role);
+            if (role != RetroIO.Protocols.Link.X25LinkRole.Dte)
             {
                 _link.Start();
             }
@@ -259,7 +259,7 @@ namespace RetroIO.Protocols.X25.Tests
         [Test]
         public void OnALinkSetToDce_AnUnroutableCall_IsClearedWithTheRealCause()
         {
-            Build(withRoute: true, role: RetroIO.Link.X25LinkRole.Dce);
+            Build(withRoute: true, role: RetroIO.Protocols.Link.X25LinkRole.Dce);
             DeliverToLink(X25PacketBuilder.CreateCallRequest(lcn: 6, calledAddress: "999", callingAddress: CallingAddress), ns: 0);
 
             byte[]? clear = ClearOn(6);

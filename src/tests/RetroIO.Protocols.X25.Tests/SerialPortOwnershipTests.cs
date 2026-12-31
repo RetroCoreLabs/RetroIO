@@ -5,7 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
-using RetroIO.Link.Lines;
+using RetroIO.Protocols.Link.Lines;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using RetroIO.Protocols.X25.Runtime;

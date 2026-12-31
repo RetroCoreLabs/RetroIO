@@ -12,7 +12,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using Microsoft.Extensions.Logging;
-using RetroIO.Link.Hdlc;
+using RetroIO.Protocols.Hdlc;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Switch;
 using RetroIO.Protocols.X25.Switch.Ports;

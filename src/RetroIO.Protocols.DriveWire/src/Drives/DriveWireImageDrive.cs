@@ -7,13 +7,13 @@
 
 using RetroIO.Protocols.DriveWire.Protocol;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats;
+using RetroIO.Storage.Formats.Drivers;
 
 namespace RetroIO.Protocols.DriveWire.Drives;
 
 /// <summary>
-/// A virtual drive backed by a Dragon or Color Computer disk image file, read and written through the RetroIO.Storage.Local
+/// A virtual drive backed by a Dragon or Color Computer disk image file, read and written through the RetroIO.Storage.Formats
 /// drivers.
 /// </summary>
 /// <remarks>

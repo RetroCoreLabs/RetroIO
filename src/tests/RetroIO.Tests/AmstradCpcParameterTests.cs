@@ -6,8 +6,8 @@
 //
 
 using NUnit.Framework;
-using RetroIO.Storage.Local.Drivers;
-using RetroIO.Storage.Local.FileSystems.Cpm;
+using RetroIO.Storage.Formats.Drivers;
+using RetroIO.Storage.Formats.FileSystems.Cpm;
 
 namespace RetroIO.Tests
 {

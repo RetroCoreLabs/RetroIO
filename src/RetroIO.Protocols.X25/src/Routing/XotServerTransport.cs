@@ -8,8 +8,8 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
-using RetroIO.Link.Framing;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Framing;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Models;
 
 namespace RetroIO.Protocols.X25.Transport

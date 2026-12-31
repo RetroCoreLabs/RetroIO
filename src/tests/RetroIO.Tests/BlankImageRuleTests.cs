@@ -10,8 +10,8 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats;
+using RetroIO.Storage.Formats.Drivers;
 using RetroIO.Storage.Ndfs.Drivers;
 
 namespace RetroIO.Tests
@@ -409,7 +409,7 @@ namespace RetroIO.Tests
 
         private static bool HasPartitionTable(string path)
         {
-            List<PartitionMetadata>? partitions = RetroIO.Storage.Local.Partitions.PartitionDetectionService.DetectPartitions(path);
+            List<PartitionMetadata>? partitions = RetroIO.Storage.Formats.Partitions.PartitionDetectionService.DetectPartitions(path);
             return partitions != null && partitions.Count > 0;
         }
 

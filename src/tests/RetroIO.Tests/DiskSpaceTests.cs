@@ -10,7 +10,7 @@ using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Core.FileSources;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats.Drivers;
 
 namespace RetroIO.Tests
 {
@@ -163,9 +163,9 @@ namespace RetroIO.Tests
 
             int isize = sb[0] | (sb[1] << 8);
             int fsize = ((sb[2] | (sb[3] << 8)) << 16) | (sb[4] | (sb[5] << 8));
-            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            RetroIO.Storage.Formats.DriverFactory factory = new RetroIO.Storage.Formats.DriverFactory();
             factory.Register(new V7DriverProvider());
-            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true);
+            using IFileSource source = RetroIO.Storage.Formats.DiskImageFileSource.Open(factory, path, true);
             FileSourceDescription d = source.Describe();
             Assert.That(d.TotalBytes, Is.EqualTo((fsize - isize) * 1024L));
             Assert.That(d.FreeBytes, Is.GreaterThan(0).And.LessThan(d.TotalBytes));
@@ -187,7 +187,7 @@ namespace RetroIO.Tests
             }
 
             // Every local driver is registered, so the format is found the normal way.
-            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            RetroIO.Storage.Formats.DriverFactory factory = new RetroIO.Storage.Formats.DriverFactory();
             factory.Register(new CommodoreDiskDriverProvider());
             factory.Register(new T64DriverProvider());
             factory.Register(new P00DriverProvider());
@@ -200,7 +200,7 @@ namespace RetroIO.Tests
             factory.Register(new PcFloppyDriverProvider());
             factory.Register(new V7DriverProvider());
             factory.Register(new FfsDriverProvider());
-            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true);
+            using IFileSource source = RetroIO.Storage.Formats.DiskImageFileSource.Open(factory, path, true);
             FileSourceDescription d = source.Describe();
             Assert.That(d.TotalBytes, Is.EqualTo(18927L * 512), "fs_dsize x fs_fsize");
             Assert.That(d.FreeBytes, Is.EqualTo((315L * 8 + 7) * 512), "(cs_nbfree x fs_frag + cs_nffree) x fs_fsize");
@@ -256,9 +256,9 @@ namespace RetroIO.Tests
             long nbfree = BigEndian(sb, 196);
             long nffree = BigEndian(sb, 204);
 
-            RetroIO.Storage.Local.DriverFactory factory = new RetroIO.Storage.Local.DriverFactory();
+            RetroIO.Storage.Formats.DriverFactory factory = new RetroIO.Storage.Formats.DriverFactory();
             factory.Register(new FfsDriverProvider());
-            using IFileSource source = RetroIO.Storage.Local.DiskImageFileSource.Open(factory, path, true);
+            using IFileSource source = RetroIO.Storage.Formats.DiskImageFileSource.Open(factory, path, true);
             FileSourceDescription d = source.Describe();
             Assert.That(d.TotalBytes, Is.EqualTo(dsize * fsize), "fs_dsize x fs_fsize");
             Assert.That(d.FreeBytes, Is.EqualTo(((nbfree * frag) + nffree) * fsize), "(cs_nbfree x fs_frag + cs_nffree) x fs_fsize");

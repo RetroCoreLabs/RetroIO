@@ -39,7 +39,7 @@ their files, so what the machine boots from is exactly what RetroIO shows.
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
-| `RetroIO.Storage.Local` | Reading and writing the images | `DragonDskDriver`, `DragonVdkDriver`, `DragonDmkDriver` |
+| `RetroIO.Storage.Formats` | Reading and writing the images | `DragonDskDriver`, `DragonVdkDriver`, `DragonDmkDriver` |
 | A free TCP port | Serving | 65504 is the Becker port default |
 | An emulator with a Becker port | A real boot | The tests use a client written from the specification |
 
@@ -145,5 +145,5 @@ readable there, in order. Nothing else is framed or added.
 
 ## Related
 
-- [`RetroIO.Storage.Local`](https://retrocorelabs.github.io/RetroIO/RetroIO.Storage.Local/README.html) - the image drivers.
+- [`RetroIO.Storage.Formats`](https://retrocorelabs.github.io/RetroIO/RetroIO.Storage.Formats/README.html) - the image drivers.
 - [`RetroIO.Server`](https://retrocorelabs.github.io/RetroIO/RetroIO.Server/README.html) - hosts this server next to TNFS and Econet.

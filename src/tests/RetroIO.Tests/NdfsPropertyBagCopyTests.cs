@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local;
+using RetroIO.Storage.Formats;
 using RetroIO.Storage.Ndfs.Drivers;
 using RetroIO.Storage.Ndfs.Elements;
 using RetroIO.Storage.Ndfs.FileSystems;

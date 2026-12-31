@@ -9,7 +9,7 @@ using System;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
-using RetroIO.Storage.Local.BlockDevices;
+using RetroIO.Storage.Formats.BlockDevices;
 using RetroIO.Storage.Ndfs.BlockDevices;
 using RetroIO.Storage.Ndfs.Creation;
 using RetroIO.Storage.Ndfs.Elements;

@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>RetroIO.Storage.Formats.Tests</AssemblyName>
+    <RootNamespace>RetroIO.Storage.Formats.Tests</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <Authors>RetroFS Project</Authors>
+    <Company>RetroFS</Company>
+    <Product>RetroIO.Storage.Formats.Tests</Product>
+    <Description>Unit tests for RetroIO.Storage.Formats - Testing filesystem drivers and local adapter</Description>
+    <Copyright>Copyright © 2025 RetroFS Project</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit.Analyzers" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroIO.Storage.Core\src\RetroIO.Storage.Core.csproj" />
+    <ProjectReference Include="..\src\RetroIO.Storage.Formats.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- One helper for finding test images, shared with RetroIO.Tests. -->
+    <Compile Include="..\..\tests\RetroIO.Tests\TestData.cs" Link="TestData.cs" />
+  </ItemGroup>
+
+</Project>

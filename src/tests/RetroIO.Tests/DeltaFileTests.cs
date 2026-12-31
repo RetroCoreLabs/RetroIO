@@ -9,7 +9,7 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
+using RetroIO.Storage.Formats.BlockDevices;
 
 namespace RetroIO.Tests
 {

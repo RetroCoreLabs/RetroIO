@@ -9,13 +9,13 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
-using RetroIO.Link.Lines;
+using RetroIO.Protocols.Link.Lines;
 
 namespace RetroIO.Protocols.X25.Tests
 {
     /// <summary>
-    /// The one framing-and-LAPB line in RetroIO.Link that the runtime and the switch are to share
-    /// (the one-path plan of 2026-12-03, finished 2026-12-05; what it settled is in the RetroIO.Link README).
+    /// The one framing-and-LAPB line in RetroIO.Protocols.Link that the runtime and the switch are to share
+    /// (the one-path plan of 2026-12-03, finished 2026-12-05; what it settled is in the RetroIO.Protocols.Link README).
     /// </summary>
     /// <remarks>
     /// These tests were written before the class existed; their first run failed to build because
@@ -176,14 +176,14 @@ namespace RetroIO.Protocols.X25.Tests
             dce.Start();
             Assert.That(dce.SendPacket(new byte[] { 0x10, 0x01, 0x00, 0x05 }), Is.True);
 
-            RetroIO.Link.LapbStatistics atDce = dce.GetStatistics();
-            RetroIO.Link.LapbStatistics atDte = dte.GetStatistics();
+            RetroIO.Protocols.Link.LapbStatistics atDce = dce.GetStatistics();
+            RetroIO.Protocols.Link.LapbStatistics atDte = dte.GetStatistics();
             Assert.That(atDce.UFramesSent, Is.EqualTo(1), "the SABM");
             Assert.That(atDce.UFramesReceived, Is.EqualTo(1), "the UA");
             Assert.That(atDce.IFramesSent, Is.EqualTo(1));
             Assert.That(atDte.IFramesReceived, Is.EqualTo(1));
             Assert.That(atDce.VS, Is.EqualTo(1));
-            Assert.That(dce.State, Is.EqualTo(RetroIO.Link.Lapb.LapbState.DataTransfer));
+            Assert.That(dce.State, Is.EqualTo(RetroIO.Protocols.Link.Lapb.LapbState.DataTransfer));
 
             List<bool> states = new List<bool>();
             dce.LinkStateChanged += (s, up) => states.Add(up);
@@ -191,7 +191,7 @@ namespace RetroIO.Protocols.X25.Tests
             dce.Reset();
 
             Assert.That(dce.IsUp, Is.False);
-            Assert.That(dce.State, Is.EqualTo(RetroIO.Link.Lapb.LapbState.Disconnected));
+            Assert.That(dce.State, Is.EqualTo(RetroIO.Protocols.Link.Lapb.LapbState.Disconnected));
             Assert.That(writtenByDce, Is.EqualTo(before), "nothing is sent on a reset: the line is gone");
             Assert.That(states, Is.EqualTo(new List<bool> { false }));
             Assert.That(dce.GetStatistics().IFramesSent, Is.EqualTo(1), "the counters are kept");

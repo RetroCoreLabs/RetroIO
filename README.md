@@ -169,7 +169,7 @@ else supports them.
 flowchart TB
     subgraph STORAGE["RetroIO.Storage.* - the disk side"]
         SCore["Storage.Core<br/>block devices, the<br/>filesystem abstraction"]
-        SLocal["Storage.Local<br/>the format drivers"]
+        SLocal["Storage.Formats<br/>the format drivers"]
         SNdfs["Storage.Ndfs<br/>Norsk Data NDFS"]
         SProv["Storage.Providers"]
         SAzure["Storage.Azure"]
@@ -247,7 +247,7 @@ and `Telemetry` are in the tables below.
 |---|---|---|
 | `RetroIO.Storage.Core` | The abstractions: block devices, volumes, directories, files. Everything else implements these | [README](src/RetroIO.Storage.Core/README.md) |
 | `RetroIO.Storage.Compression` | Our own decoders for the compression old disk and tape image files use (bzip2), written from the published format | [README](src/RetroIO.Storage.Compression/README.md) |
-| `RetroIO.Storage.Local` | The format drivers — the largest package here, and the one that knows D64 from DragonDOS | [README](src/RetroIO.Storage.Local/README.md) |
+| `RetroIO.Storage.Formats` | The format drivers — the largest package here, and the one that knows D64 from DragonDOS | [README](src/RetroIO.Storage.Formats/README.md) |
 | `RetroIO.Storage.Ndfs` | Norsk Data NDFS: the filesystem an ND-100 boots from | [README](src/RetroIO.Storage.Ndfs/README.md) |
 | `RetroIO.Storage.Ckd` | IBM count-key-data disk images, plain and compressed (CCKD), for 2311, 2314, 3330, 3340, 3350, 3375, 3380 and 3390 disks | [README](src/RetroIO.Storage.Ckd/README.md) |
 | `RetroIO.Storage.Providers` | Mounting and provider resolution | [README](src/RetroIO.Storage.Providers/README.md) |
@@ -283,10 +283,10 @@ and `Telemetry` are in the tables below.
 
 | Package | What it is | README |
 |---|---|---|
-| `RetroIO.Hdlc` | HDLC framing: flags, transparency, frame check sequence | [README](src/RetroIO.Hdlc/README.md) |
-| `RetroIO.Lapb` | LAPB, the X.25 data link layer, with both dialects | [README](src/RetroIO.Lapb/README.md) |
-| `RetroIO.Sdlc` | IBM SDLC on top of `RetroIO.Hdlc`: a decoder that names every command and response, and primary and secondary station logic | [README](src/RetroIO.Sdlc/README.md) |
-| `RetroIO.Link` | Links as a concept: serial and TCP-LAPB behind one interface (`XotLink` carries XOT) | [README](src/RetroIO.Link/README.md) |
+| `RetroIO.Protocols.Hdlc` | HDLC framing: flags, transparency, frame check sequence | [README](src/RetroIO.Protocols.Hdlc/README.md) |
+| `RetroIO.Protocols.Lapb` | LAPB, the X.25 data link layer, with both dialects | [README](src/RetroIO.Protocols.Lapb/README.md) |
+| `RetroIO.Protocols.Sdlc` | IBM SDLC on top of `RetroIO.Protocols.Hdlc`: a decoder that names every command and response, and primary and secondary station logic | [README](src/RetroIO.Protocols.Sdlc/README.md) |
+| `RetroIO.Protocols.Link` | Links as a concept: serial and TCP-LAPB behind one interface (`XotLink` carries XOT) | [README](src/RetroIO.Protocols.Link/README.md) |
 
 ### Cross-cutting
 
@@ -301,7 +301,7 @@ and `Telemetry` are in the tables below.
 | `RetroIO.Management.Client` | A typed client for both of those | [README](src/RetroIO.Management.Client/README.md) |
 | `RetroIO.Server`, `.Server.Core`, `.Server.Hosting` | Hosting a protocol server as a service | [Core](src/RetroIO.Server.Core/README.md) |
 | `RetroIO.Telemetry` | One shape for the counters and the log of every RetroServer part, on a .NET Meter, ready for OpenTelemetry | [README](src/RetroIO.Telemetry/README.md) |
-| `RetroIO.X25` | The clean X.25 codec: parse and build packets, no transport | [README](src/RetroIO.X25/README.md) |
+| `RetroIO.Protocols.X25.PacketLayer` | The clean X.25 codec: parse and build packets, no transport | [README](src/RetroIO.Protocols.X25.PacketLayer/README.md) |
 
 ---
 
@@ -360,7 +360,7 @@ tests in `src/tools/RetroIO.Tools.XmsgSync.Tests`.
 
 | Project | Covers |
 |---|---|
-| `src/RetroIO.Storage.Local/tests` | The format drivers, against real disk images |
+| `src/RetroIO.Storage.Formats/tests` | The format drivers, against real disk images |
 | `src/<Package>/tests` for the other packages | That package (Management.Api, DriveWire, Network.*, Sna, Sdlc, Tn3270, Telnet, Storage.Ckd, Zosmf and more) |
 | `src/RetroIO.Protocols.Xmsg*/tests` | The XMSG codec, kernel API, Ethernet, hosting, hub, live, NDFS, node, plug-ins, programs, sync |
 | `src/tests/RetroIO.Protocols.X25.Tests` | The X.25 stack across packages |

@@ -9,7 +9,7 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats.Drivers;
 using RetroIO.Tests;
 
 namespace RetroIO.Tests.PC

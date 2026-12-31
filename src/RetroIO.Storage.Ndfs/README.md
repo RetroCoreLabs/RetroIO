@@ -65,7 +65,7 @@ which quota, and whether fixing it is safe. Hence `AnalysisReport` with severity
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Storage.Core` | The contracts | |
-| `RetroIO.Storage.Local` | `GenericBlockDevice` | The driver is a thin composition over it |
+| `RetroIO.Storage.Formats` | `GenericBlockDevice` | The driver is a thin composition over it |
 | An NDFS image | Anything real | |
 | **A copy of the image** | Anything that writes | `repair`, `set-initial-commands` and `WriteSintranCpuIdentity` write **in place** |
 | The research notes | The boot and buffer internals | [`DISC-BOOT-SECTOR-ANATOMY.md`](https://github.com/RetroCoreLabs/NDInsight/blob/main/tools/boot-floppy/DISC-BOOT-SECTOR-ANATOMY.md) in the NDInsight repository |

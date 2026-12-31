@@ -9,9 +9,9 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
-using RetroIO.Storage.Local.FileSystems;
-using RetroIO.Storage.Local.Streams;
+using RetroIO.Storage.Formats.BlockDevices;
+using RetroIO.Storage.Formats.FileSystems;
+using RetroIO.Storage.Formats.Streams;
 using RetroIO.Tests;
 
 namespace RetroIO.Tests.VDK

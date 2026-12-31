@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>RetroIO.Storage.Formats</PackageId>
+    <AssemblyName>RetroIO.Storage.Formats</AssemblyName>
+    <RootNamespace>RetroIO.Storage.Formats</RootNamespace>
+    <Description>Disk image and archive format drivers for RetroIO: Commodore (D64, D71, D81, G64, T64, TAP), Amiga, Atari ST, CP/M, Dragon and Tandy CoCo, PC FAT, Unix file systems (V7, BSD FFS, System V), cpio, LHA, LZX and ZIP, with partition detection.</Description>
+    <PackageTags>retroio;storage;disk-image;d64;commodore;amiga;atari;cpm;fat;retrocomputing</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\RetroIO.Storage.Core\src\RetroIO.Storage.Core.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Storage.Utilities\src\RetroIO.Storage.Utilities.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

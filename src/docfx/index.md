@@ -84,7 +84,7 @@ take a place on that network as a full node, over Ethernet or HDLC lines:
 
 | You want to... | Start with |
 |---|---|
-| read or write disk images | `RetroIO.Storage.Local`, over `RetroIO.Storage.Core` |
+| read or write disk images | `RetroIO.Storage.Formats`, over `RetroIO.Storage.Core` |
 | work with Norsk Data disks | `RetroIO.Storage.Ndfs` |
 | treat folders, FTP, SFTP, TNFS and Econet shares like disk images | `RetroIO.Storage.Providers` |
 | run a file server for old machines | `RetroIO.Server` with `RetroIO.Protocols.Tnfs`, `.Econet` or `.DriveWire` |

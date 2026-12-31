@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats.Drivers;
 
 namespace RetroIO.Tests.PC
 {

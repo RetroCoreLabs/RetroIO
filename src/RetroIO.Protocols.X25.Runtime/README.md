@@ -56,7 +56,7 @@ that the runtime holds. Worth knowing before adding anything new to it.
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
-| `RetroIO.X25` | The packet layer | |
+| `RetroIO.Protocols.X25.PacketLayer` | The packet layer | |
 | `RetroIO.Protocols.X25` | Services, PAD/TAD, XOT transports | |
 | `RetroIO.Protocols.X25.Common` | Logger, INI, the timer seams | |
 | A serial port | The serial interface only | Mock mode otherwise |
@@ -71,7 +71,7 @@ flowchart TB
     TM["TimerManager<br/>named timers, thread-safe"]
     HM["HistoryManager<br/>packets + relationships"]
     PHYS["PhysicalLayer<br/>serial, TCP, XOT - synchronous, thread-based"]
-    X25["RetroIO.X25<br/>packet layer"]
+    X25["RetroIO.Protocols.X25.PacketLayer<br/>packet layer"]
     DISP["PacketDisplayManager<br/>filtering and collapse for a GUI"]
 
     CONF --> RT
@@ -130,7 +130,7 @@ flowchart LR
 |---|---|
 | The runtime | `ProtocolRuntime`, `RuntimeConfig`, `TimerManager` |
 | Physical layer | `PhysicalLayer`, `PhysicalLayerConfig`, `PhysicalLayerStatistics`, `StationType` |
-| Serial | `SerialTransport`, `SerialTransportConfig`, `SerialInterfaceConfig`, `MockSerialEventArgs`; the line itself is `HdlcLapbLine` and `HdlcLapbLineOptions` in `RetroIO.Link` |
+| Serial | `SerialTransport`, `SerialTransportConfig`, `SerialInterfaceConfig`, `MockSerialEventArgs`; the line itself is `HdlcLapbLine` and `HdlcLapbLineOptions` in `RetroIO.Protocols.Link` |
 | Configuration | `LapbConfig`, `X25Config`, `TimerConfig`, `LoggingConfig` |
 | Routing configuration | `X25RoutingConfig`, `X25RouteEntry`, `RouteType`, `TcpLapbInterfaceConfig` |
 | Reachability | `KnownHostEntry`, `HostReachability` |

@@ -11,7 +11,7 @@ using RetroIO.Protocols.DriveWire.Drives;
 using RetroIO.Protocols.DriveWire.Protocol;
 using RetroIO.Protocols.DriveWire.Server;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.Drivers;
+using RetroIO.Storage.Formats.Drivers;
 
 namespace RetroIO.Protocols.DriveWire.Tests;
 

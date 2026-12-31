@@ -11,8 +11,8 @@ using System.Linq;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using RetroIO.Link.Models;
-using RetroIO.Link.Physical;
+using RetroIO.Protocols.Link.Models;
+using RetroIO.Protocols.Link.Physical;
 using RetroIO.Protocols.X25;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Modules;
@@ -68,7 +68,7 @@ namespace RetroIO.Protocols.X25.Tests
                 Enabled = true,
                 Description = "Mock serial connection to machine 100 for response routing",
                 // Every X.25 serial line states its role, who starts the link and the escaping (since 2026-12-04).
-                X25Link = new RetroIO.Link.Lines.HdlcLapbLineOptions(RetroIO.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
+                X25Link = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dce, false) { EscapeControlOctets = true },
             });
             
             // Configure route for 100.* (responses go back to machine 100)

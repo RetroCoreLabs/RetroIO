@@ -11,7 +11,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BSD.Partitions;
+using RetroIO.Storage.Formats.BSD.Partitions;
 
 namespace RetroIO.Tests
 {

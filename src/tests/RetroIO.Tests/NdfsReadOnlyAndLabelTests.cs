@@ -8,7 +8,7 @@
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
+using RetroIO.Storage.Formats.BlockDevices;
 using RetroIO.Storage.Ndfs.BlockDevices;
 using RetroIO.Storage.Ndfs.Drivers;
 using RetroIO.Storage.Ndfs.Elements;

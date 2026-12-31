@@ -8,7 +8,7 @@
 using System;
 using System.Collections.Generic;
 using RetroIO.Storage.Core.FileSources;
-using RetroIO.Storage.Local;
+using RetroIO.Storage.Formats;
 using RetroIO.Storage.Ndfs.Drivers;
 using RetroIO.Storage.Providers;
 using RetroIO.Storage.Providers.FileSources;

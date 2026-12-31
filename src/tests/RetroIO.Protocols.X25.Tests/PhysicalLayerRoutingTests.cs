@@ -12,7 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
-using RetroIO.Link.Lapb;
+using RetroIO.Protocols.Link.Lapb;
 using RetroIO.Protocols.X25;
 using RetroIO.Protocols.X25.Layers;
 using RetroIO.Protocols.X25.Modules;

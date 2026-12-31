@@ -5,7 +5,7 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
-using RetroIO.Link.Framing;
+using RetroIO.Protocols.Link.Framing;
 using System;
 using System.Net;
 using System.Net.Sockets;

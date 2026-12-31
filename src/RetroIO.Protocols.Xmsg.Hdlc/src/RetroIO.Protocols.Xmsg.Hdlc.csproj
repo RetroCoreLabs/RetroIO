@@ -20,9 +20,9 @@
 
   <ItemGroup>
     <!-- The shared HDLC framer. This package used to carry its own, which is one of the five
-         that were merged; RetroIO.Hdlc has no dependencies of its own, so this stays a leaf in
+         that were merged; RetroIO.Protocols.Hdlc has no dependencies of its own, so this stays a leaf in
          everything but name. -->
-    <ProjectReference Include="..\..\RetroIO.Lapb\src\RetroIO.Lapb.csproj" />
-    <ProjectReference Include="..\..\RetroIO.Hdlc\src\RetroIO.Hdlc.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.Lapb\src\RetroIO.Protocols.Lapb.csproj" />
+    <ProjectReference Include="..\..\RetroIO.Protocols.Hdlc\src\RetroIO.Protocols.Hdlc.csproj" />
   </ItemGroup>
 </Project>

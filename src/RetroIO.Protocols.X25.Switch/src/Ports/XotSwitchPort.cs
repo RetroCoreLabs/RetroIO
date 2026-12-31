@@ -13,7 +13,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using RetroIO.Link.Framing;
+using RetroIO.Protocols.Link.Framing;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.PacketLayer;
 

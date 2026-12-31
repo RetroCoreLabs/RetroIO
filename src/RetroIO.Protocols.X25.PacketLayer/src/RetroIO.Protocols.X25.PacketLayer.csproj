@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>RetroIO.Protocols.X25.PacketLayer</PackageId>
+    <AssemblyName>RetroIO.Protocols.X25.PacketLayer</AssemblyName>
+    <RootNamespace>RetroIO.Protocols.X25.PacketLayer</RootNamespace>
+    <Description>The X.25 packet layer per ITU-T X.25 (10/96): packet and facility encode and decode, and the virtual-circuit state machine for call set-up, data transfer with flow control, reset and restart.</Description>
+    <PackageTags>retroio;x25;packet-layer;virtual-circuit;itu-t</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

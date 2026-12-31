@@ -6,7 +6,7 @@
 //
 
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
+using RetroIO.Storage.Formats.BlockDevices;
 
 namespace RetroIO.Storage.Ndfs.BlockDevices
 {

@@ -8,7 +8,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
-using RetroIO.Link.Framing;
+using RetroIO.Protocols.Link.Framing;
 
 namespace RetroIO.Protocols.X25.Tests
 {

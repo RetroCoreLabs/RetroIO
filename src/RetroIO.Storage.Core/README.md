@@ -199,9 +199,9 @@ not. Callers must handle both — a driver without it is not broken.
 **URNs are the addressing scheme.** `urn:retrofs:` plus a `FileSystemScheme` (`bsd:///path`,
 `d64:///path`) names a filesystem explicitly when detection should not be trusted to guess.
 
-**Two detectors find `RetroIO.Storage.Local` by name, at run time.** `DiskImageDetector` and
-`PartitionDetector` load the assembly `RetroIO.Storage.Local` and the types
-`RetroIO.Storage.Local.DriverFactory` and `RetroIO.Storage.Local.Sun.Partitions.SunPartitionManager` by
+**Two detectors find `RetroIO.Storage.Formats` by name, at run time.** `DiskImageDetector` and
+`PartitionDetector` load the assembly `RetroIO.Storage.Formats` and the types
+`RetroIO.Storage.Formats.DriverFactory` and `RetroIO.Storage.Formats.Sun.Partitions.SunPartitionManager` by
 their names through reflection, because that package references this one. Both detectors therefore need
-the package `RetroIO.Storage.Local` beside the program: without it `DiskImageDetector` answers "Unknown"
+the package `RetroIO.Storage.Formats` beside the program: without it `DiskImageDetector` answers "Unknown"
 and `PartitionDetector` throws.

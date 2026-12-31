@@ -8,7 +8,7 @@
 using System;
 using System.IO.Ports;
 using NUnit.Framework;
-using RetroIO.Link.Physical;
+using RetroIO.Protocols.Link.Physical;
 
 namespace RetroIO.Protocols.X25.Tests
 {

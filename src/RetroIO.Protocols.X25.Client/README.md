@@ -42,7 +42,7 @@ are each a few hundred lines because the protocol work is here.
 | Requirement | Needed for | Notes |
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
-| `RetroIO.X25` | The packet layer | |
+| `RetroIO.Protocols.X25.PacketLayer` | The packet layer | |
 | `RetroIO.Protocols.X25` | `PadClient`, when you want a PAD | Not needed for plain calls |
 | Something to call | Any real use | A switch, or another `X25Client` in listen mode |
 
@@ -53,7 +53,7 @@ flowchart TB
     APP["Your application<br/>or one of the console tools"]
     CLIENT["X25Client<br/>transport + framing + packet layer"]
     VC["X25Vc<br/>one per circuit"]
-    LAYER["RetroIO.X25<br/>X25Layer"]
+    LAYER["RetroIO.Protocols.X25.PacketLayer<br/>X25Layer"]
     FRAME["XOT or HDLC framing"]
     TRANS["TCP or serial"]
 

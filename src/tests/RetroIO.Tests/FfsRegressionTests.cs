@@ -9,12 +9,12 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
-using RetroIO.Storage.Local.FFS.Core;
-using RetroIO.Storage.Local.FFS.Structures;
-using RetroIO.Storage.Local.Sun.Structures;
-using RetroIO.Storage.Local.V7.Core;
-using RetroIO.Storage.Local.V7.Structures;
+using RetroIO.Storage.Formats.BlockDevices;
+using RetroIO.Storage.Formats.FFS.Core;
+using RetroIO.Storage.Formats.FFS.Structures;
+using RetroIO.Storage.Formats.Sun.Structures;
+using RetroIO.Storage.Formats.V7.Core;
+using RetroIO.Storage.Formats.V7.Structures;
 
 namespace RetroIO.Tests
 {

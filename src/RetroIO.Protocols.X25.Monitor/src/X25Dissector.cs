@@ -7,7 +7,7 @@
 
 using System.Collections.Generic;
 using System.Globalization;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Models;
 
 namespace RetroIO.Protocols.X25.Monitor

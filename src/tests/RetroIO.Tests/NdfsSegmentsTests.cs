@@ -80,7 +80,7 @@ namespace RetroIO.Tests
         private string BuildPack(bool withSymbols, out uint sf0, out uint sf1)
         {
             string path = NdfsCpuIdentityTests.CreateSmd75(_testDir, "segs.img", 100, 0x8000);
-            var fs = NdfsCpuIdentityTests.Open(path, false, out FileStream stream, out RetroIO.Storage.Local.BlockDevices.GenericBlockDevice device);
+            var fs = NdfsCpuIdentityTests.Open(path, false, out FileStream stream, out RetroIO.Storage.Formats.BlockDevices.GenericBlockDevice device);
             using (stream)
             {
                 // Both segment files contiguous, as SINTRAN requires (@ALLOCATE-FILE).

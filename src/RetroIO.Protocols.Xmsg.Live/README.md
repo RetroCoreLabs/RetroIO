@@ -42,7 +42,7 @@ console *and* the file, so you do not have to choose between watching it and kee
 |---|---|---|
 | .NET 10 or .NET 11 | Everything | |
 | `RetroIO.Protocols.Xmsg`, `.Node` | The frames and the node state | |
-| `RetroIO.Lapb` | The link layer | |
+| `RetroIO.Protocols.Lapb` | The link layer | |
 | A reachable bridge | `TcpBridgeTransport` | `nd100x --hdlc` |
 | A writable log directory | The rotating writer | |
 | A real machine or emulator | An end-to-end run | `InMemoryDuplex` otherwise |
@@ -52,7 +52,7 @@ console *and* the file, so you do not have to choose between watching it and kee
 ```mermaid
 flowchart TB
     NODE["The XMSG node<br/>(Xmsg.Node)"]
-    LAPB["LapbLayerAdapter<br/>over RetroIO.Lapb"]
+    LAPB["LapbLayerAdapter<br/>over RetroIO.Protocols.Lapb"]
     ENC["HdlcEncoder / deframing"]
     DUP["IByteDuplex<br/>the narrow seam"]
     TCP["TcpBridgeTransport<br/>nd100x --hdlc"]

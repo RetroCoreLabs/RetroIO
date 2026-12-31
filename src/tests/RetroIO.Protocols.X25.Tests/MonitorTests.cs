@@ -7,7 +7,7 @@
 
 using System.Collections.Generic;
 using NUnit.Framework;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Monitor;
 using RetroIO.Protocols.X25.Runtime.Models;

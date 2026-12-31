@@ -10,11 +10,11 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local;
-using RetroIO.Storage.Local.BlockDevices;
-using RetroIO.Storage.Local.Drivers;
-using RetroIO.Storage.Local.FFS.FileSystems;
-using RetroIO.Storage.Local.FFS.Structures;
+using RetroIO.Storage.Formats;
+using RetroIO.Storage.Formats.BlockDevices;
+using RetroIO.Storage.Formats.Drivers;
+using RetroIO.Storage.Formats.FFS.FileSystems;
+using RetroIO.Storage.Formats.FFS.Structures;
 
 namespace RetroIO.Tests
 {

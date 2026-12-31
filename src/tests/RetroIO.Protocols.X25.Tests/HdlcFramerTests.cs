@@ -34,8 +34,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 using NUnit.Framework;
 
-using RetroIO.Link;
-using RetroIO.Link.Lapb;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Lapb;
 
 namespace RetroIO.Protocols.X25.Tests
 {

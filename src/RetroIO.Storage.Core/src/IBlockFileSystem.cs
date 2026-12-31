@@ -9,13 +9,13 @@
 // ⚠️ CRITICAL ARCHITECTURE NOTICE ⚠️
 // ============================================================================
 //
-// This interface MUST remain in RetroIO.Storage.Core - DO NOT move to RetroIO.Storage.Local!
+// This interface MUST remain in RetroIO.Storage.Core - DO NOT move to RetroIO.Storage.Formats!
 //
 // REASON: All filesystem implementations depend on this interface.
-//         If moved to RetroIO.Storage.Local, it would create circular dependencies:
-//         RetroIO.Storage.Local → a former BSD library → RetroIO.Storage.Local (CIRCULAR!)
+//         If moved to RetroIO.Storage.Formats, it would create circular dependencies:
+//         RetroIO.Storage.Formats → a former BSD library → RetroIO.Storage.Formats (CIRCULAR!)
 //
-// HISTORY: Originally placed in RetroIO.Storage.Local, causing BSD to be split
+// HISTORY: Originally placed in RetroIO.Storage.Formats, causing BSD to be split
 //          into a separate project to avoid circular dependency.
 //          Moved to Core to fix the root cause and allow proper architecture.
 //

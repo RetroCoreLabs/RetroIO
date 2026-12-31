@@ -10,8 +10,8 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.Drivers;
-using RetroIO.Storage.Local.FileSystems;
+using RetroIO.Storage.Formats.Drivers;
+using RetroIO.Storage.Formats.FileSystems;
 
 namespace RetroIO.Tests
 {

@@ -9,8 +9,8 @@ using System;
 using System.IO;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.BlockDevices;
-using RetroIO.Storage.Local.BSD.Partitions;
+using RetroIO.Storage.Formats.BlockDevices;
+using RetroIO.Storage.Formats.BSD.Partitions;
 
 namespace RetroIO.Tests
 {

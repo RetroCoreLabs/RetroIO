@@ -60,9 +60,9 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
         /// - because the FCS decision belongs here, as it did in the de-framer this replaces. One
         /// instance per direction; the type is not thread-safe by design.
         /// </remarks>
-        private readonly RetroIO.Link.Hdlc.HdlcDecoder _hdlcDecoder =
-            new RetroIO.Link.Hdlc.HdlcDecoder(
-                RetroIO.Link.Hdlc.HdlcFramerOptions.Xmsg with
+        private readonly RetroIO.Protocols.Hdlc.HdlcDecoder _hdlcDecoder =
+            new RetroIO.Protocols.Hdlc.HdlcDecoder(
+                RetroIO.Protocols.Hdlc.HdlcFramerOptions.Xmsg with
                 {
                     UseFcs = false,
                     MinFrameLength = 1,
@@ -708,16 +708,16 @@ namespace RetroIO.Protocols.Xmsg.Live.Seam
             int offset = 0;
             while (offset < data.Length)
             {
-                RetroIO.Link.Hdlc.HdlcDecodeStatus status =
+                RetroIO.Protocols.Hdlc.HdlcDecodeStatus status =
                     _hdlcDecoder.Decode(data.Slice(offset), out int consumed);
                 offset += consumed;
 
-                if (status == RetroIO.Link.Hdlc.HdlcDecodeStatus.NeedMoreData)
+                if (status == RetroIO.Protocols.Hdlc.HdlcDecodeStatus.NeedMoreData)
                 {
                     break;
                 }
 
-                if (status != RetroIO.Link.Hdlc.HdlcDecodeStatus.FrameComplete)
+                if (status != RetroIO.Protocols.Hdlc.HdlcDecodeStatus.FrameComplete)
                 {
                     // A broken frame is dropped, as HDLC requires, but never in silence: a dropped
                     // frame looks exactly like a peer that stopped sending.

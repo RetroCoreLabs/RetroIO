@@ -12,9 +12,9 @@ using System.Net.Sockets;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using RetroIO.Link;
-using RetroIO.Link.Lapb;
-using RetroIO.Link.Models;
+using RetroIO.Protocols.Link;
+using RetroIO.Protocols.Link.Lapb;
+using RetroIO.Protocols.Link.Models;
 using RetroIO.Protocols.X25.Layers;
 using RetroIO.Protocols.X25.Models;
 using RetroIO.Protocols.X25.Runtime.Layers;
@@ -878,22 +878,22 @@ namespace RetroIO.Protocols.X25.Tests
                 _tcp.Connect("127.0.0.1", port);
                 _stream = _tcp.GetStream();
 
-                RetroIO.Link.Lines.HdlcLapbLineOptions options = new RetroIO.Link.Lines.HdlcLapbLineOptions(
-                    RetroIO.Link.Lines.HdlcLapbLineRole.Dte, initiateLinkSetup: false)
+                RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions options = new RetroIO.Protocols.Link.Lines.HdlcLapbLineOptions(
+                    RetroIO.Protocols.Link.Lines.HdlcLapbLineRole.Dte, initiateLinkSetup: false)
                 {
                     EscapeControlOctets = false,
                     T1Ms = 500,
                     T2Ms = 100,
                     T3Ms = int.MaxValue,
                 };
-                Line = new RetroIO.Link.Lines.HdlcLapbLine(logger, "XotPeer", options, Write);
+                Line = new RetroIO.Protocols.Link.Lines.HdlcLapbLine(logger, "XotPeer", options, Write);
                 _reader = new Thread(ReadLoop) { IsBackground = true, Name = "RawXotLapbPeer-Read" };
                 _reader.Start();
                 _ticker = new Timer(_ => Line.Tick(), null, 50, 50);
                 Line.Connect();
             }
 
-            public RetroIO.Link.Lines.HdlcLapbLine Line { get; }
+            public RetroIO.Protocols.Link.Lines.HdlcLapbLine Line { get; }
 
             public void HangUp(bool reset)
             {

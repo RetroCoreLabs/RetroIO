@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroIO.Link;
+using RetroIO.Protocols.Link;
 
 // NOTE: These XOT-specific config types were extracted from RuntimeConfig.cs so they live
 // in the X25 assembly alongside the XOT transports that consume them (XotClientTransport,
