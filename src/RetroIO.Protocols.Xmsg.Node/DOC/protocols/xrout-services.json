@@ -21,7 +21,7 @@
       {
         "rule": "The seat belongs to the ARRIVAL, never to a kind of message.",
         "why": "A letter carrying something other than the expected request, or a body too damaged to decode, never reaches a handler - so no handler can give the seat back. Settling seats per message kind leaks one every time.",
-        "found": "2026-08-11, by reading two independent implementations of one rule against each other"
+        "found": "by reading two independent implementations of one rule against each other"
       },
       {
         "rule": "Keep the seat only if the arrival put somebody NEW in the room.",
@@ -58,7 +58,7 @@
         {
           "rule": "A CLIENT of a connection port returns the seat by making the SERVER close its session port - which means finishing the conversation properly, not by sending anything seat-shaped.",
           "why": "The client cannot touch the counter; only XROUT can, and only the kernel can tell it to. The client's lever is the teardown message that makes the server conclude the session.",
-          "found": "2026-08-18, carving cos-fa-serv-e04.prog and then the XMSG kernel"
+          "found": "by carving cos-fa-serv-e04.prog and then the XMSG kernel"
         },
         {
           "rule": "A SERVER that owns a connection port and does NOT close it per session must call XMPINFC (XSNSP) itself.",
@@ -67,7 +67,7 @@
         },
         {
           "rule": "A leak can be several hops upstream of the counter.",
-          "why": "Our FA client sent the server's own Close (07C0) instead of a client Release (0782). The server therefore never concluded the session, never closed the port, 5PKOC never fired and XROUT was never kicked. Three experiments aimed at the teardown frame's opcode and flags because the counter was the visible symptom; the fix was to make the server's close actually happen.",
+          "why": "A client that sends the server's own Close (07C0) instead of a client Release (0782) leaves the server unable to conclude the session: the server never closes the port, 5PKOC never fires and XROUT is never kicked. The counter is only the visible symptom; the cure is to make the server's close actually happen.",
           "found": "2026-08-18, commits a6e8f047 and ec7f0772"
         }
       ]
@@ -96,7 +96,7 @@
         "value": 66,
         "meaning": "claim a name for my port, so others can find me by asking for it instead of needing my address",
         "status": "MEASURED",
-        "evidence": "our servers claim their names this way"
+        "evidence": "the RetroIO servers claim their names this way"
       },
       {
         "name": "XSCNM",
@@ -117,12 +117,12 @@
         "value": 69,
         "meaning": "give me the first registered name at or after this magic number - its magic number, the name, and for a connection port its free connections. XMSG-COMMAND LIST-NAMES walks a whole table with it: start from 0, then the previous magic plus one, until the answer's parameter 1 is 0",
         "status": "MEASURED",
-        "evidence": "COSMOS Ethernet hub capture 2026-11-10, D102 running LIST-NAMES against D100: 14 requests and 14 replies decoded byte for byte, 13 rows then the end form; rebuilt in ListNamesTests"
+        "evidence": "a COSMOS Ethernet hub capture of D102 running LIST-NAMES against D100: 14 requests and 14 replies decoded byte for byte, 13 rows then the end form; rebuilt in ListNamesTests"
       },
       {
         "name": "XSRME",
         "value": 70,
-        "meaning": "find me the address of a named port on ANOTHER machine. Asked of our own XROUT, which does the asking onwards",
+        "meaning": "find me the address of a named port on ANOTHER machine. Asked of the local XROUT, which does the asking onwards",
         "status": "INFERRED",
         "evidence": "Communication Guide section 4.4.2.9; manual gives it as octal 106"
       },
@@ -143,7 +143,7 @@
       {
         "name": "XSDRN",
         "value": 73,
-        "meaning": "record that a remote system exists and what number it has. This is what the DEF-REMOTE operator command does, and it is how D100 was taught that D19999 is us",
+        "meaning": "record that a remote system exists and what number it has. This is what the DEF-REMOTE operator command does, and it is how D100 is told that the lab node D19999 exists",
         "status": "MEASURED",
         "evidence": "used to define D19999 on D100"
       },
@@ -177,7 +177,7 @@
       {
         "name": "XSGSY",
         "value": 75,
-        "meaning": "tell me what you know about that machine - the same service as XSGMC. D100 answers this one live, and its reply carries a counter that changes each time, which is how we know we are talking to something real rather than a cache",
+        "meaning": "tell me what you know about that machine - the same service as XSGMC. D100 answers this one live, and its reply carries a counter that changes each time, which shows the answer comes from a live machine rather than a cache",
         "status": "MEASURED",
         "evidence": "answered live by D100. The answering node ACKs the request with the usual ACK, then sends the reply at its OWN next Flags 1 towards the asker - never the request's number: the 102-asks-100 capture in ListRoutingTests answers request 0x012B at 0x00F4, and D100's li-rout accepts libxmsg doing the same live. A repeated request (same Flags 1) is answered again at the same reply number",
         "alias_of": "XSGMC",
@@ -363,14 +363,14 @@
       {
         "name": "Neighbour",
         "value": 1,
-        "meaning": "the machine is on the same wire - we can talk to it without being told a path",
+        "meaning": "the machine is on the same wire - it can be reached without being told a path",
         "status": "MEASURED",
         "evidence": "an adjacent system answers without one"
       },
       {
         "name": "Via",
         "value": 2,
-        "meaning": "the machine is further away, and another machine passes traffic along for us",
+        "meaning": "the machine is further away, and another machine passes the traffic along",
         "status": "MEASURED",
         "evidence": "the 102-via-100-to-103 route-through captures"
       },
@@ -384,7 +384,7 @@
         "name": "Local",
         "value": 4,
         "status": "MEASURED",
-        "evidence": "our own system"
+        "evidence": "the local system"
       }
     ],
     "csharp_enum": {
@@ -401,7 +401,7 @@
     }
   },
   "errors": {
-    "note": "There are far more of these than we produce. They are PEER-produced by nature: we need to NAME one when it arrives, not to invent it. Only the handful we act on are listed.",
+    "note": "There are far more of these than RetroIO produces. They are PEER-produced by nature: a node needs to NAME one when it arrives, not to invent it. Only the handful RetroIO acts on are listed.",
     "csharp": "RetroIO.Protocols.Xmsg.XroutError",
     "values": [
       {
@@ -437,371 +437,371 @@
         "value": 46,
         "meaning": "there is no connection to work with",
         "status": "MEASURED",
-        "evidence": "D100 answered APPEND-REMOTE-BATCH with it, task 30 - a NAMED refusal, which proves the path"
+        "evidence": "D100 answered APPEND-REMOTE-BATCH with it - a NAMED refusal, which proves the path"
       },
       {
         "name": "XRISN",
         "value": 1,
         "meaning": "Illegal service number",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRDDF",
         "value": 3,
         "meaning": "Another port already has this name",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRIPT",
         "value": 5,
         "meaning": "Illegal parameter type",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRMMP",
         "value": 6,
         "meaning": "Missing mandatory parameter",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRMTL",
         "value": 8,
         "meaning": "Too short message or resulting message too long",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRSMF",
         "value": 9,
         "meaning": "Standard message format not handled",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRPRV",
         "value": 10,
         "meaning": "Caller was not privileged",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRISY",
         "value": 11,
         "meaning": "Illegal system number parameter",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNRO",
         "value": 12,
         "meaning": "No access to remote system",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRIIV",
         "value": 13,
         "meaning": "Illegal integer value",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNEI",
         "value": 14,
         "meaning": "Cannot define route to a neighbour",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNXM",
         "value": 15,
         "meaning": "Invalid service request - not available to current caller",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRILN",
         "value": 16,
         "meaning": "Illegal/Reserved Logical Unit Number (LUN) for link",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNXL",
         "value": 17,
         "meaning": "No more Link Descriptors (XL-blocks) for start-link/netserver",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNXD",
         "value": 18,
         "meaning": "Not enough resources (XD/XF/XM-Blocks) for start-link/netserver",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNTR",
         "value": 19,
         "meaning": "No trace generated (no trace buffer available)'",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRTRA",
         "value": 20,
         "meaning": "Trace already active",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRTRP",
         "value": 21,
         "meaning": "Trace passive",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRTFE",
         "value": 22,
         "meaning": "Trace/dump file open error (see parameter 1)",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRTRT",
         "value": 23,
         "meaning": "Trace RT-prog (XTRACE) not found",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRTIS",
         "value": 24,
         "meaning": "Illegal trace system number",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRBLK",
         "value": 25,
         "meaning": "Bad link - open unsuccessful",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRSYD",
         "value": 26,
         "meaning": "Attempt to redefine local system no",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNLS",
         "value": 27,
         "meaning": "No local system number defined",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRTRE",
         "value": 28,
         "meaning": "Too many remote names to this system",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRRNA",
         "value": 29,
         "meaning": "Old service calls (below 64) cannot go remote",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRBUS",
         "value": 30,
         "meaning": "Service points busy",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNSE",
         "value": 31,
         "meaning": "This is not a service port",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRRPN",
         "value": 32,
         "meaning": "Remote port statically declared",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRUKS",
         "value": 33,
         "meaning": "Unknown remote system name or number",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRMFL",
         "value": 34,
         "meaning": "Remote system message table space full",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRROV",
         "value": 35,
         "meaning": "Remote task message space used up",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRRFU",
         "value": 36,
         "meaning": "Routing table full (too many systems)",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNRB",
         "value": 37,
         "meaning": "No remote batch service available",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRURT",
         "value": 38,
         "meaning": "Unknown RT name",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRSNR",
         "value": 39,
         "meaning": "This server is not running",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRRND",
         "value": 40,
         "meaning": "Netserver: remote system is not defined",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNNA",
         "value": 41,
         "meaning": "Netserver: network not available",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRISE",
         "value": 42,
         "meaning": "Netserver: internal server error",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRIRQ",
         "value": 43,
         "meaning": "Netserver: invalid request",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNGA",
         "value": 44,
         "meaning": "XMSG not congfigurated with gateway code",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRRNL",
         "value": 45,
         "meaning": "Remote system not on same LAN",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRAMB",
         "value": 47,
         "meaning": "Ambiguous name",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRFFU",
         "value": 48,
         "meaning": "Friend system table full (too many friends)",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRNTA",
         "value": 49,
         "meaning": "Netserver: network temporarily not available",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRMTO",
         "value": 50,
         "meaning": "Netserver: message too old",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRCNR",
         "value": 51,
         "meaning": "COSMOS routing manager is not running",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRICR",
         "value": 52,
         "meaning": "COSMOS routing manager is already running",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRRID",
         "value": 53,
         "meaning": "Routing information defined (start/stop inhibited)",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRIRR",
         "value": 54,
         "meaning": "COSMOS routing manager: invalid request",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRILX",
         "value": 55,
         "meaning": "XRILX - Illegal link number parameter. SOURCE DISCREPANCY: present in XMSG-PL-VALUES-L.INCL (\"CONSTANT XRILX=55\") but ABSENT from XMSG-VALUES-L.SYMB, whose XROUT error range stops at XRIRR=54. The M-version include file that generated this enum has it, so the value 55 is kept",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       },
       {
         "name": "XRXXX",
         "value": 16960,
         "meaning": "Base for XROUT errors: 41100B",
         "status": "INFERRED",
-        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: we name these, we do not send them"
+        "evidence": "the ND error table, via the summary on the enum member. PEER-produced: RetroIO names these, it does not send them"
       }
     ],
     "bindings": {
@@ -824,8 +824,8 @@
       "id": "X2",
       "question": "The XROUT random generator's seed cell",
       "status": "UNKNOWN",
-      "evidence": "the cell's contents cannot be reproduced from the image we have; XmsgRandomGenerator says so",
-      "matters_because": "nothing we do depends on reproducing their sequence - it is recorded so the question is not re-opened"
+      "evidence": "the cell's contents cannot be reproduced from the kernel image at hand; XmsgRandomGenerator says so",
+      "matters_because": "nothing in RetroIO depends on reproducing that sequence"
     }
   ],
   "flows": {

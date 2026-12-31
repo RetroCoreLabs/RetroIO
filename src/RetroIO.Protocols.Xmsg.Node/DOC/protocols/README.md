@@ -1,23 +1,21 @@
 # The protocol registry
 
 Machine-readable definitions of the SINTRAN XMSG wire: what each field and each
-**bit** is, how well we know it, and what the evidence is.
+**bit** is, how well it is known, and what the evidence is.
 
 ## Why it exists
 
-The same facts were being carved twice. Word 6 of the header was re-derived as a
-channel-and-counter model that had been superseded months earlier - while the
-compiler printed the obsolete warning on every build. Prose documents did not
-prevent it, because prose sits next to other prose and nothing says which is
-current.
+Prose documents about a wire format drift apart: prose sits next to other prose
+and nothing says which is current, so a reading that has been disproved can be
+worked out all over again.
 
-Three things fix that, and all three are needed:
+Three things prevent that, and all three are needed:
 
 1. **One machine-readable statement per protocol** - this folder.
 2. **A test that fails when the code and the statement disagree** -
    `SRC/Xmsg.Protocol.Tests/ProtocolRegistryConformanceTests.cs`.
-3. **A status on every claim, with evidence** - so "we think" cannot quietly
-   become "it is".
+3. **A status on every claim, with evidence** - so a guess cannot quietly
+   become a fact.
 
 ## Start here
 
@@ -48,8 +46,7 @@ does not DEPEND on it: a check somebody has to remember to run is the one that s
 hash stamp means the test suite catches a stale page without needing python at all.
 
 The second one is the important one. The others check that what IS written down is true; only that
-one checks that what is TRUE has been written down. It found 74 undocumented entries the day it was
-added.
+one checks that what is TRUE has been written down.
 
 ## Generating code from these
 
@@ -58,8 +55,8 @@ meaning, the status and the evidence as XML doc comments, plus accessors for the
 to a **temp folder**, and its output compiles with documentation generation on and no warnings.
 
 That is a test of the REGISTRY, not a replacement for the hand-written library. If the registry can
-reproduce code we already trust, it is rich enough for the C library that is planned and the
-TypeScript that is under consideration. Whatever it lacks for C# it would lack for those too.
+reproduce the hand-written library, it is rich enough to generate other languages from. Whatever
+it lacks for C# it would lack for those too.
 
 It also refuses to emit prose that would break a doc comment - an ampersand or a stray `<`. The fix
 is to rewrite the registry text, never to escape it: the ND manuals write `AND`, and a comment full
@@ -74,10 +71,10 @@ compile under `gcc -std=c11 -Wall -Wextra -Werror -pedantic`, and a test program
 decodes a **real captured D100 accept** correctly - dest 102, source 100, Flags1
 `0x0021`, checksum `0xD9F3`.
 
-It also caught a bug in the generator that C# could not: the snake-case helper
-split on every capital, so the all-caps ND symbol `XSLET` became `X_S_L_E_T`. C#
-never saw it because it keeps member names verbatim. **A second language tests
-the generator; the registry was only ever half of it.**
+C also exercises a naming rule that C# cannot: an all-capital ND symbol such as
+`XSLET` has to stay whole in a C name (`XSLET`, not `X_S_L_E_T`), while C# keeps
+member names verbatim. **A second language tests the generator; the registry is
+only half of it.**
 
 ## The four protocols, and how they stack
 
@@ -126,7 +123,7 @@ underneath.
 TAD is how a SINTRAN terminal session reaches another machine: `CONNECT-TO D103`
 on one machine drives a letter to `*TADADM` on the other, which answers with an
 accept and then relays keystrokes and screen output as messages. It is the
-protocol our node speaks when somebody logs in to us.
+protocol a RetroIO node speaks when somebody logs in to it.
 
 Holds the connect exchange field by field, the responder's sequencing rules -
 its **own** Flags1, advancing per new connect, the same number for a
@@ -135,12 +132,12 @@ retransmission - and the terminal opcodes.
 ### [`fa-qform.json`](fa-qform.json) - files
 
 FA is the COSMOS file-access service: open, read, write, create, close, and walk
-a directory on a remote machine. It is what tasks #38, #23 and #33 run on, all
-three proved against D100.
+a directory on a remote machine. Pulling a file, creating a file and the sync
+daemon all run on it, and all three are proved against D100.
 
 Its bodies use **QFORM**, a tag/value encoding shared with other COSMOS
-services, so the tag rules are documented here too - including the two traps
-that cost real time: a flat walk descends into constructed values, and SINTRAN
+services, so the tag rules are documented here too - including two traps:
+a flat walk descends into constructed values, and SINTRAN
 pads a body to an even length in a way that can look like the start of a field.
 
 ### How to read ND's names
@@ -169,7 +166,7 @@ forwards the first letter to a named port, and it keeps the **free-connection
 count** that decides whether a service has room.
 
 That last part is **THE SEAT LAW**, and it has its own section in the file
-because it is the rule that cost the most to learn: the seat is spent on
+because breaking it shows no error at the time: the seat is spent on
 FORWARD, so it belongs to the arrival rather than to any kind of message, and
 leaking one is invisible until the service quietly stops accepting anybody.
 
@@ -204,7 +201,7 @@ the header and bitfields are held against `Xmsg.Protocol`, the TAD opcodes again
 **Bitfields are why this is JSON and not prose or XML comments.** A bit needs a
 position, a mask, a status and evidence of its own, and some bits are shared:
 `XFHIP` and `XFRRO` are the SAME BIT, disambiguated by `XFROU`. Prose loses that,
-and losing it made a forwarded letter read as high priority.
+and without it a forwarded letter reads as high priority.
 
 ## Status values
 
@@ -212,12 +209,12 @@ and losing it made a forwarded letter read as high priority.
 |---|---|---|
 | `MEASURED` | seen on the wire or carved from the kernel | rely on it |
 | `INFERRED` | follows from something measured | implement it, but not cite it as fact |
-| `UNKNOWN` | we copy or mirror it | **never** compute or vary it |
+| `UNKNOWN` | copied or mirrored | **never** compute or vary it |
 | `SUPERSEDED` | believed once, now disproved | not re-derive it |
 
 Every `MEASURED`, `INFERRED` and `UNKNOWN` row **must** carry `evidence`. The
-conformance test fails otherwise - that rule is the only thing standing between
-this file and the documents it replaced.
+conformance test fails otherwise - that rule is what stops a claim from
+standing without a source.
 
 ## The rules
 

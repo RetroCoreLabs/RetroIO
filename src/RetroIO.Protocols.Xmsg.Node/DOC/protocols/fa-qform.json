@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "FA - the COSMOS file-access service, and the QFORM encoding its bodies use",
-    "purpose": "The protocol behind tasks 38, 23 and 33 - pull, create and the sync daemon. All three are proved against a real machine, so most of this is MEASURED; it is written down so the next change is made against a statement rather than a re-reading of the captures.",
+    "purpose": "The protocol behind pulling a file, creating a file and the sync daemon. All three are proved against a real machine, so most of this is MEASURED.",
     "authority": "This file and the C# must agree - the conformance tests assert the parts a machine can check.",
     "layering": "An FA message is the BODY of a SINTRAN datagram (see sintran-wire.json). Its first eight bytes are a fixed prefix; everything after is QFORM, EXCEPT a data message, which is raw content to the end.",
     "created": "2026-08-17",
@@ -133,9 +133,9 @@
       },
       {
         "name": "SINTRAN pads a body to an even length",
-        "detail": "The pad byte can look like the start of a field. On 2026-08-06 it was read as an escaped length, ran off the end and threw, and every listing request was refused until it was found.",
+        "detail": "The pad byte can look like the start of a field; a reader must not take it as an escaped length.",
         "status": "MEASURED",
-        "evidence": "DOC/captures; the fix is the single-trailing-byte guard in QformReader"
+        "evidence": "DOC/captures; QformReader handles it with its single-trailing-byte guard"
       }
     ],
     "bindings": {
@@ -203,7 +203,7 @@
       }
     },
     "qform_starts_at_byte": 8,
-    "qform_starts_note": "Not a field - the offset where the tagged data begins. It was listed as a field with a width of nothing, which a generator would have emitted as an empty member."
+    "qform_starts_note": "Not a field - the offset where the tagged data begins. It has no width, so it is kept out of the fields list: a generator would emit a field with no width as an empty member."
   },
   "message_types": [
     {
@@ -218,7 +218,7 @@
       "value": "0x07A2",
       "csharp": "FaMessageType.ShortAck",
       "status": "MEASURED",
-      "evidence": "captured from a REAL client, FA-OPERATIONS-2026-08-08"
+      "evidence": "captured from a REAL client (capture not in this repository)"
     },
     {
       "name": "SessionFinished",
@@ -264,28 +264,28 @@
         "value": "0x0002",
         "meaning": "claim one of the far machine file slots before doing anything with a file",
         "status": "MEASURED",
-        "evidence": "proved live, task 23"
+        "evidence": "proved live: part of the create-and-write ladder run against D100"
       },
       {
         "name": "ReleaseFileEntry",
         "value": "0x0003",
         "meaning": "give that slot back when finished",
         "status": "MEASURED",
-        "evidence": "proved live, task 23"
+        "evidence": "proved live: part of the create-and-write ladder run against D100"
       },
       {
         "name": "ChangeFileEntryId",
         "value": "0x0004",
         "meaning": "move the conversation to another user: field 1 holds the same 56-byte user block as the reserve's field 4",
         "status": "MEASURED",
-        "evidence": "live D102 2026-11-22, DOC/captures/2026-11-22-fa-two-listings-change-user-d102.pcap: a second LIST-FILES on the same conversation sent this with user SYSTEM instead of a new reserve; the OK reply shape is not captured"
+        "evidence": "live D102, DOC/captures/2026-11-22-fa-two-listings-change-user-d102.pcap: a second LIST-FILES on the same conversation sent this with user SYSTEM instead of a new reserve; the OK reply shape is not captured"
       },
       {
         "name": "OpenFile",
         "value": "0x0005",
         "meaning": "open a file by name, for reading or for writing",
         "status": "MEASURED",
-        "evidence": "proved live, tasks 23 and 38"
+        "evidence": "proved live against D100, both for reading and for writing"
       },
       {
         "name": "CloseFile",
@@ -306,28 +306,28 @@
         "value": "0x0008",
         "meaning": "send me the contents",
         "status": "MEASURED",
-        "evidence": "task 38 - 20400 bytes pulled off D100, SHA256 identical"
+        "evidence": "20400 bytes pulled off D100, SHA256 identical"
       },
       {
         "name": "WriteFile",
         "value": "0x0009",
         "meaning": "here are the contents to store",
         "status": "MEASURED",
-        "evidence": "task 23 - 20400 bytes written to D100"
+        "evidence": "20400 bytes written to D100"
       },
       {
         "name": "CreateFile",
         "value": "0x000A",
         "meaning": "make a new file with this name and this many pages",
         "status": "MEASURED",
-        "evidence": "task 23 - created by quoted new name, confirmed by D100's own file server"
+        "evidence": "created by quoted new name, confirmed by D100's own file server"
       },
       {
         "name": "DeleteFile",
         "value": "0x000B",
         "meaning": "delete a file",
         "status": "MEASURED",
-        "evidence": "the request is pinned byte-for-byte against real ND-to-ND traffic - D102 deleting XFERTEST:DATA on D100, claude-delete-file-102-to-100-2026-07-29.pcapng - and FaDeleteFileCodec.BuildRequest reproduces it. NOT yet driven against a live server: what a real server ANSWERS is still uncaptured, because the two deletes D100 sent us in August were refused."
+        "evidence": "the request is pinned byte-for-byte against real ND-to-ND traffic - D102 deleting XFERTEST:DATA on D100, X25Emulator/pcap/2026-07-29-2047-fa-delete-file-d102-to-d100.pcapng - and FaDeleteFileCodec.BuildRequest reproduces it. NOT driven from RetroIO against a live server: what a real server ANSWERS to it is uncaptured."
       },
       {
         "name": "SiiiSpecial",
@@ -341,7 +341,7 @@
         "value": "0x000D",
         "meaning": "operate on a device rather than a file",
         "status": "UNKNOWN",
-        "evidence": "no operator command is known to drive it; blocked since 2026-08-09"
+        "evidence": "no operator command is known to drive it"
       }
     ],
     "csharp_enum": {
@@ -373,7 +373,7 @@
         "value": 39,
         "meaning": "no such user name in main directory (047 octal)",
         "status": "MEASURED",
-        "evidence": "live D100 2026-08-18: a push to (NOUSR)A:T was refused on the OpenFile with F2 0001 A2 0027"
+        "evidence": "live D100: a push to (NOUSR)A:T was refused on the OpenFile with F2 0001 A2 0027"
       },
       {
         "name": "NoSuchFile",
@@ -401,7 +401,7 @@
         "value": 62,
         "meaning": "a create (an OpenFile for write with the name in quotes) of a file that is already there (FILE ALREADY EXISTS)",
         "status": "MEASURED",
-        "evidence": "D100's own *FA-SERVER refused a quoted write open of an existing file with 62 on 2026-08-18 (NDInsight SINTRAN/XMSG/DOC/WHAT-WE-DO-NOT-KNOW.md, OPEN 2026-08-18); the number was recorded, the frame bytes were not kept"
+        "evidence": "D100's own *FA-SERVER refused a quoted write open of an existing file with 62; the number was recorded, the frame bytes were not kept"
       },
       {
         "name": "NoWriteAccess",
@@ -422,7 +422,7 @@
         "value": 75,
         "meaning": "an open for writing refused because the caller may not read the file (NOT READ AND WRITE ACCESS)",
         "status": "MEASURED",
-        "evidence": "2026-12-12, private D100 copy (RetroIO 543dab0d): SYSTEM replacing another user's file with public access NONE through *FA-SERVER was refused with 75 on the open; 2026-12-13, private D100 copy: a user who is not SYSTEM (RONNY) replacing another user's file through *FA-SERVER was refused with 75 both when the file's public access is NONE and when it is WRITE only"
+        "evidence": "live D100: SYSTEM replacing another user's file with public access NONE through *FA-SERVER was refused with 75 on the open; a user who is not SYSTEM replacing another user's file through *FA-SERVER was refused with 75 both when the file's public access is NONE and when it is WRITE only"
       },
       {
         "name": "StoreError",
@@ -473,13 +473,13 @@
     "note": "A data message is the eight-byte prefix then RAW content to the end - it carries no QFORM. It is recognised by its LENGTH and by a transfer being in progress, never by parsing it: walking it as tagged fields decodes file text as tags.",
     "csharp": "RetroIO.Protocols.Xmsg.Fa.FaFileDataCodec",
     "status": "MEASURED",
-    "evidence": "tasks 23 and 38, 20400 bytes each way",
+    "evidence": "20400 bytes each way against D100",
     "rules": [
       {
         "name": "bodies must be WORD-ALIGNED",
         "detail": "an odd-length body is dropped in silence by the peer",
         "status": "MEASURED",
-        "evidence": "found the hard way; see the memory of the same name"
+        "evidence": "observed live: no error comes back, the transfer simply stops"
       },
       {
         "name": "the last message is marked AND counted",
@@ -507,24 +507,24 @@
       "id": "F2",
       "question": "QFORM classes 4, 5 and 6",
       "status": "UNKNOWN",
-      "evidence": "seen in captures, never decoded; nothing we build uses them"
+      "evidence": "seen in captures, never decoded; nothing in RetroIO uses them"
     },
     {
       "id": "F3",
-      "question": "Why does a LIST-FILES against our FA server put D100 into a reconnect loop?",
-      "observed": "D100 opened six conversations in thirty seconds. We issued a NEW connection number on each confirm - 0x0042 through 0x0047 - while every 'I am finished' from D100 named 0x0042.",
+      "question": "Why does a LIST-FILES against the RetroIO FA server put D100 into a reconnect loop?",
+      "observed": "D100 opened six conversations in thirty seconds. The server issued a NEW connection number on each confirm - 0x0042 through 0x0047 - while every 'I am finished' from D100 named 0x0042.",
       "status": "UNKNOWN",
-      "evidence": "DOC/captures/fa-listing-reconnect-loop-2026-08-17.log, 2026-08-17",
-      "candidate": "the client may keep its OWN conversation number rather than adopting the one we hand out, in which case issuing a fresh one per connect is our error. NOT diagnosed - the numbers are what was observed, the reading of them is not established.",
+      "evidence": "a log of the reconnect loop against D100 (not in this repository)",
+      "candidate": "the client may keep its OWN conversation number rather than adopting the one the server hands out, in which case issuing a fresh one per connect is the server's error. NOT diagnosed - the numbers are what was observed, the reading of them is not established.",
       "would_settle_it": "a capture where a real client reconnects to a real server - every archived FA capture holds a single session",
-      "progress_2026_08_17": "The two-number scheme is now MEASURED - see conversation_numbers. What is still unknown is narrower: on a RECONNECT, does the server issue a new number or reuse the old one? Our pool hands out a fresh one each time (0x0042..0x0047 in thirty seconds) while D100 kept naming 0x0042."
+      "progress_2026_08_17": "The two-number scheme is MEASURED - see conversation_numbers. What is unknown is narrower: on a RECONNECT, does the server issue a new number or reuse the old one? The RetroIO pool hands out a fresh one each time (0x0042..0x0047 in thirty seconds) while D100 kept naming 0x0042."
     }
   ],
   "flows": {
     "pull_a_file": {
       "title": "Reading a file off a remote machine",
-      "summary": "The ladder task 38 drove against D100. Every step was answered by the real machine.",
-      "proved": "task 38 - 20400 bytes pulled off D100, SHA256 identical to the original",
+      "summary": "The ladder for pulling a file off D100. Every step was answered by the real machine.",
+      "proved": "20400 bytes pulled off D100, SHA256 identical to the original",
       "actors": [
         "us",
         "XROUT",
@@ -535,7 +535,7 @@
           "from": "us",
           "to": "XROUT",
           "op": "XSLET",
-          "note": "we know the service by NAME, not address"
+          "note": "the client knows the service by NAME, not address"
         },
         {
           "from": "XROUT",
@@ -548,7 +548,7 @@
           "to": "us",
           "msg": "ConnectionConfirm",
           "reply": true,
-          "note": "from here we have its address and XROUT is out of the way"
+          "note": "from here the client has its address and XROUT is out of the way"
         },
         {
           "from": "us",
@@ -623,8 +623,8 @@
     },
     "create_and_push_a_file": {
       "title": "Creating a file on a remote machine and writing to it",
-      "summary": "The ladder task 23 drove. The name is QUOTED, which is what makes it a create rather than an open of something existing.",
-      "proved": "task 23 - 20400 bytes written to D100 under a quoted new name, the size confirmed by D100's own file server",
+      "summary": "The ladder for creating a file on D100 and writing it. The name is QUOTED, which is what makes it a create rather than an open of something existing.",
+      "proved": "20400 bytes written to D100 under a quoted new name, the size confirmed by D100's own file server",
       "actors": [
         "us",
         "D100"
@@ -651,7 +651,7 @@
           "from": "us",
           "to": "D100",
           "op": "OpenFile",
-          "note": "now open the file we just made"
+          "note": "now open the file just made"
         },
         {
           "from": "us",
@@ -711,14 +711,14 @@
   "conversation_numbers": {
     "summary": "There are TWO, one per direction, used like port numbers: each side addresses the other by the OTHER side's number.",
     "status": "MEASURED",
-    "evidence": "claude-delete-file-102-to-100-2026-07-29.pcapng, a real ND deleting a file on another real ND",
+    "evidence": "X25Emulator/pcap/2026-07-29-2047-fa-delete-file-d102-to-d100.pcapng, a real ND deleting a file on another real ND",
     "observed": {
       "confirm": "07d2 0002 0048 - the server issues 0048 and echoes the client's 0002",
       "client_to_server": "07f0 0048 ... - the client addresses the server by the SERVER's number",
       "server_to_client": "07f0 0002 ... - and the server answers using the CLIENT's",
       "close": "07c0 0002 0048 - carries both"
     },
-    "does_not_settle": "F3. That capture holds ONE session, so it cannot show whether a RECONNECT should be given a fresh number or keep the old one - which is exactly what our reconnect loop turns on."
+    "does_not_settle": "F3. That capture holds ONE session, so it cannot show whether a RECONNECT should be given a fresh number or keep the old one - which is exactly what the reconnect loop in F3 turns on."
   },
   "request_encoding_rules": {
     "byte_string_form": {
@@ -731,7 +731,7 @@
       "rule": "the name, the SINTRAN terminator 0x27, then ONE more byte - so the field is the name length plus two",
       "status": "MEASURED",
       "evidence": "four samples across two capture sets",
-      "the_extra_byte": "UNKNOWN and it VARIES - T, W, F, R across the four. Not constant, not padding (odd-length three times), not derivable from the name. We write a space and stop at the terminator when reading, which is what a real server must also do or it could not accept four different values."
+      "the_extra_byte": "UNKNOWN and it VARIES - T, W, F, R across the four. Not constant, not padding (odd-length three times), not derivable from the name. RetroIO writes a space and stops at the terminator when reading, which is what a real server must also do or it could not accept four different values."
     }
   }
 }

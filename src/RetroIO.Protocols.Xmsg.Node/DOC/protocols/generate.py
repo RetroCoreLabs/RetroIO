@@ -410,7 +410,7 @@ def render_page(source, doc):
                        ("services", "Services"),
                        ("operations", "Operations"),
                        ("status_codes", "Status codes"),
-                       ("errors", "Errors we act on"),
+                       ("errors", "Errors RetroIO acts on"),
                        # TAD's driver-internal error numbers: they never cross the wire, so they are
                        # a block of their own rather than mixed in with the wire errors above.
                        ("error_codes", "Driver error codes"),
@@ -521,8 +521,8 @@ def render_index(pages):
     out.append("")
     out.append("Every claim carries a status and an evidence pointer. "
                "**MEASURED** means somebody watched it happen and the evidence names where; "
-               "*inferred* follows from something measured; **UNKNOWN** means we copy it and "
-               "never compute it.")
+               "*inferred* follows from something measured; **UNKNOWN** means the value is copied and "
+               "never computed.")
     out.append("")
     return "\n".join(out)
 
