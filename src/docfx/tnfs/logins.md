@@ -15,7 +15,7 @@ Each user can have a **TNFS password**, separate from the main password.
   management pages, Econet or COSMOS.
 - **A user with no TNFS password cannot log in over TNFS by name**, not even with the right main
   password. Set one first.
-- A user name sent with no password is refused. (Before 2026-12-01 it was let in as anonymous.)
+- A user name sent with no password is refused.
 - The TNFS password is stored hashed (Argon2id) in the shared user store, the same way as the main
   password, and is never sent back by the management API.
 - The user must still have TNFS allowed and be active.
@@ -46,9 +46,8 @@ A mount with no user name is anonymous.
   are refused.
 - A server with no user store has no way to check a name, so every mount there is anonymous.
 
-**Change for existing setups:** before 2026-12-01 an anonymous session could write, rename and
-delete like anyone else. Now it is read-only. A client that saves files must log in with a user
-that has a TNFS password.
+**If you set this up with an earlier version:** an anonymous session cannot write, rename or
+delete. A client that saves files must log in with a user that has a TNFS password.
 
 ## The refusal code
 

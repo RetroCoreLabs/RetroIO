@@ -1,7 +1,6 @@
 # TNFS tests: what runs where
 
-Server addresses, ports and folders for the TNFS tests are in `TnfsTestConfig.cs`. Checked against the test
-files on 2026-12-12.
+Server addresses, ports and folders for the TNFS tests are in `TnfsTestConfig.cs`.
 
 ## 1. Tests that need a TNFS server you start yourself
 
@@ -59,8 +58,8 @@ in-memory file system they use.
 ## 4. Others
 
 - `TnfsLoadTests.cs` - `[Explicit]`, a load test of up to about a minute, and a memory measurement.
-- `TnfsServerIntegrationTests.cs` - `[Explicit]`, starts `RetroServer.Service`, which has been in the
-  RetroServer repository since 2026-09; run it by hand with that server built.
+- `TnfsServerIntegrationTests.cs` - `[Explicit]`, starts `RetroServer.Service`, which is in the
+  RetroServer repository; run it by hand with that server built.
 
 ## Ports
 

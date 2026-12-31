@@ -1,9 +1,9 @@
 # xmsg-sync
 
 Copies files to and from a SINTRAN machine through RetroServer's XMSG node. It is a program on the node's
-program port (gRPC), like chat; it never owns a link. It does the work of xmsgrunner's `--sync`, `--push`,
-`--pull` and `--append-batch`. xmsgrunner was part of the RetroXmsg repository, which was archived on
-2026-12-11; RetroServer's XMSG node and this program are what is used now.
+program port (gRPC), like chat; it never owns a link. It watches a folder and copies each new or
+changed file to a SINTRAN user (`sync`), sends one file (`push`), fetches one file (`pull`) and sends an
+append-batch request (`batch`).
 
 ## Commands
 
@@ -64,7 +64,7 @@ goes on top.
 {
   "Server": "https://server:5011",
   "Pin": "<64 hex digits RetroServer logs at start>",
-  "User": "ronny",
+  "User": "bob",
   "Machine": "D100",
   "SintranUser": "SYSTEM",
   "SintranPasswords": { "SYSTEM": "" },
@@ -106,7 +106,7 @@ connection seat back. Built on RetroIO's sans-IO sessions and codecs (`FaClientW
 `FaClientReadSession`, `FaWriteRequests`, `FaReadRequests`).
 
 NOT VERIFIED on a real machine: a program's messages leave the node with frame flags 0x82 and role 0x84
-(Secure). A real ND sends FA messages that way; the old frame-level client sent requests as 0x96/0x00.
+(Secure). A real ND sends FA messages that way; the frame-level clients send their requests as 0x96/0x00.
 
 ## Tests
 

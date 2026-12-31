@@ -6,7 +6,7 @@ folder called `DOC`, so this folder holds the part of that data that is public.
 
 The protocol registry (every field and bit of the wire, how well it is known, and the evidence) is
 not here: it lives in `RetroIO.Protocols.Xmsg.Node/DOC/protocols`, and every test reads it from
-there. An older second copy sat in this folder until 2026-12-12 and had drifted from it.
+there.
 
 | Folder | What it is | Used by |
 |---|---|---|

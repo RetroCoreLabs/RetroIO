@@ -36,7 +36,7 @@ stateDiagram-v2
 ## HDLC line login
 
 Not part of the program port: the bytes an HDLC line over TCP sends before its first HDLC byte (its first `7E`) when
-it logs in to the node's listener. Our own design (2026-12-09); no ND machine sends them. Sent only inside TLS
+it logs in to the node's listener. RetroIO's own design; no ND machine sends them. Sent only inside TLS
 (`in MACHINE tls` lines).
 
 | Bytes | Direction | Meaning |
@@ -51,7 +51,7 @@ it logs in to the node's listener. Our own design (2026-12-09); no ND machine se
 | `LL` | node to line | after a refusal only: the length of the reason's words, 0 to 255 |
 | LL bytes | node to line | the reason's words, UTF-8, for example `wrong user name or password` |
 
-The answer codes (2026-12-12):
+The answer codes:
 
 | Code | Meaning |
 |---|---|
@@ -62,8 +62,8 @@ The answer codes (2026-12-12):
 | `04` | the user is not allowed (name and password are right, the right is missing) |
 | `05` | the login version (the fourth byte of `XLG1`) is not known |
 
-A reader from before the codes reads one byte and treats every non-zero byte as refused; it never reads the bytes
-after it, because the connection is closed. An answer is sent only after the line sent the `58` mark: a line that
+A reader that does not know the codes can read one byte and treat every non-zero byte as refused; it need not read
+the bytes after it, because the connection is closed. An answer is sent only after the line sent the `58` mark: a line that
 sends no login gets no answer byte. Bytes after `58` that are not a login of a known shape get `01`.
 
 The node reads the first byte of every TLS line. `58` starts a login, checked with RetroServer's users (the console
@@ -77,10 +77,10 @@ from `127.0.0.1` or `::1` may do that, a line from another address is closed. TL
 The COSMOS Ethernet hub (`RetroIO.Protocols.Xmsg.Hub`) takes the same bytes on its TLS port (`TlsEnabled`, port
 `TlsPort`, 5012 by default), sent right after TLS is up and before the hub's 5-byte hello (`52 45 54 48` and a role
 byte). `00` means the hello follows in both directions; `01` means the hub closes the connection. The hub reads the
-first byte: `58` starts a login, checked with RetroServer's users (the right "may join the Ethernet hub", its own right since 2026-12-12, because the hub carries any Ethernet traffic: XMSG and NDIX TCP/IP); any other byte - a hello
+first byte: `58` starts a login, checked with RetroServer's users (the right "may join the Ethernet hub", a right of its own, because the hub carries any Ethernet traffic: XMSG and NDIX TCP/IP); any other byte - a hello
 always starts with `52` - means no login and is kept as the first byte of the hello. Only a member from `127.0.0.1` or
 `::1` may join without a login. TLS and the login must be done within 10 seconds. The plain port (`Port`, 5010) takes
-no login and is unchanged. A hub's own uplink to another hub's TLS port is written `host:port tls` or
+no login. A hub's own uplink to another hub's TLS port is written `host:port tls` or
 `host:port tls:PIN` and logs in with `UplinkLoginUser` and `UplinkLoginPassword`.
 
 ## Requests (program to RetroServer)
@@ -154,7 +154,7 @@ member leaves).
 | 2 | `uint32 from_magic` | One of the program's ports; the answer comes back to it |
 | 3 | `bytes data` | The program's own data |
 | 4 | `string system` | The machine the name is on, as XROUT knows it (`D100`). Empty: this node. Revision 2, feature `"remote-letters"` |
-| 5 | `uint32 serial` | With `system` only: the program's own reference number, 1 to 255, put in byte 0 of the letter so it can tell its answers apart (XMPLET's serial number). 0 is refused with XRIIV: a real SINTRAN never answers a letter with serial 0 (measured on a copy of D100, 2026-12-09) |
+| 5 | `uint32 serial` | With `system` only: the program's own reference number, 1 to 255, put in byte 0 of the letter so it can tell its answers apart (XMPLET's serial number). 0 is refused with XRIIV: a real SINTRAN never answers a letter with serial 0 (measured on a copy of the SINTRAN machine D100) |
 | 6 | `bytes parameters` | With `system` only. Revision 4, feature `"letter-parameters"`. XROUT parameter blocks, already encoded, put after the name and system INSIDE the letter header and counted in its length; `data` still follows the header. For a server that reads its request from tagged parameters, such as `*XFTRA`'s APPEND-REMOTE-BATCH (`XftraRequests`). Empty for an ordinary letter |
 
 RetroServer puts the letter header in front of `data`, as XROUT does.
@@ -280,8 +280,8 @@ appendix B):
 | 4 | that length | parameter blocks; the name is a string block: byte 255, byte length, the name |
 | 4 + length | rest | the sender's data |
 
-Measured on D100, 2026-08-18, a SINTRAN chat client joining:
-`123 65 0 12 | 255 10 'CHAT-LOBBY' | 1 5 'RONNY' 0 0` - the data starts at offset 16.
+Measured on the SINTRAN machine D100, a SINTRAN chat client joining (the user's five-letter name is shown as `GUEST`):
+`123 65 0 12 | 255 10 'CHAT-LOBBY' | 1 5 'GUEST' 0 0` - the data starts at offset 16.
 
 ### Log levels
 

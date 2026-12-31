@@ -4,20 +4,16 @@ Source read: the Level 3 file server source **1.33** (stardot/Acorn-Fileservers,
 `FileServer/adfs/FileServer-133src-BBC.adl`, files Uade01, Uade02, Uade03, Uade06A, Uade0C, Uade0DA,
 Uade0E, Uade0EA, Uade0F, Uade0FA, Uade10, Uade10A, Uade11, Uade11A, Uade13, Uade15, Uade16, Uade17,
 Uade17A, Uade18, Uade19, Uade20, Uade20A, Rman01, Rman02, Rman02A, Rman03, Rman04, Form00).
-The program that ran under BeebEm was **1.25**; this source is a later version and has not been
-checked against 1.25 byte by byte.
+Where this page says "measured on 1.25", the Level 3 program was **1.25**, run under BeebEm; the
+source read is a later version and has not been checked against 1.25 byte by byte.
 
 "Source" means checked in the Level 3 source. The Acorn Level 2/3 user guide was **not read** for
-this report, so nothing here comes from the manual alone.
+this page, so nothing here comes from the manual alone.
 
 RetroIO paths are under `src/RetroIO.Protocols.Econet/src/`.
 
-Updated 2026-11-30: the lock, the error numbers, `*NEWUSER`, `*REMUSER`, `*PRIV` and the per-user
-space now work as in Level 3 and are listed under "Same". Updated 2026-12-01: what files open for
-update, new folders and copies take of a user's space, and a full disc during a save. Later the same
-day: functions 11 and 13, a save over an old file, the function 27 size limits and a folder that grows.
-Later still on 2026-12-01: the `Dialect` setting is gone; Level 3 wins wherever it has a rule, and
-what Level 3 lacks is listed on [RetroSrv extensions](retrosrv-extensions.md).
+Level 3 wins wherever it has a rule. What Level 3 lacks is listed on
+[RetroSrv extensions](retrosrv-extensions.md).
 
 ## Missing in RetroIO
 
@@ -74,10 +70,9 @@ what Level 3 lacks is listed on [RetroSrv extensions](retrosrv-extensions.md).
 | Date counted from 1981 | `Common/AcornPath.cs`; Level 3 Baseyr |
 | Login returns URD, CSD and library handles and the boot option | `FileServer/Commands/LoginCommand.cs` |
 
-Until 2026-12-01 a setting called `Dialect` could bring back the answers RetroIO gave when it followed
-the Pi Econet Bridge file server (`*PRIV name L` locking the account, a fixed answer to function 30,
-no space counted, A8 from `*SETHOME`/`*SETLIB`). That setting is gone: Level 3 answers everywhere it
-has a rule. The account lock is set only in the management API (`EconetLocked`). See
-[RetroSrv extensions](retrosrv-extensions.md).
+No setting chooses another file server's answers: Level 3 answers everywhere it has a rule. A
+setting named `Dialect` does not exist. An `econet-config.json` that has a `Dialect` key still
+loads; the key is ignored and one line in the log says so. The account lock is set only in the
+management API (`EconetLocked`). See [RetroSrv extensions](retrosrv-extensions.md).
 
 Not compared: Filestore-only commands (FSFORMAT, FSMODE and others, built only for the Filestore).

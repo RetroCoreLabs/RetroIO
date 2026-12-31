@@ -2,8 +2,8 @@
 
 `xmsg-sync` (source in `src/tools/RetroIO.Tools.XmsgSync`) is a program on the node's program port. It talks to
 the machine's own file server, `*FA-SERVER`, with letters and messages sent through the node, and never owns a
-link. It does the work of xmsgrunner's sync, push, pull and append-batch; xmsgrunner was part of the RetroXmsg
-repository, archived on 2026-12-11.
+link. It watches a folder and copies each new or changed file to a SINTRAN user (sync), sends one file (push),
+fetches one file (pull) and sends an append-batch request (batch).
 
 | Command | What it does |
 |---|---|
@@ -26,7 +26,7 @@ variable `XMSG_SYNC_PASSWORD`, never on the command line. The program prints no 
 
 - Proved by tests: push, pull, a missing file, an unknown machine, the folder sync and its ledger, and a push over
   TLS with login from a non-loopback address, all against RetroIO's own file server on a second node.
-- NOT VERIFIED against a real SINTRAN. A run against a private D100 copy (2026-12-09) got the connect letter
+- NOT VERIFIED against a real SINTRAN. A run against a private D100 copy got the connect letter
   returned by D100's XROUT with XRUNN: `*FA-SERVER` was not registered on the freshly booted copy, so no
   transfer was tried.
 - The batch letter is byte for byte RetroIO's captured-shape letter, but has never been sent to a machine.
