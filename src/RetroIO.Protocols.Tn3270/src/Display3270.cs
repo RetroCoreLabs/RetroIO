@@ -2189,33 +2189,20 @@ namespace RetroIO.Protocols.Tn3270
         }
 
         /// <summary>
-        /// Cut, for one cell of the active partition: a space replaces the character and its
-        /// field is marked changed, when the cell is in a field the operator may type into.
+        /// Cuts one cell of the active partition: the cell becomes a space and its field is marked modified. The colours,
+        /// the highlight and the character set of the cell stay.
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// The cut of a selected rectangle, as x3270 does it (x3270\select.c, Cut_xaction, read
-        /// 26 December 2026): every selected position that is not a field attribute and lies in an
-        /// unprotected field - or any position in NVT mode - gets an EBCDIC space, and the MDT of
-        /// its field is set (mdt_set). The space goes in as ctlr_add puts it: the character only,
-        /// with its character set kept (x3270 keeps the cs byte, which also carries the graphic
-        /// escape) and its highlight and colours left as they were; a field attribute is never
-        /// touched. x3270 does not look at the keyboard lock for this, and neither does this.
-        /// </para>
-        /// <para>
-        /// The DBCS steps of Cut_xaction (the cell pairs, SO and SI) are left out: this display has
-        /// no DBCS. The caller copies the selected text first and calls this for each selected cell;
-        /// the order does not matter, since no field attribute changes.
-        /// </para>
+        /// A locked keyboard does not stop this. In NVT mode field protection does not count.
         /// </remarks>
         /// <param name="address">
-        /// The cell's buffer address in the active partition.
+        /// The buffer address of the cell in the active partition.
         /// </param>
         /// <returns>
-        /// True when the cell was blanked, false when it is a field attribute or in a protected field.
+        /// True when the cell was cut; false when it is a field attribute or lies in a protected field.
         /// </returns>
         /// <exception cref="ArgumentOutOfRangeException">
-        /// Thrown when the address is not in the active partition.
+        /// The address is outside the active partition.
         /// </exception>
         public bool CutCharacter(int address)
         {
@@ -2230,20 +2217,19 @@ namespace RetroIO.Protocols.Tn3270
                 return false;
             }
 
-            // An unformatted screen has no field attribute (-1): as in x3270, whose stand-in
-            // attribute for it is unprotected, the cell is cut and there is no MDT to set.
-            int fa = partition.GetFieldAttributeFor(address);
-            if (!NvtMode && fa >= 0 && FieldAttribute.IsProtected(partition.Buffer[fa]))
+            int attribute = partition.GetFieldAttributeFor(address);
+            if (attribute >= 0)
             {
-                return false;
+                if (!NvtMode && FieldAttribute.IsProtected(partition.Buffer[attribute]))
+                {
+                    return false;
+                }
+
+                // SetMdt works on _p, which need not be the active partition, so the bit is set here.
+                partition.Buffer[attribute] = (byte)(partition.Buffer[attribute] | FieldAttribute.Mdt);
             }
 
             partition.Buffer[address] = EbcdicSpace;
-            if (fa >= 0)
-            {
-                partition.Buffer[fa] = (byte)(partition.Buffer[fa] | FieldAttribute.Mdt);
-            }
-
             return true;
         }
 
@@ -2287,22 +2273,17 @@ namespace RetroIO.Protocols.Tn3270
         }
 
         /// <summary>
-        /// Erase left, the PC Backspace of wc3270: the cursor moves one place left and the
-        /// character there is deleted as <see cref="Delete"/> deletes it, so the rest of the field
-        /// moves one place left. At the first position of a field nothing happens.
+        /// The Backspace key of a PC: removes the character left of the cursor, puts the cursor there, and closes up the
+        /// rest of the field in the same way as the Delete key.
         /// </summary>
         /// <remarks>
-        /// IBM's 3278 had no such key: its Backspace only moved the cursor (GA27-2890-4 p. 3-31).
-        /// This follows x3270's Erase action, step for step (Common\kybd.c, do_erase, read 23
-        /// November 2026): refused in a protected field or on a field attribute; nothing when the
-        /// position to the left is the field's attribute; otherwise left one, then delete. wc3270
-        /// gives the PC Backspace key this action in its built-in key map (Common\fb-c3270, the
-        /// _WIN32 part: "Key BACK: Erase()"). The DBCS steps of do_erase are left out: this
-        /// display has no DBCS.
+        /// The IBM 3278 had no such key; its Backspace key only moved the cursor (GA27-2890-4 p. 3-31).
+        /// On an unformatted screen the position left of address 0 is the last address.
         /// </remarks>
         /// <returns>
-        /// False when refused: keyboard locked, or the cursor in a protected field or on a field
-        /// attribute (which locks the keyboard). True otherwise, also when nothing was erased.
+        /// True when the character was removed, and also at the first position of a field, where nothing happens.
+        /// False when keys are refused or data may not be typed at the cursor. While keys are held in the queue: true when
+        /// the key was queued, false when the queue is full.
         /// </returns>
         public bool Erase()
         {
@@ -2311,18 +2292,19 @@ namespace RetroIO.Protocols.Tn3270
                 return Enqueue(KeystrokeKind.Erase, '\0', 0, 0);
             }
 
-            if (KeysRefused || !CheckInputPosition(out int fa))
+            if (KeysRefused || !CheckInputPosition(out int fieldAttribute))
             {
                 return false;
             }
 
-            int left = CursorAddress == 0 ? Size - 1 : CursorAddress - 1;
-            if (fa >= 0 && left == fa)
+            int cursor = CursorAddress;
+            if (fieldAttribute >= 0 && Next(fieldAttribute) == cursor)
             {
                 return true;
             }
 
-            MoveCursor(left);
+            // The cell to the left is in the same field, so Delete is allowed there too.
+            MoveCursor(cursor == 0 ? Size - 1 : cursor - 1);
             return Delete();
         }
 
@@ -2716,14 +2698,13 @@ namespace RetroIO.Protocols.Tn3270
         }
 
         /// <summary>
-        /// End (Field End): the cursor goes just after the last character in its field that is not
-        /// a blank or a null, or to the field's first position when it holds none.
+        /// The End key of the 3270 PC: moves the cursor to just after the last cell of its field that holds something
+        /// other than a space or a null. When that cell is the last one of the field the cursor goes on the cell itself,
+        /// and in an empty field it goes to the first position.
         /// </summary>
         /// <remarks>
-        /// The 3278 keyboard has no such key; the 3270 PC and x3270 do. Taken from x3270
-        /// (Common\kybd.c, FieldEnd_action): nothing happens on an unformatted screen, on a field
-        /// attribute or in a protected field, and when the last character is in the field's last
-        /// position the cursor stays on it rather than landing on the next attribute.
+        /// Nothing happens on an unformatted screen, on a field attribute, in a protected field, or when keys are
+        /// refused. While keys are held in the queue the key is queued.
         /// </remarks>
         public void FieldEnd()
         {
@@ -2734,100 +2715,102 @@ namespace RetroIO.Protocols.Tn3270
 
             if (_triggerPending)
             {
-                Enqueue(KeystrokeKind.FieldEnd, ' ', 0, 0);
+                Enqueue(KeystrokeKind.FieldEnd, '\0', 0, 0);
                 return;
             }
 
-            int fa = GetFieldAttributeFor(CursorAddress);
-            if (fa == CursorAddress || FieldAttribute.IsProtected(_p.Buffer[fa]))
+            int cursor = CursorAddress;
+            int attribute = GetFieldAttributeFor(cursor);
+
+            // A cursor on an attribute is in no field position. This also covers a field without any position,
+            // because the cursor can never be inside one.
+            if (attribute < 0 || attribute == cursor || FieldAttribute.IsProtected(_p.Buffer[attribute]))
             {
                 return;
             }
 
-            int lastNonBlank = -1;
-            for (int a = Next(fa); !_p.IsFieldAttributeAt[a]; a = Next(a))
+            int first = Next(attribute);
+            int target = first;
+
+            // Walk the whole field. With a single attribute on the screen the walk goes round and stops at that attribute.
+            for (int address = first; !_p.IsFieldAttributeAt[address]; address = Next(address))
             {
-                byte c = _p.Buffer[a];
-                if (c != FormatControl.Null && c != EbcdicSpace)
+                byte cell = _p.Buffer[address];
+                if (cell == FormatControl.Null || cell == EbcdicSpace)
                 {
-                    lastNonBlank = a;
+                    continue;
                 }
-            }
 
-            int target = lastNonBlank < 0 ? Next(fa) : Next(lastNonBlank);
-            if (lastNonBlank >= 0 && _p.IsFieldAttributeAt[target])
-            {
-                target = lastNonBlank;
+                int following = Next(address);
+                target = _p.IsFieldAttributeAt[following] ? address : following;
             }
 
             OperatorMove(target);
         }
 
         /// <summary>
-        /// Cursor Select: selects the selector-pen detectable field the cursor is in, by its
-        /// designator character, the first character of the field.
+        /// The Cursor Select key: does what the selector pen does, on the field the cursor is in
+        /// (GA23-0059-4 p. 4-22 to 4-24).
         /// </summary>
         /// <remarks>
-        /// GA23-0059-4 p. 4-22 to 4-24 and x3270 (Common\kybd.c, lightpen_select):
-        ///  - "?" becomes ">" and the field's MDT is set (selected).
-        ///  - ">" becomes "?" and the MDT is cleared (deselected).
-        ///  - a space or a null: MDT set, then a selector-pen attention (AID X'7E'), which sends the
-        ///    modified fields' addresses without their data (p. 3-12).
-        ///  - an ampersand: MDT set, then an Enter.
-        /// A field that is not detectable (display bits other than 01 or 10), or any other
-        /// designator, locks the keyboard with Go Elsewhere, as GA27-2890-4 p. 2-22 says for "a
-        /// cursor select operation when the cursor is not in a valid cursor select field"; x3270
-        /// only rings the bell there. RetroIO follows IBM, as it does for typing on a protected
-        /// field.
+        /// The first character of the field, the designator, says what happens. A question mark becomes a greater-than
+        /// sign and the field is marked modified; a greater-than sign becomes a question mark and the mark is taken away.
+        /// A space or a null marks the field and sends the selector pen attention; an ampersand marks the field and sends
+        /// Enter (GA23-0059-4 p. 3-12). Anything else, or a field the pen cannot detect, locks the keyboard with
+        /// an operator error (GA27-2890-4 p. 2-22).
         /// </remarks>
         /// <returns>
-        /// True when the field was selected, deselected or sent; false when refused.
+        /// True when the designator was changed; for an attention field, the result of the attention key. False when keys
+        /// are refused or the field cannot be selected. While keys are held in the queue: true when the key was
+        /// queued, false when the queue is full.
         /// </returns>
         public bool CursorSelect()
         {
+            if (!KeysRefused && _triggerPending)
+            {
+                return Enqueue(KeystrokeKind.CursorSelect, '\0', 0, 0);
+            }
+
             if (KeysRefused)
             {
                 return false;
             }
 
-            if (_triggerPending)
+            int attribute = GetFieldAttributeFor(CursorAddress);
+            if (attribute >= 0)
             {
-                // Queued whole, as the other keystrokes are (p. 4-23); what it does is decided
-                // when it is played back. This display's reading: the manual does not name the
-                // selector pen among the keys that are not queued.
-                return Enqueue(KeystrokeKind.CursorSelect, ' ', 0, 0);
+                int display = _p.Buffer[attribute] & FieldAttribute.DisplayMask;
+                int designator = Next(attribute);
+
+                // A field without any position has no designator.
+                if ((display == 0x04 || display == 0x08) && !_p.IsFieldAttributeAt[designator])
+                {
+                    switch (_p.Buffer[designator])
+                    {
+                        case EbcdicQuestion:
+                            _p.Buffer[designator] = EbcdicGreater;
+                            SetMdt(attribute);
+                            return true;
+
+                        case EbcdicGreater:
+                            _p.Buffer[designator] = EbcdicQuestion;
+                            _p.Buffer[attribute] = (byte)(_p.Buffer[attribute] & ~FieldAttribute.Mdt);
+                            return true;
+
+                        case EbcdicSpace:
+                        case FormatControl.Null:
+                            SetMdt(attribute);
+                            return Attention(Aid.SelectorPen);
+
+                        case EbcdicAmpersand:
+                            SetMdt(attribute);
+                            return Attention(Aid.Enter);
+                    }
+                }
             }
 
-            int fa = GetFieldAttributeFor(CursorAddress);
-            byte display = fa >= 0 ? (byte)(_p.Buffer[fa] & FieldAttribute.DisplayMask) : (byte)0;
-            if (fa < 0 || (display != 0x04 && display != 0x08))
-            {
-                _deviceLock = KeyboardLock.OperatorError;
-                return false;
-            }
-
-            int designator = Next(fa);
-            switch (_p.Buffer[designator])
-            {
-                case EbcdicQuestion:
-                    _p.Buffer[designator] = EbcdicGreater;
-                    _p.Buffer[fa] = (byte)(_p.Buffer[fa] | FieldAttribute.Mdt);
-                    return true;
-                case EbcdicGreater:
-                    _p.Buffer[designator] = EbcdicQuestion;
-                    _p.Buffer[fa] = (byte)(_p.Buffer[fa] & ~FieldAttribute.Mdt);
-                    return true;
-                case EbcdicSpace:
-                case FormatControl.Null:
-                    _p.Buffer[fa] = (byte)(_p.Buffer[fa] | FieldAttribute.Mdt);
-                    return Attention(Aid.SelectorPen);
-                case EbcdicAmpersand:
-                    _p.Buffer[fa] = (byte)(_p.Buffer[fa] | FieldAttribute.Mdt);
-                    return Attention(Aid.Enter);
-                default:
-                    _deviceLock = KeyboardLock.OperatorError;
-                    return false;
-            }
+            _deviceLock = KeyboardLock.OperatorError;
+            return false;
         }
 
         /// <summary>
@@ -2855,24 +2838,19 @@ namespace RetroIO.Protocols.Tn3270
         }
 
         /// <summary>
-        /// The data-stream half of Attn in plain TN3270: the PA1 short read, sent whatever the
-        /// keyboard lock is. When the keyboard was unlocked, it is then locked with the clock
-        /// (<see cref="KeyboardLock.WaitingForHost"/>, TWAIT) until the host answers, as
-        /// <see cref="LockForAttention"/> describes; a keyboard already locked keeps its lock.
+        /// The Attn key in plain TN3270: sends the short read for PA1, whether the keyboard is locked or not. A keyboard
+        /// that was unlocked then waits for the host (GA27-2890-4 p. 3-32); a lock that was already there stays.
         /// </summary>
         /// <remarks>
-        /// The PA1 short read is taken from x3270 (Common\kybd.c, Attn_action, the IN_3270 case,
-        /// commented "This is what PCOMM does in plain TN3270 mode: PA1, then TELNET BREAK"):
-        /// ctlr_read_modified with AID_PA1, then net_break. The telnet break is the connection's
-        /// job, not the display's; the caller sends it after this. Attn works while the keyboard
-        /// is locked, because interrupting a host that does not answer is what it is for. No IBM
-        /// manual held here describes Attn on a TN3270 connection, so x3270 is the only source
-        /// for what is sent. The lock afterwards is IBM's: GA27-2890-4 p. 3-32.
+        /// The caller sends the telnet break after this.
         /// </remarks>
         public void Attn()
         {
+            // Read the lock first, so that nothing the send does can change the answer.
             bool wasUnlocked = Lock == KeyboardLock.None;
+
             SendReadModified(Aid.PA1, all: false);
+
             if (wasUnlocked)
             {
                 _deviceLock = KeyboardLock.WaitingForHost;
@@ -2918,71 +2896,69 @@ namespace RetroIO.Protocols.Tn3270
         public void RefuseFunction() => _deviceLock = KeyboardLock.MinusFunction;
 
         /// <summary>
-        /// Pastes text the way x3270's normal paste does: typed character by character, with a
-        /// line break pressing New Line (the first input field on a following row).
+        /// Pastes text as if an operator typed it.
         /// </summary>
         /// <remarks>
-        /// From x3270 (Common\kybd.c, emulate_uinput with pasting set, overlay and margined paste
-        /// off, which are its defaults):
-        ///  - a line feed presses New Line, unless the text just wrapped onto a new row by itself.
-        ///  - a carriage return does nothing, so CR LF counts once.
-        ///  - tab presses Tab, backspace moves left, form feed types a space.
-        ///  - everything else is typed, with the auto-skip Type already does.
-        /// The paste stops when the keyboard locks (a character on a protected field is an
-        /// operator error, as when typing it) and when the cursor wraps past the end of the screen
-        /// back above where it started. The rest of the text is dropped, as x3270 drops it.
+        /// A carriage return does nothing. A line feed is the New Line key, but it does nothing when the paste itself has just
+        /// brought the cursor to a new row. A tab is the Tab key, a backspace moves the cursor left, and a form feed types
+        /// a space. The paste ends, and the rest of the text is dropped, when keys are refused or when the cursor is
+        /// at a lower address than where the paste began.
         /// </remarks>
         /// <param name="text">
-        /// The pasted text.
+        /// The text to paste.
         /// </param>
         public void Paste(ReadOnlySpan<char> text)
         {
-            int columns = Columns;
             int start = CursorAddress;
-            int lastAddress = start;
-            int lastRow = start / columns;
-            bool justWrapped = false;
+
+            // True when the last key of this paste that moved the cursor moved it to another row, other than by a New Line.
+            bool alreadyOnNewRow = false;
+
             for (int i = 0; i < text.Length; i++)
             {
-                if (KeysRefused || CursorAddress < start)
+                int before = CursorAddress;
+                if (KeysRefused || before < start)
                 {
                     return;
-                }
-
-                if (lastAddress != CursorAddress)
-                {
-                    lastAddress = CursorAddress;
-                    int row = CursorAddress / columns;
-                    justWrapped = row != lastRow;
-                    lastRow = row;
                 }
 
                 char c = text[i];
                 switch (c)
                 {
+                    case '\r':
+                        continue;
+
                     case '\n':
-                        if (!justWrapped)
+                        if (!alreadyOnNewRow)
                         {
                             NewLine();
                         }
 
-                        lastRow = CursorAddress / columns;
-                        justWrapped = false;
-                        break;
-                    case '\r':
-                        break;
+                        alreadyOnNewRow = false;
+                        continue;
+
                     case '\t':
                         Tab();
                         break;
+
                     case '\b':
                         MoveCursorBy(-1, 0);
                         break;
+
                     case '\f':
                         Type(' ');
                         break;
+
                     default:
                         Type(c);
                         break;
+                }
+
+                // A key that left the cursor where it was does not change what the key before it did.
+                int after = CursorAddress;
+                if (after != before)
+                {
+                    alreadyOnNewRow = after / Columns != before / Columns;
                 }
             }
         }

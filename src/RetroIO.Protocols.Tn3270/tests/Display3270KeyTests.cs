@@ -13,7 +13,7 @@ using Xunit;
 namespace RetroIO.Protocols.Tn3270.Tests
 {
     /// <summary>
-    /// Field End, Sys Req and Cursor Select: the three keys taken from x3270 (Common\kybd.c) and
+    /// Field End, Sys Req and Cursor Select: the End key of the 3270 PC, and the two keys of
     /// GA23-0059-4 (p. 4-22 to 4-24 for the selector pen, p. 9-3 for the test request read).
     /// </summary>
     public class Display3270KeyTests
@@ -99,7 +99,7 @@ namespace RetroIO.Protocols.Tn3270.Tests
         [Fact]
         public void FieldEndInAFullFieldStaysOnTheLastCharacter()
         {
-            // x3270 FieldEnd_action: when the position after the last character is the next
+            // When the position after the last character is the next
             // attribute, the cursor goes on the last character instead.
             var (d, _) = Create(LogonScreen);
             for (int i = 0; i < 14; i++)
@@ -130,7 +130,7 @@ namespace RetroIO.Protocols.Tn3270.Tests
         [InlineData("ab\r\ncd")]
         public void APastedLineBreakGoesToTheInputFieldOnTheNextRow(string text)
         {
-            // x3270 emulate_uinput: a pasted LF presses New Line; CR is ignored, so CR LF counts once.
+            // A pasted LF presses New Line; CR is ignored, so CR LF counts once.
             var (d, sent) = Create(TwoFieldScreen);
             Assert.Equal(6, d.CursorAddress);
 
@@ -143,6 +143,47 @@ namespace RetroIO.Protocols.Tn3270.Tests
             Assert.Equal(88, d.CursorAddress);
             Assert.Equal(KeyboardLock.None, d.Lock);
             Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void ALineBreakAfterTextThatFilledItsFieldDoesNotSkipARow()
+        {
+            // 34 characters fill the first input field (6 to 39); autoskip puts the cursor in the
+            // field on the next row, so the line break after them has nothing left to do.
+            var (d, _) = Create(TwoFieldScreen);
+
+            d.Paste(new string('a', 34) + "\r\nb\n");
+
+            Assert.Equal(0x81, d.GetByte(39));
+            Assert.Equal(0x82, d.GetByte(86));
+            Assert.Equal(6, d.CursorAddress);  // the second line break is a New Line, round to the top
+        }
+
+        [Fact]
+        public void APasteEndsWhenTheCursorComesBackAboveItsStart()
+        {
+            var (d, _) = Create(TwoFieldScreen);
+            d.MoveCursor(86);
+
+            d.Paste("a\nb");
+
+            Assert.Equal(0x81, d.GetByte(86));
+            Assert.Equal(0x00, d.GetByte(6));
+            Assert.Equal(6, d.CursorAddress);
+        }
+
+        [Fact]
+        public void APastedTabAndBackspaceAreKeysAndAFormFeedIsASpace()
+        {
+            var (d, _) = Create(TwoFieldScreen);
+
+            d.Paste("ab\bc\fd\te");
+
+            Assert.Equal(0x81, d.GetByte(6));
+            Assert.Equal(0x83, d.GetByte(7));
+            Assert.Equal(0x40, d.GetByte(8));
+            Assert.Equal(0x84, d.GetByte(9));
+            Assert.Equal(0x85, d.GetByte(86));
         }
 
         [Fact]

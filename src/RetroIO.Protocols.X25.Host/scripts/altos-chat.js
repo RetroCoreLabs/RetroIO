@@ -5,7 +5,9 @@
 // the C# engine side by side on the same calls and input and requires the same bytes, clears and log lines.
 //
 // Every rule, text and order comes from the C# engine, which follows the original C source
-// (https://archive.org/details/altoschat). "serv.c:123" / "chat.c:123" below name lines of that source, as the
+// (https://archive.org/details/altoschat). Its README says in the revision history that version 3.0 was "put to public
+// domain"; it says nothing separate about 3.1. All credit for the chat, its texts and its rules goes to Hans Korneder;
+// faults in this version are ours. "serv.c:123" / "chat.c:123" below name lines of that source, as the
 // C# comments do. Bugs a, b, d of the original are fixed and e guarded, bug c kept, exactly as in the C# engine.
 //
 // Settings (machine.settings, all strings): MaxUsers (30), OutputLimitBytes (4096), StartingNickname (guest),

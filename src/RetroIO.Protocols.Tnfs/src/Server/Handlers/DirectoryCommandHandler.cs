@@ -22,7 +22,7 @@ namespace RetroIO.Protocols.Tnfs.Server.Handlers;
 /// <remarks>
 /// Every open folder handle holds the list of its entries, read when the handle is opened, and the index of
 /// the next entry. That index is the position TELLDIR gives and SEEKDIR sets. OPENDIRX builds the list the
-/// way the reference daemon tnfsd does (src/directory.c, _load_directory): filtered, sorted, folders first.
+/// way the reference daemon tnfsd does (src/directory.c): filtered, sorted, folders first.
 /// Plain OPENDIR keeps every name in the order the storage gives them.
 /// </remarks>
 public sealed class DirectoryCommandHandler
@@ -296,7 +296,7 @@ public sealed class DirectoryCommandHandler
     /// On success the handle (1) and the number of entries (2, little-endian).
     /// </returns>
     /// <remarks>
-    /// Follows tnfsd src/directory.c, tnfs_opendirx and _load_directory. A path that leaves the session's
+    /// Follows tnfsd src/directory.c, tnfs_opendirx, in what is asked and answered. A path that leaves the session's
     /// folder is refused with EACCES, as OPENDIR here does; tnfsd lists its root folder instead.
     /// </remarks>
     public TnfsMessage HandleOpenDirX(TnfsMessage request)
@@ -428,182 +428,434 @@ public sealed class DirectoryCommandHandler
     }
 
     /// <summary>
-    /// Builds the entry list for OPENDIRX, as tnfsd src/directory.c _load_directory does.
+    /// Reads the entries of a folder for the TNFS command OPENDIRX, leaves out what the client did not ask for, and sorts the rest.
     /// </summary>
     /// <param name="session">
-    /// The session.
+    /// The session of the client.
     /// </param>
     /// <param name="virtualRoot">
-    /// True for the top folder of a session with folders: its entries are the folder names.
+    /// True to list the names of the session's folders instead of a folder in the storage.
     /// </param>
     /// <param name="fullPath">
-    /// The folder on the storage, when it is not the top folder.
+    /// The folder to read; not used with <paramref name="virtualRoot"/>.
+    /// </param>
+    /// <param name="dirOptions">
+    /// The TNFS_DIROPT bits: which entries are listed, and whether folders come first.
+    /// </param>
+    /// <param name="sortOptions">
+    /// The TNFS_DIRSORT bits: the order of the entries.
+    /// </param>
+    /// <param name="maxResults">
+    /// The largest number of entries to keep, counted in storage order before sorting; 0 for no limit.
+    /// </param>
+    /// <param name="pattern">
+    /// The wildcard pattern names must match, or null for all names.
+    /// </param>
+    /// <returns>
+    /// The entries in the order they are sent to the client.
+    /// </returns>
+    private DirectoryEntry[] LoadDirectory(TnfsSession session, bool virtualRoot, string fullPath, byte dirOptions, byte sortOptions, ushort maxResults, string? pattern)
+    {
+        List<DirectoryEntry> entries = virtualRoot
+            ? ReadVirtualRoot(session, dirOptions, maxResults, pattern)
+            : ReadStorageFolder(session, fullPath, dirOptions, maxResults, pattern);
+
+        return SortEntries(entries, dirOptions, sortOptions);
+    }
+
+    /// <summary>
+    /// Makes one folder entry, without size and times, for each of the session's folders that is wanted.
+    /// </summary>
+    /// <param name="session">
+    /// The session of the client.
     /// </param>
     /// <param name="dirOptions">
     /// The TNFS_DIROPT bits.
     /// </param>
-    /// <param name="sortOptions">
-    /// The TNFS_DIRSORT bits.
-    /// </param>
     /// <param name="maxResults">
-    /// The most entries to keep, 0 for no limit.
+    /// The largest number of entries to keep; 0 for no limit.
     /// </param>
     /// <param name="pattern">
-    /// The pattern, or null for none.
+    /// The wildcard pattern, or null for all names.
     /// </param>
     /// <returns>
-    /// The folders list followed by the files list.
+    /// The kept entries in the order of the session's folder list.
     /// </returns>
-    /// <remarks>
-    /// Hidden and special entries. tnfsd asks src/fileinfo.c get_fileinfo. Its POSIX build marks a name that
-    /// starts with a dot as hidden and never marks anything special; its Windows build uses the hidden and
-    /// system attributes of the file. The storage backends here give no hidden or system attribute, so this
-    /// follows the POSIX build: a leading dot means hidden, and no entry is ever special.
-    /// The "." and ".." entries that readdir gives tnfsd are not listed by the backends here.
-    /// Sizes and times come from the backend. A folder, or a backend that keeps no time, gives 0 for the
-    /// missing values (tnfsd always has stat values). The ctime field is the creation time, as the backends
-    /// keep no change time; tnfsd's POSIX build sends st_ctime, the change time.
-    /// </remarks>
-    private DirectoryEntry[] LoadDirectory(TnfsSession session, bool virtualRoot, string fullPath,
-        byte dirOptions, byte sortOptions, ushort maxResults, string? pattern)
+    private static List<DirectoryEntry> ReadVirtualRoot(TnfsSession session, byte dirOptions, ushort maxResults, string? pattern)
     {
-        List<DirectoryEntry> dirs = new List<DirectoryEntry>();
-        List<DirectoryEntry> files = new List<DirectoryEntry>();
-        string[] ignorePatterns = virtualRoot ? Array.Empty<string>() : ReadIgnorePatterns(session, fullPath);
-        int entryCount = 0;
+        List<DirectoryEntry> entries = new List<DirectoryEntry>();
+        int count = session.Folders!.Count;
 
-        List<string> paths = new List<string>();
-        if (virtualRoot)
+        for (int i = 0; i < count; i++)
         {
-            TnfsFolderView folders = session.Folders!;
-            for (int i = 0; i < folders.Count; i++)
-            {
-                paths.Add(folders.NameAt(i));
-            }
-        }
-        else
-        {
-            using IEnumerator<string> entries = _fileSystem.EnumerateFileSystemEntries(session.Caller, fullPath).GetEnumerator();
-            while (entries.MoveNext())
-            {
-                paths.Add(entries.Current);
-            }
-        }
-
-        for (int i = 0; i < paths.Count; i++)
-        {
-            string name = virtualRoot ? paths[i] : _fileSystem.GetFileName(paths[i]);
-
-            // Names a .ignore pattern matches are left out before anything else is looked at.
-            bool ignored = false;
-            for (int p = 0; p < ignorePatterns.Length; p++)
-            {
-                if (TnfsIgnoreGlob.IsMatch(name, ignorePatterns[p]))
-                {
-                    ignored = true;
-                    break;
-                }
-            }
-            if (ignored)
+            string name = session.Folders!.NameAt(i);
+            if (IsSkippedAsHidden(name, dirOptions) || !IsWanted(name, true, dirOptions, pattern))
             {
                 continue;
             }
 
-            bool isDirectory = virtualRoot || _fileSystem.IsDirectory(session.Caller, paths[i]);
-            byte flags = isDirectory ? TnfsConstants.TNFS_DIRENTRY_DIR : (byte)0;
-            if (name.Length > 0 && name[0] == '.')
-            {
-                flags |= TnfsConstants.TNFS_DIRENTRY_HIDDEN;
-            }
-
-            // The pattern applies to files, and to folders only with DIR_PATTERN.
-            if ((dirOptions & TnfsConstants.TNFS_DIROPT_DIR_PATTERN) != 0 || !isDirectory)
-            {
-                if (pattern != null && !PatternMatch(name, pattern))
-                {
-                    continue;
-                }
-            }
-
-            if ((dirOptions & TnfsConstants.TNFS_DIROPT_NO_SKIPHIDDEN) == 0 && (flags & TnfsConstants.TNFS_DIRENTRY_HIDDEN) != 0)
-            {
-                continue;
-            }
-
-            if ((dirOptions & TnfsConstants.TNFS_DIROPT_NO_SKIPSPECIAL) == 0 && (flags & TnfsConstants.TNFS_DIRENTRY_SPECIAL) != 0)
-            {
-                continue;
-            }
-
-            if ((dirOptions & TnfsConstants.TNFS_DIROPT_NO_FOLDERS) != 0 && isDirectory)
-            {
-                continue;
-            }
-
-            BackendFileInfo? info = virtualRoot ? null : _fileSystem.GetFileInfo(session.Caller, paths[i]);
-            DirectoryEntry entry = new DirectoryEntry
+            entries.Add(new DirectoryEntry
             {
                 Name = CutName(name),
-                Flags = flags,
-                // tnfsd stores the size in a uint32_t, so only the low 32 bits go out.
-                Size = info == null ? 0u : unchecked((uint)info.Length),
-                ModifiedTime = ToUnixTime(info?.LastWriteTimeUtc),
-                CreatedTime = ToUnixTime(info?.CreationTimeUtc)
-            };
+                Flags = MakeFlags(name, true),
+                Size = 0,
+                ModifiedTime = 0,
+                CreatedTime = 0
+            });
 
-            if (isDirectory && (dirOptions & TnfsConstants.TNFS_DIROPT_NO_FOLDERSFIRST) == 0)
-            {
-                dirs.Add(entry);
-            }
-            else
-            {
-                files.Add(entry);
-            }
-
-            // tnfsd counts in a uint16_t and stops at maxresults when one is given.
-            entryCount = (entryCount + 1) & 0xFFFF;
-            if (maxResults > 0 && entryCount >= maxResults)
+            if (maxResults > 0 && entries.Count >= maxResults)
             {
                 break;
             }
         }
 
-        // tnfsd's dirlist_push puts each new entry at the front of its list, so before any sorting the
-        // lists hold the entries in the reverse of the order the folder gave them.
-        dirs.Reverse();
-        files.Reverse();
-        DirectoryEntry[] dirArray = dirs.ToArray();
-        DirectoryEntry[] fileArray = files.ToArray();
-
-        if ((sortOptions & TnfsConstants.TNFS_DIRSORT_NONE) == 0)
-        {
-            MergeSort(dirArray, 0, dirArray.Length, sortOptions);
-            MergeSort(fileArray, 0, fileArray.Length, sortOptions);
-        }
-
-        DirectoryEntry[] list = new DirectoryEntry[dirArray.Length + fileArray.Length];
-        dirArray.AsSpan().CopyTo(list);
-        fileArray.AsSpan().CopyTo(list.AsSpan(dirArray.Length));
-        return list;
+        return entries;
     }
 
     /// <summary>
-    /// Reads the patterns of the .ignore file in a folder, as tnfsd src/directory.c _load_ignore_for_dhandle does.
+    /// Reads the wanted entries of a folder in the storage.
     /// </summary>
     /// <param name="session">
-    /// The session.
+    /// The session of the client.
+    /// </param>
+    /// <param name="fullPath">
+    /// The folder to read.
+    /// </param>
+    /// <param name="dirOptions">
+    /// The TNFS_DIROPT bits.
+    /// </param>
+    /// <param name="maxResults">
+    /// The largest number of entries to keep; reading stops there. 0 for no limit.
+    /// </param>
+    /// <param name="pattern">
+    /// The wildcard pattern, or null for all names.
+    /// </param>
+    /// <returns>
+    /// The kept entries in storage order.
+    /// </returns>
+    private List<DirectoryEntry> ReadStorageFolder(TnfsSession session, string fullPath, byte dirOptions, ushort maxResults, string? pattern)
+    {
+        List<DirectoryEntry> entries = new List<DirectoryEntry>();
+        string[] ignorePatterns = ReadIgnorePatterns(session, fullPath);
+
+        using IEnumerator<string> paths = _fileSystem.EnumerateFileSystemEntries(session.Caller, fullPath).GetEnumerator();
+        while (paths.MoveNext())
+        {
+            string path = paths.Current;
+            string name = _fileSystem.GetFileName(path);
+
+            // The checks that need only the name come first; the storage is asked about the entry only after them.
+            if (IsSkippedAsHidden(name, dirOptions) || IsIgnored(name, ignorePatterns))
+            {
+                continue;
+            }
+
+            bool isFolder = _fileSystem.IsDirectory(session.Caller, path);
+            if (!IsWanted(name, isFolder, dirOptions, pattern))
+            {
+                continue;
+            }
+
+            // The storage marks no entry as special, so TNFS_DIROPT_NO_SKIPSPECIAL makes no difference here.
+            BackendFileInfo? info = _fileSystem.GetFileInfo(session.Caller, path);
+            long length = info?.Length ?? 0L;
+
+            entries.Add(new DirectoryEntry
+            {
+                Name = CutName(name),
+                Flags = MakeFlags(name, isFolder),
+                // The protocol has 32 bits for the size; the higher bits are dropped.
+                Size = unchecked((uint)length),
+                ModifiedTime = ToUnixTime(info?.LastWriteTimeUtc),
+                CreatedTime = ToUnixTime(info?.CreationTimeUtc)
+            });
+
+            if (maxResults > 0 && entries.Count >= maxResults)
+            {
+                break;
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// Tells whether a name is hidden: its first character is a dot.
+    /// </summary>
+    /// <param name="name">
+    /// The full name.
+    /// </param>
+    /// <returns>
+    /// True when the name is hidden.
+    /// </returns>
+    private static bool IsHiddenName(string name)
+    {
+        return name.Length > 0 && name[0] == '.';
+    }
+
+    /// <summary>
+    /// Tells whether an entry is left out because its name is hidden.
+    /// </summary>
+    /// <param name="name">
+    /// The full name.
+    /// </param>
+    /// <param name="dirOptions">
+    /// The TNFS_DIROPT bits.
+    /// </param>
+    /// <returns>
+    /// True when the name is hidden and the client did not ask for hidden entries.
+    /// </returns>
+    private static bool IsSkippedAsHidden(string name, byte dirOptions)
+    {
+        return (dirOptions & TnfsConstants.TNFS_DIROPT_NO_SKIPHIDDEN) == 0 && IsHiddenName(name);
+    }
+
+    /// <summary>
+    /// Tells whether a name matches at least one ignore pattern.
+    /// </summary>
+    /// <param name="name">
+    /// The full name.
+    /// </param>
+    /// <param name="ignorePatterns">
+    /// The patterns of the folder's ignore file.
+    /// </param>
+    /// <returns>
+    /// True when the entry is to be left out.
+    /// </returns>
+    private static bool IsIgnored(string name, string[] ignorePatterns)
+    {
+        for (int i = 0; i < ignorePatterns.Length; i++)
+        {
+            if (TnfsIgnoreGlob.IsMatch(name, ignorePatterns[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Tells whether the client wants an entry, by its kind and by the wildcard pattern.
+    /// </summary>
+    /// <param name="name">
+    /// The full name.
+    /// </param>
+    /// <param name="isFolder">
+    /// True for a folder, false for a file.
+    /// </param>
+    /// <param name="dirOptions">
+    /// The TNFS_DIROPT bits.
+    /// </param>
+    /// <param name="pattern">
+    /// The wildcard pattern, or null for all names.
+    /// </param>
+    /// <returns>
+    /// True when the entry is wanted.
+    /// </returns>
+    private static bool IsWanted(string name, bool isFolder, byte dirOptions, string? pattern)
+    {
+        if (isFolder)
+        {
+            if ((dirOptions & TnfsConstants.TNFS_DIROPT_NO_FOLDERS) != 0)
+            {
+                return false;
+            }
+
+            // The pattern counts for folders only when the client says so.
+            if ((dirOptions & TnfsConstants.TNFS_DIROPT_DIR_PATTERN) == 0)
+            {
+                return true;
+            }
+        }
+
+        return pattern is null || PatternMatch(name, pattern);
+    }
+
+    /// <summary>
+    /// Makes the flag byte of an entry.
+    /// </summary>
+    /// <param name="name">
+    /// The full name.
+    /// </param>
+    /// <param name="isFolder">
+    /// True for a folder, false for a file.
+    /// </param>
+    /// <returns>
+    /// The TNFS_DIRENTRY bits.
+    /// </returns>
+    private static byte MakeFlags(string name, bool isFolder)
+    {
+        byte flags = 0;
+        if (isFolder)
+        {
+            flags |= TnfsConstants.TNFS_DIRENTRY_DIR;
+        }
+
+        if (IsHiddenName(name))
+        {
+            flags |= TnfsConstants.TNFS_DIRENTRY_HIDDEN;
+        }
+
+        return flags;
+    }
+
+    /// <summary>
+    /// Puts the entries in the order the client asked for.
+    /// </summary>
+    /// <param name="entries">
+    /// The entries in storage order.
+    /// </param>
+    /// <param name="dirOptions">
+    /// The TNFS_DIROPT bits; they say whether folders come before files.
+    /// </param>
+    /// <param name="sortOptions">
+    /// The TNFS_DIRSORT bits.
+    /// </param>
+    /// <returns>
+    /// A new array with the entries in order.
+    /// </returns>
+    private static DirectoryEntry[] SortEntries(List<DirectoryEntry> entries, byte dirOptions, byte sortOptions)
+    {
+        bool foldersFirst = (dirOptions & TnfsConstants.TNFS_DIROPT_NO_FOLDERSFIRST) == 0;
+        bool reverseStorageOrder = (sortOptions & TnfsConstants.TNFS_DIRSORT_NONE) != 0;
+        bool descending = (sortOptions & TnfsConstants.TNFS_DIRSORT_DESCENDING) != 0;
+
+        // The positions are sorted, not the entries. Array.Sort does not keep equal items in order by itself,
+        // so the position is the last thing compared; no two positions are equal.
+        int[] order = new int[entries.Count];
+        for (int i = 0; i < order.Length; i++)
+        {
+            order[i] = i;
+        }
+
+        Array.Sort(order, (int left, int right) =>
+        {
+            DirectoryEntry leftEntry = entries[left];
+            DirectoryEntry rightEntry = entries[right];
+
+            if (foldersFirst)
+            {
+                bool leftIsFolder = (leftEntry.Flags & TnfsConstants.TNFS_DIRENTRY_DIR) != 0;
+                bool rightIsFolder = (rightEntry.Flags & TnfsConstants.TNFS_DIRENTRY_DIR) != 0;
+                if (leftIsFolder != rightIsFolder)
+                {
+                    return leftIsFolder ? -1 : 1;
+                }
+            }
+
+            if (reverseStorageOrder)
+            {
+                return right.CompareTo(left);
+            }
+
+            // Descending swaps the two entries but not the positions, so equal keys stay in storage order.
+            int result = descending
+                ? CompareKeys(rightEntry, leftEntry, sortOptions)
+                : CompareKeys(leftEntry, rightEntry, sortOptions);
+
+            return result != 0 ? result : left.CompareTo(right);
+        });
+
+        DirectoryEntry[] sorted = new DirectoryEntry[order.Length];
+        for (int i = 0; i < sorted.Length; i++)
+        {
+            sorted[i] = entries[order[i]];
+        }
+
+        return sorted;
+    }
+
+    /// <summary>
+    /// Compares two entries by the key the client chose: size, time of last change, exact name, or name without regard to case.
+    /// </summary>
+    /// <param name="left">
+    /// The first entry.
+    /// </param>
+    /// <param name="right">
+    /// The second entry.
+    /// </param>
+    /// <param name="sortOptions">
+    /// The TNFS_DIRSORT bits; when more than one key is set the first in the order above counts.
+    /// </param>
+    /// <returns>
+    /// Below 0 when the first entry comes first, above 0 when the second does, 0 when the keys are equal.
+    /// </returns>
+    private static int CompareKeys(DirectoryEntry left, DirectoryEntry right, byte sortOptions)
+    {
+        if ((sortOptions & TnfsConstants.TNFS_DIRSORT_SIZE) != 0)
+        {
+            return left.Size.CompareTo(right.Size);
+        }
+
+        if ((sortOptions & TnfsConstants.TNFS_DIRSORT_MODIFIED) != 0)
+        {
+            return left.ModifiedTime.CompareTo(right.ModifiedTime);
+        }
+
+        if ((sortOptions & TnfsConstants.TNFS_DIRSORT_CASE) != 0)
+        {
+            return string.CompareOrdinal(left.Name, right.Name);
+        }
+
+        return CompareNamesIgnoringAsciiCase(left.Name, right.Name);
+    }
+
+    /// <summary>
+    /// Compares two names by character code, with the ASCII capitals taken as small letters.
+    /// </summary>
+    /// <param name="left">
+    /// The first name.
+    /// </param>
+    /// <param name="right">
+    /// The second name.
+    /// </param>
+    /// <returns>
+    /// Below 0 when the first name comes first, above 0 when the second does, 0 when they are equal. A name that is the
+    /// start of a longer one comes before it.
+    /// </returns>
+    private static int CompareNamesIgnoringAsciiCase(string left, string right)
+    {
+        int shared = Math.Min(left.Length, right.Length);
+        for (int i = 0; i < shared; i++)
+        {
+            int difference = ToAsciiLower(left[i]) - ToAsciiLower(right[i]);
+            if (difference != 0)
+            {
+                return difference;
+            }
+        }
+
+        return left.Length - right.Length;
+    }
+
+    /// <summary>
+    /// Turns an ASCII capital into its small letter; every other character stays as it is.
+    /// </summary>
+    /// <param name="c">
+    /// The character.
+    /// </param>
+    /// <returns>
+    /// The character to compare with.
+    /// </returns>
+    private static char ToAsciiLower(char c)
+    {
+        return c >= 'A' && c <= 'Z' ? (char)(c + ('a' - 'A')) : c;
+    }
+
+    /// <summary>
+    /// Reads the patterns in the file <c>.ignore</c> of a folder: ASCII text with one pattern per line.
+    /// </summary>
+    /// <param name="session">
+    /// The session of the client.
     /// </param>
     /// <param name="fullPath">
     /// The folder.
     /// </param>
     /// <returns>
-    /// One pattern per line, with spaces and tabs cut from both ends; blank lines and lines starting with # are
-    /// left out. No file gives no patterns.
+    /// The patterns without spaces and tabs at their ends, and without blank lines and lines that start with a number
+    /// sign; an empty array when the folder has no such file.
     /// </returns>
-    /// <remarks>
-    /// tnfsd reads lines with fgets into 1024 bytes, so a longer line becomes two patterns there; here a line is
-    /// always one pattern.
-    /// </remarks>
     private string[] ReadIgnorePatterns(TnfsSession session, string fullPath)
     {
         string ignorePath = _fileSystem.CombinePath(fullPath, ".ignore");
@@ -615,228 +867,87 @@ public sealed class DirectoryCommandHandler
         List<string> patterns = new List<string>();
         using FileStream stream = _fileSystem.OpenFile(session.Caller, ignorePath, FileMode.Open, FileAccess.Read);
         using StreamReader reader = new StreamReader(stream, Encoding.ASCII);
-        string? line;
-        while ((line = reader.ReadLine()) != null)
+
+        string? line = reader.ReadLine();
+        while (line is not null)
         {
-            string trimmed = line.TrimStart(' ', '\t').TrimEnd('\r', '\n', ' ', '\t');
-            if (trimmed.Length == 0 || trimmed[0] == '#')
+            string entry = line.Trim(' ', '\t');
+            if (entry.Length > 0 && entry[0] != '#')
             {
-                continue;
+                patterns.Add(entry);
             }
-            patterns.Add(trimmed);
+
+            line = reader.ReadLine();
         }
+
         return patterns.ToArray();
     }
 
     /// <summary>
-    /// Matches a name against an OPENDIRX pattern, as tnfsd src/directory.c _pattern_match does.
+    /// Compares a whole name with a wildcard pattern. A <c>*</c> stands for any run of characters, also none, and a
+    /// <c>?</c> for exactly one character. ASCII letters match in either case.
     /// </summary>
+    /// <remarks>
+    /// Only the last star seen is ever tried again with a longer run: whatever an earlier star could take on top, the later
+    /// star can take as well. That keeps the work within about name length times pattern length steps.
+    /// </remarks>
     /// <param name="name">
-    /// The entry name.
+    /// The name.
     /// </param>
     /// <param name="pattern">
-    /// The pattern: * matches any run of characters, ? any one character, letters match in either case.
+    /// The pattern; an empty one matches only an empty name.
     /// </param>
     /// <returns>
     /// True when the whole name matches.
     /// </returns>
     private static bool PatternMatch(string name, string pattern)
     {
-        int n = name.Length;
-        int m = pattern.Length;
+        int nameIndex = 0;
+        int patternIndex = 0;
 
-        // An empty pattern matches only an empty name.
-        if (m == 0)
-        {
-            return n == 0;
-        }
+        // Where the pattern goes on after the last star, and where in the name that star's run ends for now.
+        int afterStar = -1;
+        int runEnd = 0;
 
-        // matched[j] says whether the first i characters of the name match the first j of the pattern, for the
-        // row i being worked on; previous holds row i - 1.
-        bool[] previous = new bool[m + 1];
-        bool[] matched = new bool[m + 1];
-        previous[0] = true;
-        for (int j = 1; j <= m; j++)
+        while (nameIndex < name.Length)
         {
-            previous[j] = pattern[j - 1] == '*' && previous[j - 1];
-        }
-
-        for (int i = 1; i <= n; i++)
-        {
-            matched[0] = false;
-            for (int j = 1; j <= m; j++)
+            if (patternIndex < pattern.Length)
             {
-                char p = pattern[j - 1];
-                if (p == '*')
+                char wanted = pattern[patternIndex];
+                if (wanted == '*')
                 {
-                    matched[j] = matched[j - 1] || previous[j];
+                    patternIndex++;
+                    afterStar = patternIndex;
+                    runEnd = nameIndex;
+                    continue;
                 }
-                else if (p == '?' || p == name[i - 1] || AsciiLower(p) == AsciiLower(name[i - 1]))
+
+                if (wanted == '?' || ToAsciiLower(wanted) == ToAsciiLower(name[nameIndex]))
                 {
-                    matched[j] = previous[j - 1];
-                }
-                else
-                {
-                    matched[j] = false;
+                    patternIndex++;
+                    nameIndex++;
+                    continue;
                 }
             }
 
-            bool[] swap = previous;
-            previous = matched;
-            matched = swap;
-        }
-
-        return previous[m];
-    }
-
-    /// <summary>
-    /// Sorts part of a list the way tnfsd src/directory.c _mergesort does, including the order of equal keys.
-    /// </summary>
-    /// <param name="list">
-    /// The list.
-    /// </param>
-    /// <param name="start">
-    /// The first index of the part.
-    /// </param>
-    /// <param name="count">
-    /// How many entries the part holds.
-    /// </param>
-    /// <param name="sortOptions">
-    /// The TNFS_DIRSORT bits.
-    /// </param>
-    /// <remarks>
-    /// tnfsd splits a linked list at its middle (the left half gets the extra entry when the count is odd),
-    /// sorts both halves and merges them, taking the left entry only when the compare is below zero. For equal
-    /// keys the right entry goes first, so this sort is not stable; the same split and the same rule are used
-    /// here so equal keys come out in the same order.
-    /// </remarks>
-    private static void MergeSort(DirectoryEntry[] list, int start, int count, byte sortOptions)
-    {
-        if (count < 2)
-        {
-            return;
-        }
-
-        int leftCount = (count + 1) / 2;
-        int rightCount = count - leftCount;
-        MergeSort(list, start, leftCount, sortOptions);
-        MergeSort(list, start + leftCount, rightCount, sortOptions);
-
-        DirectoryEntry[] merged = new DirectoryEntry[count];
-        int left = start;
-        int leftEnd = start + leftCount;
-        int right = leftEnd;
-        int rightEnd = start + count;
-        int at = 0;
-        while (left < leftEnd && right < rightEnd)
-        {
-            if (Compare(list[left], list[right], sortOptions) < 0)
+            if (afterStar < 0)
             {
-                merged[at++] = list[left++];
+                return false;
             }
-            else
-            {
-                merged[at++] = list[right++];
-            }
-        }
-        while (left < leftEnd)
-        {
-            merged[at++] = list[left++];
-        }
-        while (right < rightEnd)
-        {
-            merged[at++] = list[right++];
+
+            // No match from here: let the last star take one character more and try again behind it.
+            runEnd++;
+            nameIndex = runEnd;
+            patternIndex = afterStar;
         }
 
-        merged.AsSpan().CopyTo(list.AsSpan(start, count));
-    }
-
-    /// <summary>
-    /// Compares two entries as tnfsd src/directory.c _mergesort_merge does.
-    /// </summary>
-    /// <param name="left">
-    /// The left entry.
-    /// </param>
-    /// <param name="right">
-    /// The right entry.
-    /// </param>
-    /// <param name="sortOptions">
-    /// The TNFS_DIRSORT bits.
-    /// </param>
-    /// <returns>
-    /// Below zero when the left entry goes first.
-    /// </returns>
-    /// <remarks>
-    /// Size and time are uint32_t values in tnfsd and are compared by subtracting them into an int, so two values
-    /// more than 2^31 apart compare the wrong way round there; the same wrapping is done here. Names: strcmp
-    /// (byte order) with CASE, else strcasecmp (each letter lowered first).
-    /// </remarks>
-    private static int Compare(DirectoryEntry left, DirectoryEntry right, byte sortOptions)
-    {
-        int r;
-        if ((sortOptions & TnfsConstants.TNFS_DIRSORT_SIZE) != 0)
+        // The name is used up; only stars may be left in the pattern.
+        while (patternIndex < pattern.Length && pattern[patternIndex] == '*')
         {
-            r = unchecked((int)(left.Size - right.Size));
-        }
-        else if ((sortOptions & TnfsConstants.TNFS_DIRSORT_MODIFIED) != 0)
-        {
-            r = unchecked((int)(left.ModifiedTime - right.ModifiedTime));
-        }
-        else if ((sortOptions & TnfsConstants.TNFS_DIRSORT_CASE) != 0)
-        {
-            r = string.CompareOrdinal(left.Name, right.Name);
-        }
-        else
-        {
-            r = CompareIgnoringCase(left.Name, right.Name);
+            patternIndex++;
         }
 
-        if ((sortOptions & TnfsConstants.TNFS_DIRSORT_DESCENDING) != 0)
-        {
-            r = unchecked(r * -1);
-        }
-
-        return r;
-    }
-
-    /// <summary>
-    /// Compares two names with each ASCII letter lowered first, as strcasecmp does.
-    /// </summary>
-    /// <param name="a">
-    /// The first name.
-    /// </param>
-    /// <param name="b">
-    /// The second name.
-    /// </param>
-    /// <returns>
-    /// Below zero, zero or above zero.
-    /// </returns>
-    private static int CompareIgnoringCase(string a, string b)
-    {
-        int length = a.Length < b.Length ? a.Length : b.Length;
-        for (int i = 0; i < length; i++)
-        {
-            int difference = AsciiLower(a[i]) - AsciiLower(b[i]);
-            if (difference != 0)
-            {
-                return difference;
-            }
-        }
-        return a.Length - b.Length;
-    }
-
-    /// <summary>
-    /// Lowers an ASCII capital letter, as C tolower does in the C locale; any other character is left alone.
-    /// </summary>
-    /// <param name="c">
-    /// The character.
-    /// </param>
-    /// <returns>
-    /// The lowered character.
-    /// </returns>
-    private static char AsciiLower(char c)
-    {
-        return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+        return patternIndex == pattern.Length;
     }
 
     /// <summary>

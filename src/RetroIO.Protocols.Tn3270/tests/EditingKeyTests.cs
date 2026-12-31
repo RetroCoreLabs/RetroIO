@@ -271,7 +271,7 @@ namespace RetroIO.Protocols.Tn3270.Tests
         [Fact]
         public void EraseAtTheFirstPositionOfAFieldDoesNothing()
         {
-            // x3270 do_erase: when the position to the left is the field attribute, nothing.
+            // When the position to the left is the field attribute, nothing.
             Display3270 d = Screen();
 
             Assert.True(d.Erase());

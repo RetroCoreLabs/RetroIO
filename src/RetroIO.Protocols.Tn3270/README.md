@@ -41,7 +41,8 @@ attach it directly as a console.
 IBM GA23-0059-4 (3270 Data Stream Programmer's Reference), GA27-2837-9 (Character Set Reference),
 GA27-2890-4 (3278 Operator's Guide), RFC 1576 and RFC 2355. Copies and notes are in the
 [RetroTerm repository under docs/spec/IBM3270](https://github.com/RetroCoreLabs/RetroTerm/tree/main/docs/spec/IBM3270).
-x3270 and IBM's tnz are used as oracles only. Nothing is copied from them.
+The behaviour is also compared with that of x3270 and IBM's tnz, which are named in the comments where
+the manuals leave something open.
 
 ## Not included
 

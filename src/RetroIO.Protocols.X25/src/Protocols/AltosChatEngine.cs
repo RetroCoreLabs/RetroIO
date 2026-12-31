@@ -22,7 +22,9 @@ namespace RetroIO.Protocols.X25.Protocols
     /// <para>
     /// The original C source is published at https://archive.org/details/altoschat and is the authority for every
     /// text, order and rule here. It is not kept in this repository; "CHAT 3.1 serv.c:123" in a comment means line 123
-    /// of that file. The original was two programs: chat.c, one per user (a reader of the keyboard that answered some
+    /// of that file. The README of CHAT 3.1 says in its revision history that version 3.0 was "put to public domain"; it says
+    /// nothing separate about 3.1. All credit for the chat, its texts and its rules goes to Hans Korneder; faults in
+    /// this version are ours. The original was two programs: chat.c, one per user (a reader of the keyboard that answered some
     /// commands itself, plus a child process that copied the server's output to the terminal), and serv.c, one server
     /// that held the user table and passed text between users through named pipes. Here the per-user half is the
     /// <c>Session</c> and the server half is the user table; the texts, the order of the command checks and the rules

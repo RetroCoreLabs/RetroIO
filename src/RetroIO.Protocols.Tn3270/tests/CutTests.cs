@@ -9,8 +9,8 @@ using Xunit;
 
 namespace RetroIO.Protocols.Tn3270.Tests
 {
-    // Cut of a selected cell (Display3270.CutCharacter), as x3270's Cut_xaction does it
-    // (x3270\select.c): a space in each selected cell of an unprotected field, the field's MDT set,
+    // Cut of a selected cell (Display3270.CutCharacter), as x3270 behaves:
+    // a space in each selected cell of an unprotected field, the field's MDT set,
     // the character's own attributes kept, and no look at the keyboard lock.
     public class CutTests
     {

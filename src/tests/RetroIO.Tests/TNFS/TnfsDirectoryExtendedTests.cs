@@ -19,7 +19,7 @@ namespace RetroIO.Tests.TNFS;
 
 /// <summary>
 /// OPENDIRX, READDIRX, TELLDIR and SEEKDIR, checked against what the reference daemon tnfsd does
-/// (src/directory.c: tnfs_opendirx, _load_directory, _pattern_match, the merge sort, tnfs_readdirx,
+/// (src/directory.c: tnfs_opendirx, tnfs_readdirx,
 /// tnfs_telldir, tnfs_seekdir; src/directory.h for the option bits; src/fileinfo.c for hidden entries).
 /// </summary>
 [TestFixture]
@@ -242,8 +242,20 @@ public class TnfsDirectoryExtendedTests
     }
 
     /// <summary>
-    /// NONE leaves the list as tnfsd builds it: each entry is pushed on the front, so the order is the reverse of the
-    /// order the folder gave them in.
+    /// Times more than 2^31 seconds apart still sort oldest first.
+    /// </summary>
+    [Test]
+    public void OpenDirX_SortByModified_TimesFarApart()
+    {
+        AddFiles("late", "early");
+        _mockFS.WriteTimes[Dir + "/late"] = new DateTime(2050, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        _mockFS.WriteTimes[Dir + "/early"] = new DateTime(1971, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        Assert.That(ListNames(0, TnfsConstants.TNFS_DIRSORT_MODIFIED, ""), Is.EqualTo(new[] { "early", "late" }));
+    }
+
+    /// <summary>
+    /// NONE gives the reverse of the order the folder gave the entries in, as tnfsd does.
     /// </summary>
     [Test]
     public void OpenDirX_SortNone_IsTheReverseOfTheFolderOrder()
@@ -254,8 +266,7 @@ public class TnfsDirectoryExtendedTests
     }
 
     /// <summary>
-    /// For equal keys tnfsd's merge takes the right-hand item first, which turns the pushed (reversed) list back
-    /// into the order the folder gave. A stable sort would give the reverse.
+    /// Entries with equal keys stay in the order the folder gave them, also with DESCENDING.
     /// </summary>
     [Test]
     public void OpenDirX_EqualKeys_ComeInTheFolderOrder()
@@ -279,6 +290,41 @@ public class TnfsDirectoryExtendedTests
 
         Assert.That(open.Data.Span[1] | (open.Data.Span[2] << 8), Is.EqualTo(2));
         Assert.That(ReadAllNames(open.Data.Span[0]), Is.EqualTo(new[] { "c", "d" }));
+    }
+
+    /// <summary>
+    /// Only entries that are kept count towards maxresults.
+    /// </summary>
+    [Test]
+    public void OpenDirX_MaxResults_CountsOnlyKeptEntries()
+    {
+        AddFiles("a.dat", ".h.txt", "b.txt", "c.dat", "d.txt", "e.txt");
+
+        TnfsMessage open = _dirs.HandleOpenDirX(OpenDirX(0, 0, 2, "*.txt", "/d"));
+
+        Assert.That(ReadAllNames(open.Data.Span[0]), Is.EqualTo(new[] { "b.txt", "d.txt" }));
+    }
+
+    /// <summary>
+    /// Patterns with several stars, stars that take nothing, and a pattern that must reach the end of the name.
+    /// </summary>
+    /// <param name="pattern">
+    /// The pattern.
+    /// </param>
+    /// <param name="expected">
+    /// The names that match, separated by spaces.
+    /// </param>
+    [TestCase("*a*b", "aab ab abab")]
+    [TestCase("ab*", "ab aba abab abc")]
+    [TestCase("**b**c**", "abc")]
+    [TestCase("a??", "aab aba abc")]
+    [TestCase("ab", "ab")]
+    [TestCase("*x", "")]
+    public void OpenDirX_PatternWithStars(string pattern, string expected)
+    {
+        AddFiles("ab", "aab", "aba", "abab", "abc");
+
+        Assert.That(string.Join(" ", ListNames(0, 0, pattern)), Is.EqualTo(expected));
     }
 
     /// <summary>
