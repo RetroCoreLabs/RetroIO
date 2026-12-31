@@ -135,7 +135,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task<IReadOnlyList<FileMetadata>> ListAsync(string path, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () =>
             {
                 DirectoryEntry[] entries = _driver.ListDirectory(p);
@@ -152,7 +152,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task<FileMetadata?> GetEntryAsync(string path, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             // The top folder of a mounted disk is always there, and a driver need not describe it
             // (most give no entry for "/"): a server checks it before it serves anything.
             return Run(p, () => _driver.GetMetadata(p) ?? (p == "/" ? new FileMetadata { Name = "/", Path = "/", IsDirectory = true } : null));
@@ -161,7 +161,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task<IReadOnlyDictionary<string, string>> GetPropertiesAsync(string path, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () =>
             {
                 Dictionary<string, string> text = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -189,14 +189,14 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task<Stream> OpenReadAsync(string path, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () => (Stream)new MemoryStream(_driver.ReadFile(p), writable: false));
         }
 
         /// <inheritdoc/>
         public Task WriteAsync(string path, Stream content, IReadOnlyDictionary<string, string>? properties = null, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () =>
             {
                 WritableCheck(p, DriverCapabilities.Write);
@@ -231,7 +231,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task DeleteAsync(string path, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () =>
             {
                 WritableCheck(p, DriverCapabilities.Delete);
@@ -243,8 +243,8 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task RenameAsync(string fromPath, string toPath, CancellationToken cancellationToken = default)
         {
-            string from = NormalizePath(fromPath);
-            string to = NormalizePath(toPath);
+            string from = PathOnDisk(fromPath);
+            string to = PathOnDisk(toPath);
             return Run(from, () =>
             {
                 WritableCheck(from, DriverCapabilities.Rename);
@@ -256,7 +256,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task CreateFolderAsync(string path, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () =>
             {
                 WritableCheck(p, DriverCapabilities.CreateDirectory);
@@ -268,7 +268,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task DeleteFolderAsync(string path, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () =>
             {
                 WritableCheck(p, DriverCapabilities.DeleteDirectory);
@@ -280,7 +280,7 @@ namespace RetroIO.Storage.Core.FileSources
         /// <inheritdoc/>
         public Task SetPropertiesAsync(string path, IReadOnlyDictionary<string, string> changes, CancellationToken cancellationToken = default)
         {
-            string p = NormalizePath(path);
+            string p = PathOnDisk(path);
             return Run(p, () =>
             {
                 if (_readOnly)
@@ -316,6 +316,15 @@ namespace RetroIO.Storage.Core.FileSources
                 _driver.Dispose();
                 _alsoClose?.Dispose();
             }
+        }
+
+        // The path in the one form. The driver is asked about a backslash only when there is one:
+        // turning it into a folder sign on an Amiga or Unix disk would name another file.
+        private string PathOnDisk(string? path)
+        {
+            bool isLetter = path != null && path.Contains('\\')
+                && _driver is IExtendedAttributeSupport xat && xat.GetCapabilities().BackslashInNames;
+            return NormalizePath(path, isLetter);
         }
 
         private void WritableCheck(string path, DriverCapabilities needed)

@@ -37,6 +37,70 @@ namespace RetroIO.Tests
             Assert.That(FileSourceBase.NormalizePath(given), Is.EqualTo(expected));
         }
 
+        // A backslash is an ordinary letter in the names of AmigaDOS, Unix and CP/M, and a folder
+        // sign elsewhere. Seen in a real archive: a file named #?+-\ was read, and then not found.
+        [TestCase("/SUB/A\\", "/SUB/A\\")]
+        [TestCase("SUB//A\\B/", "/SUB/A\\B")]
+        public void Paths_KeepABackslash_WhereItIsALetter(string given, string expected)
+        {
+            Assert.That(FileSourceBase.NormalizePath(given, backslashIsLetter: true), Is.EqualTo(expected));
+            Assert.Throws<FileSourceException>(() => FileSourceBase.NormalizePath("/../A\\", backslashIsLetter: true));
+        }
+
+        [Test]
+        public void ANameWithABackslash_IsOneName_OnAnAmigaDisk()
+        {
+            AmigaFloppyDriverProvider provider = new AmigaFloppyDriverProvider();
+            CheckBackslashName(provider, provider.BlankLayouts[0].Id, "#?+-\\");
+        }
+
+        [Test]
+        public void ANameWithABackslash_IsOneName_OnACpmDisk()
+        {
+            CpmDriverProvider provider = new CpmDriverProvider();
+            CheckBackslashName(provider, provider.BlankLayouts[0].Id, "A\\B.TXT");
+        }
+
+        [Test]
+        public void EachDiskSays_WhetherABackslashIsALetter()
+        {
+            Assert.That(new V7Driver().GetCapabilities().BackslashInNames, Is.True, "V7");
+            Assert.That(new FfsDriver().GetCapabilities().BackslashInNames, Is.True, "FFS");
+            Assert.That(new S5Driver().GetCapabilities().BackslashInNames, Is.True, "System V");
+            Assert.That(new LhaDriver().GetCapabilities().BackslashInNames, Is.True, "LhA");
+            Assert.That(new LzxDriver().GetCapabilities().BackslashInNames, Is.True, "LZX");
+            Assert.That(new AmigaHardDiskDriver().GetCapabilities().BackslashInNames, Is.True, "Amiga hard disk");
+            Assert.That(new PcFloppyDriver().GetCapabilities().BackslashInNames, Is.False, "PC floppy");
+            Assert.That(new NdfsDriver().GetCapabilities().BackslashInNames, Is.False, "SINTRAN");
+        }
+
+        [Test]
+        public void ABackslash_IsAFolderSign_OnAPcFloppy()
+        {
+            PcFloppyDriverProvider provider = new PcFloppyDriverProvider();
+            using MemoryStream stream = new MemoryStream(provider.CreateBlank("pc-1440k", new Dictionary<string, string>()));
+            using DriverFileSource source = new DriverFileSource(provider.Mount(stream, false, "pc-1440k"), "blank", string.Empty, false);
+            source.CreateFolderAsync("/SUB").GetAwaiter().GetResult();
+            source.WriteAsync("\\SUB\\A.TXT", new MemoryStream(new byte[] { 1 })).GetAwaiter().GetResult();
+            Assert.That(source.GetEntryAsync("/SUB/A.TXT").GetAwaiter().GetResult(), Is.Not.Null);
+        }
+
+        // Writes, lists, reads and describes a file, each time by the path the disk's own list gives.
+        private static void CheckBackslashName(IBlankImageProvider blank, string layout, string name)
+        {
+            MemoryStream stream = new MemoryStream();
+            stream.Write(blank.CreateBlank(layout, new Dictionary<string, string>()));
+            stream.Position = 0;
+            using DriverFileSource source = new DriverFileSource(blank.Mount(stream, false, layout), "blank", string.Empty, false);
+            source.WriteAsync("/" + name, new MemoryStream(new byte[] { 7 })).GetAwaiter().GetResult();
+            IReadOnlyList<FileMetadata> list = source.ListAsync("/").GetAwaiter().GetResult();
+            Assert.That(list, Has.Count.EqualTo(1));
+            Assert.That(list[0].Name, Is.EqualTo(name));
+            Assert.That(source.GetPropertiesAsync(list[0].Path).GetAwaiter().GetResult(), Is.Not.Empty);
+            using Stream read = source.OpenReadAsync(list[0].Path).GetAwaiter().GetResult();
+            Assert.That(read.ReadByte(), Is.EqualTo(7));
+        }
+
         [TestCase("/../A.TXT")]
         [TestCase("/USER3/./A.TXT")]
         public void DotParts_AreRefused(string given)

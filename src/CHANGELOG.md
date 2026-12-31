@@ -399,6 +399,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **A backslash in a file name stays a letter on Amiga, Unix and CP/M disks.** `DriverFileSource` took it as a folder sign, so the
+  properties of a file such as `#?+-\` were not found, and a new file lost the backslash from its name. Each disk now says it with
+  `FileSystemCapabilities.BackslashInNames`, and `FileSourceBase.NormalizePath` has a second form that takes the answer. Folders of
+  this computer and servers are as before. Tests: `DriverFileSourceTests`.
 - **The last block of a Commodore file is no longer left out when its end mark is 0.** All 254 bytes of the block are given, as a 1541
   does; the drive then repeats blocks without end, and here the file ends. Found on a Sky Travel disk. Empty files stay empty.
 - **File servers give the right one of files with the same name** on a Commodore disk. The list made by `FileSourceFileSystemBackend` (TNFS,
