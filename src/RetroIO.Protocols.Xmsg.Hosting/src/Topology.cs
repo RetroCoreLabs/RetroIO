@@ -235,8 +235,8 @@ namespace RetroIO.Protocols.Xmsg.Hosting
     /// </summary>
     /// <remarks>
     /// <para>
-    /// When this block is absent, or <see cref="Root"/> is blank, <b>the file server is not
-    /// started at all</b> and the runner says so on one line. That is deliberate: the alternative -
+    /// When this block is absent, or <see cref="Root"/> is blank, the file server is not
+    /// started at all and the runner says so on one line. That is deliberate: the alternative -
     /// quietly defaulting to a folder beside the executable - would put whatever happens to be
     /// sitting next to the runner (its own logs, its state files, its DLLs) on the network to any
     /// machine that asks, without anyone having chosen to share it. Sharing files is an explicit

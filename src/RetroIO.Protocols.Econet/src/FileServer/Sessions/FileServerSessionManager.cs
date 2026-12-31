@@ -273,7 +273,7 @@ public sealed class FileServerSessionManager
     }
 
     /// <summary>
-    /// Gives a user's own home on a disc, <c>users/&lt;USER&gt;/econet</c> (the storage's shared layout),
+    /// Gives a user's own home on a disc, <c>users/USER/econet</c> (the storage's shared layout),
     /// and makes it when it is missing. The server makes it for the user, so it asks as the system.
     /// </summary>
     /// <param name="discPath">

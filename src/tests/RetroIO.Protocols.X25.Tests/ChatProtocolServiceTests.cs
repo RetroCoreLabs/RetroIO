@@ -544,10 +544,18 @@ namespace RetroIO.Protocols.X25.Tests
         /// names the address, one Local route lets calls to it in, and one Client entry with
         /// <c>KeepConnectionForIncomingCalls</c> keeps a connection open for the calls the switch puts on it. <see cref="ProtocolRuntime.Dispose"/> stops it.
         /// </summary>
-        /// <param name="switchPort">The TCP port the switch's subscriber port listens on.</param>
-        /// <param name="maxUsers">The chat's user limit.</param>
-        /// <param name="waitPauseMs">The pause after "Waiting for connection." in milliseconds.</param>
-        /// <returns>The started runtime.</returns>
+        /// <param name="switchPort">
+        /// The TCP port the switch's subscriber port listens on.
+        /// </param>
+        /// <param name="maxUsers">
+        /// The chat's user limit.
+        /// </param>
+        /// <param name="waitPauseMs">
+        /// The pause after "Waiting for connection." in milliseconds.
+        /// </param>
+        /// <returns>
+        /// The started runtime.
+        /// </returns>
         public static ProtocolRuntime StartChatRuntime(int switchPort, int maxUsers, int waitPauseMs)
         {
             RuntimeConfig config = new RuntimeConfig();
@@ -787,7 +795,9 @@ namespace RetroIO.Protocols.X25.Tests
                 Outputs.Add(output);
             }
 
-            /// <summary>Reports every data request so far as sent, as the runtime does when a packet has left.</summary>
+            /// <summary>
+            /// Reports every data request so far as sent, as the runtime does when a packet has left.
+            /// </summary>
             public void DeliverAll()
             {
                 for (int i = 0; i < Outputs.Count; i++)
@@ -796,7 +806,9 @@ namespace RetroIO.Protocols.X25.Tests
                 }
             }
 
-            /// <summary>The plain data requests (no Q bit) on one channel, in order.</summary>
+            /// <summary>
+            /// The plain data requests (no Q bit) on one channel, in order.
+            /// </summary>
             public List<TadOutputEventArgs> DataFor(ushort lcn)
             {
                 List<TadOutputEventArgs> got = new List<TadOutputEventArgs>();
@@ -811,7 +823,9 @@ namespace RetroIO.Protocols.X25.Tests
                 return got;
             }
 
-            /// <summary>The text of the plain data requests on one channel.</summary>
+            /// <summary>
+            /// The text of the plain data requests on one channel.
+            /// </summary>
             public string TextFor(ushort lcn)
             {
                 StringBuilder b = new StringBuilder();

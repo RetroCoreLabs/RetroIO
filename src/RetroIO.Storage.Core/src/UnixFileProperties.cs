@@ -294,7 +294,7 @@ namespace RetroIO.Storage.Core
         /// For example "3, 2".
         /// </returns>
         /// <remarks>
-        /// 4.2BSD and 2.11BSD sys/h/types.h: major(x) is (x &gt;&gt; 8) &amp; 0377, minor(x) is x &amp; 0377.
+        /// 4.2BSD and 2.11BSD sys/h/types.h: major(x) is x shifted right 8, AND 0377; minor(x) is x AND 0377.
         /// </remarks>
         public static string DeviceText(int device)
         {

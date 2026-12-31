@@ -223,12 +223,16 @@ namespace RetroIO.Protocols.X25.Models
         /// <summary>
         /// Decodes a network utility field.
         /// </summary>
-        /// <param name="field">The field octets, without the length octet that comes before them in the packet.</param>
+        /// <param name="field">
+        /// The field octets, without the length octet that comes before them in the packet.
+        /// </param>
         /// <param name="utilities">
         /// The decoded utilities when the result is <see cref="X75UtilityError.None"/>; otherwise what had been decoded
         /// before the error, for diagnostics only.
         /// </param>
-        /// <returns><see cref="X75UtilityError.None"/>, or the first problem found.</returns>
+        /// <returns>
+        /// <see cref="X75UtilityError.None"/>, or the first problem found.
+        /// </returns>
         public static X75UtilityError TryDecode(ReadOnlySpan<byte> field, out X75Utilities utilities)
         {
             utilities = new X75Utilities();
@@ -324,7 +328,9 @@ namespace RetroIO.Protocols.X25.Models
         /// clearing network (each only when present), then <see cref="PassThrough"/> unchanged. X.75 sets no order for
         /// the utilities; this one keeps the marker and what follows it last, where 5.3.18 needs it.
         /// </summary>
-        /// <returns>The field octets, without the length octet.</returns>
+        /// <returns>
+        /// The field octets, without the length octet.
+        /// </returns>
         /// <exception cref="ArgumentOutOfRangeException">
         /// A value cannot be coded (a network that is not four digits, a call identifier over 24 bits, a throughput
         /// class over 15, a window over 127, a packet size code over 15), or the field would pass 63 octets.

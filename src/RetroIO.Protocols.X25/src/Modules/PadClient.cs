@@ -41,7 +41,9 @@ namespace RetroIO.Protocols.X25.Modules
         private bool _ownResetOutstanding;
         private ushort _ownResetLcn;
 
-        /// <summary>Which network's PAD texts to use. PSS: the clear line carries the call time and packet counts.</summary>
+        /// <summary>
+        /// Which network's PAD texts to use. PSS: the clear line carries the call time and packet counts.
+        /// </summary>
         public Protocols.PadStyle Style { get; set; } = Protocols.PadStyle.X28;
         private PadState _state = PadState.Disconnected;
         private string _remoteAddress = "";
@@ -273,8 +275,12 @@ namespace RetroIO.Protocols.X25.Modules
         /// Starts the PAD with a NUI already given, as if the user had typed <c>ID</c> and the NUI (X.28 5.2); see
         /// <see cref="X28.SetNui"/>. <c>IDOFF</c> still takes it away.
         /// </summary>
-        /// <param name="nui">The NUI.</param>
-        /// <returns>False when the NUI is not a valid one.</returns>
+        /// <param name="nui">
+        /// The NUI.
+        /// </param>
+        /// <returns>
+        /// False when the NUI is not a valid one.
+        /// </returns>
         public bool SetNui(string nui)
         {
             return _x28Protocol.SetNui(nui);
@@ -289,7 +295,7 @@ namespace RetroIO.Protocols.X25.Modules
         }
 
         /// <summary>
-        /// Connect to a remote TAD server, with a NUI given for this one call (X.28 3.5.15.1.1, <c>N&lt;nui&gt;-</c>) that is
+        /// Connect to a remote TAD server, with a NUI given for this one call (X.28 3.5.15.1.1, <c>N</c>, the NUI, <c>-</c>) that is
         /// used instead of the one given with <c>ID</c>; null uses the <c>ID</c> one, if any.
         /// </summary>
         public bool Connect(string remoteAddress, string callingAddress, string? callNui)
@@ -390,8 +396,12 @@ namespace RetroIO.Protocols.X25.Modules
         /// remote request" (X.28 Table 6) - the PSS session in docs/research-os.md 1.2 shows CLR PAD at that point.
         /// Until 2026-11-19 both printed CLR CONF.
         /// </summary>
-        /// <param name="invitedByHost">The host sent an invitation to clear.</param>
-        /// <returns>False when there was no call to clear.</returns>
+        /// <param name="invitedByHost">
+        /// The host sent an invitation to clear.
+        /// </param>
+        /// <returns>
+        /// False when there was no call to clear.
+        /// </returns>
         private bool ClearCall(bool invitedByHost)
         {
             if (_currentLCN == 0 || _state == PadState.Disconnected)
@@ -663,7 +673,7 @@ namespace RetroIO.Protocols.X25.Modules
 
         /// <summary>
         /// Delivers a remote clear with its cause and diagnostic; the terminal sees the X.28 signal
-        /// <c>CLR &lt;mnemonic&gt; C:&lt;cause&gt; D:&lt;diagnostic&gt;</c>.
+        /// <c>CLR MNEMONIC C:CAUSE D:DIAGNOSTIC</c>.
         /// </summary>
         /// <param name="lcn">
         /// Logical channel that was cleared.
@@ -713,9 +723,15 @@ namespace RetroIO.Protocols.X25.Modules
         /// (3.5.7) and the call stays up. X.25 (10/96) 4.4.3: a reset removes the data in the network but does not
         /// end the call.
         /// </summary>
-        /// <param name="lcn">The logical channel that was reset.</param>
-        /// <param name="cause">The resetting cause octet.</param>
-        /// <param name="diagnostic">The diagnostic octet.</param>
+        /// <param name="lcn">
+        /// The logical channel that was reset.
+        /// </param>
+        /// <param name="cause">
+        /// The resetting cause octet.
+        /// </param>
+        /// <param name="diagnostic">
+        /// The diagnostic octet.
+        /// </param>
         public void DeliverReset(ushort lcn, byte cause, byte diagnostic)
         {
             // The PAD's own reset is complete: X.28 4.9.2.3 has already acknowledged the command, and 4.7.2 sends the reset

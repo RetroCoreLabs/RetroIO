@@ -158,7 +158,9 @@ namespace RetroIO.Storage.Formats.Drivers
         }
 
         /// <inheritdoc/>
-        /// <exception cref="InvalidDataException">The image has not the size of an Amiga floppy, or no AmigaDOS file system.</exception>
+        /// <exception cref="InvalidDataException">
+        /// The image has not the size of an Amiga floppy, or no AmigaDOS file system.
+        /// </exception>
         public void Mount(Stream imageStream, bool readOnly)
         {
             ArgumentNullException.ThrowIfNull(imageStream);

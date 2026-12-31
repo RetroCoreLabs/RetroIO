@@ -872,8 +872,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
         /// <param name="remoteNode">
         /// The node that sent the XENSE.
         /// </param>
-        /// <returns>The rebuilt accept at the next-lower sequence, or null when there is no
-        /// un-ACKed accept to resync (the error concerns something else).</returns>
+        /// <returns>
+        /// The rebuilt accept at the next-lower sequence, or null when there is no
+        /// un-ACKed accept to resync (the error concerns something else).
+        /// </returns>
         public XmsgFrame? ResyncAcceptDown(ushort remoteNode)
         {
             if (!_pendingAccepts.TryGetValue(remoteNode, out PendingAccept? pending)

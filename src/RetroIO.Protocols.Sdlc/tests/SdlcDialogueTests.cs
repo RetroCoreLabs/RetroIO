@@ -385,7 +385,9 @@ namespace RetroIO.Protocols.Sdlc.Tests
             return line;
         }
 
-        /// <summary>The simulated line. Frames are queued and delivered after each call returns.</summary>
+        /// <summary>
+        /// The simulated line. Frames are queued and delivered after each call returns.
+        /// </summary>
         private sealed class Line
         {
             private readonly Queue<byte[]> _toSecondaries = new Queue<byte[]>();
@@ -418,10 +420,14 @@ namespace RetroIO.Protocols.Sdlc.Tests
 
             public long Now { get; set; }
 
-            /// <summary>Gets or sets the 0-based number, counted from now, of the next frame to the secondaries to lose; -1 for none.</summary>
+            /// <summary>
+            /// Gets or sets the 0-based number, counted from now, of the next frame to the secondaries to lose; -1 for none.
+            /// </summary>
             public int DropToSecondary { get; set; } = -1;
 
-            /// <summary>Gets or sets the same for frames to the primary, counted from 0.</summary>
+            /// <summary>
+            /// Gets or sets the same for frames to the primary, counted from 0.
+            /// </summary>
             public int DropToPrimary { get; set; } = -1;
 
             public byte[] AtSecondary => _atSecondary.ToArray();
@@ -437,7 +443,9 @@ namespace RetroIO.Protocols.Sdlc.Tests
                 Primary.AddSecondary(options.Address);
             }
 
-            /// <summary>Lets the primary take this many turns, delivering every frame each way. The log starts afresh.</summary>
+            /// <summary>
+            /// Lets the primary take this many turns, delivering every frame each way. The log starts afresh.
+            /// </summary>
             public void Step(int turns)
             {
                 Log.Clear();

@@ -18,38 +18,58 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Makes the field from its byte.
         /// </summary>
-        /// <param name="value">BIND byte 4 or 5.</param>
+        /// <param name="value">
+        /// BIND byte 4 or 5.
+        /// </param>
         public SnaBindLuProtocols(byte value)
         {
             Value = value;
         }
 
-        /// <summary>Gets the byte.</summary>
+        /// <summary>
+        /// Gets the byte.
+        /// </summary>
         public byte Value { get; }
 
-        /// <summary>Gets bit 0: multiple-RU chains allowed (0 = only single-RU chains).</summary>
+        /// <summary>
+        /// Gets bit 0: multiple-RU chains allowed (0 = only single-RU chains).
+        /// </summary>
         public bool MultipleRuChains => (Value & 0x80) != 0;
 
-        /// <summary>Gets bit 1: delayed request mode (0 = immediate request mode).</summary>
+        /// <summary>
+        /// Gets bit 1: delayed request mode (0 = immediate request mode).
+        /// </summary>
         public bool DelayedRequestMode => (Value & 0x40) != 0;
 
-        /// <summary>Gets bits 2-3: the chain response protocol, 0 no response, 1 exception, 2 definite, 3 definite or exception.</summary>
+        /// <summary>
+        /// Gets bits 2-3: the chain response protocol, 0 no response, 1 exception, 2 definite, 3 definite or exception.
+        /// </summary>
         public int ChainResponse => (Value >> 4) & 3;
 
-        /// <summary>Gets bit 4: 2-phase commit for sync point supported.</summary>
+        /// <summary>
+        /// Gets bit 4: 2-phase commit for sync point supported.
+        /// </summary>
         public bool TwoPhaseCommit => (Value & 0x08) != 0;
 
-        /// <summary>Gets bit 6: compression may be used on requests from this LU.</summary>
+        /// <summary>
+        /// Gets bit 6: compression may be used on requests from this LU.
+        /// </summary>
         public bool Compression => (Value & 0x02) != 0;
 
-        /// <summary>Gets bit 7: this LU may send end bracket.</summary>
+        /// <summary>
+        /// Gets bit 7: this LU may send end bracket.
+        /// </summary>
         public bool MaySendEndBracket => (Value & 0x01) != 0;
 
         /// <summary>
         /// Names a chain response protocol.
         /// </summary>
-        /// <param name="value">Bits 2-3.</param>
-        /// <returns>The plain-words name.</returns>
+        /// <param name="value">
+        /// Bits 2-3.
+        /// </param>
+        /// <returns>
+        /// The plain-words name.
+        /// </returns>
         public static string ChainResponseName(int value) => value switch
         {
             0 => "no response",
@@ -61,7 +81,9 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The field in plain words.
         /// </summary>
-        /// <returns>For example "multiple-RU chains, immediate request mode, chains ask for exception response, may send EB".</returns>
+        /// <returns>
+        /// For example "multiple-RU chains, immediate request mode, chains ask for exception response, may send EB".
+        /// </returns>
         public override string ToString()
         {
             StringBuilder text = new StringBuilder(96);
@@ -92,10 +114,14 @@ namespace RetroIO.Protocols.Sna
     /// </remarks>
     public readonly ref struct SnaBind
     {
-        /// <summary>The BIND request code.</summary>
+        /// <summary>
+        /// The BIND request code.
+        /// </summary>
         public const byte RequestCode = 0x31;
 
-        /// <summary>The shortest BIND: the request code through byte 25.</summary>
+        /// <summary>
+        /// The shortest BIND: the request code through byte 25.
+        /// </summary>
         public const int MinimumLength = 26;
 
         private SnaBind(ReadOnlySpan<byte> bytes)
@@ -103,28 +129,44 @@ namespace RetroIO.Protocols.Sna
             Bytes = bytes;
         }
 
-        /// <summary>Gets the whole RU.</summary>
+        /// <summary>
+        /// Gets the whole RU.
+        /// </summary>
         public ReadOnlySpan<byte> Bytes { get; }
 
-        /// <summary>Gets byte 1 bits 0-3, the format (only 0 is defined).</summary>
+        /// <summary>
+        /// Gets byte 1 bits 0-3, the format (only 0 is defined).
+        /// </summary>
         public int Format => Bytes[1] >> 4;
 
-        /// <summary>Gets byte 1 bits 4-7: true = nonnegotiable (0001), false = negotiable (0000).</summary>
+        /// <summary>
+        /// Gets byte 1 bits 4-7: true = nonnegotiable (0001), false = negotiable (0000).
+        /// </summary>
         public bool Nonnegotiable => (Bytes[1] & 0x0F) == 1;
 
-        /// <summary>Gets byte 2, the FM profile.</summary>
+        /// <summary>
+        /// Gets byte 2, the FM profile.
+        /// </summary>
         public byte FmProfile => Bytes[2];
 
-        /// <summary>Gets byte 3, the TS profile.</summary>
+        /// <summary>
+        /// Gets byte 3, the TS profile.
+        /// </summary>
         public byte TsProfile => Bytes[3];
 
-        /// <summary>Gets byte 4, the primary LU protocols for FM data.</summary>
+        /// <summary>
+        /// Gets byte 4, the primary LU protocols for FM data.
+        /// </summary>
         public SnaBindLuProtocols Primary => new SnaBindLuProtocols(Bytes[4]);
 
-        /// <summary>Gets byte 5, the secondary LU protocols for FM data.</summary>
+        /// <summary>
+        /// Gets byte 5, the secondary LU protocols for FM data.
+        /// </summary>
         public SnaBindLuProtocols Secondary => new SnaBindLuProtocols(Bytes[5]);
 
-        /// <summary>Gets byte 6 bit 1: FM headers allowed.</summary>
+        /// <summary>
+        /// Gets byte 6 bit 1: FM headers allowed.
+        /// </summary>
         public bool FmHeaders => (Bytes[6] & 0x40) != 0;
 
         /// <summary>
@@ -133,85 +175,139 @@ namespace RetroIO.Protocols.Sna
         /// </summary>
         public bool BracketResetBetweenBrackets => (Bytes[6] & 0x20) != 0;
 
-        /// <summary>Gets a value indicating whether brackets are used: byte 6 bit 2, or either LU may send EB.</summary>
+        /// <summary>
+        /// Gets a value indicating whether brackets are used: byte 6 bit 2, or either LU may send EB.
+        /// </summary>
         public bool BracketsUsed => BracketResetBetweenBrackets || Primary.MaySendEndBracket || Secondary.MaySendEndBracket;
 
-        /// <summary>Gets byte 6 bit 3: 1 = bracket termination rule 1 (conditional), 0 = rule 2 (unconditional).</summary>
+        /// <summary>
+        /// Gets byte 6 bit 3: 1 = bracket termination rule 1 (conditional), 0 = rule 2 (unconditional).
+        /// </summary>
         public bool BracketRule1 => (Bytes[6] & 0x10) != 0;
 
-        /// <summary>Gets byte 6 bit 4: alternate code set may be used.</summary>
+        /// <summary>
+        /// Gets byte 6 bit 4: alternate code set may be used.
+        /// </summary>
         public bool AlternateCode => (Bytes[6] & 0x08) != 0;
 
-        /// <summary>Gets byte 6 bit 5: sequence numbers available for sync point resynchronization.</summary>
+        /// <summary>
+        /// Gets byte 6 bit 5: sequence numbers available for sync point resynchronization.
+        /// </summary>
         public bool SequenceNumbersAvailable => (Bytes[6] & 0x04) != 0;
 
-        /// <summary>Gets byte 6 bit 6: BIS sent.</summary>
+        /// <summary>
+        /// Gets byte 6 bit 6: BIS sent.
+        /// </summary>
         public bool BisSent => (Bytes[6] & 0x02) != 0;
 
-        /// <summary>Gets byte 7 bits 0-1: normal-flow send/receive mode, 0 full-duplex, 1 half-duplex contention, 2 half-duplex flip-flop, 3 reserved.</summary>
+        /// <summary>
+        /// Gets byte 7 bits 0-1: normal-flow send/receive mode, 0 full-duplex, 1 half-duplex contention, 2 half-duplex flip-flop, 3 reserved.
+        /// </summary>
         public int SendReceiveMode => Bytes[7] >> 6;
 
-        /// <summary>Gets byte 7 bit 2: 1 = symmetric responsibility for recovery, 0 = the contention loser is responsible.</summary>
+        /// <summary>
+        /// Gets byte 7 bit 2: 1 = symmetric responsibility for recovery, 0 = the contention loser is responsible.
+        /// </summary>
         public bool SymmetricRecovery => (Bytes[7] & 0x20) != 0;
 
-        /// <summary>Gets byte 7 bit 3: 1 = primary is contention winner, 0 = secondary is.</summary>
+        /// <summary>
+        /// Gets byte 7 bit 3: 1 = primary is contention winner, 0 = secondary is.
+        /// </summary>
         public bool PrimaryContentionWinner => (Bytes[7] & 0x10) != 0;
 
-        /// <summary>Gets byte 7 bit 7: half-duplex flip-flop reset state, 1 = primary sends first, 0 = secondary sends first.</summary>
+        /// <summary>
+        /// Gets byte 7 bit 7: half-duplex flip-flop reset state, 1 = primary sends first, 0 = secondary sends first.
+        /// </summary>
         public bool PrimarySendsFirst => (Bytes[7] & 0x01) != 0;
 
-        /// <summary>Gets byte 8 bit 0: secondary-to-primary pacing in two stages (1) or one stage (0).</summary>
+        /// <summary>
+        /// Gets byte 8 bit 0: secondary-to-primary pacing in two stages (1) or one stage (0).
+        /// </summary>
         public bool SecondaryToPrimaryTwoStage => (Bytes[8] & 0x80) != 0;
 
-        /// <summary>Gets byte 8 bits 2-7: secondary send window (0 = no pacing).</summary>
+        /// <summary>
+        /// Gets byte 8 bits 2-7: secondary send window (0 = no pacing).
+        /// </summary>
         public int SecondarySendWindow => Bytes[8] & 0x3F;
 
-        /// <summary>Gets byte 9 bits 2-7: secondary receive window.</summary>
+        /// <summary>
+        /// Gets byte 9 bits 2-7: secondary receive window.
+        /// </summary>
         public int SecondaryReceiveWindow => Bytes[9] & 0x3F;
 
-        /// <summary>Gets byte 10 decoded: the largest RU the secondary sends on the normal flow, or 0 for no maximum.</summary>
+        /// <summary>
+        /// Gets byte 10 decoded: the largest RU the secondary sends on the normal flow, or 0 for no maximum.
+        /// </summary>
         public int SecondaryMaxRu => RuSize(Bytes[10]);
 
-        /// <summary>Gets byte 11 decoded: the largest RU the primary sends on the normal flow, or 0 for no maximum.</summary>
+        /// <summary>
+        /// Gets byte 11 decoded: the largest RU the primary sends on the normal flow, or 0 for no maximum.
+        /// </summary>
         public int PrimaryMaxRu => RuSize(Bytes[11]);
 
-        /// <summary>Gets byte 12 bit 0: primary-to-secondary pacing in ONE stage (1) or two stages (0); the meaning is the reverse of byte 8 bit 0.</summary>
+        /// <summary>
+        /// Gets byte 12 bit 0: primary-to-secondary pacing in ONE stage (1) or two stages (0); the meaning is the reverse of byte 8 bit 0.
+        /// </summary>
         public bool PrimaryToSecondaryOneStage => (Bytes[12] & 0x80) != 0;
 
-        /// <summary>Gets byte 12 bits 2-7: primary send window.</summary>
+        /// <summary>
+        /// Gets byte 12 bits 2-7: primary send window.
+        /// </summary>
         public int PrimarySendWindow => Bytes[12] & 0x3F;
 
-        /// <summary>Gets byte 13 bits 2-7: primary receive window.</summary>
+        /// <summary>
+        /// Gets byte 13 bits 2-7: primary receive window.
+        /// </summary>
         public int PrimaryReceiveWindow => Bytes[13] & 0x3F;
 
-        /// <summary>Gets byte 14 bit 0: PS usage field format, 0 basic, 1 reserved.</summary>
+        /// <summary>
+        /// Gets byte 14 bit 0: PS usage field format, 0 basic, 1 reserved.
+        /// </summary>
         public bool PsUsageReservedFormat => (Bytes[14] & 0x80) != 0;
 
-        /// <summary>Gets byte 14 bits 1-7: the LU-LU session type (LU type).</summary>
+        /// <summary>
+        /// Gets byte 14 bits 1-7: the LU-LU session type (LU type).
+        /// </summary>
         public int LuType => Bytes[14] & 0x7F;
 
-        /// <summary>Gets bytes 15-25, the PS characteristics.</summary>
+        /// <summary>
+        /// Gets bytes 15-25, the PS characteristics.
+        /// </summary>
         public ReadOnlySpan<byte> PsCharacteristics => Bytes.Slice(15, 11);
 
-        /// <summary>Gets byte 26 bits 0-1, private cryptography options (0 none, 1 supported), or 0 when absent.</summary>
+        /// <summary>
+        /// Gets byte 26 bits 0-1, private cryptography options (0 none, 1 supported), or 0 when absent.
+        /// </summary>
         public int PrivateCryptography => Bytes.Length > 26 ? Bytes[26] >> 6 : 0;
 
-        /// <summary>Gets byte 26 bits 2-3, session-level cryptography (0 none, 1 selective, 3 mandatory), or 0 when absent.</summary>
+        /// <summary>
+        /// Gets byte 26 bits 2-3, session-level cryptography (0 none, 1 selective, 3 mandatory), or 0 when absent.
+        /// </summary>
         public int SessionCryptography => Bytes.Length > 26 ? (Bytes[26] >> 4) & 3 : 0;
 
-        /// <summary>Gets byte 26 bits 4-7: how many more cryptography bytes follow (0 or 9).</summary>
+        /// <summary>
+        /// Gets byte 26 bits 4-7: how many more cryptography bytes follow (0 or 9).
+        /// </summary>
         public int CryptographyLength => Bytes.Length > 26 ? Bytes[26] & 0x0F : 0;
 
-        /// <summary>Gets the primary LU name bytes (EBCDIC), or empty when absent.</summary>
+        /// <summary>
+        /// Gets the primary LU name bytes (EBCDIC), or empty when absent.
+        /// </summary>
         public ReadOnlySpan<byte> PrimaryLuName => Field(0);
 
-        /// <summary>Gets the user data bytes, or empty when absent.</summary>
+        /// <summary>
+        /// Gets the user data bytes, or empty when absent.
+        /// </summary>
         public ReadOnlySpan<byte> UserData => Field(1);
 
-        /// <summary>Gets the user request correlation bytes, or empty when absent.</summary>
+        /// <summary>
+        /// Gets the user request correlation bytes, or empty when absent.
+        /// </summary>
         public ReadOnlySpan<byte> UserRequestCorrelation => Field(2);
 
-        /// <summary>Gets the secondary LU name bytes (EBCDIC), or empty when absent.</summary>
+        /// <summary>
+        /// Gets the secondary LU name bytes (EBCDIC), or empty when absent.
+        /// </summary>
         public ReadOnlySpan<byte> SecondaryLuName => Field(3);
 
         /// <summary>
@@ -238,9 +334,15 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Reads a BIND RU.
         /// </summary>
-        /// <param name="ru">The RU, starting at the X'31' request code.</param>
-        /// <param name="bind">The BIND.</param>
-        /// <returns>False when the RU does not start with X'31' or is shorter than 26 bytes.</returns>
+        /// <param name="ru">
+        /// The RU, starting at the X'31' request code.
+        /// </param>
+        /// <param name="bind">
+        /// The BIND.
+        /// </param>
+        /// <returns>
+        /// False when the RU does not start with X'31' or is shorter than 26 bytes.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> ru, out SnaBind bind)
         {
             if (ru.Length < MinimumLength || ru[0] != RequestCode)
@@ -257,15 +359,23 @@ namespace RetroIO.Protocols.Sna
         /// Decodes a maximum RU size byte (bytes 10 and 11): bit 0 off means no maximum; otherwise
         /// X'ab' = a * 2**b.
         /// </summary>
-        /// <param name="value">The byte.</param>
-        /// <returns>The size in bytes, or 0 for no maximum.</returns>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <returns>
+        /// The size in bytes, or 0 for no maximum.
+        /// </returns>
         public static int RuSize(byte value) => (value & 0x80) == 0 ? 0 : (value >> 4) << (value & 0x0F);
 
         /// <summary>
         /// Names a send/receive mode.
         /// </summary>
-        /// <param name="mode">Byte 7 bits 0-1.</param>
-        /// <returns>The plain-words name.</returns>
+        /// <param name="mode">
+        /// Byte 7 bits 0-1.
+        /// </param>
+        /// <returns>
+        /// The plain-words name.
+        /// </returns>
         public static string SendReceiveModeName(int mode) => mode switch
         {
             0 => "full-duplex",
@@ -277,7 +387,9 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The BIND in plain words, one field per line.
         /// </summary>
-        /// <returns>The text.</returns>
+        /// <returns>
+        /// The text.
+        /// </returns>
         public string Describe()
         {
             StringBuilder text = new StringBuilder(640);

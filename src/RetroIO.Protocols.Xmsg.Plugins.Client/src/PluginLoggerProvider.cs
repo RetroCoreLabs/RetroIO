@@ -16,7 +16,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Client
     /// </summary>
     /// <remarks>
     /// Add it to the program's logging, and every <c>logger.LogWarning(...)</c> also shows in
-    /// RetroServer's log view, under the category <c>XmsgProgram.&lt;program name&gt;.&lt;category&gt;</c>:
+    /// RetroServer's log view, under the category <c>XmsgProgram.PROGRAM-NAME.CATEGORY</c>:
     /// <code>
     /// using ILoggerFactory logs = LoggerFactory.Create(b => b.AddConsole().AddProvider(new PluginLoggerProvider(connection)));
     /// </code>

@@ -69,8 +69,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Makes a station in normal disconnected mode.
         /// </summary>
-        /// <param name="options">Its settings.</param>
-        /// <exception cref="ArgumentException">A setting out of range.</exception>
+        /// <param name="options">
+        /// Its settings.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// A setting out of range.
+        /// </exception>
         public SdlcSecondaryStation(SdlcSecondaryOptions options)
         {
             _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -175,8 +179,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Queues an information field for the next poll.
         /// </summary>
-        /// <param name="information">The field.</param>
-        /// <returns>False when not in normal response mode, the queue is full, or the field is too long.</returns>
+        /// <param name="information">
+        /// The field.
+        /// </param>
+        /// <returns>
+        /// False when not in normal response mode, the queue is full, or the field is too long.
+        /// </returns>
         public bool Send(ReadOnlySpan<byte> information)
         {
             if (!Connected) return false;
@@ -193,7 +201,9 @@ namespace RetroIO.Protocols.Sdlc
         /// Asks for initialization: the next poll in disconnected mode is answered with RIM instead of
         /// DM. Only with <see cref="SdlcSecondaryOptions.SupportsInitialization"/>.
         /// </summary>
-        /// <exception cref="InvalidOperationException">The station has no initialization mode.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// The station has no initialization mode.
+        /// </exception>
         public void RequestInitialization()
         {
             if (!_options.SupportsInitialization) throw new InvalidOperationException("This station has no SIM/RIM (SupportsInitialization is off).");
@@ -203,7 +213,9 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Takes one frame from the line.
         /// </summary>
-        /// <param name="frame">Address, control and information; no flags, no frame check.</param>
+        /// <param name="frame">
+        /// Address, control and information; no flags, no frame check.
+        /// </param>
         public void Receive(ReadOnlySpan<byte> frame)
         {
             if (!SdlcFrame.TryDecode(frame, true, Modulus, out SdlcFrame decoded))
@@ -384,7 +396,9 @@ namespace RetroIO.Protocols.Sdlc
             InformationReceived?.Invoke(frame.Address, frame.Information);
         }
 
-        /// <summary>Enters the frame reject condition, if it can (GA27-3093-3 page 40, Figure 19).</summary>
+        /// <summary>
+        /// Enters the frame reject condition, if it can (GA27-3093-3 page 40, Figure 19).
+        /// </summary>
         private void Reject(SdlcFrame frame, byte status)
         {
             // "Command reject conditions are not present in NDM" (GA23-0061-2 page 5-57).

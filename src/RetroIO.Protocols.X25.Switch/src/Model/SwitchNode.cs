@@ -47,8 +47,12 @@ namespace RetroIO.Protocols.X25.Switch.Model
         /// Adds an account while the switch runs, to the runtime table and to <see cref="Config"/> so a saved
         /// configuration keeps it. Refused when the name is taken.
         /// </summary>
-        /// <param name="config">The account.</param>
-        /// <returns>True when added; false when an account of that name exists.</returns>
+        /// <param name="config">
+        /// The account.
+        /// </param>
+        /// <returns>
+        /// True when added; false when an account of that name exists.
+        /// </returns>
         public bool AddAccount(AccountConfig config)
         {
             lock (_accountsLock)
@@ -78,8 +82,12 @@ namespace RetroIO.Protocols.X25.Switch.Model
         /// A call already billed to it holds the account itself, so its traffic is still counted there, on an account no
         /// read-out shows any more; the caller refuses the removal while the account has calls up.
         /// </remarks>
-        /// <param name="name">The account's name.</param>
-        /// <returns>The removed account, or null when there is none of that name.</returns>
+        /// <param name="name">
+        /// The account's name.
+        /// </param>
+        /// <returns>
+        /// The removed account, or null when there is none of that name.
+        /// </returns>
         public SwitchAccount? RemoveAccount(string name)
         {
             lock (_accountsLock)

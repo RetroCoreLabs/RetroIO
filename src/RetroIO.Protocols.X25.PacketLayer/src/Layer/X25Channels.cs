@@ -22,14 +22,18 @@ namespace RetroIO.Protocols.X25.PacketLayer
     /// </remarks>
     public static class X25Channels
     {
-        /// <summary>The highest logical channel number, 4095 (twelve bits; X.25 3.1).</summary>
+        /// <summary>
+        /// The highest logical channel number, 4095 (twelve bits; X.25 3.1).
+        /// </summary>
         public const ushort Highest = 4095;
 
         /// <summary>
         /// The channel count a line gets when none is configured: every channel from
         /// <paramref name="lciBase"/> up to <see cref="Highest"/>.
         /// </summary>
-        /// <param name="lciBase">The line's first channel. 0 is taken as 1, the way the packet layer reads it.</param>
+        /// <param name="lciBase">
+        /// The line's first channel. 0 is taken as 1, the way the packet layer reads it.
+        /// </param>
         /// <returns>
         /// The count; 0 when the base is above 4095, which every check then refuses as an empty range.
         /// </returns>

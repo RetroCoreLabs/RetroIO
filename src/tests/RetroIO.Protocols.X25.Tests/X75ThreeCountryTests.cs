@@ -29,18 +29,15 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Every expected value is from CCITT X.75 (11/1988), read 2026-11-18:
+    /// Every expected value is from CCITT X.75 (11/1988):
     /// </para>
-    /// <list type="bullet">
-    /// <item><description>5.3.1: the transit list names only transit networks, in the order crossed. Norway originates
-    /// (names nobody), England is the transit network (adds 2342), Germany is the destination (adds nothing). The Call
-    /// Connected carries the same list back: "always present for each transit network in the call connected packet".
-    /// </description></item>
-    /// <item><description>5.3.2: the call identifier is "always present in the call request packet", "established by the
-    /// originating network" - so Norway sets it and England passes it unchanged.</description></item>
-    /// <item><description>5.1: the window and packet sizes cross the links as utilities (5.3.4, 5.3.5), not in the user
-    /// facility field.</description></item>
-    /// </list>
+    ///  - 5.3.1: the transit list names only transit networks, in the order crossed. Norway originates
+    ///    (names nobody), England is the transit network (adds 2342), Germany is the destination (adds nothing). The Call
+    ///    Connected carries the same list back: "always present for each transit network in the call connected packet".
+    ///  - 5.3.2: the call identifier is "always present in the call request packet", "established by the
+    ///    originating network" - so Norway sets it and England passes it unchanged.
+    ///  - 5.1: the window and packet sizes cross the links as utilities (5.3.4, 5.3.5), not in the user
+    ///    facility field.
     /// <para>
     /// And X.25 6.21: "Network user identifier is never transmitted to the remote DTE" - the NUI stops at Norway.
     /// </para>

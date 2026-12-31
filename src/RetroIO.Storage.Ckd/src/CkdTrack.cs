@@ -21,12 +21,24 @@ namespace RetroIO.Storage.Ckd
     /// </remarks>
     public readonly struct CkdRecordCount : IEquatable<CkdRecordCount>
     {
-        /// <summary>Creates a count field.</summary>
-        /// <param name="cylinder">CC.</param>
-        /// <param name="head">HH.</param>
-        /// <param name="record">R.</param>
-        /// <param name="keyLength">KL.</param>
-        /// <param name="dataLength">DL.</param>
+        /// <summary>
+        /// Creates a count field.
+        /// </summary>
+        /// <param name="cylinder">
+        /// CC.
+        /// </param>
+        /// <param name="head">
+        /// HH.
+        /// </param>
+        /// <param name="record">
+        /// R.
+        /// </param>
+        /// <param name="keyLength">
+        /// KL.
+        /// </param>
+        /// <param name="dataLength">
+        /// DL.
+        /// </param>
         public CkdRecordCount(ushort cylinder, ushort head, byte record, byte keyLength, ushort dataLength)
         {
             Cylinder = cylinder;
@@ -36,24 +48,40 @@ namespace RetroIO.Storage.Ckd
             DataLength = dataLength;
         }
 
-        /// <summary>CC: cylinder number written in the count.</summary>
+        /// <summary>
+        /// CC: cylinder number written in the count.
+        /// </summary>
         public ushort Cylinder { get; }
 
-        /// <summary>HH: head number written in the count.</summary>
+        /// <summary>
+        /// HH: head number written in the count.
+        /// </summary>
         public ushort Head { get; }
 
-        /// <summary>R: record number.</summary>
+        /// <summary>
+        /// R: record number.
+        /// </summary>
         public byte Record { get; }
 
-        /// <summary>KL: key length in bytes.</summary>
+        /// <summary>
+        /// KL: key length in bytes.
+        /// </summary>
         public byte KeyLength { get; }
 
-        /// <summary>DL: data length in bytes.</summary>
+        /// <summary>
+        /// DL: data length in bytes.
+        /// </summary>
         public ushort DataLength { get; }
 
-        /// <summary>Reads a count from 8 bytes.</summary>
-        /// <param name="source">At least 8 bytes.</param>
-        /// <returns>The count.</returns>
+        /// <summary>
+        /// Reads a count from 8 bytes.
+        /// </summary>
+        /// <param name="source">
+        /// At least 8 bytes.
+        /// </param>
+        /// <returns>
+        /// The count.
+        /// </returns>
         public static CkdRecordCount Read(ReadOnlySpan<byte> source)
         {
             return new CkdRecordCount(
@@ -64,8 +92,12 @@ namespace RetroIO.Storage.Ckd
                 BinaryPrimitives.ReadUInt16BigEndian(source.Slice(6)));
         }
 
-        /// <summary>Writes the count as 8 bytes.</summary>
-        /// <param name="destination">At least 8 bytes.</param>
+        /// <summary>
+        /// Writes the count as 8 bytes.
+        /// </summary>
+        /// <param name="destination">
+        /// At least 8 bytes.
+        /// </param>
         public void Write(Span<byte> destination)
         {
             BinaryPrimitives.WriteUInt16BigEndian(destination, Cylinder);
@@ -106,41 +138,69 @@ namespace RetroIO.Storage.Ckd
     /// </summary>
     public readonly struct CkdRecord
     {
-        /// <summary>Creates a record location.</summary>
-        /// <param name="count">The record's count field.</param>
-        /// <param name="countOffset">Offset of the count field in the track image.</param>
+        /// <summary>
+        /// Creates a record location.
+        /// </summary>
+        /// <param name="count">
+        /// The record's count field.
+        /// </param>
+        /// <param name="countOffset">
+        /// Offset of the count field in the track image.
+        /// </param>
         public CkdRecord(CkdRecordCount count, int countOffset)
         {
             Count = count;
             CountOffset = countOffset;
         }
 
-        /// <summary>The record's count field.</summary>
+        /// <summary>
+        /// The record's count field.
+        /// </summary>
         public CkdRecordCount Count { get; }
 
-        /// <summary>Offset of the count field in the track image.</summary>
+        /// <summary>
+        /// Offset of the count field in the track image.
+        /// </summary>
         public int CountOffset { get; }
 
-        /// <summary>Offset of the key in the track image (the key is <see cref="CkdRecordCount.KeyLength"/> bytes).</summary>
+        /// <summary>
+        /// Offset of the key in the track image (the key is <see cref="CkdRecordCount.KeyLength"/> bytes).
+        /// </summary>
         public int KeyOffset => CountOffset + CkdDeviceGeometry.CountSize;
 
-        /// <summary>Offset of the data in the track image (the data is <see cref="CkdRecordCount.DataLength"/> bytes).</summary>
+        /// <summary>
+        /// Offset of the data in the track image (the data is <see cref="CkdRecordCount.DataLength"/> bytes).
+        /// </summary>
         public int DataOffset => KeyOffset + Count.KeyLength;
 
-        /// <summary>Offset of the next count field (or the end-of-track marker).</summary>
+        /// <summary>
+        /// Offset of the next count field (or the end-of-track marker).
+        /// </summary>
         public int NextOffset => DataOffset + Count.DataLength;
 
-        /// <summary>Gets the key bytes from the track image the record was found in.</summary>
-        /// <param name="track">The same track image.</param>
-        /// <returns>The key.</returns>
+        /// <summary>
+        /// Gets the key bytes from the track image the record was found in.
+        /// </summary>
+        /// <param name="track">
+        /// The same track image.
+        /// </param>
+        /// <returns>
+        /// The key.
+        /// </returns>
         public ReadOnlySpan<byte> Key(ReadOnlySpan<byte> track)
         {
             return track.Slice(KeyOffset, Count.KeyLength);
         }
 
-        /// <summary>Gets the data bytes from the track image the record was found in.</summary>
-        /// <param name="track">The same track image.</param>
-        /// <returns>The data.</returns>
+        /// <summary>
+        /// Gets the data bytes from the track image the record was found in.
+        /// </summary>
+        /// <param name="track">
+        /// The same track image.
+        /// </param>
+        /// <returns>
+        /// The data.
+        /// </returns>
         public ReadOnlySpan<byte> Data(ReadOnlySpan<byte> track)
         {
             return track.Slice(DataOffset, Count.DataLength);
@@ -154,38 +214,56 @@ namespace RetroIO.Storage.Ckd
     /// <para>
     /// Layout of a track image (image format description, "CKD track image" and "CKD Track Header"):
     /// </para>
-    /// <list type="number">
-    ///   <item><description>5-byte header: byte 0 is the bin / compression byte (0 in an uncompressed
-    ///   track), then CC and HH big-endian. With byte 0 = 0 it is the track's home address.</description></item>
-    ///   <item><description>Records, each an 8-byte count (CC HH R KL DL) then KL key bytes then DL data
-    ///   bytes. The first is record 0 (R0).</description></item>
-    ///   <item><description>The end-of-track marker: a count of eight 0xFF bytes.</description></item>
-    /// </list>
+    ///  - 1: 5-byte header: byte 0 is the bin / compression byte (0 in an uncompressed
+    ///    track), then CC and HH big-endian. With byte 0 = 0 it is the track's home address.
+    ///  - 2: Records, each an 8-byte count (CC HH R KL DL) then KL key bytes then DL data
+    ///    bytes. The first is record 0 (R0).
+    ///  - 3: The end-of-track marker: a count of eight 0xFF bytes.
     /// </remarks>
     public static class CkdTrack
     {
-        /// <summary>Size of the end-of-track marker.</summary>
+        /// <summary>
+        /// Size of the end-of-track marker.
+        /// </summary>
         public const int EndOfTrackSize = 8;
 
-        /// <summary>Returns true when 8 bytes are the end-of-track marker (eight 0xFF).</summary>
-        /// <param name="count">At least 8 bytes.</param>
-        /// <returns>True for the marker.</returns>
+        /// <summary>
+        /// Returns true when 8 bytes are the end-of-track marker (eight 0xFF).
+        /// </summary>
+        /// <param name="count">
+        /// At least 8 bytes.
+        /// </param>
+        /// <returns>
+        /// True for the marker.
+        /// </returns>
         public static bool IsEndOfTrack(ReadOnlySpan<byte> count)
         {
             return BinaryPrimitives.ReadUInt64LittleEndian(count) == ulong.MaxValue;
         }
 
-        /// <summary>Reads the cylinder from a track header.</summary>
-        /// <param name="track">Track image.</param>
-        /// <returns>CC.</returns>
+        /// <summary>
+        /// Reads the cylinder from a track header.
+        /// </summary>
+        /// <param name="track">
+        /// Track image.
+        /// </param>
+        /// <returns>
+        /// CC.
+        /// </returns>
         public static ushort HeaderCylinder(ReadOnlySpan<byte> track)
         {
             return BinaryPrimitives.ReadUInt16BigEndian(track.Slice(1));
         }
 
-        /// <summary>Reads the head from a track header.</summary>
-        /// <param name="track">Track image.</param>
-        /// <returns>HH.</returns>
+        /// <summary>
+        /// Reads the head from a track header.
+        /// </summary>
+        /// <param name="track">
+        /// Track image.
+        /// </param>
+        /// <returns>
+        /// HH.
+        /// </returns>
         public static ushort HeaderHead(ReadOnlySpan<byte> track)
         {
             return BinaryPrimitives.ReadUInt16BigEndian(track.Slice(3));
@@ -195,9 +273,15 @@ namespace RetroIO.Storage.Ckd
         /// Walks the records and returns the length of the track image up to and including the
         /// end-of-track marker.
         /// </summary>
-        /// <param name="track">Track image (may be longer than the used part).</param>
-        /// <returns>Used length in bytes.</returns>
-        /// <exception cref="InvalidDataException">A record runs past the buffer or there is no end-of-track marker.</exception>
+        /// <param name="track">
+        /// Track image (may be longer than the used part).
+        /// </param>
+        /// <returns>
+        /// Used length in bytes.
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// A record runs past the buffer or there is no end-of-track marker.
+        /// </exception>
         public static int GetLength(ReadOnlySpan<byte> track)
         {
             int pos = CkdDeviceGeometry.TrackHeaderSize;
@@ -219,10 +303,18 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Gets the record at a position in the track, counting R0 as index 0.
         /// </summary>
-        /// <param name="track">Track image.</param>
-        /// <param name="index">0 for the first record (normally R0).</param>
-        /// <param name="record">The record when found.</param>
-        /// <returns>False when the track has fewer records.</returns>
+        /// <param name="track">
+        /// Track image.
+        /// </param>
+        /// <param name="index">
+        /// 0 for the first record (normally R0).
+        /// </param>
+        /// <param name="record">
+        /// The record when found.
+        /// </param>
+        /// <returns>
+        /// False when the track has fewer records.
+        /// </returns>
         public static bool TryGetRecordAt(ReadOnlySpan<byte> track, int index, out CkdRecord record)
         {
             int pos = CkdDeviceGeometry.TrackHeaderSize;
@@ -251,9 +343,15 @@ namespace RetroIO.Storage.Ckd
             return false;
         }
 
-        /// <summary>Counts the records on a track, R0 included.</summary>
-        /// <param name="track">Track image.</param>
-        /// <returns>Number of records.</returns>
+        /// <summary>
+        /// Counts the records on a track, R0 included.
+        /// </summary>
+        /// <param name="track">
+        /// Track image.
+        /// </param>
+        /// <returns>
+        /// Number of records.
+        /// </returns>
         public static int CountRecords(ReadOnlySpan<byte> track)
         {
             int n = 0;
@@ -267,10 +365,18 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Finds the first record whose count has this record number R (any CCHH).
         /// </summary>
-        /// <param name="track">Track image.</param>
-        /// <param name="recordNumber">R.</param>
-        /// <param name="record">The record when found.</param>
-        /// <returns>True when found.</returns>
+        /// <param name="track">
+        /// Track image.
+        /// </param>
+        /// <param name="recordNumber">
+        /// R.
+        /// </param>
+        /// <param name="record">
+        /// The record when found.
+        /// </param>
+        /// <returns>
+        /// True when found.
+        /// </returns>
         public static bool TryFindRecord(ReadOnlySpan<byte> track, byte recordNumber, out CkdRecord record)
         {
             int i = 0;
@@ -288,12 +394,24 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Finds the record whose count has exactly this CCHHR, the way a Search ID Equal does.
         /// </summary>
-        /// <param name="track">Track image.</param>
-        /// <param name="cylinder">CC.</param>
-        /// <param name="head">HH.</param>
-        /// <param name="recordNumber">R.</param>
-        /// <param name="record">The record when found.</param>
-        /// <returns>True when found.</returns>
+        /// <param name="track">
+        /// Track image.
+        /// </param>
+        /// <param name="cylinder">
+        /// CC.
+        /// </param>
+        /// <param name="head">
+        /// HH.
+        /// </param>
+        /// <param name="recordNumber">
+        /// R.
+        /// </param>
+        /// <param name="record">
+        /// The record when found.
+        /// </param>
+        /// <returns>
+        /// True when found.
+        /// </returns>
         public static bool TryFindRecord(ReadOnlySpan<byte> track, ushort cylinder, ushort head, byte recordNumber, out CkdRecord record)
         {
             int i = 0;
@@ -313,11 +431,21 @@ namespace RetroIO.Storage.Ckd
         /// Checks that a buffer is a whole, well-formed track image for this address: header byte 0
         /// is 0, CCHH in the header match, the records fit, and the end-of-track marker is there.
         /// </summary>
-        /// <param name="track">Track image, exactly its used length or longer.</param>
-        /// <param name="cylinder">Expected cylinder.</param>
-        /// <param name="head">Expected head.</param>
-        /// <returns>Used length.</returns>
-        /// <exception cref="InvalidDataException">The image is not well formed.</exception>
+        /// <param name="track">
+        /// Track image, exactly its used length or longer.
+        /// </param>
+        /// <param name="cylinder">
+        /// Expected cylinder.
+        /// </param>
+        /// <param name="head">
+        /// Expected head.
+        /// </param>
+        /// <returns>
+        /// Used length.
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// The image is not well formed.
+        /// </exception>
         public static int Validate(ReadOnlySpan<byte> track, int cylinder, int head)
         {
             if (track.Length < CkdDeviceGeometry.TrackHeaderSize + EndOfTrackSize)

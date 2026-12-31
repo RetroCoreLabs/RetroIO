@@ -15,7 +15,7 @@ using RetroIO.Storage.Core;
 namespace RetroIO.Storage.Formats.FileSystems
 {
     /// <summary>
-    /// Reads the "s5" file system of AT&amp;T Unix System V, high byte first, as Amiga Unix has it on its root floppy.
+    /// Reads the "s5" file system of Unix System V, high byte first, as Amiga Unix has it on its root floppy.
     /// </summary>
     /// <remarks>
     /// The layout is from include/linux/sysv_fs.h and fs/sysv/super.c of Linux 6.1 (the "sysv4" form), compared with the root

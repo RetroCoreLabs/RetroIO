@@ -64,7 +64,7 @@ namespace RetroIO.Protocols.Xmsg.Programs.Commands
         public bool TakesRestOfLine { get; }
 
         /// <summary>
-        /// Required ones are shown as <c>&lt;name&gt;</c>, optional ones as <c>[name]</c>.
+        /// Required ones are shown with the name in angle brackets, optional ones as <c>[name]</c>.
         /// </summary>
         /// <returns>
         /// The parameter as help shows it.

@@ -59,27 +59,25 @@ public enum TnfsFrameResult
 /// <para>
 /// Cases where the bytes alone do not settle the length, and the choice made:
 /// </para>
-/// <list type="bullet">
-/// <item><description>MOUNT request: the text gives three NUL-ended strings (path, user, password),
-/// and our client and the FujiNet client always send all three. tnfsd also accepts a request that
-/// has only the path. <see cref="MeasureRequest"/> still waits for the missing strings; see
-/// <see cref="MeasureShortRequest"/> for how the server takes such a request.</description></item>
-/// <item><description>OPENDIRX request: the text gives a pattern and a path, both NUL-ended. tnfsd
-/// (directory.c tnfs_opendirx) and our server also take a request with the path only, handled the same
-/// way as the short MOUNT.</description></item>
-/// <item><description>A failed MOUNT reply: the text's example and tnfsd (session.c) both carry the
-/// two version bytes after the status, so two bytes are expected.</description></item>
-/// <item><description>EAGAIN: the text says a 16-bit back-off time follows; tnfsd can send EAGAIN
-/// with nothing after it (errortable.c maps errno EAGAIN, tnfs_send sends no data). tnfsd is followed:
-/// no bytes after an error status, apart from MOUNT.</description></item>
-/// <item><description>STAT reply: the text lists a user and a group string of "0 or more bytes"
-/// after the 22 fixed bytes; tnfsd sends exactly 22 bytes (tnfs_file.h TNFS_STAT_SIZE 0x16), and so
-/// does our server. 22 bytes are expected.</description></item>
-/// <item><description>LSEEK reply: the text adds the new position only for protocol versions above
-/// 1.0; tnfsd always sends it. Four bytes are expected.</description></item>
-/// <item><description>A command not in the text (or the old OPEN, 0x20, whose layout the text does
-/// not give): <see cref="TnfsFrameResult.UnknownCommand"/>.</description></item>
-/// </list>
+///  - MOUNT request: the text gives three NUL-ended strings (path, user, password),
+///    and our client and the FujiNet client always send all three. tnfsd also accepts a request that
+///    has only the path. <see cref="MeasureRequest"/> still waits for the missing strings; see
+///    <see cref="MeasureShortRequest"/> for how the server takes such a request.
+///  - OPENDIRX request: the text gives a pattern and a path, both NUL-ended. tnfsd
+///    (directory.c tnfs_opendirx) and our server also take a request with the path only, handled the same
+///    way as the short MOUNT.
+///  - A failed MOUNT reply: the text's example and tnfsd (session.c) both carry the
+///    two version bytes after the status, so two bytes are expected.
+///  - EAGAIN: the text says a 16-bit back-off time follows; tnfsd can send EAGAIN
+///    with nothing after it (errortable.c maps errno EAGAIN, tnfs_send sends no data). tnfsd is followed:
+///    no bytes after an error status, apart from MOUNT.
+///  - STAT reply: the text lists a user and a group string of "0 or more bytes"
+///    after the 22 fixed bytes; tnfsd sends exactly 22 bytes (tnfs_file.h TNFS_STAT_SIZE 0x16), and so
+///    does our server. 22 bytes are expected.
+///  - LSEEK reply: the text adds the new position only for protocol versions above
+///    1.0; tnfsd always sends it. Four bytes are expected.
+///  - A command not in the text (or the old OPEN, 0x20, whose layout the text does
+///    not give): <see cref="TnfsFrameResult.UnknownCommand"/>.
 /// </remarks>
 public static class TnfsTcpFraming
 {

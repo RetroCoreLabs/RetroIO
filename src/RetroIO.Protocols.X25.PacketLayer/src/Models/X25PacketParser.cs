@@ -217,7 +217,9 @@ namespace RetroIO.Protocols.X25.Models
         /// Reads the X.75 network utility length octet and field at <paramref name="offset"/> (X.75 4.2.1.4: bits 6-1
         /// the length, bits 8 and 7 "unassigned and set to 0"; 4.2.1.5: at most 63 octets) and moves past them.
         /// </summary>
-        /// <returns>False, with <see cref="X25PacketInfo.ParseError"/> set, when the field is missing or does not fit.</returns>
+        /// <returns>
+        /// False, with <see cref="X25PacketInfo.ParseError"/> set, when the field is missing or does not fit.
+        /// </returns>
         private static bool ReadNetworkUtilities(byte[] data, ref int offset, X25PacketInfo info)
         {
             if (offset >= data.Length)

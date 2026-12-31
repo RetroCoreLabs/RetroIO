@@ -46,12 +46,24 @@ namespace RetroIO.Protocols.X25.Modules
         /// A transport that cannot put facilities in its Call Request throws rather than placing the call without them: a
         /// call that silently loses its NUI is billed to someone else (or refused for no reason the user can see).
         /// </remarks>
-        /// <param name="calledAddress">Destination X.121 address.</param>
-        /// <param name="callingAddress">Origin X.121 address.</param>
-        /// <param name="callUserData">Call user data, or null.</param>
-        /// <param name="facilities">The facility elements; empty for none.</param>
-        /// <returns>True if the call was initiated.</returns>
-        /// <exception cref="System.NotSupportedException">The transport cannot send facilities.</exception>
+        /// <param name="calledAddress">
+        /// Destination X.121 address.
+        /// </param>
+        /// <param name="callingAddress">
+        /// Origin X.121 address.
+        /// </param>
+        /// <param name="callUserData">
+        /// Call user data, or null.
+        /// </param>
+        /// <param name="facilities">
+        /// The facility elements; empty for none.
+        /// </param>
+        /// <returns>
+        /// True if the call was initiated.
+        /// </returns>
+        /// <exception cref="System.NotSupportedException">
+        /// The transport cannot send facilities.
+        /// </exception>
         bool PlaceCall(string calledAddress, string callingAddress, byte[]? callUserData, byte[] facilities)
         {
             if (facilities.Length == 0)
@@ -121,20 +133,36 @@ namespace RetroIO.Protocols.X25.Modules
         /// A transport that cannot send a reset answers false, and the PAD tells the person ERR; it never pretends the
         /// reset went out.
         /// </remarks>
-        /// <param name="lcn">Logical channel number.</param>
-        /// <param name="cause">Resetting cause (0 for a DTE, X.25 5.4.3.1).</param>
-        /// <param name="diagnostic">Diagnostic code.</param>
-        /// <returns>True when the Reset Request was sent.</returns>
+        /// <param name="lcn">
+        /// Logical channel number.
+        /// </param>
+        /// <param name="cause">
+        /// Resetting cause (0 for a DTE, X.25 5.4.3.1).
+        /// </param>
+        /// <param name="diagnostic">
+        /// Diagnostic code.
+        /// </param>
+        /// <returns>
+        /// True when the Reset Request was sent.
+        /// </returns>
         bool ResetCall(ushort lcn, byte cause, byte diagnostic) => false;
 
         /// <summary>
         /// The data packets sent and received on a call, for a PAD that prints them on a clear (BT PSS). The default
         /// is false: the transport does not know them, and the PAD then leaves the counts out rather than print 0.
         /// </summary>
-        /// <param name="lcn">Logical channel number.</param>
-        /// <param name="sent">Data packets sent.</param>
-        /// <param name="received">Data packets received.</param>
-        /// <returns>True when the counts are real.</returns>
+        /// <param name="lcn">
+        /// Logical channel number.
+        /// </param>
+        /// <param name="sent">
+        /// Data packets sent.
+        /// </param>
+        /// <param name="received">
+        /// Data packets received.
+        /// </param>
+        /// <returns>
+        /// True when the counts are real.
+        /// </returns>
         bool TryGetPacketCounts(ushort lcn, out long sent, out long received)
         {
             sent = 0;

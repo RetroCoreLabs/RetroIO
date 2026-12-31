@@ -22,14 +22,11 @@ namespace RetroIO.Storage.Formats.Images
     /// The author of the format did not describe it. The numbers here are those of the Pasti File Documentation of Jean Louis-Guerin,
     /// version 0.5. They are stored low byte first.
     /// </para>
-    /// <list type="table">
-    /// <listheader><term>Offset</term><description>What</description></listheader>
-    /// <item><term>File, 0</term><description><c>RSY</c> and a zero, the version (3), and at 10 the number of tracks</description></item>
-    /// <item><term>Track, 0</term><description>Its length with this header, and at 4 the length of the masks for weak bits</description></item>
-    /// <item><term>Track, 8</term><description>The number of sectors, flags, at 14 the track with the side in bit 7</description></item>
-    /// <item><term>Sector, 0</term><description>Where its data is, counted from behind the masks; at 8 the address on the disk: track, side,
-    /// number, size; at 14 what the controller reported</description></item>
-    /// </list>
+    ///  - File, 0: <c>RSY</c> and a zero, the version (3), and at 10 the number of tracks.
+    ///  - Track, 0: Its length with this header, and at 4 the length of the masks for weak bits.
+    ///  - Track, 8: The number of sectors, flags, at 14 the track with the side in bit 7.
+    ///  - Sector, 0: Where its data is, counted from behind the masks; at 8 the address on the disk: track, side,
+    ///    number, size; at 14 what the controller reported.
     /// <para>
     /// Without flag 0 the track has no list of sectors: they follow in order, 512 bytes each.
     /// </para>

@@ -48,8 +48,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Called on the listener's thread with a connection that was matched to this entry.
         /// </summary>
-        /// <param name="client">The accepted TCP connection. The entry owns it from now on.</param>
-        /// <param name="remote">The source address of the connection.</param>
+        /// <param name="client">
+        /// The accepted TCP connection. The entry owns it from now on.
+        /// </param>
+        /// <param name="remote">
+        /// The source address of the connection.
+        /// </param>
         /// <param name="listed">
         /// True when the source address is this entry's peer address (or the entry takes every
         /// address); false when no entry lists the address and this entry was handed the connection
@@ -89,7 +93,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Creates an empty registry.
         /// </summary>
-        /// <param name="logger">Diagnostics logger; the refusal warnings go here.</param>
+        /// <param name="logger">
+        /// Diagnostics logger; the refusal warnings go here.
+        /// </param>
         public XotListenerRegistry(ILogger logger)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -113,14 +119,22 @@ namespace RetroIO.Protocols.X25.Transport
         /// Adds an entry to the listener for an address and port, opening the socket if it is the
         /// first entry there.
         /// </summary>
-        /// <param name="address">The local address to listen on, for example 0.0.0.0.</param>
-        /// <param name="port">The local TCP port.</param>
-        /// <param name="client">The entry.</param>
+        /// <param name="address">
+        /// The local address to listen on, for example 0.0.0.0.
+        /// </param>
+        /// <param name="port">
+        /// The local TCP port.
+        /// </param>
+        /// <param name="client">
+        /// The entry.
+        /// </param>
         /// <returns>
         /// The TCP port the socket is listening on. With <paramref name="port"/> 0 the system picks a free port; such
         /// an entry always gets a socket of its own, and this is the only way to learn its port.
         /// </returns>
-        /// <exception cref="SocketException">Thrown when the socket cannot be opened (for example the port is in use by another program).</exception>
+        /// <exception cref="SocketException">
+        /// Thrown when the socket cannot be opened (for example the port is in use by another program).
+        /// </exception>
         public int Join(string address, int port, IXotListenerClient client)
         {
             if (client == null)
@@ -148,7 +162,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Takes an entry off whichever listener it joined; the socket closes with the last entry.
         /// </summary>
-        /// <param name="client">The entry.</param>
+        /// <param name="client">
+        /// The entry.
+        /// </param>
         public void Leave(IXotListenerClient client)
         {
             lock (_lock)
@@ -469,7 +485,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Called when a connection from an unlisted address was refused.
         /// </summary>
-        /// <param name="remote">The source address.</param>
+        /// <param name="remote">
+        /// The source address.
+        /// </param>
         void NoteRefused(IPAddress remote);
     }
 }

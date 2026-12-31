@@ -58,7 +58,7 @@ public sealed class DiscCatalog
     /// </param>
     /// <param name="rootIsOneDisc">
     /// True when the root is the storage's shared layout (<c>users</c>, <c>public</c>): it is disc 0, and
-    /// no disc directories are looked for. Each user's home is then <c>$.users.&lt;USER&gt;.econet</c>.
+    /// no disc directories are looked for. Each user's home is then <c>$.users.USER.econet</c>.
     /// </param>
     /// <param name="layOutNow">
     /// True (the default) makes the folders now; false leaves that to <see cref="LayOut"/>, which the Econet module

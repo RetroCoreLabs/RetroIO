@@ -202,11 +202,21 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// Places an outgoing call with this layer's default window and packet sizes and the given further facility
         /// elements (encoded as X.25 7.1 has them), and returns its logical channel, or 0 on failure.
         /// </summary>
-        /// <param name="calledAddress">Destination X.121 address.</param>
-        /// <param name="callingAddress">Origin X.121 address; the configured local address when null or empty.</param>
-        /// <param name="callUserData">Optional call user data.</param>
-        /// <param name="facilities">Facility elements other than window and packet size, byte for byte.</param>
-        /// <returns>The allocated logical channel, or 0 on failure.</returns>
+        /// <param name="calledAddress">
+        /// Destination X.121 address.
+        /// </param>
+        /// <param name="callingAddress">
+        /// Origin X.121 address; the configured local address when null or empty.
+        /// </param>
+        /// <param name="callUserData">
+        /// Optional call user data.
+        /// </param>
+        /// <param name="facilities">
+        /// Facility elements other than window and packet size, byte for byte.
+        /// </param>
+        /// <returns>
+        /// The allocated logical channel, or 0 on failure.
+        /// </returns>
         public ushort PlaceCall(string calledAddress, string? callingAddress, byte[]? callUserData, byte[] facilities)
         {
             return PlaceCall(
@@ -695,10 +705,18 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// <summary>
         /// The data packets sent and received so far on a call (<see cref="X25Vc.DataPacketsSent"/>).
         /// </summary>
-        /// <param name="lci">Logical channel.</param>
-        /// <param name="sent">Data packets sent.</param>
-        /// <param name="received">Data packets received.</param>
-        /// <returns>False when there is no call on the channel.</returns>
+        /// <param name="lci">
+        /// Logical channel.
+        /// </param>
+        /// <param name="sent">
+        /// Data packets sent.
+        /// </param>
+        /// <param name="received">
+        /// Data packets received.
+        /// </param>
+        /// <returns>
+        /// False when there is no call on the channel.
+        /// </returns>
         public bool TryGetPacketCounts(ushort lci, out long sent, out long received)
         {
             if (_vcs.TryGetValue(lci, out X25Vc? vc))
@@ -2314,7 +2332,9 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// fields use the same element classes (X.25 7.1, X.75 5.2): bits 8 and 7 of the code give one, two or three
         /// parameter octets, or a length octet first.
         /// </summary>
-        /// <returns>The index of the element's code octet and its whole length, or -1.</returns>
+        /// <returns>
+        /// The index of the element's code octet and its whole length, or -1.
+        /// </returns>
         private static int FindElement(byte[] field, byte code, out int length)
         {
             int i = 0;

@@ -818,13 +818,19 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// </summary>
         private enum ReopenStep
         {
-            /// <summary>No reopen running.</summary>
+            /// <summary>
+            /// No reopen running.
+            /// </summary>
             None,
 
-            /// <summary>Our disconnect request is out; waiting for the peer's confirm.</summary>
+            /// <summary>
+            /// Our disconnect request is out; waiting for the peer's confirm.
+            /// </summary>
             WaitingForDisconnectConfirm,
 
-            /// <summary>Our connection request is out; waiting for the peer's confirm.</summary>
+            /// <summary>
+            /// Our connection request is out; waiting for the peer's confirm.
+            /// </summary>
             WaitingForConnectionConfirm,
         }
 
@@ -976,8 +982,12 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <summary>
         /// Sends the disconnect request D102 was seen sending - see <see cref="Reopen"/>.
         /// </summary>
-        /// <param name="peerLinkId">The peer's id of the connection.</param>
-        /// <param name="localLinkId">Our id of the connection.</param>
+        /// <param name="peerLinkId">
+        /// The peer's id of the connection.
+        /// </param>
+        /// <param name="localLinkId">
+        /// Our id of the connection.
+        /// </param>
         private void SendDisconnectRequest(ushort peerLinkId, ushort localLinkId)
         {
             SendControl(
@@ -992,7 +1002,9 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// Hands out a link id no other connection of this process has: the next one up, never 0,
         /// which means "no link yet".
         /// </summary>
-        /// <returns>The id.</returns>
+        /// <returns>
+        /// The id.
+        /// </returns>
         private static ushort NewLinkId()
         {
             ushort id;
@@ -1038,7 +1050,9 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// ours and given us another one. From here on we send on ours; the other stays open and is
         /// received on.
         /// </summary>
-        /// <param name="confirm">The confirm.</param>
+        /// <param name="confirm">
+        /// The confirm.
+        /// </param>
         /// <remarks>
         /// <para>
         /// MEASURED 2026-12-25 on a freshly started D100 copy. A reachability request sent on the
@@ -1077,10 +1091,18 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <summary>
         /// Handles a frame on the second connection. It never touches the one we send on.
         /// </summary>
-        /// <param name="frame">The frame.</param>
-        /// <param name="payloadOffset">Where the link header starts.</param>
-        /// <param name="payloadLength">The length of link header and datagram.</param>
-        /// <param name="header">The link header.</param>
+        /// <param name="frame">
+        /// The frame.
+        /// </param>
+        /// <param name="payloadOffset">
+        /// Where the link header starts.
+        /// </param>
+        /// <param name="payloadLength">
+        /// The length of link header and datagram.
+        /// </param>
+        /// <param name="header">
+        /// The link header.
+        /// </param>
         private void HandleOnOtherConnection(byte[] frame, int payloadOffset, int payloadLength, NdLinkHeader header)
         {
             if (header.IsData)
@@ -1113,11 +1135,21 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <summary>
         /// Sends a control frame with no payload to the peer.
         /// </summary>
-        /// <param name="kind">The frame kind.</param>
-        /// <param name="sequence">The sequence byte.</param>
-        /// <param name="peerLinkId">The peer's link id; goes in the first id field.</param>
-        /// <param name="localLinkId">Our link id; goes in the second id field.</param>
-        /// <param name="trailing">The trailing field.</param>
+        /// <param name="kind">
+        /// The frame kind.
+        /// </param>
+        /// <param name="sequence">
+        /// The sequence byte.
+        /// </param>
+        /// <param name="peerLinkId">
+        /// The peer's link id; goes in the first id field.
+        /// </param>
+        /// <param name="localLinkId">
+        /// Our link id; goes in the second id field.
+        /// </param>
+        /// <param name="trailing">
+        /// The trailing field.
+        /// </param>
         private void SendControl(byte kind, byte sequence, ushort peerLinkId, ushort localLinkId, ushort trailing)
         {
             EnsureBuffer(Ieee8023Frame.MinimumFrameLength);
@@ -1433,14 +1465,30 @@ namespace RetroIO.Protocols.Xmsg.Ethernet
         /// <summary>
         /// Acknowledges one data frame on the connection it came on and hands its datagram up.
         /// </summary>
-        /// <param name="frame">The frame.</param>
-        /// <param name="payloadOffset">Where the link header starts.</param>
-        /// <param name="payloadLength">The length of link header and datagram.</param>
-        /// <param name="header">The link header.</param>
-        /// <param name="peerLinkId">The peer's id of the connection.</param>
-        /// <param name="localLinkId">Our id of the connection.</param>
-        /// <param name="haveSeenPeerData">Whether data has arrived on the connection before.</param>
-        /// <param name="nextExpected">The sequence expected next on the connection.</param>
+        /// <param name="frame">
+        /// The frame.
+        /// </param>
+        /// <param name="payloadOffset">
+        /// Where the link header starts.
+        /// </param>
+        /// <param name="payloadLength">
+        /// The length of link header and datagram.
+        /// </param>
+        /// <param name="header">
+        /// The link header.
+        /// </param>
+        /// <param name="peerLinkId">
+        /// The peer's id of the connection.
+        /// </param>
+        /// <param name="localLinkId">
+        /// Our id of the connection.
+        /// </param>
+        /// <param name="haveSeenPeerData">
+        /// Whether data has arrived on the connection before.
+        /// </param>
+        /// <param name="nextExpected">
+        /// The sequence expected next on the connection.
+        /// </param>
         private void TakeData(
             byte[] frame,
             int payloadOffset,

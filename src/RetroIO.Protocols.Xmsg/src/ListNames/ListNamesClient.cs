@@ -18,12 +18,10 @@ namespace RetroIO.Protocols.Xmsg.ListNames
     /// <para>
     /// VERIFIED 2026-11-10 from a complete walk, D102 asking D100 on the COSMOS Ethernet hub:
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>every request goes to XROUT, port 0 of the chosen system, from one asker port (0x06B2 in the capture) that stays the same for the whole walk;</description></item>
-    ///   <item><description>sub-header frame flags <c>0x86</c>, role <c>0x84</c>, XMCSM <c>0x0100</c>, Flags 2 <c>0x0100</c>;</description></item>
-    ///   <item><description>Flags 1 is the asker's own counter, one step per request;</description></item>
-    ///   <item><description>the first request asks from magic 0, each later one from the previous reply's magic plus one, until the end-of-table reply.</description></item>
-    /// </list>
+    ///  - every request goes to XROUT, port 0 of the chosen system, from one asker port (0x06B2 in the capture) that stays the same for the whole walk.
+    ///  - sub-header frame flags <c>0x86</c>, role <c>0x84</c>, XMCSM <c>0x0100</c>, Flags 2 <c>0x0100</c>.
+    ///  - Flags 1 is the asker's own counter, one step per request.
+    ///  - the first request asks from magic 0, each later one from the previous reply's magic plus one, until the end-of-table reply.
     /// </remarks>
     public sealed class ListNamesClient
     {

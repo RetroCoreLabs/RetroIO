@@ -138,8 +138,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// a number that passes may still be a local number of the same length; only the network's prefix rule
         /// (7.8.2) tells the two apart.
         /// </summary>
-        /// <param name="address">The digits to check.</param>
-        /// <returns>True if the digits have the form of an international data number.</returns>
+        /// <param name="address">
+        /// The digits to check.
+        /// </param>
+        /// <returns>
+        /// True if the digits have the form of an international data number.
+        /// </returns>
         public bool IsInternationalDataNumber(string address)
         {
             if (string.IsNullOrEmpty(address)

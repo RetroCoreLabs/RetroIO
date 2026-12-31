@@ -42,28 +42,44 @@ namespace RetroIO.Protocols.Sna
             Bytes = bytes;
         }
 
-        /// <summary>Gets the whole information field.</summary>
+        /// <summary>
+        /// Gets the whole information field.
+        /// </summary>
         public ReadOnlySpan<byte> Bytes { get; }
 
-        /// <summary>Gets the format, byte 0 bits 0-3.</summary>
+        /// <summary>
+        /// Gets the format, byte 0 bits 0-3.
+        /// </summary>
         public int Format => Bytes[0] >> 4;
 
-        /// <summary>Gets the type of the sending node, byte 0 bits 4-7: 1 PU T1, 2 PU T2, 4 subarea node.</summary>
+        /// <summary>
+        /// Gets the type of the sending node, byte 0 bits 4-7: 1 PU T1, 2 PU T2, 4 subarea node.
+        /// </summary>
         public int NodeType => Bytes[0] & 0x0F;
 
-        /// <summary>Gets the length of a variable-format field, byte 1 (reserved in format 0).</summary>
+        /// <summary>
+        /// Gets the length of a variable-format field, byte 1 (reserved in format 0).
+        /// </summary>
         public int VariableLength => Bytes[1];
 
-        /// <summary>Gets the block number, bytes 2-5 bits 0-11: the product-specific IDBLK.</summary>
+        /// <summary>
+        /// Gets the block number, bytes 2-5 bits 0-11: the product-specific IDBLK.
+        /// </summary>
         public int BlockNumber => (int)(BinaryPrimitives.ReadUInt32BigEndian(Bytes.Slice(2)) >> 20);
 
-        /// <summary>Gets the ID number, bytes 2-5 bits 12-31: the IDNUM.</summary>
+        /// <summary>
+        /// Gets the ID number, bytes 2-5 bits 12-31: the IDNUM.
+        /// </summary>
         public int IdNumber => (int)(BinaryPrimitives.ReadUInt32BigEndian(Bytes.Slice(2)) & 0xFFFFF);
 
-        /// <summary>Gets a value indicating whether the sender says it is a primary link station (format 1 byte 8 bit 2).</summary>
+        /// <summary>
+        /// Gets a value indicating whether the sender says it is a primary link station (format 1 byte 8 bit 2).
+        /// </summary>
         public bool Format1SenderIsPrimary => Format == 1 && Bytes.Length > 8 && (Bytes[8] & 0x20) != 0;
 
-        /// <summary>Gets a value indicating two-way simultaneous rather than two-way alternating (format 1 byte 8 bits 4-7 = 1; format 2 byte 31 bits 6-7 = 01; format 3 byte 19 bits 6-7 = 01).</summary>
+        /// <summary>
+        /// Gets a value indicating two-way simultaneous rather than two-way alternating (format 1 byte 8 bits 4-7 = 1; format 2 byte 31 bits 6-7 = 01; format 3 byte 19 bits 6-7 = 01).
+        /// </summary>
         public bool TwoWaySimultaneous => Format switch
         {
             1 => Bytes.Length > 8 && (Bytes[8] & 0x0F) == 1,
@@ -72,7 +88,9 @@ namespace RetroIO.Protocols.Sna
             _ => false,
         };
 
-        /// <summary>Gets the segment assembly capability (format 1 byte 9 bits 2-3, format 2 byte 8 bits 2-3), or -1.</summary>
+        /// <summary>
+        /// Gets the segment assembly capability (format 1 byte 9 bits 2-3, format 2 byte 8 bits 2-3), or -1.
+        /// </summary>
         public int SegmentAssembly => Format switch
         {
             1 => Bytes.Length > 9 ? (Bytes[9] >> 4) & 3 : -1,
@@ -80,7 +98,9 @@ namespace RetroIO.Protocols.Sna
             _ => -1,
         };
 
-        /// <summary>Gets the largest I-field (format 1 bytes 10-11, format 2 bytes 32-33 for SDLC) or BTU (format 3 bytes 21-22 for SDLC) the sender can receive, or -1.</summary>
+        /// <summary>
+        /// Gets the largest I-field (format 1 bytes 10-11, format 2 bytes 32-33 for SDLC) or BTU (format 3 bytes 21-22 for SDLC) the sender can receive, or -1.
+        /// </summary>
         public int MaximumReceive => Format switch
         {
             1 => Bytes.Length > 11 ? BinaryPrimitives.ReadUInt16BigEndian(Bytes.Slice(10)) & 0x7FFF : -1,
@@ -89,7 +109,9 @@ namespace RetroIO.Protocols.Sna
             _ => -1,
         };
 
-        /// <summary>Gets the SDLC command/response profile (0 = SNA link profile), or -1.</summary>
+        /// <summary>
+        /// Gets the SDLC command/response profile (0 = SNA link profile), or -1.
+        /// </summary>
         public int Profile => Format switch
         {
             1 => Bytes.Length > 12 ? Bytes[12] & 0x0F : -1,
@@ -98,7 +120,9 @@ namespace RetroIO.Protocols.Sna
             _ => -1,
         };
 
-        /// <summary>Gets the most I-frames the sender takes before it acknowledges (below 8 means modulo 8, 8 or more modulo 128), or -1.</summary>
+        /// <summary>
+        /// Gets the most I-frames the sender takes before it acknowledges (below 8 means modulo 8, 8 or more modulo 128), or -1.
+        /// </summary>
         public int MaximumOutstanding => Format switch
         {
             1 => Bytes.Length > 16 ? Bytes[16] & 0x7F : -1,
@@ -107,16 +131,24 @@ namespace RetroIO.Protocols.Sna
             _ => -1,
         };
 
-        /// <summary>Gets the maximum PIU length (format 2 bytes 11-12), or -1.</summary>
+        /// <summary>
+        /// Gets the maximum PIU length (format 2 bytes 11-12), or -1.
+        /// </summary>
         public int MaximumPiu => Format == 2 && Bytes.Length > 12 ? BinaryPrimitives.ReadUInt16BigEndian(Bytes.Slice(11)) : -1;
 
-        /// <summary>Gets the transmission group number (format 2 byte 13), or -1.</summary>
+        /// <summary>
+        /// Gets the transmission group number (format 2 byte 13), or -1.
+        /// </summary>
         public int TransmissionGroup => Format == 2 && Bytes.Length > 13 ? Bytes[13] : -1;
 
-        /// <summary>Gets the subarea address (format 2 bytes 14-17), or 0.</summary>
+        /// <summary>
+        /// Gets the subarea address (format 2 bytes 14-17), or 0.
+        /// </summary>
         public uint SubareaAddress => Format == 2 && Bytes.Length > 17 ? BinaryPrimitives.ReadUInt32BigEndian(Bytes.Slice(14)) : 0;
 
-        /// <summary>Gets the DLC type (format 2 byte 30, format 3 byte 17): 1 SDLC, 2 System/370 channel; or -1.</summary>
+        /// <summary>
+        /// Gets the DLC type (format 2 byte 30, format 3 byte 17): 1 SDLC, 2 System/370 channel; or -1.
+        /// </summary>
         public int DlcType => Format switch
         {
             2 => Bytes.Length > 30 ? Bytes[30] : -1,
@@ -124,7 +156,9 @@ namespace RetroIO.Protocols.Sna
             _ => -1,
         };
 
-        /// <summary>Gets the SDLC address to be assigned (format 1, bytes 19 onward, length in byte 18), or an empty span.</summary>
+        /// <summary>
+        /// Gets the SDLC address to be assigned (format 1, bytes 19 onward, length in byte 18), or an empty span.
+        /// </summary>
         public ReadOnlySpan<byte> AssignedAddress
         {
             get
@@ -138,9 +172,15 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Reads an XID information field.
         /// </summary>
-        /// <param name="bytes">The information field.</param>
-        /// <param name="xid">The field.</param>
-        /// <returns>False when it is shorter than six bytes, or a variable format is shorter than its length byte says.</returns>
+        /// <param name="bytes">
+        /// The information field.
+        /// </param>
+        /// <param name="xid">
+        /// The field.
+        /// </param>
+        /// <returns>
+        /// False when it is shorter than six bytes, or a variable format is shorter than its length byte says.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> bytes, out SnaXid xid)
         {
             xid = default;
@@ -154,8 +194,12 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Names a node type.
         /// </summary>
-        /// <param name="type">Byte 0 bits 4-7.</param>
-        /// <returns>For example "PU T2".</returns>
+        /// <param name="type">
+        /// Byte 0 bits 4-7.
+        /// </param>
+        /// <returns>
+        /// For example "PU T2".
+        /// </returns>
         public static string NodeTypeName(int type) => type switch
         {
             1 => "PU T1",
@@ -167,7 +211,9 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The field in plain words.
         /// </summary>
-        /// <returns>For example "XID format 0, PU T2, block X'017' ID X'00001'".</returns>
+        /// <returns>
+        /// For example "XID format 0, PU T2, block X'017' ID X'00001'".
+        /// </returns>
         public string Describe()
         {
             StringBuilder text = new StringBuilder(160);

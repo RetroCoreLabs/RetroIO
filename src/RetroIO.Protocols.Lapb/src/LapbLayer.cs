@@ -537,7 +537,7 @@ namespace RetroIO.Protocols.Xmsg.Live
 
         /// <summary>
         /// Gets the receive window the peer announced in the address of its last I or S frame
-        /// (window = (address &gt;&gt; 1) &amp; 7, see <see cref="AddressData"/>), or
+        /// (window = (address shifted right 1) AND 7, see <see cref="AddressData"/>), or
         /// <see cref="MaxPeerWindow"/> while none has been heard since the link was reset.
         /// </summary>
         /// <remarks>

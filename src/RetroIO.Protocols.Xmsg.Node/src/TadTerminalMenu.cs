@@ -257,8 +257,10 @@ namespace RetroIO.Protocols.Xmsg.Node
         /// <param name="output">
         /// The terminal text to send.
         /// </param>
-        /// <param name="disconnect">True when the session should close after sending (uses the
-        /// capture-faithful <see cref="TadDisconnectMode.Ladder"/> teardown).</param>
+        /// <param name="disconnect">
+        /// True when the session should close after sending (uses the
+        /// capture-faithful <see cref="TadDisconnectMode.Ladder"/> teardown).
+        /// </param>
         public TadMenuResult(string output, bool disconnect)
         {
             Output = output;

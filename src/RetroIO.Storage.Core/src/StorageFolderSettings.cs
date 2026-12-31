@@ -30,8 +30,8 @@ namespace RetroIO.Storage.Core
         /// <summary>
         /// Gets or sets the one root folder of this storage that every file server uses (TNFS, Econet, the
         /// COSMOS file server and the management browse), in the storage's own form. Under it is the
-        /// shared layout: <c>users/&lt;USER&gt;/econet</c>, <c>users/&lt;USER&gt;/cosmos</c>,
-        /// <c>users/&lt;USER&gt;/tnfs</c>, <c>users/&lt;USER&gt;/shared</c> and <c>public</c>. Empty means
+        /// shared layout: <c>users/USER/econet</c>, <c>users/USER/cosmos</c>,
+        /// <c>users/USER/tnfs</c>, <c>users/USER/shared</c> and <c>public</c>. Empty means
         /// every server keeps its own root, as before (TNFS its tnfs-root, Econet its econet-root, each
         /// COSMOS pack its own folder). A server whose own root is given on the command line or in
         /// appsettings.json (<c>Tnfs:RootDirectory</c>, <c>Econet:RootDirectory</c>) or a COSMOS file

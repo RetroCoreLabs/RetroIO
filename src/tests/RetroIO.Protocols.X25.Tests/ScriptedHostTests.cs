@@ -13,7 +13,9 @@ using RetroIO.Protocols.X25.Protocols;
 
 namespace RetroIO.Protocols.X25.Tests
 {
-    /// <summary>ScriptedHost: the machine and session API, the sandbox, and fault handling.</summary>
+    /// <summary>
+    /// ScriptedHost: the machine and session API, the sandbox, and fault handling.
+    /// </summary>
     [TestFixture]
     public class ScriptedHostTests
     {

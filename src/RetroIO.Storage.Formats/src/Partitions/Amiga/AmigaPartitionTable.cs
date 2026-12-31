@@ -157,7 +157,9 @@ namespace RetroIO.Storage.Formats.Amiga.Partitions
         /// <returns>
         /// The table, or <see langword="null"/> when the disk has none.
         /// </returns>
-        /// <exception cref="InvalidDataException">The table is damaged.</exception>
+        /// <exception cref="InvalidDataException">
+        /// The table is damaged.
+        /// </exception>
         public static AmigaPartitionTable? Read(Stream image)
         {
             ArgumentNullException.ThrowIfNull(image);

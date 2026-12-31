@@ -157,18 +157,16 @@ namespace RetroIO.Protocols.X25.Switch.Billing
     /// <para>
     /// The rules, every one written in <c>docs/billing.md</c> of RetroX25:
     /// </para>
-    /// <list type="bullet">
-    /// <item><description>Who pays: the caller's account (column 19), or the called side's (column 24) when the call was
-    /// reverse charged (X.25 6.18, column 21).</description></item>
-    /// <item><description>Only a call that connected is charged (D.11 charges connected time; nothing crosses before).
-    /// Its month and off-peak hour are those of the moment it connected, local time.</description></item>
-    /// <item><description>Another network: the other end's address starts with a DNIC that is not ours.</description></item>
-    /// <item><description>Time: the connected time rounded up to whole time units, once per call. Data: the segments
-    /// both ways, times the price of 1000, rounded up to a whole minor unit, once per call.</description></item>
-    /// <item><description>Off-peak: a percentage off the time and data charges, rounded down; the call fee is never
-    /// discounted.</description></item>
-    /// <item><description>A PVC period line (no addresses) is charged time and data, no call fee.</description></item>
-    /// </list>
+    ///  - Who pays: the caller's account (column 19), or the called side's (column 24) when the call was
+    ///    reverse charged (X.25 6.18, column 21).
+    ///  - Only a call that connected is charged (D.11 charges connected time; nothing crosses before).
+    ///    Its month and off-peak hour are those of the moment it connected, local time.
+    ///  - Another network: the other end's address starts with a DNIC that is not ours.
+    ///  - Time: the connected time rounded up to whole time units, once per call. Data: the segments
+    ///    both ways, times the price of 1000, rounded up to a whole minor unit, once per call.
+    ///  - Off-peak: a percentage off the time and data charges, rounded down; the call fee is never
+    ///    discounted.
+    ///  - A PVC period line (no addresses) is charged time and data, no call fee.
     /// </remarks>
     public static class InvoiceBuilder
     {

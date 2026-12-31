@@ -37,10 +37,14 @@ namespace RetroIO.Protocols.Xmsg.Ethernet.Tests
         private const ushort PeerSystem = 100;
         private const ushort OldLinkId = 0x0001;
 
-        /// <summary>D100's id of the connection it asked for.</summary>
+        /// <summary>
+        /// D100's id of the connection it asked for.
+        /// </summary>
         private const ushort AskedByPeer = 0x0694;
 
-        /// <summary>D100's id of the connection we asked for.</summary>
+        /// <summary>
+        /// D100's id of the connection we asked for.
+        /// </summary>
         private const ushort ConfirmedByPeer = 0x0693;
 
         private static readonly byte[] Datagram = { 0x21, 0x13, 0x00, 0x19 };
@@ -89,8 +93,12 @@ namespace RetroIO.Protocols.Xmsg.Ethernet.Tests
         /// <summary>
         /// Our request, D100's own request, D100's confirm of ours.
         /// </summary>
-        /// <param name="requested">Our id of the connection we asked for.</param>
-        /// <param name="taken">Our id of the connection D100 asked for.</param>
+        /// <param name="requested">
+        /// Our id of the connection we asked for.
+        /// </param>
+        /// <param name="taken">
+        /// Our id of the connection D100 asked for.
+        /// </param>
         private void Cross(out ushort requested, out ushort taken)
         {
             _layer.Reopen(NdMacAddress.FromSystemNumber(PeerSystem));

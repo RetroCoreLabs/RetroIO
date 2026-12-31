@@ -18,11 +18,8 @@ namespace RetroIO.Storage.Formats.Images
     /// Each block on the track begins behind a sync mark: 10 or more one bits, which data never has. The first zero bit after it is the
     /// first bit of the block, so a block can begin inside a byte. Four bits of data are five bits on the disk. All bytes of a block:
     /// </para>
-    /// <list type="table">
-    /// <listheader><term>Block</term><description>Bytes</description></listheader>
-    /// <item><term>Header</term><description>08h, checksum, sector, track, the disk ID (2 bytes, the last first), two times 0Fh</description></item>
-    /// <item><term>Data</term><description>07h, 256 bytes, checksum, two times 0</description></item>
-    /// </list>
+    ///  - Header: 08h, checksum, sector, track, the disk ID (2 bytes, the last first), two times 0Fh.
+    ///  - Data: 07h, 256 bytes, checksum, two times 0.
     /// <para>
     /// A checksum is the exclusive or of the other bytes. The data of a sector is the block at the next sync mark after its header.
     /// Source: gcr.c of the emulator VICE (convert_sector_to_GCR, gcr_find_sync, gcr_read_sector). As VICE does, the disk ID is not compared.

@@ -15,16 +15,24 @@ namespace RetroIO.Protocols.Sna
     /// </summary>
     public enum SnaRuCategory : byte
     {
-        /// <summary>B'00': function management data (FMD).</summary>
+        /// <summary>
+        /// B'00': function management data (FMD).
+        /// </summary>
         FunctionManagementData = 0,
 
-        /// <summary>B'01': network control (NC).</summary>
+        /// <summary>
+        /// B'01': network control (NC).
+        /// </summary>
         NetworkControl = 1,
 
-        /// <summary>B'10': data flow control (DFC).</summary>
+        /// <summary>
+        /// B'10': data flow control (DFC).
+        /// </summary>
         DataFlowControl = 2,
 
-        /// <summary>B'11': session control (SC).</summary>
+        /// <summary>
+        /// B'11': session control (SC).
+        /// </summary>
         SessionControl = 3,
     }
 
@@ -45,27 +53,43 @@ namespace RetroIO.Protocols.Sna
     /// </remarks>
     public readonly struct SnaRequestHeader
     {
-        /// <summary>Byte 0 bit 0: 1 = response.</summary>
+        /// <summary>
+        /// Byte 0 bit 0: 1 = response.
+        /// </summary>
         public const byte ResponseBit = 0x80;
 
-        /// <summary>Byte 0 bit 4: format indicator.</summary>
+        /// <summary>
+        /// Byte 0 bit 4: format indicator.
+        /// </summary>
         public const byte FormatBit = 0x08;
 
-        /// <summary>Byte 0 bit 5: sense data included.</summary>
+        /// <summary>
+        /// Byte 0 bit 5: sense data included.
+        /// </summary>
         public const byte SenseBit = 0x04;
 
-        /// <summary>Byte 0 bit 6: begin chain.</summary>
+        /// <summary>
+        /// Byte 0 bit 6: begin chain.
+        /// </summary>
         public const byte BeginChainBit = 0x02;
 
-        /// <summary>Byte 0 bit 7: end chain.</summary>
+        /// <summary>
+        /// Byte 0 bit 7: end chain.
+        /// </summary>
         public const byte EndChainBit = 0x01;
 
         /// <summary>
         /// Makes a header from its three bytes.
         /// </summary>
-        /// <param name="byte0">Byte 0.</param>
-        /// <param name="byte1">Byte 1.</param>
-        /// <param name="byte2">Byte 2.</param>
+        /// <param name="byte0">
+        /// Byte 0.
+        /// </param>
+        /// <param name="byte1">
+        /// Byte 1.
+        /// </param>
+        /// <param name="byte2">
+        /// Byte 2.
+        /// </param>
         public SnaRequestHeader(byte byte0, byte byte1, byte byte2)
         {
             Byte0 = byte0;
@@ -73,22 +97,34 @@ namespace RetroIO.Protocols.Sna
             Byte2 = byte2;
         }
 
-        /// <summary>Gets byte 0.</summary>
+        /// <summary>
+        /// Gets byte 0.
+        /// </summary>
         public byte Byte0 { get; }
 
-        /// <summary>Gets byte 1.</summary>
+        /// <summary>
+        /// Gets byte 1.
+        /// </summary>
         public byte Byte1 { get; }
 
-        /// <summary>Gets byte 2.</summary>
+        /// <summary>
+        /// Gets byte 2.
+        /// </summary>
         public byte Byte2 { get; }
 
-        /// <summary>Gets a value indicating whether this is a response header (RRI = 1).</summary>
+        /// <summary>
+        /// Gets a value indicating whether this is a response header (RRI = 1).
+        /// </summary>
         public bool IsResponse => (Byte0 & ResponseBit) != 0;
 
-        /// <summary>Gets the RU category.</summary>
+        /// <summary>
+        /// Gets the RU category.
+        /// </summary>
         public SnaRuCategory Category => (SnaRuCategory)((Byte0 >> 5) & 3);
 
-        /// <summary>Gets byte 0 bit 3, reserved.</summary>
+        /// <summary>
+        /// Gets byte 0 bit 3, reserved.
+        /// </summary>
         public bool Reserved0Bit3 => (Byte0 & 0x10) != 0;
 
         /// <summary>
@@ -97,61 +133,99 @@ namespace RetroIO.Protocols.Sna
         /// </summary>
         public bool FormatIndicator => (Byte0 & FormatBit) != 0;
 
-        /// <summary>Gets the sense data included indicator: four bytes of sense data start the RU.</summary>
+        /// <summary>
+        /// Gets the sense data included indicator: four bytes of sense data start the RU.
+        /// </summary>
         public bool SenseDataIncluded => (Byte0 & SenseBit) != 0;
 
-        /// <summary>Gets the begin chain indicator.</summary>
+        /// <summary>
+        /// Gets the begin chain indicator.
+        /// </summary>
         public bool BeginChain => (Byte0 & BeginChainBit) != 0;
 
-        /// <summary>Gets the end chain indicator.</summary>
+        /// <summary>
+        /// Gets the end chain indicator.
+        /// </summary>
         public bool EndChain => (Byte0 & EndChainBit) != 0;
 
-        /// <summary>Gets the definite response 1 indicator (DR1I).</summary>
+        /// <summary>
+        /// Gets the definite response 1 indicator (DR1I).
+        /// </summary>
         public bool DefiniteResponse1 => (Byte1 & 0x80) != 0;
 
-        /// <summary>Gets byte 1 bit 1, reserved.</summary>
+        /// <summary>
+        /// Gets byte 1 bit 1, reserved.
+        /// </summary>
         public bool Reserved1Bit1 => (Byte1 & 0x40) != 0;
 
-        /// <summary>Gets the definite response 2 indicator (DR2I).</summary>
+        /// <summary>
+        /// Gets the definite response 2 indicator (DR2I).
+        /// </summary>
         public bool DefiniteResponse2 => (Byte1 & 0x20) != 0;
 
-        /// <summary>Gets byte 1 bit 3: in a request the exception response indicator (ERI).</summary>
+        /// <summary>
+        /// Gets byte 1 bit 3: in a request the exception response indicator (ERI).
+        /// </summary>
         public bool ExceptionResponse => !IsResponse && (Byte1 & 0x10) != 0;
 
-        /// <summary>Gets byte 1 bit 3 in a response: the response type indicator, 1 = negative response.</summary>
+        /// <summary>
+        /// Gets byte 1 bit 3 in a response: the response type indicator, 1 = negative response.
+        /// </summary>
         public bool Negative => IsResponse && (Byte1 & 0x10) != 0;
 
-        /// <summary>Gets byte 1 bits 4-5, reserved.</summary>
+        /// <summary>
+        /// Gets byte 1 bits 4-5, reserved.
+        /// </summary>
         public int Reserved1Bits4To5 => (Byte1 >> 2) & 3;
 
-        /// <summary>Gets the queued response indicator (QRI): 1 = enqueue the response in the transmission control queues.</summary>
+        /// <summary>
+        /// Gets the queued response indicator (QRI): 1 = enqueue the response in the transmission control queues.
+        /// </summary>
         public bool QueuedResponse => (Byte1 & 0x02) != 0;
 
-        /// <summary>Gets the pacing indicator (PI).</summary>
+        /// <summary>
+        /// Gets the pacing indicator (PI).
+        /// </summary>
         public bool Pacing => (Byte1 & 0x01) != 0;
 
-        /// <summary>Gets the begin bracket indicator (requests only).</summary>
+        /// <summary>
+        /// Gets the begin bracket indicator (requests only).
+        /// </summary>
         public bool BeginBracket => !IsResponse && (Byte2 & 0x80) != 0;
 
-        /// <summary>Gets the end bracket indicator (requests only).</summary>
+        /// <summary>
+        /// Gets the end bracket indicator (requests only).
+        /// </summary>
         public bool EndBracket => !IsResponse && (Byte2 & 0x40) != 0;
 
-        /// <summary>Gets the change direction indicator (requests only).</summary>
+        /// <summary>
+        /// Gets the change direction indicator (requests only).
+        /// </summary>
         public bool ChangeDirection => !IsResponse && (Byte2 & 0x20) != 0;
 
-        /// <summary>Gets byte 2 bit 3, reserved.</summary>
+        /// <summary>
+        /// Gets byte 2 bit 3, reserved.
+        /// </summary>
         public bool Reserved2Bit3 => (Byte2 & 0x10) != 0;
 
-        /// <summary>Gets the code selection indicator: 0 = code 0, 1 = code 1 (requests only).</summary>
+        /// <summary>
+        /// Gets the code selection indicator: 0 = code 0, 1 = code 1 (requests only).
+        /// </summary>
         public bool CodeSelection => !IsResponse && (Byte2 & 0x08) != 0;
 
-        /// <summary>Gets the enciphered data indicator (requests only).</summary>
+        /// <summary>
+        /// Gets the enciphered data indicator (requests only).
+        /// </summary>
         public bool Enciphered => !IsResponse && (Byte2 & 0x04) != 0;
 
-        /// <summary>Gets the padded data indicator: the RU was padded before encipherment (requests only).</summary>
+        /// <summary>
+        /// Gets the padded data indicator: the RU was padded before encipherment (requests only).
+        /// </summary>
         public bool Padded => !IsResponse && (Byte2 & 0x02) != 0;
 
-        /// <summary>Gets byte 2 bit 7, reserved.</summary>
+        /// <summary>
+        /// Gets byte 2 bit 7, reserved.
+        /// </summary>
         public bool Reserved2Bit7 => (Byte2 & 0x01) != 0;
 
         /// <summary>
@@ -171,9 +245,15 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Reads a header.
         /// </summary>
-        /// <param name="bytes">At least three bytes.</param>
-        /// <param name="header">The header.</param>
-        /// <returns>False when fewer than three bytes are given.</returns>
+        /// <param name="bytes">
+        /// At least three bytes.
+        /// </param>
+        /// <param name="header">
+        /// The header.
+        /// </param>
+        /// <returns>
+        /// False when fewer than three bytes are given.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> bytes, out SnaRequestHeader header)
         {
             if (bytes.Length < 3)
@@ -189,8 +269,12 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The name of a category, as the manuals write it.
         /// </summary>
-        /// <param name="category">The category.</param>
-        /// <returns>FMD, NC, DFC or SC.</returns>
+        /// <param name="category">
+        /// The category.
+        /// </param>
+        /// <returns>
+        /// FMD, NC, DFC or SC.
+        /// </returns>
         public static string CategoryName(SnaRuCategory category) => category switch
         {
             SnaRuCategory.FunctionManagementData => "FMD",
@@ -202,7 +286,9 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The header in plain words: every bit that is on, by name.
         /// </summary>
-        /// <returns>For example "request, SC, FI, only in chain, definite response (DR1)".</returns>
+        /// <returns>
+        /// For example "request, SC, FI, only in chain, definite response (DR1)".
+        /// </returns>
         public override string ToString()
         {
             StringBuilder text = new StringBuilder(96);

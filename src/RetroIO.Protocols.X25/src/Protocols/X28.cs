@@ -299,14 +299,22 @@ namespace RetroIO.Protocols.X25.Protocols
 
         /// <summary>
         /// The clear indication PAD service signal, with the extended dialogue mode text when
-        /// <paramref name="extended"/> (X.28 (12/97) 3.5.17.1: <c>&lt;text&gt; ::= SP - SP</c> and the Table 6 text
+        /// <paramref name="extended"/> (X.28 (12/97) 3.5.17.1: text is <c>SP - SP</c>, and the Table 6 text
         /// for the cause), e.g. <c>CLR OCC C:1 D:0 - Call cleared, number busy</c>. A cause with no Table 6 mnemonic
         /// gets no text either.
         /// </summary>
-        /// <param name="cause">Cause octet of the clear packet.</param>
-        /// <param name="diagnostic">Diagnostic octet of the clear packet.</param>
-        /// <param name="extended">The PAD is in extended dialogue mode (<see cref="IsExtendedDialogue"/>).</param>
-        /// <returns>The service signal, without line ends.</returns>
+        /// <param name="cause">
+        /// Cause octet of the clear packet.
+        /// </param>
+        /// <param name="diagnostic">
+        /// Diagnostic octet of the clear packet.
+        /// </param>
+        /// <param name="extended">
+        /// The PAD is in extended dialogue mode (<see cref="IsExtendedDialogue"/>).
+        /// </param>
+        /// <returns>
+        /// The service signal, without line ends.
+        /// </returns>
         public static string ClearSignal(byte cause, byte diagnostic, bool extended)
         {
             string signal = StandardClearSignal(cause, diagnostic, out string? mnemonic);
@@ -323,10 +331,18 @@ namespace RetroIO.Protocols.X25.Protocols
         /// causes (out of order, remote DTE operational, network operational, incompatible destination, network out
         /// of order) have no Table 5 cause: then only <c>RESET</c> and the diagnostic, with no text.
         /// </summary>
-        /// <param name="cause">The resetting cause octet.</param>
-        /// <param name="diagnostic">The diagnostic octet.</param>
-        /// <param name="extended">The PAD is in extended dialogue mode.</param>
-        /// <returns>The service signal, without line ends.</returns>
+        /// <param name="cause">
+        /// The resetting cause octet.
+        /// </param>
+        /// <param name="diagnostic">
+        /// The diagnostic octet.
+        /// </param>
+        /// <param name="extended">
+        /// The PAD is in extended dialogue mode.
+        /// </param>
+        /// <returns>
+        /// The service signal, without line ends.
+        /// </returns>
         public static string ResetSignal(byte cause, byte diagnostic, bool extended)
         {
             string? mnemonic;
@@ -361,13 +377,27 @@ namespace RetroIO.Protocols.X25.Protocols
         /// packets the PAD sent first, then the ones it received. Also ours: a cause with no Table 6 mnemonic is written
         /// as C:cause in its place, as the X.28 signal does.
         /// </remarks>
-        /// <param name="mnemonic">The Table 6 cause (PAD for a clear the host invited), or null.</param>
-        /// <param name="cause">The cause octet, written when there is no mnemonic.</param>
-        /// <param name="diagnostic">The diagnostic octet.</param>
-        /// <param name="callTime">How long the call was up.</param>
-        /// <param name="sent">Data packets the PAD sent on the call.</param>
-        /// <param name="received">Data packets the PAD received on the call.</param>
-        /// <returns>The signal, without line ends.</returns>
+        /// <param name="mnemonic">
+        /// The Table 6 cause (PAD for a clear the host invited), or null.
+        /// </param>
+        /// <param name="cause">
+        /// The cause octet, written when there is no mnemonic.
+        /// </param>
+        /// <param name="diagnostic">
+        /// The diagnostic octet.
+        /// </param>
+        /// <param name="callTime">
+        /// How long the call was up.
+        /// </param>
+        /// <param name="sent">
+        /// Data packets the PAD sent on the call.
+        /// </param>
+        /// <param name="received">
+        /// Data packets the PAD received on the call.
+        /// </param>
+        /// <returns>
+        /// The signal, without line ends.
+        /// </returns>
         public static string PssClearSignal(string? mnemonic, byte cause, byte diagnostic, TimeSpan callTime, long sent, long received)
         {
             var c = System.Globalization.CultureInfo.InvariantCulture;
@@ -382,20 +412,36 @@ namespace RetroIO.Protocols.X25.Protocols
         /// As <see cref="PssClearSignal(string?, byte, byte, TimeSpan, long, long)"/> for a link that cannot count
         /// packets: the line ends after the call time. Ours - printing 0 0 would be a count nobody made.
         /// </summary>
-        /// <param name="mnemonic">The Table 6 cause, or null.</param>
-        /// <param name="cause">The cause octet.</param>
-        /// <param name="diagnostic">The diagnostic octet.</param>
-        /// <param name="callTime">How long the call was up.</param>
-        /// <returns>The signal, without line ends.</returns>
+        /// <param name="mnemonic">
+        /// The Table 6 cause, or null.
+        /// </param>
+        /// <param name="cause">
+        /// The cause octet.
+        /// </param>
+        /// <param name="diagnostic">
+        /// The diagnostic octet.
+        /// </param>
+        /// <param name="callTime">
+        /// How long the call was up.
+        /// </param>
+        /// <returns>
+        /// The signal, without line ends.
+        /// </returns>
         public static string PssClearSignal(string? mnemonic, byte cause, byte diagnostic, TimeSpan callTime)
         {
             string full = PssClearSignal(mnemonic, cause, diagnostic, callTime, 0, 0);
             return full.Substring(0, full.Length - 4);
         }
 
-        /// <summary>The Table 6 mnemonic for a clearing cause, or null (the rule of <see cref="ClearSignal(byte, byte)"/>).</summary>
-        /// <param name="cause">The cause octet.</param>
-        /// <returns>The mnemonic, or null.</returns>
+        /// <summary>
+        /// The Table 6 mnemonic for a clearing cause, or null (the rule of <see cref="ClearSignal(byte, byte)"/>).
+        /// </summary>
+        /// <param name="cause">
+        /// The cause octet.
+        /// </param>
+        /// <returns>
+        /// The mnemonic, or null.
+        /// </returns>
         public static string? ClearMnemonic(byte cause)
         {
             StandardClearSignal(cause, 0, out string? mnemonic);
@@ -408,24 +454,36 @@ namespace RetroIO.Protocols.X25.Protocols
         /// (X.28 (12/97) 3.5.17.1, Table 6). The cause code and diagnostic fields are optional (3.5.17.1 note) and
         /// left out: the PAD sent the clear itself, so there is no network cause to show.
         /// </summary>
-        /// <param name="extended">The PAD is in extended dialogue mode.</param>
-        /// <returns>The service signal, without line ends.</returns>
+        /// <param name="extended">
+        /// The PAD is in extended dialogue mode.
+        /// </param>
+        /// <returns>
+        /// The service signal, without line ends.
+        /// </returns>
         public static string PadClearSignal(bool extended) => extended ? "CLR PAD - " + ExtendedClearText("PAD") : "CLR PAD";
 
         /// <summary>
         /// The clear confirmation PAD service signal: <c>CLR CONF</c>, and in extended dialogue mode
         /// <c> - Call cleared, confirmed</c> (X.28 (12/97) 3.5.18, Table 7).
         /// </summary>
-        /// <param name="extended">The PAD is in extended dialogue mode.</param>
-        /// <returns>The service signal, without line ends.</returns>
+        /// <param name="extended">
+        /// The PAD is in extended dialogue mode.
+        /// </param>
+        /// <returns>
+        /// The service signal, without line ends.
+        /// </returns>
         public static string ClearConfirmation(bool extended) => extended ? "CLR CONF - Call cleared, confirmed" : "CLR CONF";
 
         /// <summary>
         /// X.28 (12/97) 3.5: "If the high order 4 bits of parameter 6 are not all zero, the PAD will operate in the
         /// extended dialogue mode."
         /// </summary>
-        /// <param name="parameter6">The value of X.3 parameter 6.</param>
-        /// <returns>True in extended dialogue mode.</returns>
+        /// <param name="parameter6">
+        /// The value of X.3 parameter 6.
+        /// </param>
+        /// <returns>
+        /// True in extended dialogue mode.
+        /// </returns>
         public static bool IsExtendedDialogue(byte parameter6) => (parameter6 & 0xF0) != 0;
 
         // X.28 (12/97) Table 6, the text for each cause mnemonic, word for word. ROO (X.96) is in the table but no
@@ -545,8 +603,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// (x25emu's <c>x25pad -n</c>). The same rules as the command: the discarded characters are taken out, and a NUI
         /// with a character that may not be in one, an empty one, or <c>OFF</c> is refused.
         /// </summary>
-        /// <param name="raw">The NUI as given.</param>
-        /// <returns>False, and the NUI unchanged, when it is refused.</returns>
+        /// <param name="raw">
+        /// The NUI as given.
+        /// </param>
+        /// <returns>
+        /// False, and the NUI unchanged, when it is refused.
+        /// </returns>
         public bool SetNui(string raw)
         {
             if (!TryReadNui(raw, out string nui) || nui.Length == 0 || string.Equals(nui, "OFF", StringComparison.OrdinalIgnoreCase))
@@ -579,9 +641,15 @@ namespace RetroIO.Protocols.X25.Protocols
         /// "Characters in columns 0 and 1, except 0/13 (CR), and characters 7/15 (DEL), and 2/0 (SP) may be included
         /// during the transmission of the NUI string but will not form part of the NUI string and will be discarded."
         /// </summary>
-        /// <param name="raw">What followed <c>ID</c>, as typed.</param>
-        /// <param name="nui">The NUI, the discarded characters taken out.</param>
-        /// <returns>False when a character that may not be in a NUI is present.</returns>
+        /// <param name="raw">
+        /// What followed <c>ID</c>, as typed.
+        /// </param>
+        /// <param name="nui">
+        /// The NUI, the discarded characters taken out.
+        /// </param>
+        /// <returns>
+        /// False when a character that may not be in a NUI is present.
+        /// </returns>
         public static bool TryReadNui(string raw, out string nui)
         {
             System.Text.StringBuilder sb = new System.Text.StringBuilder(raw.Length);
@@ -732,8 +800,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// read of all parameters is kept. Each list item is kept as typed in <see cref="X28Command.Items"/>; the
         /// handler resolves it, so an item it cannot read is answered INV rather than dropped.
         /// </summary>
-        /// <param name="commandLine">The command line in upper case.</param>
-        /// <returns>The command, or null.</returns>
+        /// <param name="commandLine">
+        /// The command line in upper case.
+        /// </param>
+        /// <returns>
+        /// The command, or null.
+        /// </returns>
         private static X28Command? ParseParameterCommand(string commandLine)
         {
             string verb;
@@ -778,7 +850,9 @@ namespace RetroIO.Protocols.X25.Protocols
             return command;
         }
 
-        /// <summary>The verb this class gives the set and read command signal, <c>SET?</c> (X.28 3.5.6.1).</summary>
+        /// <summary>
+        /// The verb this class gives the set and read command signal, <c>SET?</c> (X.28 3.5.6.1).
+        /// </summary>
         internal const string SetAndRead = "SET?";
 
         /// <summary>
@@ -807,8 +881,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// The X.28 Table 8 name of a PAD parameter (e.g. <c>escape</c> for 1), or null for a number the table has no
         /// name for.
         /// </summary>
-        /// <param name="reference">The parameter reference number.</param>
-        /// <returns>The name, or null.</returns>
+        /// <param name="reference">
+        /// The parameter reference number.
+        /// </param>
+        /// <returns>
+        /// The name, or null.
+        /// </returns>
         public static string? ParameterName(int reference)
         {
             return reference >= 1 && reference <= ParameterNames.Length ? ParameterNames[reference - 1].Name : null;
@@ -819,10 +897,18 @@ namespace RetroIO.Protocols.X25.Protocols
         /// abbreviation or any longer part of the name, in any case (X.28 3.5 and Table 8 note 1: "The name or
         /// abbreviation should be accepted in the read, set, or set and read PAD command signals").
         /// </summary>
-        /// <param name="text">The reference as typed.</param>
-        /// <param name="extended">The PAD is in extended dialogue mode.</param>
-        /// <param name="reference">The parameter number.</param>
-        /// <returns>False when the text is neither.</returns>
+        /// <param name="text">
+        /// The reference as typed.
+        /// </param>
+        /// <param name="extended">
+        /// The PAD is in extended dialogue mode.
+        /// </param>
+        /// <param name="reference">
+        /// The parameter number.
+        /// </param>
+        /// <returns>
+        /// False when the text is neither.
+        /// </returns>
         public static bool TryParameterReference(string text, bool extended, out byte reference)
         {
             if (byte.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out reference))
@@ -919,7 +1005,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// <c>,</c>, then the address. N gives the call's NUI (3.5.15.1.1). Any other request, or a NUI that cannot be
         /// read, is answered ERR and no call is made - a facility the user asked for is never silently left out.
         /// </summary>
-        /// <param name="selection">The selection, from the block's first character.</param>
+        /// <param name="selection">
+        /// The selection, from the block's first character.
+        /// </param>
         private void HandleSelectionWithFacilities(string selection)
         {
             int dash = selection.IndexOf('-');
@@ -989,7 +1077,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// NUI ON (<c>ID</c> and a NUI) and NUI OFF (<c>IDOFF</c>), X.28 5.2. X.28 defines no service signal in answer to
         /// either, so a good one is answered with nothing; one that cannot be read gets the error signal ERR.
         /// </summary>
-        /// <param name="rest">What followed <c>ID</c> on the line, as typed.</param>
+        /// <param name="rest">
+        /// What followed <c>ID</c> on the line, as typed.
+        /// </param>
         private void HandleNuiCommand(string rest)
         {
             if (string.Equals(rest.Trim(), "OFF", StringComparison.OrdinalIgnoreCase))
@@ -1332,7 +1422,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// escape, where the call stays), <c>FREE</c> when there is none; in extended dialogue mode followed by
         /// <c> - Call Established</c> or <c> - No Call Established</c>. No MAP status block: this PAD has no MAP.
         /// </summary>
-        /// <returns>The service signal, without line ends.</returns>
+        /// <returns>
+        /// The service signal, without line ends.
+        /// </returns>
         public string StatusSignal()
         {
             bool extended = IsExtendedDialogue(_x3Parameters.GetParameter(X3.ParameterNumber.CONTROL_PAD_SERVICE_SIGNALS));
@@ -1421,7 +1513,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         private const int EditingBufferSize = 128;
 
-        /// <summary>The full packet the PAD forwards: 128 octets (X.25 4.3.2).</summary>
+        /// <summary>
+        /// The full packet the PAD forwards: 128 octets (X.25 4.3.2).
+        /// </summary>
         private const int FullPacketSize = 128;
 
         /// <summary>
@@ -1678,9 +1772,13 @@ namespace RetroIO.Protocols.X25.Protocols
         /// <summary>
         /// Echoes one typed character as X.28 4.10 and X.3 3.2, 3.13 and 3.20 say.
         /// </summary>
-        /// <param name="c">The character the terminal sent.</param>
-        /// <param name="isEditingCharacter">True when the character is doing an editing function of parameter 16, 17 or 18
-        /// (editing is then on: X.3 3.20 Note 6, value 64 "does not apply if editing is not enabled").</param>
+        /// <param name="c">
+        /// The character the terminal sent.
+        /// </param>
+        /// <param name="isEditingCharacter">
+        /// True when the character is doing an editing function of parameter 16, 17 or 18
+        /// (editing is then on: X.3 3.20 Note 6, value 64 "does not apply if editing is not enabled").
+        /// </param>
         private void EchoTyped(char c, bool isEditingCharacter)
         {
             // X.3 3.2: 0 no echo; 1 echo; 2 "echo all characters except the data forwarding sequence defined by parameter
@@ -1915,7 +2013,7 @@ namespace RetroIO.Protocols.X25.Protocols
 
         /// <summary>
         /// The prompt PAD service signal this PAD shows (X.28 3.5.23). The standard one is <c>*</c>; X.28 permits other
-        /// characters "for an interim period", and this PAD has always shown <c>PAD&gt; </c>.
+        /// characters "for an interim period", and this PAD has always shown <c>PAD> </c>.
         /// </summary>
         public const string PromptText = "PAD> ";
 
@@ -2097,10 +2195,14 @@ namespace RetroIO.Protocols.X25.Protocols
     /// </summary>
     public enum PadStyle
     {
-        /// <summary>X.28 (12/97) as written.</summary>
+        /// <summary>
+        /// X.28 (12/97) as written.
+        /// </summary>
         X28 = 0,
 
-        /// <summary>BT PSS (UK): the clear indication carries the call time and the packet counts.</summary>
+        /// <summary>
+        /// BT PSS (UK): the clear indication carries the call time and the packet counts.
+        /// </summary>
         Pss = 1,
     }
 
@@ -2126,7 +2228,7 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         public string? Address { get; set; }
         /// <summary>
-        /// Gets or sets the NUI given for this one call in its facility request block (<c>N&lt;nui&gt;-&lt;address&gt;</c>,
+        /// Gets or sets the NUI given for this one call in its facility request block (<c>N</c>, the NUI, <c>-</c>, the address,
         /// X.28 3.5.15.1.1), or null. It is used instead of the one given with <c>ID</c>.
         /// </summary>
         public string? CallNui { get; set; }

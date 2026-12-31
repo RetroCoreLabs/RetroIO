@@ -35,7 +35,9 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Makes a link.
         /// </summary>
-        /// <param name="options">The framing policy of the byte stream.</param>
+        /// <param name="options">
+        /// The framing policy of the byte stream.
+        /// </param>
         public SdlcHdlcLink(HdlcFramerOptions options)
         {
             _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -61,7 +63,9 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Takes bytes from the stream; any number, split anywhere.
         /// </summary>
-        /// <param name="bytes">The bytes received.</param>
+        /// <param name="bytes">
+        /// The bytes received.
+        /// </param>
         public void ReceiveBytes(ReadOnlySpan<byte> bytes)
         {
             int offset = 0;
@@ -81,7 +85,9 @@ namespace RetroIO.Protocols.Sdlc
         /// Sends one frame: frames it and raises <see cref="BytesReady"/>. Fits a station's
         /// <c>FrameReady</c> event directly.
         /// </summary>
-        /// <param name="frame">Address, control and information; no frame check.</param>
+        /// <param name="frame">
+        /// Address, control and information; no frame check.
+        /// </param>
         public void SendFrame(ReadOnlySpan<byte> frame)
         {
             int needed = HdlcEncoder.GetMaxEncodedLength(frame.Length);

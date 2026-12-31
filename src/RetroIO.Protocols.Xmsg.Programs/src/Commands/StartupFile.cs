@@ -124,7 +124,7 @@ namespace RetroIO.Protocols.Xmsg.Programs.Commands
         }
 
         /// <summary>
-        /// Adds <c>SAVE &lt;command&gt;</c> to a table: it runs the command and, only when it worked and
+        /// Adds <c>SAVE COMMAND</c> to a table: it runs the command and, only when it worked and
         /// the command may be saved, appends the line to this file.
         /// </summary>
         /// <param name="table">

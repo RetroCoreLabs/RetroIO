@@ -18,11 +18,21 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Makes an entry.
         /// </summary>
-        /// <param name="name">The abbreviation, such as ACTPU.</param>
-        /// <param name="fullName">The full name, such as ACTIVATE PHYSICAL UNIT.</param>
-        /// <param name="category">The RU category.</param>
-        /// <param name="code">The request code (one byte) for NC, DFC and SC; the three-byte NS header for FMD NS.</param>
-        /// <param name="page">The page of GA27-3136-5 with the format.</param>
+        /// <param name="name">
+        /// The abbreviation, such as ACTPU.
+        /// </param>
+        /// <param name="fullName">
+        /// The full name, such as ACTIVATE PHYSICAL UNIT.
+        /// </param>
+        /// <param name="category">
+        /// The RU category.
+        /// </param>
+        /// <param name="code">
+        /// The request code (one byte) for NC, DFC and SC; the three-byte NS header for FMD NS.
+        /// </param>
+        /// <param name="page">
+        /// The page of GA27-3136-5 with the format.
+        /// </param>
         public SnaRequestInfo(string name, string fullName, SnaRuCategory category, uint code, string page)
         {
             Name = name;
@@ -32,28 +42,42 @@ namespace RetroIO.Protocols.Sna
             Page = page;
         }
 
-        /// <summary>Gets the abbreviation.</summary>
+        /// <summary>
+        /// Gets the abbreviation.
+        /// </summary>
         public string Name { get; }
 
-        /// <summary>Gets the full name.</summary>
+        /// <summary>
+        /// Gets the full name.
+        /// </summary>
         public string FullName { get; }
 
-        /// <summary>Gets the category.</summary>
+        /// <summary>
+        /// Gets the category.
+        /// </summary>
         public SnaRuCategory Category { get; }
 
-        /// <summary>Gets the request code, or the NS header (24 bits) for FMD NS.</summary>
+        /// <summary>
+        /// Gets the request code, or the NS header (24 bits) for FMD NS.
+        /// </summary>
         public uint Code { get; }
 
-        /// <summary>Gets the page of GA27-3136-5 with the format.</summary>
+        /// <summary>
+        /// Gets the page of GA27-3136-5 with the format.
+        /// </summary>
         public string Page { get; }
 
-        /// <summary>Gets the bytes of the code: 3 for an NS header, else 1.</summary>
+        /// <summary>
+        /// Gets the bytes of the code: 3 for an NS header, else 1.
+        /// </summary>
         public int CodeLength => Category == SnaRuCategory.FunctionManagementData ? 3 : 1;
 
         /// <summary>
         /// The entry in plain words.
         /// </summary>
-        /// <returns>For example "ACTPU (ACTIVATE PHYSICAL UNIT)".</returns>
+        /// <returns>
+        /// For example "ACTPU (ACTIVATE PHYSICAL UNIT)".
+        /// </returns>
         public override string ToString() => Name + " (" + FullName + ")";
     }
 
@@ -221,10 +245,18 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Names a request (or positive response) RU.
         /// </summary>
-        /// <param name="category">The category from the request/response header.</param>
-        /// <param name="ru">The RU; for FMD its first three bytes are the NS header.</param>
-        /// <param name="info">The entry.</param>
-        /// <returns>False when the RU is empty, or the code is not in the table for that category.</returns>
+        /// <param name="category">
+        /// The category from the request/response header.
+        /// </param>
+        /// <param name="ru">
+        /// The RU; for FMD its first three bytes are the NS header.
+        /// </param>
+        /// <param name="info">
+        /// The entry.
+        /// </param>
+        /// <returns>
+        /// False when the RU is empty, or the code is not in the table for that category.
+        /// </returns>
         public static bool TryLookup(SnaRuCategory category, ReadOnlySpan<byte> ru, out SnaRequestInfo info)
         {
             info = default;
@@ -241,10 +273,18 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Names a request code (or NS header) in a category.
         /// </summary>
-        /// <param name="category">The category.</param>
-        /// <param name="code">The one-byte code, or the 24-bit NS header for FMD.</param>
-        /// <param name="info">The entry.</param>
-        /// <returns>False when not in the table.</returns>
+        /// <param name="category">
+        /// The category.
+        /// </param>
+        /// <param name="code">
+        /// The one-byte code, or the 24-bit NS header for FMD.
+        /// </param>
+        /// <param name="info">
+        /// The entry.
+        /// </param>
+        /// <returns>
+        /// False when not in the table.
+        /// </returns>
         public static bool TryLookup(SnaRuCategory category, uint code, out SnaRequestInfo info)
         {
             for (int i = 0; i < Table.Length; i++)
@@ -263,9 +303,15 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Finds an entry by abbreviation and category (the first one, for names used twice such as INIT-SELF).
         /// </summary>
-        /// <param name="name">The abbreviation.</param>
-        /// <param name="info">The entry.</param>
-        /// <returns>False when not in the table.</returns>
+        /// <param name="name">
+        /// The abbreviation.
+        /// </param>
+        /// <param name="info">
+        /// The entry.
+        /// </param>
+        /// <returns>
+        /// False when not in the table.
+        /// </returns>
         public static bool TryFind(string name, out SnaRequestInfo info)
         {
             for (int i = 0; i < Table.Length; i++)

@@ -468,7 +468,9 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.False(text[text.Count - 1].MBit);
         }
 
-        /// <summary>A logger that only counts the Error entries, so a test can see an exception the protocol caught and logged.</summary>
+        /// <summary>
+        /// A logger that only counts the Error entries, so a test can see an exception the protocol caught and logged.
+        /// </summary>
         private sealed class ErrorCountingLogger : ILogger
         {
             private int _errors;

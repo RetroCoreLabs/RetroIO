@@ -129,8 +129,8 @@ public sealed class TnfsFolderView
     /// </param>
     /// <param name="sharedLayout">
     /// True when the served folder is the storage's one root with the shared layout under it. Then
-    /// <c>/</c> always shows <c>home</c> (the user's <c>users/&lt;USER&gt;/tnfs</c>, unless the home folder
-    /// pattern says otherwise), <c>shared</c> (the user's <c>users/&lt;USER&gt;/shared</c>), <c>public</c>
+    /// <c>/</c> always shows <c>home</c> (the user's <c>users/USER/tnfs</c>, unless the home folder
+    /// pattern says otherwise), <c>shared</c> (the user's <c>users/USER/shared</c>), <c>public</c>
     /// (the <c>public</c> folder, unless the public folder setting says otherwise) and the mapped folders;
     /// the user's folders are made on the first mount. A session without a user sees only
     /// <c>public</c> and the mapped folders.

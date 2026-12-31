@@ -16,7 +16,9 @@ namespace RetroIO.Network.Ethernet.Tests
     [TestFixture]
     public class EthernetBackendsTests
     {
-        /// <summary>A minimal backend test double.</summary>
+        /// <summary>
+        /// A minimal backend test double.
+        /// </summary>
         private sealed class FakeBackend : IEthernetBackend
         {
             public event EthernetFrameHandler? OnFrameReceived;

@@ -212,10 +212,18 @@ namespace RetroIO.Protocols.X25.Client
         /// The data packets sent and received on the PAD's call. Read it before <see cref="ClearCall"/>, which forgets
         /// the circuit; after a clear from the far end the circuit is still known here until the next call.
         /// </summary>
-        /// <param name="lcn">Logical channel number; must be the PAD's circuit.</param>
-        /// <param name="sent">Data packets sent.</param>
-        /// <param name="received">Data packets received.</param>
-        /// <returns>False when there is no such circuit.</returns>
+        /// <param name="lcn">
+        /// Logical channel number; must be the PAD's circuit.
+        /// </param>
+        /// <param name="sent">
+        /// Data packets sent.
+        /// </param>
+        /// <param name="received">
+        /// Data packets received.
+        /// </param>
+        /// <returns>
+        /// False when there is no such circuit.
+        /// </returns>
         public bool TryGetPacketCounts(ushort lcn, out long sent, out long received)
         {
             sent = 0;

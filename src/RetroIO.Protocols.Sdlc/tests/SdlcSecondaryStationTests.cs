@@ -345,7 +345,9 @@ namespace RetroIO.Protocols.Sdlc.Tests
             s.Receive(frame);
         }
 
-        /// <summary>The one frame sent, as hex; clears the list.</summary>
+        /// <summary>
+        /// The one frame sent, as hex; clears the list.
+        /// </summary>
         private string Hex()
         {
             Assert.That(_sent.Count, Is.EqualTo(1), "exactly one frame expected, got " + _sent.Count);

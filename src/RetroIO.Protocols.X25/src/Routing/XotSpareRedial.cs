@@ -35,10 +35,14 @@ namespace RetroIO.Protocols.X25.Transport
     /// </remarks>
     public sealed class XotSpareRedial
     {
-        /// <summary>The default first wait, in milliseconds.</summary>
+        /// <summary>
+        /// The default first wait, in milliseconds.
+        /// </summary>
         public const int DefaultFirstMs = 2000;
 
-        /// <summary>The default longest wait, in milliseconds.</summary>
+        /// <summary>
+        /// The default longest wait, in milliseconds.
+        /// </summary>
         public const int DefaultMostMs = 30000;
 
         private readonly int _firstMs;
@@ -48,9 +52,13 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Creates the rule.
         /// </summary>
-        /// <param name="firstMs">The first wait in milliseconds; 0 or less takes <see cref="DefaultFirstMs"/>.</param>
-        /// <param name="mostMs">The longest wait in milliseconds; 0 or less takes <see cref="DefaultMostMs"/>. Never less
-        /// than the first wait.</param>
+        /// <param name="firstMs">
+        /// The first wait in milliseconds; 0 or less takes <see cref="DefaultFirstMs"/>.
+        /// </param>
+        /// <param name="mostMs">
+        /// The longest wait in milliseconds; 0 or less takes <see cref="DefaultMostMs"/>. Never less
+        /// than the first wait.
+        /// </param>
         public XotSpareRedial(int firstMs, int mostMs)
         {
             _firstMs = firstMs > 0 ? firstMs : DefaultFirstMs;
@@ -61,7 +69,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Gives the wait before the next dial and doubles the one after it, up to the most.
         /// </summary>
-        /// <returns>The wait in milliseconds.</returns>
+        /// <returns>
+        /// The wait in milliseconds.
+        /// </returns>
         public int Next()
         {
             int wait = _nextMs;

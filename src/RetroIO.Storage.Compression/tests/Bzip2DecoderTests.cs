@@ -20,10 +20,14 @@ namespace RetroIO.Storage.Compression.Tests
     [TestFixture]
     public sealed class Bzip2DecoderTests
     {
-        /// <summary>SHA-256 of multi.bin as bzip2 was given it (recorded when the file was made).</summary>
+        /// <summary>
+        /// SHA-256 of multi.bin as bzip2 was given it (recorded when the file was made).
+        /// </summary>
         private const string MultiSha256 = "7ab6f0b81d306fbb95edd20120e48b5f8399b239bb37bf7db85164ed4fc0701d";
 
-        /// <summary>A short text decodes to exactly its bytes.</summary>
+        /// <summary>
+        /// A short text decodes to exactly its bytes.
+        /// </summary>
         [Test]
         public void Hello_DecodesToOriginal()
         {
@@ -55,7 +59,9 @@ namespace RetroIO.Storage.Compression.Tests
             Assert.That(hash, Is.EqualTo(MultiSha256));
         }
 
-        /// <summary>The bzip2 file of an empty input (header and end marker only) decodes to nothing.</summary>
+        /// <summary>
+        /// The bzip2 file of an empty input (header and end marker only) decodes to nothing.
+        /// </summary>
         [Test]
         public void EmptyStream_DecodesToNothing()
         {
@@ -63,14 +69,18 @@ namespace RetroIO.Storage.Compression.Tests
             Assert.That(Bzip2Decoder.Decompress(Load("empty.txt.bz2"), new byte[16]), Is.EqualTo(0));
         }
 
-        /// <summary>Zero input bytes is not a bzip2 stream: it ends before the header.</summary>
+        /// <summary>
+        /// Zero input bytes is not a bzip2 stream: it ends before the header.
+        /// </summary>
         [Test]
         public void NoBytes_Throws()
         {
             Assert.Throws<InvalidDataException>(() => Bzip2Decoder.Decompress(ReadOnlySpan<byte>.Empty, new byte[16]));
         }
 
-        /// <summary>Two streams one after the other decode as one output, as the bzip2 program does.</summary>
+        /// <summary>
+        /// Two streams one after the other decode as one output, as the bzip2 program does.
+        /// </summary>
         [Test]
         public void TwoStreams_DecodeOneAfterTheOther()
         {
@@ -82,7 +92,9 @@ namespace RetroIO.Storage.Compression.Tests
             AssertDecodesTo("concat.bz2", expected);
         }
 
-        /// <summary>Bytes after the last stream that are not another stream are an error.</summary>
+        /// <summary>
+        /// Bytes after the last stream that are not another stream are an error.
+        /// </summary>
         [Test]
         public void TrailingGarbage_Throws()
         {
@@ -93,7 +105,9 @@ namespace RetroIO.Storage.Compression.Tests
             Assert.Throws<InvalidDataException>(() => Bzip2Decoder.Decompress(longer, new byte[64]));
         }
 
-        /// <summary>A changed byte in the stored block CRC (bytes 10..13) is a CRC error.</summary>
+        /// <summary>
+        /// A changed byte in the stored block CRC (bytes 10..13) is a CRC error.
+        /// </summary>
         [Test]
         public void WrongBlockCrc_Throws()
         {
@@ -103,7 +117,9 @@ namespace RetroIO.Storage.Compression.Tests
             Assert.That(e!.Message, Does.Contain("CRC"));
         }
 
-        /// <summary>A changed bit in the stored stream CRC (last bytes) is a CRC error.</summary>
+        /// <summary>
+        /// A changed bit in the stored stream CRC (last bytes) is a CRC error.
+        /// </summary>
         [Test]
         public void WrongStreamCrc_Throws()
         {
@@ -144,7 +160,9 @@ namespace RetroIO.Storage.Compression.Tests
             }
         }
 
-        /// <summary>A stream cut short at any length is an error ("ends early"), never a short result.</summary>
+        /// <summary>
+        /// A stream cut short at any length is an error ("ends early"), never a short result.
+        /// </summary>
         [Test]
         public void Truncated_AtEveryLength_Throws()
         {
@@ -156,7 +174,9 @@ namespace RetroIO.Storage.Compression.Tests
             }
         }
 
-        /// <summary>A destination one byte too small is an error, not a silent cut.</summary>
+        /// <summary>
+        /// A destination one byte too small is an error, not a silent cut.
+        /// </summary>
         [Test]
         public void DestinationTooSmall_Throws()
         {
@@ -165,7 +185,9 @@ namespace RetroIO.Storage.Compression.Tests
             Assert.That(Bzip2Decoder.Decompress(Load("runs.bin.bz2"), new byte[original.Length]), Is.EqualTo(original.Length));
         }
 
-        /// <summary>Input that does not start with "BZh" plus a digit '1'..'9' is refused.</summary>
+        /// <summary>
+        /// Input that does not start with "BZh" plus a digit '1'..'9' is refused.
+        /// </summary>
         [Test]
         public void BadHeader_Throws()
         {
@@ -177,7 +199,9 @@ namespace RetroIO.Storage.Compression.Tests
             Assert.Throws<InvalidDataException>(() => Bzip2Decoder.Decompress(packed, new byte[64]));
         }
 
-        /// <summary>One decoder instance used again gives the same results (its tables are rebuilt each block).</summary>
+        /// <summary>
+        /// One decoder instance used again gives the same results (its tables are rebuilt each block).
+        /// </summary>
         [Test]
         public void Instance_Reuse_GivesSameResults()
         {
@@ -188,7 +212,9 @@ namespace RetroIO.Storage.Compression.Tests
             Assert.That(output.AsSpan(0, n).SequenceEqual(Load("runs.bin")), Is.True);
         }
 
-        /// <summary>Speed: decodes the three-block sample many times and prints output megabytes per second.</summary>
+        /// <summary>
+        /// Speed: decodes the three-block sample many times and prints output megabytes per second.
+        /// </summary>
         [Test]
         [Explicit("Speed measurement, prints a number; run by name.")]
         public void Speed_MultiBlock()

@@ -20,7 +20,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
     /// data folder instead, so every path here is built from a folder the caller names.
     /// </para>
     /// <para>
-    /// <b>Losing the sequence file is not harmless.</b> The ND keeps the next datagram sequence it
+    /// Losing the sequence file is not harmless. The ND keeps the next datagram sequence it
     /// expects from us for every remote system. If we start again at zero it drops our frames
     /// without an error, which looks exactly like a dead link. Move these files with the node.
     /// </para>

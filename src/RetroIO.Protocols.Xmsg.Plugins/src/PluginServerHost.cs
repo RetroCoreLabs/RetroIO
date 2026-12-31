@@ -68,9 +68,15 @@ namespace RetroIO.Protocols.Xmsg.Plugins
         /// <summary>
         /// Waits until a program has queued work, or the time has passed.
         /// </summary>
-        /// <param name="milliseconds">The longest wait: the node's tick.</param>
-        /// <param name="cancellationToken">Stops the wait.</param>
-        /// <returns>The wait.</returns>
+        /// <param name="milliseconds">
+        /// The longest wait: the node's tick.
+        /// </param>
+        /// <param name="cancellationToken">
+        /// Stops the wait.
+        /// </param>
+        /// <returns>
+        /// The wait.
+        /// </returns>
         /// <remarks>
         /// Every call a program makes blocks until the node answers it, and the node answers on its
         /// pump. With a fixed sleep between pumps, each call cost a whole tick (20 ms, about 31 ms on
@@ -718,7 +724,7 @@ namespace RetroIO.Protocols.Xmsg.Plugins
         /// The line.
         /// </param>
         /// <remarks>
-        /// The category is <c>XmsgProgram.&lt;plugin name&gt;</c>, plus the program's own category when it
+        /// The category is <c>XmsgProgram.PLUGIN-NAME</c>, plus the program's own category when it
         /// gave one, so the log view can filter one program. The levels have the same numbers on the
         /// wire as here (the proto's LogLevel), so the level is passed on unchanged; a number outside
         /// them is kept as Information rather than dropped. The node's log store stamps its own time;

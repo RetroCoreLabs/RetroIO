@@ -124,28 +124,36 @@ namespace RetroIO.Tests
             return fs.GetFileRights(File, (ushort)(((DirIx + 1) << 8) | indexAtHome), name, DirIx, 0);
         }
 
-        /// <summary>S3AC2: RW,RW,RWACD and friend setting R: read but NOT WRITE ACCESS.</summary>
+        /// <summary>
+        /// S3AC2: RW,RW,RWACD and friend setting R: read but NOT WRITE ACCESS.
+        /// </summary>
         [Test]
         public void FriendGetsFriendGroupAndOwnSetting()
         {
             Assert.That(Here(Pack(Word("RW", "RW", "RWACD")), "S3B"), Is.EqualTo(R("R")));
         }
 
-        /// <summary>S3AC3: S3C, not a friend, read and wrote with public RW.</summary>
+        /// <summary>
+        /// S3AC3: S3C, not a friend, read and wrote with public RW.
+        /// </summary>
         [Test]
         public void OtherUserGetsPublic()
         {
             Assert.That(Here(Pack(Word("RW", "RW", "RWACD")), "S3C"), Is.EqualTo(R("RW")));
         }
 
-        /// <summary>S3OW1: RWA,RWA,R: the owner read but got NOT WRITE ACCESS.</summary>
+        /// <summary>
+        /// S3OW1: RWA,RWA,R: the owner read but got NOT WRITE ACCESS.
+        /// </summary>
         [Test]
         public void OwnerGetsOwnerGroupOnly()
         {
             Assert.That(Here(Pack(Word("RWA", "RWA", "R")), "S3A"), Is.EqualTo(R("R")));
         }
 
-        /// <summary>S3SY2: N,N,RWACD: SYSTEM got NOT READ ACCESS and NOT WRITE ACCESS.</summary>
+        /// <summary>
+        /// S3SY2: N,N,RWACD: SYSTEM got NOT READ ACCESS and NOT WRITE ACCESS.
+        /// </summary>
         [Test]
         public void SystemHasNoBypass()
         {
@@ -166,7 +174,9 @@ namespace RetroIO.Tests
             Assert.That(Here(fs, "S3B", 8), Is.EqualTo(R("R")), "friend setting R, then the cut");
         }
 
-        /// <summary>The owner test compares the whole CUSER word; the lookup by name needs the name.</summary>
+        /// <summary>
+        /// The owner test compares the whole CUSER word; the lookup by name needs the name.
+        /// </summary>
         [Test]
         public void AnotherDirectoryWithoutANameStops()
         {
@@ -175,14 +185,18 @@ namespace RetroIO.Tests
                 fs.GetFileRights(File, (ushort)(((DirIx + 1) << 8) | IndexOf(fs, "S3A")), null, DirIx, 0));
         }
 
-        /// <summary>GUSEN/GUSEI: S3B's index at home (77) says nothing; his index here names him in S3A's slot.</summary>
+        /// <summary>
+        /// GUSEN/GUSEI: S3B's index at home (77) says nothing; his index here names him in S3A's slot.
+        /// </summary>
         [Test]
         public void AnotherDirectoryFriendIsFoundByName()
         {
             Assert.That(Elsewhere(Pack(Word("RW", "RW", "RWACD")), "S3B", 77), Is.EqualTo(R("R")));
         }
 
-        /// <summary>A user called S3A elsewhere is not the owner and is no friend of S3A: public.</summary>
+        /// <summary>
+        /// A user called S3A elsewhere is not the owner and is no friend of S3A: public.
+        /// </summary>
         [Test]
         public void AnotherDirectoryOwnerNameIsNotTheOwner()
         {
@@ -190,7 +204,9 @@ namespace RetroIO.Tests
             Assert.That(Elsewhere(fs, "S3A", IndexOf(fs, "S3A")), Is.EqualTo(R("RW")));
         }
 
-        /// <summary>No match, or a match only as an abbreviation (COMPS), gives public (060043B-060047B).</summary>
+        /// <summary>
+        /// No match, or a match only as an abbreviation (COMPS), gives public (060043B-060047B).
+        /// </summary>
         [Test]
         public void AnotherDirectoryNeedsTheExactName()
         {
@@ -200,7 +216,9 @@ namespace RetroIO.Tests
             Assert.That(Elsewhere(fs, "S3BX", 5), Is.EqualTo(R("RW")));
         }
 
-        /// <summary>SYSTEM is index 0 here: a friend from this directory, public from another (060043B-060047B).</summary>
+        /// <summary>
+        /// SYSTEM is index 0 here: a friend from this directory, public from another (060043B-060047B).
+        /// </summary>
         [Test]
         public void AnotherDirectoryIndex0GetsPublic()
         {

@@ -62,7 +62,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "OneDrive", "Documents", "RetroCore", "Machines", "S370", "Downloads", "prince-webdesign.nl", "mvs-tk5", "dasd");
 
-        /// <summary>Makes a temp folder.</summary>
+        /// <summary>
+        /// Makes a temp folder.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -71,7 +73,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         }
 
-        /// <summary>Removes the temp folder and the copies in it.</summary>
+        /// <summary>
+        /// Removes the temp folder and the copies in it.
+        /// </summary>
         [TearDown]
         public void TearDown()
         {

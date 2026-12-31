@@ -77,7 +77,9 @@ namespace RetroIO.Protocols.X25.Tests
             _chat.Connect(session, "guest", from);
         }
 
-        /// <summary>Join and take a nickname, then forget all output so far.</summary>
+        /// <summary>
+        /// Join and take a nickname, then forget all output so far.
+        /// </summary>
         private void JoinAs(int session, string nick, string from = "20200001")
         {
             Join(session, from);

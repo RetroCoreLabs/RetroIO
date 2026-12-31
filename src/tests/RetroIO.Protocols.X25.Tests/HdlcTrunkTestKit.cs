@@ -24,10 +24,14 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     internal enum TrunkDirection
     {
-        /// <summary>From the end that dials (the DTE) to the end that listens (the DCE).</summary>
+        /// <summary>
+        /// From the end that dials (the DTE) to the end that listens (the DCE).
+        /// </summary>
         ToDce,
 
-        /// <summary>From the DCE back to the DTE.</summary>
+        /// <summary>
+        /// From the DCE back to the DTE.
+        /// </summary>
         ToDte,
     }
 
@@ -36,16 +40,24 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     internal enum FrameFate
     {
-        /// <summary>Pass it on unchanged.</summary>
+        /// <summary>
+        /// Pass it on unchanged.
+        /// </summary>
         Pass,
 
-        /// <summary>Do not pass it on.</summary>
+        /// <summary>
+        /// Do not pass it on.
+        /// </summary>
         Drop,
 
-        /// <summary>Pass it on twice.</summary>
+        /// <summary>
+        /// Pass it on twice.
+        /// </summary>
         Duplicate,
 
-        /// <summary>Pass it on with one bit changed in the middle, so the FCS is wrong.</summary>
+        /// <summary>
+        /// Pass it on with one bit changed in the middle, so the FCS is wrong.
+        /// </summary>
         Corrupt,
     }
 
@@ -54,25 +66,39 @@ namespace RetroIO.Protocols.X25.Tests
     /// </summary>
     internal sealed class ProxiedFrame
     {
-        /// <summary>The direction the frame travels.</summary>
+        /// <summary>
+        /// The direction the frame travels.
+        /// </summary>
         public TrunkDirection Direction;
 
-        /// <summary>How many frames went this way before this one on this connection, counting from 0.</summary>
+        /// <summary>
+        /// How many frames went this way before this one on this connection, counting from 0.
+        /// </summary>
         public int Index;
 
-        /// <summary>The LAPB address octet; 0 if the frame was too short to have one.</summary>
+        /// <summary>
+        /// The LAPB address octet; 0 if the frame was too short to have one.
+        /// </summary>
         public byte Address;
 
-        /// <summary>The LAPB control octet; 0 if the frame was too short to have one.</summary>
+        /// <summary>
+        /// The LAPB control octet; 0 if the frame was too short to have one.
+        /// </summary>
         public byte Control;
 
-        /// <summary>True for an information frame.</summary>
+        /// <summary>
+        /// True for an information frame.
+        /// </summary>
         public bool IsInformation => (Control & 0x01) == 0;
 
-        /// <summary>The send sequence number N(S) of an information frame.</summary>
+        /// <summary>
+        /// The send sequence number N(S) of an information frame.
+        /// </summary>
         public int Ns => (Control >> 1) & 0x07;
 
-        /// <summary>How many times this exact N(S) has been seen going this way on this connection, counting from 1.</summary>
+        /// <summary>
+        /// How many times this exact N(S) has been seen going this way on this connection, counting from 1.
+        /// </summary>
         public int TimesSeen;
 
         /// <summary>
@@ -138,13 +164,19 @@ namespace RetroIO.Protocols.X25.Tests
             accepter.Start();
         }
 
-        /// <summary>The port the dialling end connects to.</summary>
+        /// <summary>
+        /// The port the dialling end connects to.
+        /// </summary>
         public ushort Port { get; }
 
-        /// <summary>How many connections the proxy has carried.</summary>
+        /// <summary>
+        /// How many connections the proxy has carried.
+        /// </summary>
         public int Connections => Volatile.Read(ref _connections);
 
-        /// <summary>A copy of every frame seen, in the order they went by, both directions.</summary>
+        /// <summary>
+        /// A copy of every frame seen, in the order they went by, both directions.
+        /// </summary>
         public List<ProxiedFrame> Seen()
         {
             lock (_gate)

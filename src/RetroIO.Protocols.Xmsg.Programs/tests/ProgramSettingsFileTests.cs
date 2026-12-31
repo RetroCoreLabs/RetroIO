@@ -26,10 +26,14 @@ namespace RetroIO.Protocols.Xmsg.Programs.Tests
         /// </summary>
         public sealed class Sample
         {
-            /// <summary>Gets or sets the name.</summary>
+            /// <summary>
+            /// Gets or sets the name.
+            /// </summary>
             public string Name { get; set; } = "*CHAT";
 
-            /// <summary>Gets or sets the seats.</summary>
+            /// <summary>
+            /// Gets or sets the seats.
+            /// </summary>
             public int Seats { get; set; } = 20;
         }
 

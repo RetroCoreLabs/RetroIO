@@ -471,23 +471,35 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </remarks>
         public static class ErrorType
         {
-            /// <summary>Table 4 case a: "Received PAD message contained less than eight bits", 00000000.</summary>
+            /// <summary>
+            /// Table 4 case a: "Received PAD message contained less than eight bits", 00000000.
+            /// </summary>
             public const byte LessThanEightBits = (byte)X29ErrorCode.LessThanEightBits;
 
-            /// <summary>Table 4 case b: "Unrecognized message code in received PAD message", 00000010.</summary>
+            /// <summary>
+            /// Table 4 case b: "Unrecognized message code in received PAD message", 00000010.
+            /// </summary>
             public const byte UnrecognizedMessageCode = (byte)X29ErrorCode.UnrecognizedMessageCode;
 
-            /// <summary>Table 4 case c: "Parameter field format of received PAD message was incorrect or incompatible with
-            /// message code", 00000100.</summary>
+            /// <summary>
+            /// Table 4 case c: "Parameter field format of received PAD message was incorrect or incompatible with
+            /// message code", 00000100.
+            /// </summary>
             public const byte ParameterFieldFormat = (byte)X29ErrorCode.ParameterFieldFormat;
 
-            /// <summary>Table 4 case d: "Received PAD message did not contain an integral number of octets", 00000110.</summary>
+            /// <summary>
+            /// Table 4 case d: "Received PAD message did not contain an integral number of octets", 00000110.
+            /// </summary>
             public const byte NotIntegralOctets = (byte)X29ErrorCode.NotIntegralOctets;
 
-            /// <summary>Table 4 case e: "Received parameter indication PAD message was unsolicited", 00001000.</summary>
+            /// <summary>
+            /// Table 4 case e: "Received parameter indication PAD message was unsolicited", 00001000.
+            /// </summary>
             public const byte UnsolicitedParameterIndication = (byte)X29ErrorCode.UnsolicitedParameterIndication;
 
-            /// <summary>Table 4 case f: "Received PAD message was too long", 00001010.</summary>
+            /// <summary>
+            /// Table 4 case f: "Received PAD message was too long", 00001010.
+            /// </summary>
             public const byte TooLong = (byte)X29ErrorCode.TooLong;
 
             /// <summary>
@@ -501,16 +513,24 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         public static class ParameterErrorReason
         {
-            /// <summary>"No additional information", 0 (the only mandatory value).</summary>
+            /// <summary>
+            /// "No additional information", 0 (the only mandatory value).
+            /// </summary>
             public const byte NoInformation = 0;
 
-            /// <summary>"The parameter reference does not exist or has not been implemented in the PAD", 1.</summary>
+            /// <summary>
+            /// "The parameter reference does not exist or has not been implemented in the PAD", 1.
+            /// </summary>
             public const byte NoSuchReference = 1;
 
-            /// <summary>"The parameter value is invalid or has not been implemented in the PAD", 2.</summary>
+            /// <summary>
+            /// "The parameter value is invalid or has not been implemented in the PAD", 2.
+            /// </summary>
             public const byte InvalidValue = 2;
 
-            /// <summary>"The parameter is read-only", 4.</summary>
+            /// <summary>
+            /// "The parameter is read-only", 4.
+            /// </summary>
             public const byte ReadOnly = 4;
         }
 
@@ -518,11 +538,19 @@ namespace RetroIO.Protocols.X25.Protocols
         /// The PAD's side of X.29 3.1 and 3.5: a PAD message from the host (Q = 1) is applied to the PAD's own X.3
         /// parameters, and the answer the PAD must send, if any, is returned.
         /// </summary>
-        /// <param name="data">The user data of the complete packet sequence with Q = 1.</param>
-        /// <param name="x3">The PAD's own parameters.</param>
-        /// <param name="initialProfile">Puts the parameters back to the PAD's initial profile (X.29 Table 1, a set or a set
-        /// and read with no parameter field).</param>
-        /// <returns>The PAD message to send back with Q = 1, or null when X.29 says nothing is sent.</returns>
+        /// <param name="data">
+        /// The user data of the complete packet sequence with Q = 1.
+        /// </param>
+        /// <param name="x3">
+        /// The PAD's own parameters.
+        /// </param>
+        /// <param name="initialProfile">
+        /// Puts the parameters back to the PAD's initial profile (X.29 Table 1, a set or a set
+        /// and read with no parameter field).
+        /// </param>
+        /// <returns>
+        /// The PAD message to send back with Q = 1, or null when X.29 says nothing is sent.
+        /// </returns>
         /// <remarks>
         /// <para>
         /// X.29 (12/97) Table 1, line for line: a set with no parameter field resets every parameter to the initial

@@ -34,13 +34,19 @@ namespace RetroIO.Protocols.X25.Host
     /// </remarks>
     public sealed class DescribedHost : IHostMachine, IHostOperator
     {
-        /// <summary>The longest line taken from a caller.</summary>
+        /// <summary>
+        /// The longest line taken from a caller.
+        /// </summary>
         private const int MaxLine = 256;
 
-        /// <summary>The longest message from one user to another.</summary>
+        /// <summary>
+        /// The longest message from one user to another.
+        /// </summary>
         private const int MaxMessage = 256;
 
-        /// <summary>Messages a session takes from others in one second.</summary>
+        /// <summary>
+        /// Messages a session takes from others in one second.
+        /// </summary>
         private const int MessagesPerSecond = 20;
 
         private static readonly string[] VmsMonths = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
@@ -55,11 +61,19 @@ namespace RetroIO.Protocols.X25.Host
         private DateTime _now;
         private DateTime _started;
 
-        /// <summary>Makes the machine.</summary>
-        /// <param name="description">What it is.</param>
-        /// <param name="output">Where it sends; it must also be an <see cref="IHostPadControl"/> when the login hides the
-        /// password, since that is the only way to tell the PAD to stop echoing.</param>
-        /// <exception cref="ArgumentException">The login hides the password and the output cannot reach the PAD.</exception>
+        /// <summary>
+        /// Makes the machine.
+        /// </summary>
+        /// <param name="description">
+        /// What it is.
+        /// </param>
+        /// <param name="output">
+        /// Where it sends; it must also be an <see cref="IHostPadControl"/> when the login hides the
+        /// password, since that is the only way to tell the PAD to stop echoing.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// The login hides the password and the output cannot reach the PAD.
+        /// </exception>
         public DescribedHost(HostDescription description, IHostOutput output)
         {
             _d = description ?? throw new ArgumentNullException(nameof(description));
@@ -74,10 +88,14 @@ namespace RetroIO.Protocols.X25.Host
         /// <inheritdoc/>
         public int SessionCount => _order.Count;
 
-        /// <summary>Messages from other users dropped because a session took more than 20 in a second.</summary>
+        /// <summary>
+        /// Messages from other users dropped because a session took more than 20 in a second.
+        /// </summary>
         public long MessagesDropped { get; private set; }
 
-        /// <summary>Logins refused (a wrong name or password).</summary>
+        /// <summary>
+        /// Logins refused (a wrong name or password).
+        /// </summary>
         public long LoginsRefused { get; private set; }
 
         /// <inheritdoc/>
@@ -537,7 +555,9 @@ namespace RetroIO.Protocols.X25.Host
             return null;
         }
 
-        /// <summary>Runs one built-in action. False when the call left the shell (or ended), so no prompt follows.</summary>
+        /// <summary>
+        /// Runs one built-in action. False when the call left the shell (or ended), so no prompt follows.
+        /// </summary>
         private bool Do(Session s, string action, string word, string args)
         {
             switch (action)
@@ -930,7 +950,9 @@ namespace RetroIO.Protocols.X25.Host
 
         // ------------------------------------------------------------------ texts
 
-        /// <summary>Fills the placeholders of a text (the table in the format). One with no value here becomes nothing.</summary>
+        /// <summary>
+        /// Fills the placeholders of a text (the table in the format). One with no value here becomes nothing.
+        /// </summary>
         private string Render(string text, Session s, string? word, string? args, string? from = null, string? message = null)
         {
             var sb = new StringBuilder(text.Length + 32);
@@ -1042,7 +1064,9 @@ namespace RetroIO.Protocols.X25.Host
 
         private static string TimeText(DateTime t) => t.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 
-        /// <summary><c>do = time</c>: VMS 18-NOV-2026 15:04:05, Unix Wed Nov 18 15:04:05 2026 (C asctime), ISO 2026-11-18 15:04:05.</summary>
+        /// <summary>
+        /// <c>do = time</c>: VMS 18-NOV-2026 15:04:05, Unix Wed Nov 18 15:04:05 2026 (C asctime), ISO 2026-11-18 15:04:05.
+        /// </summary>
         private string DateTimeText(DateTime t)
         {
             if (_d.Shell.TimeFormat == HostTimeFormat.Unix)
@@ -1054,7 +1078,9 @@ namespace RetroIO.Protocols.X25.Host
             return DateText(t) + " " + TimeText(t);
         }
 
-        /// <summary><c>d hh:mm:ss</c> for the uptime; <c>hh:mm</c> for an idle time.</summary>
+        /// <summary>
+        /// <c>d hh:mm:ss</c> for the uptime; <c>hh:mm</c> for an idle time.
+        /// </summary>
         private static string Span(TimeSpan t, bool days)
         {
             if (t < TimeSpan.Zero)
@@ -1112,7 +1138,9 @@ namespace RetroIO.Protocols.X25.Host
             };
         }
 
-        /// <summary>Sends a text: "\n" becomes the line end, a character above 255 becomes '?'.</summary>
+        /// <summary>
+        /// Sends a text: "\n" becomes the line end, a character above 255 becomes '?'.
+        /// </summary>
         private void Send(Session s, string text)
         {
             if (!s.Open || text.Length == 0)
@@ -1202,10 +1230,14 @@ namespace RetroIO.Protocols.X25.Host
 
             public bool LastWasCr { get; set; }
 
-            /// <summary>The name typed at the user prompt, before the password is checked.</summary>
+            /// <summary>
+            /// The name typed at the user prompt, before the password is checked.
+            /// </summary>
             public string TypedUser { get; set; } = string.Empty;
 
-            /// <summary>The name the caller logged in with, as typed; empty before a login (or with no login).</summary>
+            /// <summary>
+            /// The name the caller logged in with, as typed; empty before a login (or with no login).
+            /// </summary>
             public string User { get; set; } = string.Empty;
 
             public HostUser? Account { get; set; }

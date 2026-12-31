@@ -27,18 +27,16 @@ namespace RetroIO.Tests
     /// Measured on SINTRAN and read in the SINTRAN L carve (norskdata-ndfs
     /// docs/NDFS-OBJECT-BLOCKS-SPEC.md section 6.1):
     /// </para>
-    /// <list type="bullet">
-    /// <item><description>Block b of user u is object-file pages b*2048 + u*8 .. +7 (OBG7, OBG13 on L; OBGK1 on K,
-    /// nd-lang 8b9885d22; carve ROBJE 055607B-055611B, FINDX, COBJE 061502B, which move no block).</description></item>
-    /// <item><description>A block-1 file the old rule put at page 512 is not seen by SINTRAN K (OBGK2).</description></item>
-    /// <item><description>The file number is block*256 + entry, block from the position: F512 stays FILE 512 after
-    /// every block-1 file is deleted (S3FN1-S3FN2, nd-lang 0eaab2174).</description></item>
-    /// <item><description>Create writes word 16B := block &lt;&lt; 12. Word 16B is octal: word 14, bytes 28-29
-    /// (FileTypeFlags). Read raw 2026-12-20: OBGK1 disc KF004 (file 256) = 010000B; BIGDISK0-K-100 BIGMAN F0500
-    /// (FILE 307, entry 67635) = 010020B.</description></item>
-    /// <item><description>A new object page is charged to the file's user (row 27) and given back when a delete
-    /// leaves it empty (row 29); rows in nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md.</description></item>
-    /// </list>
+    ///  - Block b of user u is object-file pages b*2048 + u*8 .. +7 (OBG7, OBG13 on L; OBGK1 on K,
+    ///    nd-lang 8b9885d22; carve ROBJE 055607B-055611B, FINDX, COBJE 061502B, which move no block).
+    ///  - A block-1 file the old rule put at page 512 is not seen by SINTRAN K (OBGK2).
+    ///  - The file number is block*256 + entry, block from the position: F512 stays FILE 512 after
+    ///    every block-1 file is deleted (S3FN1-S3FN2, nd-lang 0eaab2174).
+    ///  - Create writes word 16B := block shifted left 12. Word 16B is octal: word 14, bytes 28-29
+    ///    (FileTypeFlags). Read raw 2026-12-20: OBGK1 disc KF004 (file 256) = 010000B; BIGDISK0-K-100 BIGMAN F0500
+    ///    (FILE 307, entry 67635) = 010020B.
+    ///  - A new object page is charged to the file's user (row 27) and given back when a delete
+    ///    leaves it empty (row 29); rows in nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md.
     /// <para>
     /// The same cases as norskdata-ndfs ndfs-c tests/test_object_blocks.c, ndfs-py
     /// tests/test_sintran_block_placement.py and ndfs-ts tests/sintran-block-placement.test.ts.

@@ -76,15 +76,12 @@ public interface IMountChange
 /// <para>
 /// The rules of a save:
 /// </para>
-/// <list type="bullet">
-/// <item><description>A volume that a module's settings name (an Econet disc, the COSMOS file server) cannot be removed
-/// or renamed: the save is refused with the names of those modules.</description></item>
-/// <item><description>A volume whose storage changes (kind, address, read-only, file system, user, password) is opened
-/// anew for every running thing made from it before anything is saved. When one of them cannot use it, nothing is
-/// saved and nothing changes.</description></item>
-/// <item><description>Otherwise the file is written, and then every running thing switches to the new storage.
-/// </description></item>
-/// </list>
+///  - A volume that a module's settings name (an Econet disc, the COSMOS file server) cannot be removed
+///    or renamed: the save is refused with the names of those modules.
+///  - A volume whose storage changes (kind, address, read-only, file system, user, password) is opened
+///    anew for every running thing made from it before anything is saved. When one of them cannot use it, nothing is
+///    saved and nothing changes.
+///  - Otherwise the file is written, and then every running thing switches to the new storage.
 /// </remarks>
 public sealed class MountRegistry
 {

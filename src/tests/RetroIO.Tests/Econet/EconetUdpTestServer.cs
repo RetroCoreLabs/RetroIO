@@ -45,7 +45,9 @@ internal sealed class EconetUdpTestServer : IAsyncDisposable
     public IRetroIDP IdentityProvider { get; }
     public int UdpPort { get; }
 
-    /// <summary>The server's logged-in sessions, for tests that check none is left.</summary>
+    /// <summary>
+    /// The server's logged-in sessions, for tests that check none is left.
+    /// </summary>
     public FileServerSessionManager Sessions { get; }
 
     private EconetUdpTestServer(IHost host, EconetActivityLog activityLog, IRetroIDP identityProvider, int udpPort, FileServerSessionManager sessions)

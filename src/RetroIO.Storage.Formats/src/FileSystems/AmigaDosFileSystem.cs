@@ -470,9 +470,15 @@ namespace RetroIO.Storage.Formats.FileSystems
         }
 
         /// <inheritdoc/>
-        /// <exception cref="FileNotFoundException">There is no such file.</exception>
-        /// <exception cref="IOException">The path is a directory or a soft link.</exception>
-        /// <exception cref="InvalidDataException">A block of the file is damaged.</exception>
+        /// <exception cref="FileNotFoundException">
+        /// There is no such file.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// The path is a directory or a soft link.
+        /// </exception>
+        /// <exception cref="InvalidDataException">
+        /// A block of the file is damaged.
+        /// </exception>
         public byte[] ReadFile(string path)
         {
             uint block = RealFile(FindFile(path), path);

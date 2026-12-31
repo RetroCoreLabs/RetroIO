@@ -129,9 +129,15 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Names an unnumbered control field, given the direction it was sent in.
         /// </summary>
-        /// <param name="control">The control byte; the poll/final bit is ignored.</param>
-        /// <param name="isCommand">True for a frame from the primary station, false for one from a secondary.</param>
-        /// <returns>The frame type, or <see cref="SdlcFrameType.Unknown"/>.</returns>
+        /// <param name="control">
+        /// The control byte; the poll/final bit is ignored.
+        /// </param>
+        /// <param name="isCommand">
+        /// True for a frame from the primary station, false for one from a secondary.
+        /// </param>
+        /// <returns>
+        /// The frame type, or <see cref="SdlcFrameType.Unknown"/>.
+        /// </returns>
         public static SdlcFrameType ClassifyUnnumbered(byte control, bool isCommand)
         {
             switch ((byte)(control & ~PollFinal))
@@ -174,9 +180,15 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// The unnumbered control byte (without poll/final) for a frame type.
         /// </summary>
-        /// <param name="type">An unnumbered frame type.</param>
-        /// <param name="code">The control byte.</param>
-        /// <returns>False when <paramref name="type"/> is not an unnumbered frame.</returns>
+        /// <param name="type">
+        /// An unnumbered frame type.
+        /// </param>
+        /// <param name="code">
+        /// The control byte.
+        /// </param>
+        /// <returns>
+        /// False when <paramref name="type"/> is not an unnumbered frame.
+        /// </returns>
         public static bool TryGetUnnumberedCode(SdlcFrameType type, out byte code)
         {
             switch (type)
@@ -206,8 +218,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Whether a frame type is in the SDLC list of GA27-3093-3 Figure 18.
         /// </summary>
-        /// <param name="type">The frame type.</param>
-        /// <returns>False for the HDLC-only frames and for <see cref="SdlcFrameType.Unknown"/>.</returns>
+        /// <param name="type">
+        /// The frame type.
+        /// </param>
+        /// <returns>
+        /// False for the HDLC-only frames and for <see cref="SdlcFrameType.Unknown"/>.
+        /// </returns>
         public static bool IsSdlc(SdlcFrameType type)
         {
             return type != SdlcFrameType.Unknown
@@ -221,8 +237,12 @@ namespace RetroIO.Protocols.Sdlc
         /// Whether a frame type may carry an information field (GA27-3093-3 Figure 18, the column
         /// "Info. Field Prohibited").
         /// </summary>
-        /// <param name="type">The frame type.</param>
-        /// <returns>True for I, UI, FRMR, XID, CFGR and TEST.</returns>
+        /// <param name="type">
+        /// The frame type.
+        /// </param>
+        /// <returns>
+        /// True for I, UI, FRMR, XID, CFGR and TEST.
+        /// </returns>
         public static bool AllowsInformation(SdlcFrameType type)
         {
             return type == SdlcFrameType.Information
@@ -236,8 +256,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// The short name of a frame type, as the manuals write it (SNRM, RR, I, ...).
         /// </summary>
-        /// <param name="type">The frame type.</param>
-        /// <returns>The acronym.</returns>
+        /// <param name="type">
+        /// The frame type.
+        /// </param>
+        /// <returns>
+        /// The acronym.
+        /// </returns>
         public static string ShortName(SdlcFrameType type)
         {
             switch (type)
@@ -272,8 +296,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// The frame type in plain words.
         /// </summary>
-        /// <param name="type">The frame type.</param>
-        /// <returns>What the frame is, as a short phrase.</returns>
+        /// <param name="type">
+        /// The frame type.
+        /// </param>
+        /// <returns>
+        /// What the frame is, as a short phrase.
+        /// </returns>
         public static string LongName(SdlcFrameType type)
         {
             switch (type)

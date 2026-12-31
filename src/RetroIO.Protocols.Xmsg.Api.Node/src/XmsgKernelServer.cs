@@ -1351,7 +1351,7 @@ namespace RetroIO.Protocols.Xmsg.Api.Node
         /// MEASURED from frame 146 of the capture named at <see cref="LetterFrameFlags"/>: the letter
         /// goes to port 0 (XROUT) of the remote system, FROM THE SENDING TASK'S OWN PORT
         /// (<c>0064:0857</c>), and the server's answer comes straight back to that port (frame 150,
-        /// <c>0066:0873 -&gt; 0064:0857</c>). The body is the whole letter with its 4-byte header, and
+        /// <c>0066:0873 -> 0064:0857</c>). The body is the whole letter with its 4-byte header, and
         /// XMCSM is its length.
         /// <para><b>Serial</b></para>
         /// The serial is the SENDER'S choice, as with XMPLET (ND-60.164.3, the XMPLET description:

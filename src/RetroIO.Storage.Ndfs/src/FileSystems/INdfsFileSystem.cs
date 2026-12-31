@@ -194,21 +194,18 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// <remarks>
         /// <para>
         /// It only answers: no other call checks it, every other call is a full-rights operator call. Rules from
-        /// nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md row 76 and the lane-2 runs after it:
+        /// nd-lang docs/measurements/s3fs-vs-ndfs-c-2026-12-19.md row 76 and the SINTRAN runs after it:
         /// </para>
-        /// <list type="bullet">
-        /// <item><description>the owner (the same user in the same directory: the whole CUSER word equals the file's
-        /// object index word, 060021B-060027B) gets the owner group only (S3OW1);</description></item>
-        /// <item><description>a friend (an in-use slot of the owner's 8 naming the user) gets the file's friend group
-        /// AND the slot's own rights (S3AC2); everyone else, SYSTEM included, gets public (S3AC3, S3SY2); nothing
-        /// falls back to public;</description></item>
-        /// <item><description>a user in another directory is looked up here by his EXACT name (GUSEN 055111B, GUSEI
-        /// 053740B, COMPS 041552B; GFIAC 060035B-060047B); found with an index other than 0, the owner's friend
-        /// slots are matched against that index, and he is never the owner; not found, or index 0: public;
-        /// </description></item>
-        /// <item><description>bit 3 of the device's field 13B set cuts every group to read and common (060014B).
-        /// What the bit means is not known; it is not the drive's write protection (S3WP2, S3WP3).</description></item>
-        /// </list>
+        ///  - the owner (the same user in the same directory: the whole CUSER word equals the file's
+        ///    object index word, 060021B-060027B) gets the owner group only (S3OW1).
+        ///  - a friend (an in-use slot of the owner's 8 naming the user) gets the file's friend group
+        ///    AND the slot's own rights (S3AC2); everyone else, SYSTEM included, gets public (S3AC3, S3SY2); nothing
+        ///    falls back to public.
+        ///  - a user in another directory is looked up here by his EXACT name (GUSEN 055111B, GUSEI
+        ///    053740B, COMPS 041552B; GFIAC 060035B-060047B); found with an index other than 0, the owner's friend
+        ///    slots are matched against that index, and he is never the owner; not found, or index 0: public.
+        ///  - bit 3 of the device's field 13B set cuts every group to read and common (060014B).
+        ///    What the bit means is not known; it is not the drive's write protection (S3WP2, S3WP3).
         /// </remarks>
         /// <param name="path">
         /// <c>USER/NAME:TYPE</c>.

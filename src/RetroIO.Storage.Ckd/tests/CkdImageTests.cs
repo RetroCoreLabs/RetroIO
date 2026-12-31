@@ -21,7 +21,9 @@ namespace RetroIO.Storage.Ckd.Tests
     {
         private string _folder = string.Empty;
 
-        /// <summary>Makes an empty temp folder for this test.</summary>
+        /// <summary>
+        /// Makes an empty temp folder for this test.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -29,7 +31,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Directory.CreateDirectory(_folder);
         }
 
-        /// <summary>Removes the temp folder.</summary>
+        /// <summary>
+        /// Removes the temp folder.
+        /// </summary>
         [TearDown]
         public void TearDown()
         {
@@ -61,7 +65,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.That(took, Is.LessThan(CkdImage.InUseWaitMilliseconds), "the open came as soon as the file was free");
         }
 
-        /// <summary>An image held open for longer than the wait still fails with Windows' own file-in-use error.</summary>
+        /// <summary>
+        /// An image held open for longer than the wait still fails with Windows' own file-in-use error.
+        /// </summary>
         [Test]
         public void Open_GivesTheFileInUseErrorWhenTheImageStaysHeld()
         {
@@ -78,7 +84,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.That(took, Is.GreaterThanOrEqualTo(CkdImage.InUseWaitMilliseconds - 50));
         }
 
-        /// <summary>Image track slot sizes: the 3390, 3380 and 3350 values are the ones the real TK5 volume headers carry.</summary>
+        /// <summary>
+        /// Image track slot sizes: the 3390, 3380 and 3350 values are the ones the real TK5 volume headers carry.
+        /// </summary>
         [Test]
         public void ImageTrackSize_MatchesRealVolumeHeaders()
         {
@@ -87,7 +95,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.That(CkdDeviceTable.FindByName("3350").ImageTrackSize, Is.EqualTo(0x4C00));
         }
 
-        /// <summary>Lookups by name, type and header byte; unknown names are refused.</summary>
+        /// <summary>
+        /// Lookups by name, type and header byte; unknown names are refused.
+        /// </summary>
         [Test]
         public void DeviceTable_Lookups()
         {
@@ -99,7 +109,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.Throws<NotSupportedException>(() => CkdDeviceTable.FindByType(0x2305));
         }
 
-        /// <summary>A new plain image reads back null tracks: R0 with 8 zero bytes and an end-of-file R1.</summary>
+        /// <summary>
+        /// A new plain image reads back null tracks: R0 with 8 zero bytes and an end-of-file R1.
+        /// </summary>
         [Test]
         public void Plain_Create_ReadsNullTracks()
         {
@@ -121,7 +133,9 @@ namespace RetroIO.Storage.Ckd.Tests
             }
         }
 
-        /// <summary>A plain image keeps a written track after closing and reopening; record helpers find it by CCHHR.</summary>
+        /// <summary>
+        /// A plain image keeps a written track after closing and reopening; record helpers find it by CCHHR.
+        /// </summary>
         [Test]
         public void Plain_WriteTrack_ReadsBackAfterReopen()
         {
@@ -171,7 +185,9 @@ namespace RetroIO.Storage.Ckd.Tests
             AssertSpaceAddsUp(path);
         }
 
-        /// <summary>With compression off, a compressed image stores the track as it is.</summary>
+        /// <summary>
+        /// With compression off, a compressed image stores the track as it is.
+        /// </summary>
         [Test]
         public void Compressed_NoCompression_StoresTrackAsIs()
         {
@@ -317,7 +333,9 @@ namespace RetroIO.Storage.Ckd.Tests
             AssertSpaceAddsUp(path);
         }
 
-        /// <summary>The header's null track formats 1 (HA R0) and 2 (twelve 4096-byte records) are built for unwritten tracks.</summary>
+        /// <summary>
+        /// The header's null track formats 1 (HA R0) and 2 (twelve 4096-byte records) are built for unwritten tracks.
+        /// </summary>
         [Test]
         public void Compressed_NullTrackFormats_FromHeader()
         {
@@ -340,7 +358,9 @@ namespace RetroIO.Storage.Ckd.Tests
             }
         }
 
-        /// <summary>Variants the package does not handle are refused with NotSupportedException, not read as something else.</summary>
+        /// <summary>
+        /// Variants the package does not handle are refused with NotSupportedException, not read as something else.
+        /// </summary>
         [TestCase("CKD_C064")]
         [TestCase("CKD_P064")]
         [TestCase("CKD_S370")]
@@ -357,7 +377,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.Throws<NotSupportedException>(() => CkdImage.Open(path).Dispose());
         }
 
-        /// <summary>A big-endian compressed image and a split (multi-file) image are refused.</summary>
+        /// <summary>
+        /// A big-endian compressed image and a split (multi-file) image are refused.
+        /// </summary>
         [Test]
         public void Open_BigEndianOrSplit_Throws()
         {
@@ -372,7 +394,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.Throws<NotSupportedException>(() => CkdImage.Open(path).Dispose());
         }
 
-        /// <summary>A header whose heads or track size do not match the device table is refused.</summary>
+        /// <summary>
+        /// A header whose heads or track size do not match the device table is refused.
+        /// </summary>
         [Test]
         public void Open_GeometryMismatch_Throws()
         {
@@ -420,7 +444,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.That(key, Is.EqualTo(new byte[] { 3, 3, 3, 3 }));
         }
 
-        /// <summary>A bzip2 track with one bit of its stored block CRC changed is a damaged track.</summary>
+        /// <summary>
+        /// A bzip2 track with one bit of its stored block CRC changed is a damaged track.
+        /// </summary>
         [Test]
         public void Read_Bzip2TrackWithWrongCrc_Throws()
         {
@@ -457,7 +483,9 @@ namespace RetroIO.Storage.Ckd.Tests
             return written;
         }
 
-        /// <summary>A stored track that says it is another cylinder is reported as damaged.</summary>
+        /// <summary>
+        /// A stored track that says it is another cylinder is reported as damaged.
+        /// </summary>
         [Test]
         public void Read_TrackForWrongAddress_Throws()
         {
@@ -472,7 +500,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.Throws<InvalidDataException>(() => again.ReadTrack(0, 2));
         }
 
-        /// <summary>Writes are refused on a read-only image and for a malformed track.</summary>
+        /// <summary>
+        /// Writes are refused on a read-only image and for a malformed track.
+        /// </summary>
         [Test]
         public void Write_ReadOnlyOrMalformed_Throws()
         {
@@ -488,7 +518,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.Throws<InvalidOperationException>(() => ro.WriteTrack(0, 0, BuildTrack(0, 0, 1, 10)));
         }
 
-        /// <summary>The track builder refuses a record that would not fit the track slot.</summary>
+        /// <summary>
+        /// The track builder refuses a record that would not fit the track slot.
+        /// </summary>
         [Test]
         public void TrackBuilder_Overflow_Throws()
         {
@@ -497,7 +529,9 @@ namespace RetroIO.Storage.Ckd.Tests
             Assert.Throws<InvalidOperationException>(() => b.AddRecord(1, ReadOnlySpan<byte>.Empty, new byte[5000]));
         }
 
-        /// <summary>Builds a track with R0 and <paramref name="records"/> keyed records of <paramref name="size"/> data bytes.</summary>
+        /// <summary>
+        /// Builds a track with R0 and <paramref name="records"/> keyed records of <paramref name="size"/> data bytes.
+        /// </summary>
         internal static byte[] BuildTrack(int cylinder, int head, int records, int size)
         {
             CkdTrackBuilder b = new CkdTrackBuilder(cylinder, head, CkdDeviceTable.FindByName("3390").ImageTrackSize);

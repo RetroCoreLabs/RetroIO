@@ -35,9 +35,15 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Makes a filter.
         /// </summary>
-        /// <param name="station">The station's individual address.</param>
-        /// <param name="groups">Its group addresses; may be empty.</param>
-        /// <exception cref="ArgumentException">An address is X'00' or X'FF', or a group equals the station address.</exception>
+        /// <param name="station">
+        /// The station's individual address.
+        /// </param>
+        /// <param name="groups">
+        /// Its group addresses; may be empty.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// An address is X'00' or X'FF', or a group equals the station address.
+        /// </exception>
         public SdlcAddressFilter(byte station, ReadOnlySpan<byte> groups)
         {
             if (station == Broadcast || station == NoStation)
@@ -70,8 +76,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Says what an address means to this station.
         /// </summary>
-        /// <param name="address">The address field of a received frame.</param>
-        /// <returns>The kind of address.</returns>
+        /// <param name="address">
+        /// The address field of a received frame.
+        /// </param>
+        /// <returns>
+        /// The kind of address.
+        /// </returns>
         public SdlcAddressKind Classify(byte address)
         {
             if (address == Station) return SdlcAddressKind.Station;
@@ -88,8 +98,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Whether a frame with this address is for this station.
         /// </summary>
-        /// <param name="address">The address field.</param>
-        /// <returns>True for its own address, one of its groups, or broadcast.</returns>
+        /// <param name="address">
+        /// The address field.
+        /// </param>
+        /// <returns>
+        /// True for its own address, one of its groups, or broadcast.
+        /// </returns>
         public bool Accepts(byte address)
         {
             SdlcAddressKind kind = Classify(address);
@@ -99,8 +113,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// An address in plain words, without knowing any station's groups.
         /// </summary>
-        /// <param name="address">The address.</param>
-        /// <returns>"X'C1'", "X'FF' (broadcast)" or "X'00' (no station)".</returns>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <returns>
+        /// "X'C1'", "X'FF' (broadcast)" or "X'00' (no station)".
+        /// </returns>
         public static string Describe(byte address)
         {
             if (address == Broadcast) return "X'FF' (broadcast)";

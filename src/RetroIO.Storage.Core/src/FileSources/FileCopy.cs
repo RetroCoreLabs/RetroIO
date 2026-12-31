@@ -323,16 +323,14 @@ namespace RetroIO.Storage.Core.FileSources
         /// The parity rule, for a source that declares a <see cref="FileSystemCapabilities.TextParityKey"/>
         /// (an NDFS disk image):
         /// </para>
-        /// <list type="bullet">
-        ///   <item><description>Out of it into a place that keeps a side file, with
-        ///   <see cref="FileCopyOptions.StripTextParity"/>: when every byte of the copy has even
-        ///   parity, bit 7 is taken off every byte, the copy is written again, and the side file
-        ///   holds the key as <c>true</c>. Otherwise the copy is left as it is, the key is not
-        ///   written, and <see cref="FileCopyResult.ParityNote"/> says why.</description></item>
-        ///   <item><description>Into it, from a side file that holds the key as <c>true</c>: bit 7
-        ///   is set on every byte so that each has even parity, and the copy is written
-        ///   again.</description></item>
-        /// </list>
+        ///  - Out of it into a place that keeps a side file, with
+        ///    <see cref="FileCopyOptions.StripTextParity"/>: when every byte of the copy has even
+        ///    parity, bit 7 is taken off every byte, the copy is written again, and the side file
+        ///    holds the key as <c>true</c>. Otherwise the copy is left as it is, the key is not
+        ///    written, and <see cref="FileCopyResult.ParityNote"/> says why.
+        ///  - Into it, from a side file that holds the key as <c>true</c>: bit 7
+        ///    is set on every byte so that each has even parity, and the copy is written
+        ///    again.
         /// </remarks>
         /// <exception cref="FileSourceException">
         /// Thrown when reading or setting a property fails, or a side file is there but cannot be

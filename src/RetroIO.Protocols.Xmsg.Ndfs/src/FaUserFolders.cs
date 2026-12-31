@@ -20,7 +20,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <c>(ROLF)LETTER:SYMB</c> is <c>&lt;root&gt;\ROLF\LETTER.SYMB</c>. A user with no folder under the
+    /// <c>(ROLF)LETTER:SYMB</c> is <c>ROOT\ROLF\LETTER.SYMB</c>. A user with no folder under the
     /// root does not exist: <see cref="ForUser(string)"/> returns null and the server answers SINTRAN error 39,
     /// "No such user name in main directory". The server never creates a user folder by itself; a user
     /// is made by creating the folder (per-user always, no flat-folder setting).
@@ -111,7 +111,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
 
         /// <summary>
         /// Initialises the user folders in the shared layout: user BOB's files are in
-        /// <c>&lt;usersFolder&gt;/BOB/&lt;area&gt;</c> (for the COSMOS file server, <c>users/BOB/cosmos</c>).
+        /// <c>usersFolder/BOB/AREA</c> (for the COSMOS file server, <c>users/BOB/cosmos</c>).
         /// A user the shared user store knows gets that folder made on first use. Nothing is read or made
         /// on the storage until then, so the storage may be one that is made later
         /// (<see cref="FileSystemBackendSlot"/>).
@@ -120,7 +120,7 @@ namespace RetroIO.Protocols.Xmsg.Ndfs
         /// The storage, with its rights check in front.
         /// </param>
         /// <param name="usersFolder">
-        /// The folder on that storage that holds one folder per user (<c>&lt;root&gt;/users</c>).
+        /// The folder on that storage that holds one folder per user (<c>ROOT/users</c>).
         /// </param>
         /// <param name="location">
         /// How the storage is named in logs.

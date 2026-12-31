@@ -16,22 +16,34 @@ namespace RetroIO.Protocols.Xmsg.Programs.Running
     /// </remarks>
     public static class ProgramExitCode
     {
-        /// <summary>The program stopped because it was asked to (Ctrl+C, a STOP command, the end of its work).</summary>
+        /// <summary>
+        /// The program stopped because it was asked to (Ctrl+C, a STOP command, the end of its work).
+        /// </summary>
         public const int Done = 0;
 
-        /// <summary>The command line or the settings file could not be used.</summary>
+        /// <summary>
+        /// The command line or the settings file could not be used.
+        /// </summary>
         public const int BadSettings = 2;
 
-        /// <summary>RetroServer could not be reached, or refused the connection.</summary>
+        /// <summary>
+        /// RetroServer could not be reached, or refused the connection.
+        /// </summary>
         public const int CannotConnect = 3;
 
-        /// <summary>RetroServer, or the server the program talks to, refused what it asked for (a name, a join).</summary>
+        /// <summary>
+        /// RetroServer, or the server the program talks to, refused what it asked for (a name, a join).
+        /// </summary>
         public const int Refused = 4;
 
-        /// <summary>RetroServer closed the connection while the program was running.</summary>
+        /// <summary>
+        /// RetroServer closed the connection while the program was running.
+        /// </summary>
         public const int ConnectionClosed = 5;
 
-        /// <summary>The far side did not answer in time.</summary>
+        /// <summary>
+        /// The far side did not answer in time.
+        /// </summary>
         public const int NoAnswer = 6;
     }
 }

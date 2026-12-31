@@ -118,7 +118,7 @@ namespace RetroIO.Protocols.Xmsg.Programs.Commands
         /// The command as help shows it on one line: the name, then the parameters.
         /// </summary>
         /// <returns>
-        /// For example <c>INITIALIZE &lt;room&gt; [n]</c>.
+        /// For example <c>INITIALIZE</c>, then <c>room</c> in angle brackets, then <c>[n]</c>.
         /// </returns>
         public string Usage()
         {

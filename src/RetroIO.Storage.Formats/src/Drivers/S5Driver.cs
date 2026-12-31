@@ -12,7 +12,7 @@ using RetroIO.Storage.Formats.FileSystems;
 namespace RetroIO.Storage.Formats.Drivers
 {
     /// <summary>
-    /// Reads a disk with the "s5" file system of AT&amp;T Unix System V, such as the root floppy of Amiga Unix.
+    /// Reads a disk with the "s5" file system of Unix System V, such as the root floppy of Amiga Unix.
     /// </summary>
     public sealed class S5Driver : UnixTreeDriver, ISpaceReport
     {

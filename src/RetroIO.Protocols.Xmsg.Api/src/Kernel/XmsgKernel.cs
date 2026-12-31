@@ -1922,7 +1922,7 @@ namespace RetroIO.Protocols.Xmsg.Api
         /// Completed for a secure message, otherwise the reason as a failure.
         /// </returns>
         /// <remarks>
-        /// <b>A RETURNED MESSAGE'S SENDER FIELD NAMES THE PORT IT COULD NOT REACH.</b> The COSMOS guide
+        /// A RETURNED MESSAGE'S SENDER FIELD NAMES THE PORT IT COULD NOT REACH. The COSMOS guide
         /// does not say what the sender field holds on a returned message. MEASURED on D100,
         /// 2026-08-18, by the SINTRAN chat server (NDInsight <c>SINTRAN/XMSG/SINTRAN-CHAT/CHATSV.PLNC</c>,
         /// the note by its XMTRE branch): two members in a room, one killed, the other spoke; the

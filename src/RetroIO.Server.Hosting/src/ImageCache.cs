@@ -18,7 +18,7 @@ namespace RetroIO.Server.Hosting;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The unpacked file is named by the MD5 of the PACKED file (<c>&lt;md5&gt;.img</c>), so two copies of
+/// The unpacked file is named by the MD5 of the PACKED file (<c>MD5.img</c>), so two copies of
 /// the same packed image share one unpacked file, and a changed packed file gets a new one.
 /// </para>
 /// <para>

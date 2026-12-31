@@ -42,7 +42,9 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// Whether to add the program that makes the machine start AmigaDOS from this disk. It loads nothing else: a disk without system
         /// files gives no Workbench.
         /// </param>
-        /// <exception cref="ArgumentException">The name cannot be used, or the disk is too small.</exception>
+        /// <exception cref="ArgumentException">
+        /// The name cannot be used, or the disk is too small.
+        /// </exception>
         public void Format(IBlockDevice device, byte variant, string name, DateTime date, bool bootable = false)
         {
             ArgumentNullException.ThrowIfNull(device);
@@ -192,9 +194,15 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// <remarks>
         /// A file that is there already keeps its comment, its protection bits and the hard links to it.
         /// </remarks>
-        /// <exception cref="DirectoryNotFoundException">The directory the file goes in does not exist.</exception>
-        /// <exception cref="ArgumentException">The name cannot be used on this disk.</exception>
-        /// <exception cref="IOException">The disk is full or read-only, the file is protected against writing, or there is a directory with this name.</exception>
+        /// <exception cref="DirectoryNotFoundException">
+        /// The directory the file goes in does not exist.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The name cannot be used on this disk.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// The disk is full or read-only, the file is protected against writing, or there is a directory with this name.
+        /// </exception>
         public void WriteFile(string path, byte[] data)
         {
             ArgumentNullException.ThrowIfNull(data);
@@ -287,8 +295,12 @@ namespace RetroIO.Storage.Formats.FileSystems
         }
 
         /// <inheritdoc/>
-        /// <exception cref="FileNotFoundException">There is no such file.</exception>
-        /// <exception cref="IOException">The path is a directory, the file is protected against deletion, or hard links to it exist.</exception>
+        /// <exception cref="FileNotFoundException">
+        /// There is no such file.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// The path is a directory, the file is protected against deletion, or hard links to it exist.
+        /// </exception>
         public void DeleteFile(string path)
         {
             Change(() =>
@@ -308,7 +320,9 @@ namespace RetroIO.Storage.Formats.FileSystems
         // ===================================================================
 
         /// <inheritdoc/>
-        /// <exception cref="IOException">There is already something with this name, or the disk is full.</exception>
+        /// <exception cref="IOException">
+        /// There is already something with this name, or the disk is full.
+        /// </exception>
         public void CreateDirectory(string path)
         {
             Change(() =>
@@ -326,8 +340,12 @@ namespace RetroIO.Storage.Formats.FileSystems
         }
 
         /// <inheritdoc/>
-        /// <exception cref="DirectoryNotFoundException">There is no such directory.</exception>
-        /// <exception cref="IOException">The directory is not empty or protected against deletion, or hard links to it exist.</exception>
+        /// <exception cref="DirectoryNotFoundException">
+        /// There is no such directory.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// The directory is not empty or protected against deletion, or hard links to it exist.
+        /// </exception>
         public void DeleteDirectory(string path)
         {
             Change(() =>
@@ -458,8 +476,12 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// <remarks>
         /// The new path can be in another directory; the entry is then moved there.
         /// </remarks>
-        /// <exception cref="FileNotFoundException">There is nothing with the old name.</exception>
-        /// <exception cref="IOException">There is already something with the new name, or a directory would go inside itself.</exception>
+        /// <exception cref="FileNotFoundException">
+        /// There is nothing with the old name.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// There is already something with the new name, or a directory would go inside itself.
+        /// </exception>
         public void Rename(string oldPath, string newPath)
         {
             Change(() =>
@@ -529,8 +551,12 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// <param name="date">
         /// The date of the last change, in the time of the Amiga's clock; or <see langword="null"/>.
         /// </param>
-        /// <exception cref="FileNotFoundException">There is no such file or directory.</exception>
-        /// <exception cref="ArgumentException">The comment or date cannot be stored.</exception>
+        /// <exception cref="FileNotFoundException">
+        /// There is no such file or directory.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The comment or date cannot be stored.
+        /// </exception>
         public void SetAttributes(string path, uint? protection, uint? owner, string? comment, DateTime? date)
         {
             Change(() =>

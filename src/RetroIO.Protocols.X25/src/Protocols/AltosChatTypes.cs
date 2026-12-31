@@ -64,13 +64,27 @@ namespace RetroIO.Protocols.X25.Protocols
     /// </summary>
     public readonly struct AltosChatUserInfo
     {
-        /// <summary>Makes the copy.</summary>
-        /// <param name="slot">The place in the user table, the number <c>.s</c> shows and <c>!N</c> whispers to.</param>
-        /// <param name="nickname">The nickname now.</param>
-        /// <param name="login">The login name, without the padding <c>.s</c> shows.</param>
-        /// <param name="from">Where the user comes from (the calling X.121 address), without the padding.</param>
-        /// <param name="channel">The channel the user is on.</param>
-        /// <param name="connectedAt">When the call reached the chat, by the clock the engine was given.</param>
+        /// <summary>
+        /// Makes the copy.
+        /// </summary>
+        /// <param name="slot">
+        /// The place in the user table, the number <c>.s</c> shows and <c>!N</c> whispers to.
+        /// </param>
+        /// <param name="nickname">
+        /// The nickname now.
+        /// </param>
+        /// <param name="login">
+        /// The login name, without the padding <c>.s</c> shows.
+        /// </param>
+        /// <param name="from">
+        /// Where the user comes from (the calling X.121 address), without the padding.
+        /// </param>
+        /// <param name="channel">
+        /// The channel the user is on.
+        /// </param>
+        /// <param name="connectedAt">
+        /// When the call reached the chat, by the clock the engine was given.
+        /// </param>
         public AltosChatUserInfo(int slot, string nickname, string login, string from, long channel, DateTime connectedAt)
         {
             Slot = slot;
@@ -81,22 +95,34 @@ namespace RetroIO.Protocols.X25.Protocols
             ConnectedAt = connectedAt;
         }
 
-        /// <summary>The place in the user table (0 up), the number <c>.s</c> shows.</summary>
+        /// <summary>
+        /// The place in the user table (0 up), the number <c>.s</c> shows.
+        /// </summary>
         public int Slot { get; }
 
-        /// <summary>The nickname now.</summary>
+        /// <summary>
+        /// The nickname now.
+        /// </summary>
         public string Nickname { get; }
 
-        /// <summary>The login name, without padding.</summary>
+        /// <summary>
+        /// The login name, without padding.
+        /// </summary>
         public string Login { get; }
 
-        /// <summary>Where the user comes from, without padding.</summary>
+        /// <summary>
+        /// Where the user comes from, without padding.
+        /// </summary>
         public string From { get; }
 
-        /// <summary>The channel the user is on.</summary>
+        /// <summary>
+        /// The channel the user is on.
+        /// </summary>
         public long Channel { get; }
 
-        /// <summary>When the call reached the chat.</summary>
+        /// <summary>
+        /// When the call reached the chat.
+        /// </summary>
         public DateTime ConnectedAt { get; }
     }
 
@@ -106,10 +132,18 @@ namespace RetroIO.Protocols.X25.Protocols
     /// </summary>
     public readonly struct AltosChatChannelInfo
     {
-        /// <summary>Makes the copy.</summary>
-        /// <param name="channel">The channel number.</param>
-        /// <param name="users">How many users are on it.</param>
-        /// <param name="isProtected">True when a user has set a password on it with <c>.p</c>.</param>
+        /// <summary>
+        /// Makes the copy.
+        /// </summary>
+        /// <param name="channel">
+        /// The channel number.
+        /// </param>
+        /// <param name="users">
+        /// How many users are on it.
+        /// </param>
+        /// <param name="isProtected">
+        /// True when a user has set a password on it with <c>.p</c>.
+        /// </param>
         public AltosChatChannelInfo(long channel, int users, bool isProtected)
         {
             Channel = channel;
@@ -117,13 +151,19 @@ namespace RetroIO.Protocols.X25.Protocols
             IsProtected = isProtected;
         }
 
-        /// <summary>The channel number.</summary>
+        /// <summary>
+        /// The channel number.
+        /// </summary>
         public long Channel { get; }
 
-        /// <summary>How many users are on it.</summary>
+        /// <summary>
+        /// How many users are on it.
+        /// </summary>
         public int Users { get; }
 
-        /// <summary>True when the channel has a password (<c>.p</c>).</summary>
+        /// <summary>
+        /// True when the channel has a password (<c>.p</c>).
+        /// </summary>
         public bool IsProtected { get; }
     }
 
@@ -132,13 +172,23 @@ namespace RetroIO.Protocols.X25.Protocols
     /// </summary>
     public interface IAltosChatSink
     {
-        /// <summary>Send these bytes to the user on <paramref name="session"/>. The span is only valid during the call.</summary>
-        /// <param name="session">The caller's session number, as given to <see cref="AltosChatEngine.Connect"/>.</param>
-        /// <param name="data">The bytes to send.</param>
+        /// <summary>
+        /// Send these bytes to the user on <paramref name="session"/>. The span is only valid during the call.
+        /// </summary>
+        /// <param name="session">
+        /// The caller's session number, as given to <see cref="AltosChatEngine.Connect"/>.
+        /// </param>
+        /// <param name="data">
+        /// The bytes to send.
+        /// </param>
         void Send(int session, ReadOnlySpan<byte> data);
 
-        /// <summary>Clear the call on <paramref name="session"/>. The engine has already forgotten the session.</summary>
-        /// <param name="session">The caller's session number.</param>
+        /// <summary>
+        /// Clear the call on <paramref name="session"/>. The engine has already forgotten the session.
+        /// </summary>
+        /// <param name="session">
+        /// The caller's session number.
+        /// </param>
         void Clear(int session);
     }
 
@@ -147,32 +197,56 @@ namespace RetroIO.Protocols.X25.Protocols
     /// </summary>
     public interface IAltosChatLog
     {
-        /// <summary>One log line, without its line end.</summary>
-        /// <param name="text">The line.</param>
+        /// <summary>
+        /// One log line, without its line end.
+        /// </summary>
+        /// <param name="text">
+        /// The line.
+        /// </param>
         void Line(string text);
     }
 
-    /// <summary>What kind of action an <see cref="AltosChatAction"/> is.</summary>
+    /// <summary>
+    /// What kind of action an <see cref="AltosChatAction"/> is.
+    /// </summary>
     public enum AltosChatActionKind
     {
-        /// <summary>Bytes sent to a session.</summary>
+        /// <summary>
+        /// Bytes sent to a session.
+        /// </summary>
         Send,
 
-        /// <summary>A session's call cleared.</summary>
+        /// <summary>
+        /// A session's call cleared.
+        /// </summary>
         Clear,
 
-        /// <summary>A server log line.</summary>
+        /// <summary>
+        /// A server log line.
+        /// </summary>
         Log,
     }
 
-    /// <summary>One thing the engine did, as kept by <see cref="AltosChatActionList"/>.</summary>
+    /// <summary>
+    /// One thing the engine did, as kept by <see cref="AltosChatActionList"/>.
+    /// </summary>
     public readonly struct AltosChatAction
     {
-        /// <summary>Make an action.</summary>
-        /// <param name="kind">What kind it is.</param>
-        /// <param name="session">The session, or -1 for a log line.</param>
-        /// <param name="data">The bytes sent, for <see cref="AltosChatActionKind.Send"/>.</param>
-        /// <param name="text">The log line, for <see cref="AltosChatActionKind.Log"/>.</param>
+        /// <summary>
+        /// Make an action.
+        /// </summary>
+        /// <param name="kind">
+        /// What kind it is.
+        /// </param>
+        /// <param name="session">
+        /// The session, or -1 for a log line.
+        /// </param>
+        /// <param name="data">
+        /// The bytes sent, for <see cref="AltosChatActionKind.Send"/>.
+        /// </param>
+        /// <param name="text">
+        /// The log line, for <see cref="AltosChatActionKind.Log"/>.
+        /// </param>
         public AltosChatAction(AltosChatActionKind kind, int session, byte[]? data, string? text)
         {
             Kind = kind;
@@ -181,16 +255,24 @@ namespace RetroIO.Protocols.X25.Protocols
             Text = text;
         }
 
-        /// <summary>What kind of action.</summary>
+        /// <summary>
+        /// What kind of action.
+        /// </summary>
         public AltosChatActionKind Kind { get; }
 
-        /// <summary>The session, or -1 for a log line.</summary>
+        /// <summary>
+        /// The session, or -1 for a log line.
+        /// </summary>
         public int Session { get; }
 
-        /// <summary>The bytes sent (a copy), or null.</summary>
+        /// <summary>
+        /// The bytes sent (a copy), or null.
+        /// </summary>
         public byte[]? Data { get; }
 
-        /// <summary>The log line, or null.</summary>
+        /// <summary>
+        /// The log line, or null.
+        /// </summary>
         public string? Text { get; }
     }
 
@@ -202,7 +284,9 @@ namespace RetroIO.Protocols.X25.Protocols
     {
         private readonly List<AltosChatAction> _items = new List<AltosChatAction>();
 
-        /// <summary>Every action so far, oldest first.</summary>
+        /// <summary>
+        /// Every action so far, oldest first.
+        /// </summary>
         public IReadOnlyList<AltosChatAction> Items => _items;
 
         /// <inheritdoc />
@@ -223,15 +307,23 @@ namespace RetroIO.Protocols.X25.Protocols
             _items.Add(new AltosChatAction(AltosChatActionKind.Log, -1, null, text));
         }
 
-        /// <summary>Forget every action kept so far.</summary>
+        /// <summary>
+        /// Forget every action kept so far.
+        /// </summary>
         public void Reset()
         {
             _items.Clear();
         }
 
-        /// <summary>Everything sent to one session, joined, as ASCII text.</summary>
-        /// <param name="session">The session.</param>
-        /// <returns>The text.</returns>
+        /// <summary>
+        /// Everything sent to one session, joined, as ASCII text.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <returns>
+        /// The text.
+        /// </returns>
         public string TextFor(int session)
         {
             var sb = new StringBuilder();
@@ -247,9 +339,15 @@ namespace RetroIO.Protocols.X25.Protocols
             return sb.ToString();
         }
 
-        /// <summary>How many times the call on one session was cleared.</summary>
-        /// <param name="session">The session.</param>
-        /// <returns>The count.</returns>
+        /// <summary>
+        /// How many times the call on one session was cleared.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <returns>
+        /// The count.
+        /// </returns>
         public int ClearCount(int session)
         {
             int n = 0;
@@ -264,8 +362,12 @@ namespace RetroIO.Protocols.X25.Protocols
             return n;
         }
 
-        /// <summary>Every log line so far, in order.</summary>
-        /// <returns>The lines.</returns>
+        /// <summary>
+        /// Every log line so far, in order.
+        /// </summary>
+        /// <returns>
+        /// The lines.
+        /// </returns>
         public List<string> LogLines()
         {
             var lines = new List<string>();

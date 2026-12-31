@@ -47,24 +47,21 @@ namespace RetroIO.Protocols.X25.Services
         /// Octet 1 is 0x02: control identifier 0000 (a PAD message, X.29 4.4.1) and message code 0010 (set, X.29 Table
         /// 2). Then one two-octet parameter field per parameter, reference then value (X.29 4.4.3, 4.4.5):
         /// </para>
-        /// <list type="bullet">
-        /// <item><description>2 = 1: echo (X.3 (03/00) 3.2, "echo - represented by decimal 1").</description></item>
-        /// <item><description>3 = 2: forward on the character CR (X.3 3.3, "character CR - represented by decimal 2").</description></item>
-        /// <item><description>13 = 4: "insert linefeed after each carriage return in the echo stream to the start-stop mode
-        /// DTE" (X.3 3.13, text line 1148 of the Specs copy; "NOTE 2 - This function applies only in the data transfer
-        /// state", line 1161). Without it the PAD echoed Enter as CR alone and the chat's answer overwrote the typed line.
-        /// </description></item>
-        /// <item><description>15 = 1: editing in the data transfer state (X.3 3.15, "use of editing in the data transfer state - represented by decimal 1").</description></item>
-        /// <item><description>16 = 127: character delete is DEL (X.3 3.16 takes any IA5 character; 127 is the value of both
-        /// standard profiles, X.28 (12/97) Table 1, "Set to character 7/15 (DEL) (value 127)").</description></item>
-        /// <item><description>17 = 24: line delete is CAN (X.3 3.17; X.28 Table 1, "Set to character 1/8 (CAN) (value 24)").</description></item>
-        /// <item><description>18 = 18: line display is DC2 (X.3 3.18; X.28 Table 1, "Set to character 1/2 (DC2) (value 18)").</description></item>
-        /// <item><description>19 = 2: "editing PAD service signals for display terminals - represented by decimal 2" (X.3
-        /// 3.19, text lines 1269-1271 of the Specs copy). A deleted character is then rubbed out on the screen: X.28 (12/97)
-        /// 3.5.24, "Value 2: the characters 0/8 (BS) 2/0 (SP) 0/8 (BS) will be sent" (line 1673), and a deleted line is
-        /// rubbed out the same way, once per graphic character (3.5.25). Both standard profiles have 1, the backslash of a
-        /// printing terminal (X.28 Table 1); the chat's users sit at screens.</description></item>
-        /// </list>
+        ///  - 2 = 1: echo (X.3 (03/00) 3.2, "echo - represented by decimal 1").
+        ///  - 3 = 2: forward on the character CR (X.3 3.3, "character CR - represented by decimal 2").
+        ///  - 13 = 4: "insert linefeed after each carriage return in the echo stream to the start-stop mode
+        ///    DTE" (X.3 3.13, text line 1148 of the Specs copy; "NOTE 2 - This function applies only in the data transfer
+        ///    state", line 1161). Without it the PAD echoed Enter as CR alone and the chat's answer overwrote the typed line.
+        ///  - 15 = 1: editing in the data transfer state (X.3 3.15, "use of editing in the data transfer state - represented by decimal 1").
+        ///  - 16 = 127: character delete is DEL (X.3 3.16 takes any IA5 character; 127 is the value of both
+        ///    standard profiles, X.28 (12/97) Table 1, "Set to character 7/15 (DEL) (value 127)").
+        ///  - 17 = 24: line delete is CAN (X.3 3.17; X.28 Table 1, "Set to character 1/8 (CAN) (value 24)").
+        ///  - 18 = 18: line display is DC2 (X.3 3.18; X.28 Table 1, "Set to character 1/2 (DC2) (value 18)").
+        ///  - 19 = 2: "editing PAD service signals for display terminals - represented by decimal 2" (X.3
+        ///    3.19, text lines 1269-1271 of the Specs copy). A deleted character is then rubbed out on the screen: X.28 (12/97)
+        ///    3.5.24, "Value 2: the characters 0/8 (BS) 2/0 (SP) 0/8 (BS) will be sent" (line 1673), and a deleted line is
+        ///    rubbed out the same way, once per graphic character (3.5.25). Both standard profiles have 1, the backslash of a
+        ///    printing terminal (X.28 Table 1); the chat's users sit at screens.
         /// <para>
         /// The PAD answers a valid set message with nothing (X.29 3.1.4) and treats its arrival as a data forwarding
         /// condition (X.29 3.1.2). A terminal whose backspace key sends BS (8) does not delete with these values; the
@@ -99,7 +96,9 @@ namespace RetroIO.Protocols.X25.Services
         /// </summary>
         private const int MaxPacketUserData = 128;
 
-        /// <summary>How often the engine is given the time, so the pause after "Waiting for connection." can end.</summary>
+        /// <summary>
+        /// How often the engine is given the time, so the pause after "Waiting for connection." can end.
+        /// </summary>
         private const int TickIntervalMs = 100;
 
         private readonly ILogger _logger;
@@ -129,12 +128,22 @@ namespace RetroIO.Protocols.X25.Services
         /// <summary>
         /// Creates the service and starts the engine (the server log gets "Chat-Server Starting At: ...").
         /// </summary>
-        /// <param name="logger">Diagnostics logger; the chat's own server log goes here too, one line each.</param>
-        /// <param name="deliver">Hands one piece of output to the runtime that carries the calls (<see cref="IProtocolRuntime.DeliverServiceOutput"/>).</param>
-        /// <param name="address">The chat's X.121 address: calls to it come here.</param>
-        /// <param name="settings">The engine's settings (most users, output limit, pause, nickname, line end).</param>
-        /// <param name="clock">The wall clock; null for <see cref="DateTime.Now"/> (local time, as the original's
-        /// ctime). Given, the service runs no timer of its own and the caller ticks it (<see cref="Tick"/>).</param>
+        /// <param name="logger">
+        /// Diagnostics logger; the chat's own server log goes here too, one line each.
+        /// </param>
+        /// <param name="deliver">
+        /// Hands one piece of output to the runtime that carries the calls (<see cref="IProtocolRuntime.DeliverServiceOutput"/>).
+        /// </param>
+        /// <param name="address">
+        /// The chat's X.121 address: calls to it come here.
+        /// </param>
+        /// <param name="settings">
+        /// The engine's settings (most users, output limit, pause, nickname, line end).
+        /// </param>
+        /// <param name="clock">
+        /// The wall clock; null for <see cref="DateTime.Now"/> (local time, as the original's
+        /// ctime). Given, the service runs no timer of its own and the caller ticks it (<see cref="Tick"/>).
+        /// </param>
         public ChatProtocolService(ILogger logger, Action<TadOutputEventArgs> deliver, string address, AltosChatSettings settings, Func<DateTime>? clock = null)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -161,10 +170,14 @@ namespace RetroIO.Protocols.X25.Services
             _logger.LogInformation("CHAT service on address {Address}, at most {Max} users", _localAddresses[0], settings.MaxUsers);
         }
 
-        /// <summary>Gets the name of this service, <c>CHAT</c>.</summary>
+        /// <summary>
+        /// Gets the name of this service, <c>CHAT</c>.
+        /// </summary>
         public string ServiceName => "CHAT";
 
-        /// <summary>Gets the chat's address.</summary>
+        /// <summary>
+        /// Gets the chat's address.
+        /// </summary>
         public string[] LocalAddresses => _localAddresses;
 
         /// <summary>
@@ -174,7 +187,9 @@ namespace RetroIO.Protocols.X25.Services
         /// </summary>
         public int Priority => 110;
 
-        /// <summary>Gets the number of users in the chat now.</summary>
+        /// <summary>
+        /// Gets the number of users in the chat now.
+        /// </summary>
         public int UserCount
         {
             get
@@ -197,8 +212,12 @@ namespace RetroIO.Protocols.X25.Services
         /// <summary>
         /// Copies the users in the chat now, lowest place first (<see cref="AltosChatEngine.GetUsers"/>). Read only.
         /// </summary>
-        /// <param name="into">The list to fill; cleared first.</param>
-        /// <returns>The number of users.</returns>
+        /// <param name="into">
+        /// The list to fill; cleared first.
+        /// </param>
+        /// <returns>
+        /// The number of users.
+        /// </returns>
         public int GetUsers(List<AltosChatUserInfo> into)
         {
             lock (_gate)
@@ -211,8 +230,12 @@ namespace RetroIO.Protocols.X25.Services
         /// Copies the channels that have users, lowest number first, with the protected flag
         /// (<see cref="AltosChatEngine.GetChannels"/>). Read only.
         /// </summary>
-        /// <param name="into">The list to fill; cleared first.</param>
-        /// <returns>The number of channels.</returns>
+        /// <param name="into">
+        /// The list to fill; cleared first.
+        /// </param>
+        /// <returns>
+        /// The number of channels.
+        /// </returns>
         public int GetChannels(List<AltosChatChannelInfo> into)
         {
             lock (_gate)
@@ -234,8 +257,12 @@ namespace RetroIO.Protocols.X25.Services
         /// does). Anything else -
         /// XMSG, IP, another protocol - is not a terminal and is not the chat's.
         /// </summary>
-        /// <param name="cud">The call user data.</param>
-        /// <returns>True for a PAD call.</returns>
+        /// <param name="cud">
+        /// The call user data.
+        /// </param>
+        /// <returns>
+        /// True for a PAD call.
+        /// </returns>
         public bool CanHandleCUD(byte[] cud)
         {
             if (cud == null || cud.Length == 0)
@@ -372,9 +399,15 @@ namespace RetroIO.Protocols.X25.Services
         /// its count of waiting output is right, and a packet from before the reset that reports itself sent later is
         /// not counted again. The same as the C service's x25chat_on_reset. The user stays in the chat.
         /// </summary>
-        /// <param name="lcn">The local channel of the call.</param>
-        /// <param name="cause">The resetting cause.</param>
-        /// <param name="diagnostic">The diagnostic code.</param>
+        /// <param name="lcn">
+        /// The local channel of the call.
+        /// </param>
+        /// <param name="cause">
+        /// The resetting cause.
+        /// </param>
+        /// <param name="diagnostic">
+        /// The diagnostic code.
+        /// </param>
         public void HandleReset(ushort lcn, byte cause, byte diagnostic)
         {
             lock (_gate)
@@ -445,7 +478,9 @@ namespace RetroIO.Protocols.X25.Services
             }
         }
 
-        /// <summary>Stops the timer. Calls still up are left to the runtime.</summary>
+        /// <summary>
+        /// Stops the timer. Calls still up are left to the runtime.
+        /// </summary>
         public void Dispose()
         {
             lock (_gate)
@@ -507,7 +542,9 @@ namespace RetroIO.Protocols.X25.Services
             }
         }
 
-        /// <summary>The engine clears a user's call (table full, or the user left with .x).</summary>
+        /// <summary>
+        /// The engine clears a user's call (table full, or the user left with .x).
+        /// </summary>
         void IAltosChatSink.Clear(int session)
         {
             if (!_callBySession.TryGetValue(session, out ChatCall? call))
@@ -570,7 +607,9 @@ namespace RetroIO.Protocols.X25.Services
             return size > 0 && size < MaxPacketUserData ? size : MaxPacketUserData;
         }
 
-        /// <summary>One line of the chat's server log.</summary>
+        /// <summary>
+        /// One line of the chat's server log.
+        /// </summary>
         void IAltosChatLog.Line(string text)
         {
             _logger.LogInformation("CHAT: {Line}", text);
@@ -611,25 +650,39 @@ namespace RetroIO.Protocols.X25.Services
                 PacketSize = packetSize;
             }
 
-            /// <summary>The engine's session number.</summary>
+            /// <summary>
+            /// The engine's session number.
+            /// </summary>
             public int Session { get; }
 
-            /// <summary>The local channel.</summary>
+            /// <summary>
+            /// The local channel.
+            /// </summary>
             public ushort Lcn { get; }
 
-            /// <summary>Most octets in one data packet to this caller (<see cref="AgreedPacketSize"/>).</summary>
+            /// <summary>
+            /// Most octets in one data packet to this caller (<see cref="AgreedPacketSize"/>).
+            /// </summary>
             public int PacketSize { get; }
 
-            /// <summary>Octets handed to the runtime and not yet reported sent; checked against <see cref="WaitingOutputLimit"/>.</summary>
+            /// <summary>
+            /// Octets handed to the runtime and not yet reported sent; checked against <see cref="WaitingOutputLimit"/>.
+            /// </summary>
             public int Waiting { get; set; }
 
-            /// <summary>Counts resets; a sent report from an older generation is ignored.</summary>
+            /// <summary>
+            /// Counts resets; a sent report from an older generation is ignored.
+            /// </summary>
             public int Generation { get; set; }
 
-            /// <summary>The waiting output went past the limit; the call is being ended.</summary>
+            /// <summary>
+            /// The waiting output went past the limit; the call is being ended.
+            /// </summary>
             public bool Overflowed { get; set; }
 
-            /// <summary>Octets that did not fit after the limit was reached (logged).</summary>
+            /// <summary>
+            /// Octets that did not fit after the limit was reached (logged).
+            /// </summary>
             public long OverflowBytes { get; set; }
         }
 

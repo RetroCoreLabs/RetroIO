@@ -511,10 +511,18 @@ public class UsersController : ControllerBase
     /// <summary>
     /// Reads a list of group ids and checks each one names a group that exists.
     /// </summary>
-    /// <param name="ids">The ids as sent.</param>
-    /// <param name="groups">Every group.</param>
-    /// <param name="parsed">Receives the ids, without repeats.</param>
-    /// <returns>Null when all are good, else what is wrong.</returns>
+    /// <param name="ids">
+    /// The ids as sent.
+    /// </param>
+    /// <param name="groups">
+    /// Every group.
+    /// </param>
+    /// <param name="parsed">
+    /// Receives the ids, without repeats.
+    /// </param>
+    /// <returns>
+    /// Null when all are good, else what is wrong.
+    /// </returns>
     private static string? ParseGroupIds(List<string>? ids, RetroGroup[] groups, out List<Guid> parsed)
     {
         parsed = new List<Guid>();
@@ -557,9 +565,15 @@ public class UsersController : ControllerBase
     /// <summary>
     /// Builds the user as the API shows it, with group names and ids.
     /// </summary>
-    /// <param name="user">The user.</param>
-    /// <param name="groups">Every group, to look the names up in.</param>
-    /// <returns>The DTO.</returns>
+    /// <param name="user">
+    /// The user.
+    /// </param>
+    /// <param name="groups">
+    /// Every group, to look the names up in.
+    /// </param>
+    /// <returns>
+    /// The DTO.
+    /// </returns>
     /// <remarks>
     /// One builder for list, create and update. Before 2026-11-10 create and update each built their own and sent
     /// an empty group list back.

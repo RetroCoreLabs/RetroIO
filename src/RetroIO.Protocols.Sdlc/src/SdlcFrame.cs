@@ -135,11 +135,21 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Decodes a frame.
         /// </summary>
-        /// <param name="frame">Address, control and information bytes; no flags, no frame check.</param>
-        /// <param name="isCommand">True for a frame sent by the primary station.</param>
-        /// <param name="modulus">The link's numbering.</param>
-        /// <param name="decoded">The frame.</param>
-        /// <returns>False when the frame is too short to hold an address and a whole control field.</returns>
+        /// <param name="frame">
+        /// Address, control and information bytes; no flags, no frame check.
+        /// </param>
+        /// <param name="isCommand">
+        /// True for a frame sent by the primary station.
+        /// </param>
+        /// <param name="modulus">
+        /// The link's numbering.
+        /// </param>
+        /// <param name="decoded">
+        /// The frame.
+        /// </param>
+        /// <returns>
+        /// False when the frame is too short to hold an address and a whole control field.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> frame, bool isCommand, SdlcModulus modulus, out SdlcFrame decoded)
         {
             decoded = default;
@@ -204,8 +214,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Reads the information field of an FRMR frame.
         /// </summary>
-        /// <param name="reject">The decoded field.</param>
-        /// <returns>False when this is not an FRMR frame or its field is too short.</returns>
+        /// <param name="reject">
+        /// The decoded field.
+        /// </param>
+        /// <returns>
+        /// False when this is not an FRMR frame or its field is too short.
+        /// </returns>
         public bool TryGetFrameReject(out SdlcFrameReject reject)
         {
             if (Type != SdlcFrameType.FrameReject)
@@ -220,7 +234,9 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// The frame in plain words, for a log.
         /// </summary>
-        /// <returns>For example <c>X'C1' command SNRM (set normal response mode), poll</c> or <c>X'C1' response I N(S)=0 N(R)=1, final, 12 bytes of information</c>.</returns>
+        /// <returns>
+        /// For example <c>X'C1' command SNRM (set normal response mode), poll</c> or <c>X'C1' response I N(S)=0 N(R)=1, final, 12 bytes of information</c>.
+        /// </returns>
         public string Describe()
         {
             StringBuilder text = new StringBuilder(96);
@@ -259,7 +275,9 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Same as <see cref="Describe"/>.
         /// </summary>
-        /// <returns>The frame in plain words.</returns>
+        /// <returns>
+        /// The frame in plain words.
+        /// </returns>
         public override string ToString() => Describe();
     }
 }

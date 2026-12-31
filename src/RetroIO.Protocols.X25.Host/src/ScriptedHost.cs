@@ -26,16 +26,14 @@ namespace RetroIO.Protocols.X25.Host
     /// <para>
     /// What the script sees (docs/x25host-format.md in RetroX25, "Users on the same machine"):
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>Events it may define: <c>onStart()</c>, <c>onConnect(s)</c>, <c>onInput(s, text)</c> (the bytes
-    ///   as they came, one character per byte), <c>onDisconnect(s)</c> (the caller's call is gone).</description></item>
-    ///   <item><description>A session object <c>s</c> per call: <c>id</c>, <c>login</c>, <c>calling</c> (null when unknown),
-    ///   <c>connectedAt</c>; <c>send(text)</c> ("\n" becomes the line end), <c>clear()</c>, <c>pending()</c> (bytes sent
-    ///   and not yet reported delivered), <c>isOpen()</c>.</description></item>
-    ///   <item><description>The <c>machine</c> object: <c>settings</c>, <c>log(text)</c>, <c>now()</c>, <c>after(ms, fn)</c>,
-    ///   <c>cancel(id)</c>, <c>wireLength(text)</c>, <c>session(id)</c>, <c>sessions()</c>,
-    ///   <c>broadcast(text, exceptId)</c>.</description></item>
-    /// </list>
+    ///  - Events it may define: <c>onStart()</c>, <c>onConnect(s)</c>, <c>onInput(s, text)</c> (the bytes
+    ///    as they came, one character per byte), <c>onDisconnect(s)</c> (the caller's call is gone).
+    ///  - A session object <c>s</c> per call: <c>id</c>, <c>login</c>, <c>calling</c> (null when unknown),
+    ///    <c>connectedAt</c>; <c>send(text)</c> ("\n" becomes the line end), <c>clear()</c>, <c>pending()</c> (bytes sent
+    ///    and not yet reported delivered), <c>isOpen()</c>.
+    ///  - The <c>machine</c> object: <c>settings</c>, <c>log(text)</c>, <c>now()</c>, <c>after(ms, fn)</c>,
+    ///    <c>cancel(id)</c>, <c>wireLength(text)</c>, <c>session(id)</c>, <c>sessions()</c>,
+    ///    <c>broadcast(text, exceptId)</c>.
     /// <para>
     /// Safety: the script runs in Jint with CLR access off (the default, never switched on here), so it cannot name a
     /// .NET type, a file, a socket or a process; the only things it can reach are the functions above. Every call
@@ -51,21 +49,29 @@ namespace RetroIO.Protocols.X25.Host
         private readonly IHostOutput _output;
         private readonly Engine _engine;
 
-        /// <summary>Open calls by session number, and the same in the order they came.</summary>
+        /// <summary>
+        /// Open calls by session number, and the same in the order they came.
+        /// </summary>
         private readonly Dictionary<int, HostSession> _sessions = new Dictionary<int, HostSession>();
         private readonly List<HostSession> _order = new List<HostSession>();
 
-        /// <summary>Rooms one machine may have (machine.room).</summary>
+        /// <summary>
+        /// Rooms one machine may have (machine.room).
+        /// </summary>
         private const int MaxRooms = 64;
 
-        /// <summary>Characters of keys and values together in machine.store (64 KB, as docs/x25host-format.md says).</summary>
+        /// <summary>
+        /// Characters of keys and values together in machine.store (64 KB, as docs/x25host-format.md says).
+        /// </summary>
         private const int MaxStoreChars = 65536;
 
         private readonly Dictionary<string, HostRoom> _rooms = new Dictionary<string, HostRoom>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _store = new Dictionary<string, string>(StringComparer.Ordinal);
         private int _storeChars;
 
-        /// <summary>Waiting timers, kept sorted by due time and then by the order they were made.</summary>
+        /// <summary>
+        /// Waiting timers, kept sorted by due time and then by the order they were made.
+        /// </summary>
         private readonly List<HostTimer> _timers = new List<HostTimer>();
         private long _timerSequence;
 
@@ -74,14 +80,26 @@ namespace RetroIO.Protocols.X25.Host
         private readonly JsValue _onInput;
         private readonly JsValue _onDisconnect;
 
-        /// <summary>The last time given through <see cref="Start"/> or <see cref="Tick"/>.</summary>
+        /// <summary>
+        /// The last time given through <see cref="Start"/> or <see cref="Tick"/>.
+        /// </summary>
         private DateTime _now;
 
-        /// <summary>Load the script and run its top level once. Fails loudly: a script that does not load throws.</summary>
-        /// <param name="script">The JavaScript program.</param>
-        /// <param name="settings">The machine's settings and limits; <see cref="ScriptedHostSettings.Values"/> is copied.</param>
-        /// <param name="output">Where sends, clears and log lines go.</param>
-        /// <exception cref="JavaScriptException">The script has a syntax error or throws at its top level.</exception>
+        /// <summary>
+        /// Load the script and run its top level once. Fails loudly: a script that does not load throws.
+        /// </summary>
+        /// <param name="script">
+        /// The JavaScript program.
+        /// </param>
+        /// <param name="settings">
+        /// The machine's settings and limits; <see cref="ScriptedHostSettings.Values"/> is copied.
+        /// </param>
+        /// <param name="output">
+        /// Where sends, clears and log lines go.
+        /// </param>
+        /// <exception cref="JavaScriptException">
+        /// The script has a syntax error or throws at its top level.
+        /// </exception>
         public ScriptedHost(string script, ScriptedHostSettings settings, IHostOutput output)
         {
             ArgumentNullException.ThrowIfNull(script);
@@ -107,14 +125,22 @@ namespace RetroIO.Protocols.X25.Host
             _onDisconnect = _engine.GetValue("onDisconnect");
         }
 
-        /// <summary>Calls open now.</summary>
+        /// <summary>
+        /// Calls open now.
+        /// </summary>
         public int SessionCount => _order.Count;
 
-        /// <summary>Timers waiting now.</summary>
+        /// <summary>
+        /// Timers waiting now.
+        /// </summary>
         public int TimerCount => _timers.Count;
 
-        /// <summary>The machine starts: set the time and run the script's <c>onStart</c>.</summary>
-        /// <param name="now">The wall-clock time now.</param>
+        /// <summary>
+        /// The machine starts: set the time and run the script's <c>onStart</c>.
+        /// </summary>
+        /// <param name="now">
+        /// The wall-clock time now.
+        /// </param>
         public void Start(DateTime now)
         {
             _now = now;
@@ -125,7 +151,9 @@ namespace RetroIO.Protocols.X25.Host
         /// Give the host the time. Every timer due at <paramref name="now"/> or earlier runs, earliest first, those due
         /// at the same time in the order they were made. A timer made while these run waits for the next tick.
         /// </summary>
-        /// <param name="now">The wall-clock time now.</param>
+        /// <param name="now">
+        /// The wall-clock time now.
+        /// </param>
         public void Tick(DateTime now)
         {
             _now = now;
@@ -148,16 +176,32 @@ namespace RetroIO.Protocols.X25.Host
             }
         }
 
-        /// <summary>A script takes every call; it may clear one itself in <c>onConnect</c>.</summary>
-        /// <param name="callUserData">The call user data (not looked at).</param>
-        /// <returns><see cref="HostAdmission.Accept"/>.</returns>
+        /// <summary>
+        /// A script takes every call; it may clear one itself in <c>onConnect</c>.
+        /// </summary>
+        /// <param name="callUserData">
+        /// The call user data (not looked at).
+        /// </param>
+        /// <returns>
+        /// <see cref="HostAdmission.Accept"/>.
+        /// </returns>
         public HostAdmission Admit(ReadOnlySpan<byte> callUserData) => HostAdmission.Accept;
 
-        /// <summary>A call arrives; the script's <c>onConnect</c> runs with the new session.</summary>
-        /// <param name="session">A number the caller picks for this call, unique while the call lasts.</param>
-        /// <param name="login">The name the caller is known by (empty when none).</param>
-        /// <param name="calling">The caller's X.121 address, or null when unknown.</param>
-        /// <exception cref="InvalidOperationException">The session number is already in use.</exception>
+        /// <summary>
+        /// A call arrives; the script's <c>onConnect</c> runs with the new session.
+        /// </summary>
+        /// <param name="session">
+        /// A number the caller picks for this call, unique while the call lasts.
+        /// </param>
+        /// <param name="login">
+        /// The name the caller is known by (empty when none).
+        /// </param>
+        /// <param name="calling">
+        /// The caller's X.121 address, or null when unknown.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// The session number is already in use.
+        /// </exception>
         public void Connect(int session, string login, string? calling)
         {
             if (_sessions.ContainsKey(session))
@@ -172,9 +216,15 @@ namespace RetroIO.Protocols.X25.Host
             CallScript(_onConnect, s, "onConnect", s.Js);
         }
 
-        /// <summary>Bytes from the caller, given to <c>onInput</c> as a string of one character per byte.</summary>
-        /// <param name="session">The session; unknown sessions are ignored (the call is already gone).</param>
-        /// <param name="data">The bytes.</param>
+        /// <summary>
+        /// Bytes from the caller, given to <c>onInput</c> as a string of one character per byte.
+        /// </summary>
+        /// <param name="session">
+        /// The session; unknown sessions are ignored (the call is already gone).
+        /// </param>
+        /// <param name="data">
+        /// The bytes.
+        /// </param>
         public void Input(int session, ReadOnlySpan<byte> data)
         {
             if (!_sessions.TryGetValue(session, out HostSession? s))
@@ -189,7 +239,9 @@ namespace RetroIO.Protocols.X25.Host
         /// The call was cleared by the caller or the network. The session is closed first (sends to it are dropped:
         /// there is nobody to receive them), then <c>onDisconnect</c> runs, then the session is forgotten.
         /// </summary>
-        /// <param name="session">The session; unknown sessions are ignored.</param>
+        /// <param name="session">
+        /// The session; unknown sessions are ignored.
+        /// </param>
         public void Disconnect(int session)
         {
             if (!_sessions.TryGetValue(session, out HostSession? s))
@@ -202,9 +254,15 @@ namespace RetroIO.Protocols.X25.Host
             Forget(s);
         }
 
-        /// <summary>The caller has delivered <paramref name="bytes"/> of this session's output; lowers <c>pending()</c>.</summary>
-        /// <param name="session">The session.</param>
-        /// <param name="bytes">Bytes delivered.</param>
+        /// <summary>
+        /// The caller has delivered <paramref name="bytes"/> of this session's output; lowers <c>pending()</c>.
+        /// </summary>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="bytes">
+        /// Bytes delivered.
+        /// </param>
         public void OutputDrained(int session, int bytes)
         {
             if (!_sessions.TryGetValue(session, out HostSession? s) || bytes <= 0)
@@ -612,7 +670,9 @@ namespace RetroIO.Protocols.X25.Host
             return o;
         }
 
-        /// <summary>Send text to a session: "\n" becomes the line end, a character above 255 becomes '?'.</summary>
+        /// <summary>
+        /// Send text to a session: "\n" becomes the line end, a character above 255 becomes '?'.
+        /// </summary>
         private void Send(HostSession s, string text)
         {
             if (!s.Open)
@@ -706,13 +766,19 @@ namespace RetroIO.Protocols.X25.Host
 
             public DateTime ConnectedAt { get; }
 
-            /// <summary>False once the call is cleared or gone: sends are dropped.</summary>
+            /// <summary>
+            /// False once the call is cleared or gone: sends are dropped.
+            /// </summary>
             public bool Open { get; set; } = true;
 
-            /// <summary>Bytes sent and not yet reported delivered.</summary>
+            /// <summary>
+            /// Bytes sent and not yet reported delivered.
+            /// </summary>
             public long Pending { get; set; }
 
-            /// <summary>The session object the script sees.</summary>
+            /// <summary>
+            /// The session object the script sees.
+            /// </summary>
             public JsValue? Js { get; set; }
         }
 
@@ -727,7 +793,9 @@ namespace RetroIO.Protocols.X25.Host
 
             public List<HostSession> Members { get; } = new List<HostSession>();
 
-            /// <summary>The room object the script sees.</summary>
+            /// <summary>
+            /// The room object the script sees.
+            /// </summary>
             public JsValue? Js { get; set; }
         }
 

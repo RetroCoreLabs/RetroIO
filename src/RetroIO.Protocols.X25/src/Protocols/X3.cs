@@ -337,7 +337,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// parameters of before a call). The values are copied as they are, without the checks of
         /// <see cref="SetParameter"/>: they were this table's own. Raises <see cref="ParametersChanged"/> once.
         /// </summary>
-        /// <param name="values">The copy to put back.</param>
+        /// <param name="values">
+        /// The copy to put back.
+        /// </param>
         public void LoadAll(Dictionary<byte, byte> values)
         {
             if (values == null)

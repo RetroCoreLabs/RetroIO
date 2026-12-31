@@ -207,33 +207,51 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Makes sense data from its four bytes, read big-endian.
         /// </summary>
-        /// <param name="value">The four bytes as one big-endian number.</param>
+        /// <param name="value">
+        /// The four bytes as one big-endian number.
+        /// </param>
         public SnaSense(uint value)
         {
             Value = value;
         }
 
-        /// <summary>Gets the four bytes as one big-endian number.</summary>
+        /// <summary>
+        /// Gets the four bytes as one big-endian number.
+        /// </summary>
         public uint Value { get; }
 
-        /// <summary>Gets byte 0, the category.</summary>
+        /// <summary>
+        /// Gets byte 0, the category.
+        /// </summary>
         public byte Category => (byte)(Value >> 24);
 
-        /// <summary>Gets byte 1, the modifier.</summary>
+        /// <summary>
+        /// Gets byte 1, the modifier.
+        /// </summary>
         public byte Modifier => (byte)(Value >> 16);
 
-        /// <summary>Gets bytes 2-3, the sense-code specific information.</summary>
+        /// <summary>
+        /// Gets bytes 2-3, the sense-code specific information.
+        /// </summary>
         public ushort SpecificInformation => (ushort)Value;
 
-        /// <summary>Gets the category and modifier together, as the manual writes a sense code (for example X'0801').</summary>
+        /// <summary>
+        /// Gets the category and modifier together, as the manual writes a sense code (for example X'0801').
+        /// </summary>
         public ushort Code => (ushort)(Value >> 16);
 
         /// <summary>
         /// Reads sense data from the front of an RU.
         /// </summary>
-        /// <param name="bytes">At least four bytes.</param>
-        /// <param name="sense">The sense data.</param>
-        /// <returns>False when fewer than four bytes are given.</returns>
+        /// <param name="bytes">
+        /// At least four bytes.
+        /// </param>
+        /// <param name="sense">
+        /// The sense data.
+        /// </param>
+        /// <returns>
+        /// False when fewer than four bytes are given.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> bytes, out SnaSense sense)
         {
             if (bytes.Length < 4)
@@ -249,8 +267,12 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Names a category byte.
         /// </summary>
-        /// <param name="category">Byte 0 of the sense data.</param>
-        /// <returns>The category name, or "unknown category".</returns>
+        /// <param name="category">
+        /// Byte 0 of the sense data.
+        /// </param>
+        /// <returns>
+        /// The category name, or "unknown category".
+        /// </returns>
         public static string CategoryName(byte category) => category switch
         {
             0x00 => "user sense data only",
@@ -265,9 +287,15 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Names a category-and-modifier sense code.
         /// </summary>
-        /// <param name="code">For example 0x0801.</param>
-        /// <param name="title">The title from the manual's list.</param>
-        /// <returns>False when the code is not in the table.</returns>
+        /// <param name="code">
+        /// For example 0x0801.
+        /// </param>
+        /// <param name="title">
+        /// The title from the manual's list.
+        /// </param>
+        /// <returns>
+        /// False when the code is not in the table.
+        /// </returns>
         public static bool TryGetTitle(ushort code, out string title)
         {
             for (int i = 0; i < Codes.Length; i++)
@@ -286,7 +314,9 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The sense data in plain words.
         /// </summary>
-        /// <returns>For example "X'08010000' request reject: resource not available".</returns>
+        /// <returns>
+        /// For example "X'08010000' request reject: resource not available".
+        /// </returns>
         public override string ToString()
         {
             StringBuilder text = new StringBuilder(80);

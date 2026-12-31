@@ -17,23 +17,11 @@ namespace RetroIO.Server.Core.FileSystem
     /// <para>
     /// Under the root:
     /// </para>
-    /// <list type="bullet">
-    /// <item>
-    /// <description><c>users/&lt;USER&gt;/econet</c>: that user's Acorn files (the Econet home).</description>
-    /// </item>
-    /// <item>
-    /// <description><c>users/&lt;USER&gt;/cosmos</c>: that user's ND files (the COSMOS (USER) folder).</description>
-    /// </item>
-    /// <item>
-    /// <description><c>users/&lt;USER&gt;/tnfs</c>: that user's Atari and Spectrum files (the TNFS home).</description>
-    /// </item>
-    /// <item>
-    /// <description><c>users/&lt;USER&gt;/shared</c>: that user's files seen by every protocol.</description>
-    /// </item>
-    /// <item>
-    /// <description><c>public</c>: seen by everyone, in every protocol.</description>
-    /// </item>
-    /// </list>
+    ///  - <c>users/USER/econet</c>: that user's Acorn files (the Econet home).
+    ///  - <c>users/USER/cosmos</c>: that user's ND files (the COSMOS (USER) folder).
+    ///  - <c>users/USER/tnfs</c>: that user's Atari and Spectrum files (the TNFS home).
+    ///  - <c>users/USER/shared</c>: that user's files seen by every protocol.
+    ///  - <c>public</c>: seen by everyone, in every protocol.
     /// <para>
     /// Disk images (NDFS packs, Acorn disc images) keep their own layout; this one does not apply to them.
     /// The paths here are relative to the root, with forward slashes, so they work on every storage
@@ -79,7 +67,7 @@ namespace RetroIO.Server.Core.FileSystem
         /// The user name, as the user store keeps it. Spaces at either end are removed.
         /// </param>
         /// <returns>
-        /// <c>users/&lt;USER&gt;</c>, or null when the name is empty or could leave the users folder.
+        /// <c>users/USER</c>, or null when the name is empty or could leave the users folder.
         /// </returns>
         public static string? UserFolderOf(string? userName)
         {
@@ -98,7 +86,7 @@ namespace RetroIO.Server.Core.FileSystem
         /// <see cref="SharedArea"/>.
         /// </param>
         /// <returns>
-        /// <c>users/&lt;USER&gt;/&lt;area&gt;</c>, or null when the name is empty or could leave the users folder.
+        /// <c>users/USER/AREA</c>, or null when the name is empty or could leave the users folder.
         /// </returns>
         /// <exception cref="ArgumentException">
         /// Thrown when <paramref name="area"/> is empty.

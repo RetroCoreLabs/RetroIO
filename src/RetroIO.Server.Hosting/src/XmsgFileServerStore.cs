@@ -533,7 +533,7 @@ public static class XmsgFileServerStore
 
     /// <summary>
     /// Builds every pack the file server offers. With the storage's one root set, PACK-ONE is the shared
-    /// layout on the shared storage: user BOB's files are <c>&lt;root&gt;/users/BOB/cosmos</c>, reached
+    /// layout on the shared storage: user BOB's files are <c>ROOT/users/BOB/cosmos</c>, reached
     /// through the shared storage and its rights check like every other server, unless the node's own
     /// single store is set, which then wins as before.
     /// </summary>
@@ -854,7 +854,7 @@ public static class XmsgFileServerStore
 
     /// <summary>
     /// Serves every user's cosmos area of the shared layout: <c>(BOB)FILE</c> is
-    /// <c>&lt;root&gt;/users/BOB/cosmos/FILE</c> on the shared storage, through its rights check.
+    /// <c>ROOT/users/BOB/cosmos/FILE</c> on the shared storage, through its rights check.
     /// </summary>
     /// <param name="sharedStorage">
     /// The shared storage, with its rights check.
@@ -911,7 +911,7 @@ public static class XmsgFileServerStore
     /// Puts a pack's own rights check in front of a storage and serves its user folders through it. The
     /// check is off until the pack is made (<see cref="FaPack"/> switches it with the pack's security).
     /// A file's owner is the user who created it, kept with the file; for an older file it is the user
-    /// whose folder holds it, found with the home folder pattern <c>&lt;root&gt;/{user}</c> (on a SINTRAN
+    /// whose folder holds it, found with the home folder pattern <c>ROOT/{user}</c> (on a SINTRAN
     /// disk image the image itself names the user).
     /// </summary>
     /// <param name="backend">

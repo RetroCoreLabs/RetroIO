@@ -231,7 +231,9 @@ namespace RetroIO.Protocols.X25.Client
         /// <summary>
         /// Sets the callback invoked when a circuit is reset by the other end or the network.
         /// </summary>
-        /// <param name="handler">The reset handler.</param>
+        /// <param name="handler">
+        /// The reset handler.
+        /// </param>
         public void SetOnReset(X25ResetHandler? handler)
         {
             _onReset = handler;
@@ -259,10 +261,18 @@ namespace RetroIO.Protocols.X25.Client
         /// Places an X.25 call carrying further facility elements (X.25 7.1 encoding, other than window and packet size) -
         /// a NUI selection, for one. Otherwise the same as <see cref="Call(string, byte[])"/>.
         /// </summary>
-        /// <param name="calledAddress">Destination X.121 address.</param>
-        /// <param name="callUserData">Optional call user data.</param>
-        /// <param name="facilities">The facility elements, byte for byte; empty for none.</param>
-        /// <returns>The new (not-yet-connected) circuit, or null if no channel was free.</returns>
+        /// <param name="calledAddress">
+        /// Destination X.121 address.
+        /// </param>
+        /// <param name="callUserData">
+        /// Optional call user data.
+        /// </param>
+        /// <param name="facilities">
+        /// The facility elements, byte for byte; empty for none.
+        /// </param>
+        /// <returns>
+        /// The new (not-yet-connected) circuit, or null if no channel was free.
+        /// </returns>
         public X25Vc? Call(string calledAddress, byte[]? callUserData, byte[] facilities)
         {
             RequireOpen();
@@ -624,10 +634,18 @@ namespace RetroIO.Protocols.X25.Client
         /// Resets a circuit (X.25 (10/96) 4.4.3): a Reset Request goes out, the data in the network is thrown away, and
         /// the call stays.
         /// </summary>
-        /// <param name="vc">The circuit to reset.</param>
-        /// <param name="cause">Resetting cause (0 for a DTE).</param>
-        /// <param name="diagnostic">Diagnostic code.</param>
-        /// <returns>False when the packet layer would not send it (the circuit is not in data transfer).</returns>
+        /// <param name="vc">
+        /// The circuit to reset.
+        /// </param>
+        /// <param name="cause">
+        /// Resetting cause (0 for a DTE).
+        /// </param>
+        /// <param name="diagnostic">
+        /// Diagnostic code.
+        /// </param>
+        /// <returns>
+        /// False when the packet layer would not send it (the circuit is not in data transfer).
+        /// </returns>
         public bool Reset(X25Vc vc, byte cause = 0, byte diagnostic = 0)
         {
             if (vc == null)
@@ -646,10 +664,18 @@ namespace RetroIO.Protocols.X25.Client
         /// The data packets sent and received on a circuit's call (X25Layer.TryGetPacketCounts). Still readable in the
         /// clear handler: the packet layer keeps the counts until the channel's next call.
         /// </summary>
-        /// <param name="vc">The circuit.</param>
-        /// <param name="sent">Data packets sent.</param>
-        /// <param name="received">Data packets received.</param>
-        /// <returns>False when the circuit has no connection or no channel.</returns>
+        /// <param name="vc">
+        /// The circuit.
+        /// </param>
+        /// <param name="sent">
+        /// Data packets sent.
+        /// </param>
+        /// <param name="received">
+        /// Data packets received.
+        /// </param>
+        /// <returns>
+        /// False when the circuit has no connection or no channel.
+        /// </returns>
         public bool TryGetPacketCounts(X25Vc vc, out long sent, out long received)
         {
             sent = 0;
@@ -1115,7 +1141,9 @@ namespace RetroIO.Protocols.X25.Client
         /// Dials the spare again after the next wait of <see cref="XotSpareRedial"/>, unless the client is closed, a spare
         /// is already there or a redial is already waiting. Safe to call with <c>_lock</c> held.
         /// </summary>
-        /// <param name="why">Words for the log.</param>
+        /// <param name="why">
+        /// Words for the log.
+        /// </param>
         private void ScheduleSpareRedial(string why)
         {
             int wait;

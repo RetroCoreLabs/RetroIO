@@ -65,7 +65,9 @@ namespace RetroIO.Storage.Formats.Images
         /// <returns>
         /// The track: the gap, then the sectors in order.
         /// </returns>
-        /// <exception cref="ArgumentException">The data is not 11 or 22 sectors.</exception>
+        /// <exception cref="ArgumentException">
+        /// The data is not 11 or 22 sectors.
+        /// </exception>
         public static FloppyTrack Encode(ReadOnlySpan<byte> sectors, int track)
         {
             int count = sectors.Length / SectorSize;

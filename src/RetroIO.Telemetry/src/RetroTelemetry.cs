@@ -17,25 +17,43 @@ namespace RetroIO.Telemetry;
 /// </summary>
 public enum MetricKind
 {
-    /// <summary>Only goes up: calls answered, bytes sent. Rates are worked out from it.</summary>
+    /// <summary>
+    /// Only goes up: calls answered, bytes sent. Rates are worked out from it.
+    /// </summary>
     Counter,
 
-    /// <summary>Goes up and down: calls up now, members joined now.</summary>
+    /// <summary>
+    /// Goes up and down: calls up now, members joined now.
+    /// </summary>
     UpDownCounter,
 
-    /// <summary>A value read as it is now, not added up: a queue length, a temperature.</summary>
+    /// <summary>
+    /// A value read as it is now, not added up: a queue length, a temperature.
+    /// </summary>
     Gauge,
 }
 
 /// <summary>
 /// One reading of one series: a metric name plus one set of labels, and its value now.
 /// </summary>
-/// <param name="Name">The metric name, dotted lower case, for example <c>retroio.dialup.calls.answered</c>.</param>
-/// <param name="Kind">Counter, up-down counter or gauge.</param>
-/// <param name="Unit">The unit in OpenTelemetry (UCUM) spelling: <c>By</c> for bytes, <c>s</c>, or a <c>{call}</c> style count.</param>
-/// <param name="Description">One plain sentence saying what is counted.</param>
-/// <param name="Tags">The labels that tell this series apart from the other series of the metric; empty when there is one.</param>
-/// <param name="Value">The value now.</param>
+/// <param name="Name">
+/// The metric name, dotted lower case, for example <c>retroio.dialup.calls.answered</c>.
+/// </param>
+/// <param name="Kind">
+/// Counter, up-down counter or gauge.
+/// </param>
+/// <param name="Unit">
+/// The unit in OpenTelemetry (UCUM) spelling: <c>By</c> for bytes, <c>s</c>, or a <c>{call}</c> style count.
+/// </param>
+/// <param name="Description">
+/// One plain sentence saying what is counted.
+/// </param>
+/// <param name="Tags">
+/// The labels that tell this series apart from the other series of the metric; empty when there is one.
+/// </param>
+/// <param name="Value">
+/// The value now.
+/// </param>
 public readonly record struct MetricReading(
     string Name,
     MetricKind Kind,
@@ -48,12 +66,24 @@ public readonly record struct MetricReading(
 /// One log record, in the shape of an OpenTelemetry log record: when, how serious, which part, the
 /// text, and key-value attributes.
 /// </summary>
-/// <param name="Sequence">Its number in the log of the part, from 1; a reader asks for the records after the last one it saw.</param>
-/// <param name="TimestampUtc">When it was written.</param>
-/// <param name="Level">How serious it is.</param>
-/// <param name="Source">The part that wrote it, for example <c>RetroIO.DialUp</c>.</param>
-/// <param name="Message">The text.</param>
-/// <param name="Attributes">Key-value attributes, for example <c>caller=127.0.0.1:30715</c>; empty when there are none.</param>
+/// <param name="Sequence">
+/// Its number in the log of the part, from 1; a reader asks for the records after the last one it saw.
+/// </param>
+/// <param name="TimestampUtc">
+/// When it was written.
+/// </param>
+/// <param name="Level">
+/// How serious it is.
+/// </param>
+/// <param name="Source">
+/// The part that wrote it, for example <c>RetroIO.DialUp</c>.
+/// </param>
+/// <param name="Message">
+/// The text.
+/// </param>
+/// <param name="Attributes">
+/// Key-value attributes, for example <c>caller=127.0.0.1:30715</c>; empty when there are none.
+/// </param>
 public readonly record struct TelemetryLogRecord(
     long Sequence,
     DateTime TimestampUtc,
@@ -67,16 +97,28 @@ public readonly record struct TelemetryLogRecord(
 /// </summary>
 public interface ITelemetrySource
 {
-    /// <summary>Gets the name of the part, for example <c>RetroIO.DialUp</c>: the meter name and the log source.</summary>
+    /// <summary>
+    /// Gets the name of the part, for example <c>RetroIO.DialUp</c>: the meter name and the log source.
+    /// </summary>
     string Name { get; }
 
-    /// <summary>Adds a reading of every metric series to <paramref name="into"/>.</summary>
-    /// <param name="into">The list to add to.</param>
+    /// <summary>
+    /// Adds a reading of every metric series to <paramref name="into"/>.
+    /// </summary>
+    /// <param name="into">
+    /// The list to add to.
+    /// </param>
     void CollectMetrics(List<MetricReading> into);
 
-    /// <summary>Adds the kept log records numbered after <paramref name="after"/>, oldest first.</summary>
-    /// <param name="after">The last sequence number the reader already has; 0 for all that are kept.</param>
-    /// <param name="into">The list to add to.</param>
+    /// <summary>
+    /// Adds the kept log records numbered after <paramref name="after"/>, oldest first.
+    /// </summary>
+    /// <param name="after">
+    /// The last sequence number the reader already has; 0 for all that are kept.
+    /// </param>
+    /// <param name="into">
+    /// The list to add to.
+    /// </param>
     void CollectLog(long after, List<TelemetryLogRecord> into);
 }
 
@@ -122,9 +164,15 @@ public sealed class RetroTelemetry : ITelemetrySource, IDisposable
     /// <summary>
     /// Initialises a set with its own meter and log.
     /// </summary>
-    /// <param name="name">The name of the part: <c>RetroIO.</c> and the part, for example <c>RetroIO.DialUp</c>.</param>
-    /// <param name="logger">Where each log record also goes (OpenTelemetry reads it there); null keeps them only in the ring.</param>
-    /// <param name="logCapacity">How many log records are kept for the management API.</param>
+    /// <param name="name">
+    /// The name of the part: <c>RetroIO.</c> and the part, for example <c>RetroIO.DialUp</c>.
+    /// </param>
+    /// <param name="logger">
+    /// Where each log record also goes (OpenTelemetry reads it there); null keeps them only in the ring.
+    /// </param>
+    /// <param name="logCapacity">
+    /// How many log records are kept for the management API.
+    /// </param>
     public RetroTelemetry(string name, ILogger? logger = null, int logCapacity = DefaultLogCapacity)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -154,11 +202,21 @@ public sealed class RetroTelemetry : ITelemetrySource, IDisposable
     /// <summary>
     /// Adds a series of a counter (only goes up).
     /// </summary>
-    /// <param name="name">The metric name.</param>
-    /// <param name="unit">The unit.</param>
-    /// <param name="description">What is counted.</param>
-    /// <param name="read">Reads the value now; called from any thread.</param>
-    /// <param name="tags">The labels of this series.</param>
+    /// <param name="name">
+    /// The metric name.
+    /// </param>
+    /// <param name="unit">
+    /// The unit.
+    /// </param>
+    /// <param name="description">
+    /// What is counted.
+    /// </param>
+    /// <param name="read">
+    /// Reads the value now; called from any thread.
+    /// </param>
+    /// <param name="tags">
+    /// The labels of this series.
+    /// </param>
     public void AddCounter(string name, string unit, string description, Func<long> read, params KeyValuePair<string, string>[] tags)
     {
         Add(name, MetricKind.Counter, unit, description, read, tags);
@@ -167,11 +225,21 @@ public sealed class RetroTelemetry : ITelemetrySource, IDisposable
     /// <summary>
     /// Adds a series of an up-down counter (goes up and down).
     /// </summary>
-    /// <param name="name">The metric name.</param>
-    /// <param name="unit">The unit.</param>
-    /// <param name="description">What is counted.</param>
-    /// <param name="read">Reads the value now; called from any thread.</param>
-    /// <param name="tags">The labels of this series.</param>
+    /// <param name="name">
+    /// The metric name.
+    /// </param>
+    /// <param name="unit">
+    /// The unit.
+    /// </param>
+    /// <param name="description">
+    /// What is counted.
+    /// </param>
+    /// <param name="read">
+    /// Reads the value now; called from any thread.
+    /// </param>
+    /// <param name="tags">
+    /// The labels of this series.
+    /// </param>
     public void AddUpDownCounter(string name, string unit, string description, Func<long> read, params KeyValuePair<string, string>[] tags)
     {
         Add(name, MetricKind.UpDownCounter, unit, description, read, tags);
@@ -180,11 +248,21 @@ public sealed class RetroTelemetry : ITelemetrySource, IDisposable
     /// <summary>
     /// Adds a series of a gauge (a value as it is now).
     /// </summary>
-    /// <param name="name">The metric name.</param>
-    /// <param name="unit">The unit.</param>
-    /// <param name="description">What is measured.</param>
-    /// <param name="read">Reads the value now; called from any thread.</param>
-    /// <param name="tags">The labels of this series.</param>
+    /// <param name="name">
+    /// The metric name.
+    /// </param>
+    /// <param name="unit">
+    /// The unit.
+    /// </param>
+    /// <param name="description">
+    /// What is measured.
+    /// </param>
+    /// <param name="read">
+    /// Reads the value now; called from any thread.
+    /// </param>
+    /// <param name="tags">
+    /// The labels of this series.
+    /// </param>
     public void AddGauge(string name, string unit, string description, Func<long> read, params KeyValuePair<string, string>[] tags)
     {
         Add(name, MetricKind.Gauge, unit, description, read, tags);
@@ -193,9 +271,15 @@ public sealed class RetroTelemetry : ITelemetrySource, IDisposable
     /// <summary>
     /// Writes one log record: to the logger, and into the ring the management API reads.
     /// </summary>
-    /// <param name="level">How serious it is.</param>
-    /// <param name="message">The text, in plain words.</param>
-    /// <param name="attributes">Key-value attributes.</param>
+    /// <param name="level">
+    /// How serious it is.
+    /// </param>
+    /// <param name="message">
+    /// The text, in plain words.
+    /// </param>
+    /// <param name="attributes">
+    /// Key-value attributes.
+    /// </param>
     public void Log(LogLevel level, string message, params KeyValuePair<string, string>[] attributes)
     {
         Log(level, null, message, attributes);
@@ -206,10 +290,18 @@ public sealed class RetroTelemetry : ITelemetrySource, IDisposable
     /// stack goes with it), and into the ring with the exception type as the <c>exception.type</c>
     /// attribute (the OpenTelemetry attribute name).
     /// </summary>
-    /// <param name="level">How serious it is.</param>
-    /// <param name="exception">The exception, or null.</param>
-    /// <param name="message">The text, in plain words.</param>
-    /// <param name="attributes">Key-value attributes.</param>
+    /// <param name="level">
+    /// How serious it is.
+    /// </param>
+    /// <param name="exception">
+    /// The exception, or null.
+    /// </param>
+    /// <param name="message">
+    /// The text, in plain words.
+    /// </param>
+    /// <param name="attributes">
+    /// Key-value attributes.
+    /// </param>
     public void Log(LogLevel level, Exception? exception, string message, params KeyValuePair<string, string>[] attributes)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -253,9 +345,15 @@ public sealed class RetroTelemetry : ITelemetrySource, IDisposable
     /// Puts one record into the ring only; the logger is not written. Used for lines that already
     /// went through a logger (<see cref="TelemetryLoggerProvider"/>).
     /// </summary>
-    /// <param name="level">How serious it is.</param>
-    /// <param name="message">The text.</param>
-    /// <param name="attributes">Key-value attributes.</param>
+    /// <param name="level">
+    /// How serious it is.
+    /// </param>
+    /// <param name="message">
+    /// The text.
+    /// </param>
+    /// <param name="attributes">
+    /// Key-value attributes.
+    /// </param>
     internal void Keep(LogLevel level, string message, KeyValuePair<string, string>[] attributes)
     {
         lock (_gate)

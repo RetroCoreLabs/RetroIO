@@ -59,7 +59,7 @@ public sealed class NdArchiveImage
 
     /// <summary>
     /// Gets or sets the path of the packed image inside the archive, for example
-    /// <c>images/&lt;md5&gt;/&lt;name&gt;.img.gz</c>.
+    /// <c>images/MD5/NAME.img.gz</c>.
     /// </summary>
     public string ImagePath { get; set; } = string.Empty;
 

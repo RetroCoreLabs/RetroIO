@@ -161,10 +161,14 @@ namespace RetroIO.Protocols.X25.Tests
         private readonly List<MemoryLineEnd> _ends = new List<MemoryLineEnd>();
         private bool _unplugged;
 
-        /// <summary>Decides, for each write by end A, whether it is lost. Null loses nothing.</summary>
+        /// <summary>
+        /// Decides, for each write by end A, whether it is lost. Null loses nothing.
+        /// </summary>
         public Func<byte[], bool>? DropFromA;
 
-        /// <summary>How many times end A was opened.</summary>
+        /// <summary>
+        /// How many times end A was opened.
+        /// </summary>
         public int OpensOfA;
 
         public Stream OpenA(PortConfig config)

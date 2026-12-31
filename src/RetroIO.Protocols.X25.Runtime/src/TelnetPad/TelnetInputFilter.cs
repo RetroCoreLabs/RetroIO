@@ -40,11 +40,21 @@ namespace RetroIO.Protocols.X25.Runtime
         /// <summary>
         /// Creates a result.
         /// </summary>
-        /// <param name="hasData">True when a terminal character was found.</param>
-        /// <param name="data">The terminal character.</param>
-        /// <param name="hasReply">True when a reply must be sent.</param>
-        /// <param name="replyVerb">The reply verb.</param>
-        /// <param name="replyOption">The reply option.</param>
+        /// <param name="hasData">
+        /// True when a terminal character was found.
+        /// </param>
+        /// <param name="data">
+        /// The terminal character.
+        /// </param>
+        /// <param name="hasReply">
+        /// True when a reply must be sent.
+        /// </param>
+        /// <param name="replyVerb">
+        /// The reply verb.
+        /// </param>
+        /// <param name="replyOption">
+        /// The reply option.
+        /// </param>
         public TelnetFilterResult(bool hasData, byte data, bool hasReply, byte replyVerb, byte replyOption)
         {
             HasData = hasData;

@@ -70,11 +70,21 @@ namespace RetroIO.Protocols.X25.Runtime
         /// <summary>
         /// Creates a status snapshot.
         /// </summary>
-        /// <param name="state">The state.</param>
-        /// <param name="address">The address.</param>
-        /// <param name="port">The port.</param>
-        /// <param name="sessions">The open session count.</param>
-        /// <param name="error">The failure reason.</param>
+        /// <param name="state">
+        /// The state.
+        /// </param>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <param name="port">
+        /// The port.
+        /// </param>
+        /// <param name="sessions">
+        /// The open session count.
+        /// </param>
+        /// <param name="error">
+        /// The failure reason.
+        /// </param>
         public TelnetPadStatus(TelnetPadState state, string address, int port, int sessions, string error)
         {
             State = state;
@@ -113,7 +123,7 @@ namespace RetroIO.Protocols.X25.Runtime
 
     /// <summary>
     /// A telnet server that gives every connection its own X.28 PAD. A person connects with an ordinary
-    /// terminal program, sees the <c>PAD&gt; </c> prompt and types PAD commands (CALL, CLR, STAT, PAR, SET ...);
+    /// terminal program, sees the <c>PAD> </c> prompt and types PAD commands (CALL, CLR, STAT, PAR, SET ...);
     /// after a call is connected the typed characters go to the host and the host's output comes back.
     /// </summary>
     /// <remarks>

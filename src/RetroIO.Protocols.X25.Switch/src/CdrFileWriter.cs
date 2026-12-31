@@ -19,33 +19,31 @@ namespace RetroIO.Protocols.X25.Switch
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Columns, comma separated (record format v2, PLAN D2):
+    /// Columns, comma separated (record format v2):
     /// </para>
-    /// <list type="number">
-    /// <item><description>start, ms on the switch clock (when the call was routed);</description></item>
-    /// <item><description>duration, ms, start to clear;</description></item>
-    /// <item><description>calling address;</description></item>
-    /// <item><description>called address;</description></item>
-    /// <item><description>in port;</description></item>
-    /// <item><description>out port;</description></item>
-    /// <item><description>packets forward;</description></item>
-    /// <item><description>packets back;</description></item>
-    /// <item><description>bytes forward;</description></item>
-    /// <item><description>bytes back;</description></item>
-    /// <item><description>clearing cause;</description></item>
-    /// <item><description>diagnostic;</description></item>
-    /// <item><description>start, wall clock, seconds since 1970;</description></item>
-    /// <item><description>X.75 call identifier, six hex digits (000000 here: the C# switch has no X.75);</description></item>
-    /// <item><description>connect time, ms on the switch clock (0: never connected);</description></item>
-    /// <item><description>connected duration, ms, connect to clear - the duration ITU-T D.11 charges (0: never connected);</description></item>
-    /// <item><description>segments forward (ITU-T D.12);</description></item>
-    /// <item><description>segments back;</description></item>
-    /// <item><description>paying account (empty: none);</description></item>
-    /// <item><description>NUI billed by (the one named, or the port's default; empty: none);</description></item>
-    /// <item><description>reverse charging asked, 1 or 0 (X.25 6.18);</description></item>
-    /// <item><description>who is charged, <c>caller</c> or <c>called</c>;</description></item>
-    /// <item><description>charging answer given, 1 or 0 (X.25 6.22).</description></item>
-    /// </list>
+    ///  - 1: start, ms on the switch clock (when the call was routed).
+    ///  - 2: duration, ms, start to clear.
+    ///  - 3: calling address.
+    ///  - 4: called address.
+    ///  - 5: in port.
+    ///  - 6: out port.
+    ///  - 7: packets forward.
+    ///  - 8: packets back.
+    ///  - 9: bytes forward.
+    ///  - 10: bytes back.
+    ///  - 11: clearing cause.
+    ///  - 12: diagnostic.
+    ///  - 13: start, wall clock, seconds since 1970.
+    ///  - 14: X.75 call identifier, six hex digits (000000 here: the C# switch has no X.75).
+    ///  - 15: connect time, ms on the switch clock (0: never connected).
+    ///  - 16: connected duration, ms, connect to clear - the duration ITU-T D.11 charges (0: never connected).
+    ///  - 17: segments forward (ITU-T D.12).
+    ///  - 18: segments back.
+    ///  - 19: paying account (empty: none).
+    ///  - 20: NUI billed by (the one named, or the port's default; empty: none).
+    ///  - 21: reverse charging asked, 1 or 0 (X.25 6.18).
+    ///  - 22: who is charged, <c>caller</c> or <c>called</c>.
+    ///  - 23: charging answer given, 1 or 0 (X.25 6.22).
     /// <para>
     /// The first fourteen are x25emu's old columns in their old places; columns 15 to 23 are new on 2026-11-16, at the end
     /// so a reader that counts columns keeps working. The rest of PLAN D2 (facilities, clearing network, transit list)

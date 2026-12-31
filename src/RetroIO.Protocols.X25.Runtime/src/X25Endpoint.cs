@@ -144,7 +144,9 @@ namespace RetroIO.Protocols.X25.Runtime
         /// <summary>
         /// Remembers a call we placed on <paramref name="lci"/> and have no answer for yet. Call with Sync held.
         /// </summary>
-        /// <param name="lci">The channel number the call was placed on.</param>
+        /// <param name="lci">
+        /// The channel number the call was placed on.
+        /// </param>
         public void NoteCallPlaced(ushort lci)
         {
             if (TranslatesChannels)
@@ -156,7 +158,9 @@ namespace RetroIO.Protocols.X25.Runtime
         /// <summary>
         /// Forgets what is kept for a circuit that has ended. Call with Sync held.
         /// </summary>
-        /// <param name="lci">The channel number of the circuit, as the engine knows it.</param>
+        /// <param name="lci">
+        /// The channel number of the circuit, as the engine knows it.
+        /// </param>
         public void ForgetCircuit(ushort lci)
         {
             _awaitingAnswer.Remove(lci);

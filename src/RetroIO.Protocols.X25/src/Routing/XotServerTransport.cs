@@ -618,8 +618,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// connections; a call to an address the list does not take is refused by the router with
         /// Access barred, diagnostic 70 (X.25 Table C.1 row 25), and the connection's engine sends the clear.
         /// </remarks>
-        /// <param name="x121Address">The called address of the incoming call.</param>
-        /// <returns>True when the address matches a pattern, or no pattern is set.</returns>
+        /// <param name="x121Address">
+        /// The called address of the incoming call.
+        /// </param>
+        /// <returns>
+        /// True when the address matches a pattern, or no pattern is set.
+        /// </returns>
         public bool AcceptsX121Address(string x121Address)
         {
             // No patterns configured = accept all

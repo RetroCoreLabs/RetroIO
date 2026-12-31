@@ -3490,10 +3490,18 @@ namespace RetroIO.Protocols.X25.Runtime
         /// and binds the service, all under the routing lock, so two calls arriving at once on two connections never
         /// get the same channel.
         /// </summary>
-        /// <param name="connection">The connection the call came in on; null when it has none.</param>
-        /// <param name="remoteLcn">The call's channel on that connection.</param>
-        /// <param name="service">The service that answers the call.</param>
-        /// <returns>The local channel, or 0 when none is free.</returns>
+        /// <param name="connection">
+        /// The connection the call came in on; null when it has none.
+        /// </param>
+        /// <param name="remoteLcn">
+        /// The call's channel on that connection.
+        /// </param>
+        /// <param name="service">
+        /// The service that answers the call.
+        /// </param>
+        /// <returns>
+        /// The local channel, or 0 when none is free.
+        /// </returns>
         public ushort ClaimChannelForService(object? connection, ushort remoteLcn, Services.IProtocolService service)
         {
             lock (_routingLock)

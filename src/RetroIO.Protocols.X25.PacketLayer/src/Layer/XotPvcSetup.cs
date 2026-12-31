@@ -34,78 +34,124 @@ namespace RetroIO.Protocols.X25.PacketLayer
     /// </remarks>
     public sealed class XotPvcSetup
     {
-        /// <summary>The packet type identifier, chosen "from the unused X.25 PTI values".</summary>
+        /// <summary>
+        /// The packet type identifier, chosen "from the unused X.25 PTI values".
+        /// </summary>
         public const byte PacketType = 0xF5;
 
-        /// <summary>The PVC setup version.</summary>
+        /// <summary>
+        /// The PVC setup version.
+        /// </summary>
         public const byte Version = 0x81;
 
-        /// <summary>Status 0x00: sent by the initiator, and by a responder that accepts ("successful if the responder
-        /// returns a status of 0x00").</summary>
+        /// <summary>
+        /// Status 0x00: sent by the initiator, and by a responder that accepts ("successful if the responder
+        /// returns a status of 0x00").
+        /// </summary>
         public const byte StatusOk = 0x00;
 
-        /// <summary>0x13 No such destination interface.</summary>
+        /// <summary>
+        /// 0x13 No such destination interface.
+        /// </summary>
         public const byte StatusNoSuchInterface = 0x13;
 
-        /// <summary>0x14 Destination interface is not up.</summary>
+        /// <summary>
+        /// 0x14 Destination interface is not up.
+        /// </summary>
         public const byte StatusInterfaceNotUp = 0x14;
 
-        /// <summary>0x15 Non-X.25 destination interface.</summary>
+        /// <summary>
+        /// 0x15 Non-X.25 destination interface.
+        /// </summary>
         public const byte StatusNotX25 = 0x15;
 
-        /// <summary>0x16 No such destination PVC.</summary>
+        /// <summary>
+        /// 0x16 No such destination PVC.
+        /// </summary>
         public const byte StatusNoSuchPvc = 0x16;
 
-        /// <summary>0x17 Destination PVC configuration mismatch (also: the PVC already has an XOT connection).</summary>
+        /// <summary>
+        /// 0x17 Destination PVC configuration mismatch (also: the PVC already has an XOT connection).
+        /// </summary>
         public const byte StatusConfigurationMismatch = 0x17;
 
-        /// <summary>0x18 Mismatched flow control values.</summary>
+        /// <summary>
+        /// 0x18 Mismatched flow control values.
+        /// </summary>
         public const byte StatusFlowControlMismatch = 0x18;
 
-        /// <summary>0x19 Can't support flow control values.</summary>
+        /// <summary>
+        /// 0x19 Can't support flow control values.
+        /// </summary>
         public const byte StatusFlowControlUnsupported = 0x19;
 
-        /// <summary>0x1A PVC setup protocol error.</summary>
+        /// <summary>
+        /// 0x1A PVC setup protocol error.
+        /// </summary>
         public const byte StatusProtocolError = 0x1A;
 
         private const int FixedLength = 15;
 
-        /// <summary>The GFI and LCN octets (see the remarks: not defined by the RFC).</summary>
+        /// <summary>
+        /// The GFI and LCN octets (see the remarks: not defined by the RFC).
+        /// </summary>
         public ushort GfiLcn { get; set; }
 
-        /// <summary>The status field.</summary>
+        /// <summary>
+        /// The status field.
+        /// </summary>
         public byte Status { get; set; }
 
-        /// <summary>The initiator's interface name, ASCII.</summary>
+        /// <summary>
+        /// The initiator's interface name, ASCII.
+        /// </summary>
         public string InitiatorInterface { get; set; } = string.Empty;
 
-        /// <summary>The PVC's logical channel on the initiator's interface.</summary>
+        /// <summary>
+        /// The PVC's logical channel on the initiator's interface.
+        /// </summary>
         public ushort InitiatorLci { get; set; }
 
-        /// <summary>The responder's interface name, ASCII.</summary>
+        /// <summary>
+        /// The responder's interface name, ASCII.
+        /// </summary>
         public string ResponderInterface { get; set; } = string.Empty;
 
-        /// <summary>The PVC's logical channel on the responder's interface.</summary>
+        /// <summary>
+        /// The PVC's logical channel on the responder's interface.
+        /// </summary>
         public ushort ResponderLci { get; set; }
 
-        /// <summary>The sender's incoming window.</summary>
+        /// <summary>
+        /// The sender's incoming window.
+        /// </summary>
         public byte IncomingWindow { get; set; }
 
-        /// <summary>The sender's outgoing window.</summary>
+        /// <summary>
+        /// The sender's outgoing window.
+        /// </summary>
         public byte OutgoingWindow { get; set; }
 
-        /// <summary>The sender's incoming maximum packet size, in octets (sent as its base-2 log).</summary>
+        /// <summary>
+        /// The sender's incoming maximum packet size, in octets (sent as its base-2 log).
+        /// </summary>
         public int IncomingPacketSize { get; set; }
 
-        /// <summary>The sender's outgoing maximum packet size, in octets.</summary>
+        /// <summary>
+        /// The sender's outgoing maximum packet size, in octets.
+        /// </summary>
         public int OutgoingPacketSize { get; set; }
 
         /// <summary>
         /// Builds the packet (without the XOT header).
         /// </summary>
-        /// <returns>The octets.</returns>
-        /// <exception cref="ArgumentException">A name is longer than 255 octets or not ASCII, or a packet size is not a
-        /// power of two from 16 to 4096.</exception>
+        /// <returns>
+        /// The octets.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// A name is longer than 255 octets or not ASCII, or a packet size is not a
+        /// power of two from 16 to 4096.
+        /// </exception>
         public byte[] Build()
         {
             byte[] initiator = Name(InitiatorInterface, nameof(InitiatorInterface));
@@ -134,8 +180,12 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// <summary>
         /// Tells whether a packet is a PVC setup packet: long enough to hold its type, and type 0xF5.
         /// </summary>
-        /// <param name="packet">The packet, without the XOT header.</param>
-        /// <returns>True for a PVC setup packet.</returns>
+        /// <param name="packet">
+        /// The packet, without the XOT header.
+        /// </param>
+        /// <returns>
+        /// True for a PVC setup packet.
+        /// </returns>
         public static bool IsSetup(ReadOnlySpan<byte> packet)
         {
             return packet.Length >= 3 && packet[2] == PacketType;
@@ -144,11 +194,17 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// <summary>
         /// Reads a PVC setup packet.
         /// </summary>
-        /// <param name="packet">The packet, without the XOT header.</param>
-        /// <param name="setup">The fields, when it could be read.</param>
-        /// <returns>True when the packet is exactly a version 0x81 setup packet; false for anything else - wrong type or
+        /// <param name="packet">
+        /// The packet, without the XOT header.
+        /// </param>
+        /// <param name="setup">
+        /// The fields, when it could be read.
+        /// </param>
+        /// <returns>
+        /// True when the packet is exactly a version 0x81 setup packet; false for anything else - wrong type or
         /// version, too short, the names not filling the rest exactly (the RFC forbids padding), or a packet size code
-        /// outside 4..12 - which the responder answers with 0x1A, "PVC setup protocol error".</returns>
+        /// outside 4..12 - which the responder answers with 0x1A, "PVC setup protocol error".
+        /// </returns>
         public static bool TryParse(ReadOnlySpan<byte> packet, out XotPvcSetup setup)
         {
             setup = new XotPvcSetup();
@@ -181,14 +237,24 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// The responder's check (RFC 1613 6.5: "the responding XOT verifies the configurations are compatible"): the
         /// status to send back, from what arrived and this end's own PVC.
         /// </summary>
-        /// <param name="localWindow">This end's window on the PVC (both directions).</param>
-        /// <param name="localPacketSize">This end's maximum packet size on the PVC (both directions).</param>
-        /// <param name="maxWindow">The largest window this end can run: 7 with modulo 8.</param>
-        /// <param name="maxPacketSize">The largest packet this end's link can carry.</param>
-        /// <returns><see cref="StatusOk"/>, <see cref="StatusFlowControlUnsupported"/> when the asked values are beyond what
+        /// <param name="localWindow">
+        /// This end's window on the PVC (both directions).
+        /// </param>
+        /// <param name="localPacketSize">
+        /// This end's maximum packet size on the PVC (both directions).
+        /// </param>
+        /// <param name="maxWindow">
+        /// The largest window this end can run: 7 with modulo 8.
+        /// </param>
+        /// <param name="maxPacketSize">
+        /// The largest packet this end's link can carry.
+        /// </param>
+        /// <returns>
+        /// <see cref="StatusOk"/>, <see cref="StatusFlowControlUnsupported"/> when the asked values are beyond what
         /// this end can run, or <see cref="StatusFlowControlMismatch"/> when they are not complementary to its own ("the
         /// incoming value of one local interface corresponds to the outgoing value of the connecting local interface, and
-        /// vice-versa").</returns>
+        /// vice-versa").
+        /// </returns>
         public byte CheckFlowControl(byte localWindow, int localPacketSize, byte maxWindow, int maxPacketSize)
         {
             if (IncomingWindow < 1 || OutgoingWindow < 1 || IncomingWindow > maxWindow || OutgoingWindow > maxWindow

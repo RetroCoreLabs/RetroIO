@@ -121,12 +121,10 @@ public sealed class StorageLayoutMoveItem
 /// <para>
 /// The rules (also in docfx storage/layout.md):
 /// </para>
-/// <list type="bullet">
-/// <item><description>TNFS: a user's home from the home folder pattern goes to users/USER/tnfs; the public folder to public; everything else at the top of the TNFS folder to public/NAME.</description></item>
-/// <item><description>Econet disc 0: a user's home from the home folder pattern goes to users/USER/econet; everything else at the top of the disc to the root itself, so $.Library stays $.Library; the shared USER folder is not moved, because it belongs to every user at once.</description></item>
-/// <item><description>Econet discs other than 0: not moved; the layout serves one disc.</description></item>
-/// <item><description>COSMOS: each user folder of a folder store goes to users/USER/cosmos.</description></item>
-/// </list>
+///  - TNFS: a user's home from the home folder pattern goes to users/USER/tnfs; the public folder to public; everything else at the top of the TNFS folder to public/NAME.
+///  - Econet disc 0: a user's home from the home folder pattern goes to users/USER/econet; everything else at the top of the disc to the root itself, so $.Library stays $.Library; the shared USER folder is not moved, because it belongs to every user at once.
+///  - Econet discs other than 0: not moved; the layout serves one disc.
+///  - COSMOS: each user folder of a folder store goes to users/USER/cosmos.
 /// <para>
 /// Nothing is overwritten: when the target is there, a folder is merged one level down, and a name that
 /// is there already is listed as not moved. Disk images are never touched. Every call is made as the

@@ -119,7 +119,9 @@ public sealed class TnfsLoadTests
     /// batch. Sessions left by resent MOUNTs go on the one-minute cleanup pass, so the count can
     /// rise between passes and must fall again.
     /// </summary>
-    /// <returns>The test.</returns>
+    /// <returns>
+    /// The test.
+    /// </returns>
     [Test]
     [Explicit("Measurement; prints memory per batch")]
     public async Task Measure_MemoryOverManyBatches()

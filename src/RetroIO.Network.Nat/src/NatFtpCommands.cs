@@ -20,10 +20,8 @@ namespace RetroIO.Network.Nat
     /// In active mode the client tells the server where to connect for the data. A guest names its own address, which exists only inside
     /// the emulator. The command gets an address and a port of this computer in its place.
     /// </para>
-    /// <list type="bullet">
-    /// <item><description><c>PORT h1,h2,h3,h4,p1,p2</c>, the address and the port as decimal bytes (RFC 959, section 4.1.2)</description></item>
-    /// <item><description><c>EPRT |1|address|port|</c>, where 1 is IPv4 and the sign between the parts can be another (RFC 2428, section 2)</description></item>
-    /// </list>
+    ///  - <c>PORT h1,h2,h3,h4,p1,p2</c>, the address and the port as decimal bytes (RFC 959, section 4.1.2).
+    ///  - <c>EPRT |1|address|port|</c>, where 1 is IPv4 and the sign between the parts can be another (RFC 2428, section 2).
     /// <para>
     /// TCP can split a command anywhere, so the start of a line is held back while it can still be one of the two.
     /// </para>

@@ -17,19 +17,13 @@ namespace RetroIO.Tests
     /// <para>
     /// Two kinds of test data exist:
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>
-    ///   The downloaded test set (<c>src/eng/fetch-test-images</c> puts it in
-    ///   <c>src/tests/demo/test-images</c>). <see cref="Demo"/> finds it by walking up from the test
-    ///   binary to a <c>demo/test-images</c> folder, so it works on every machine with no setting.
-    ///   </description></item>
-    ///   <item><description>
-    ///   Images and tools that only exist on some machines. Each lives in a folder named by an
-    ///   environment variable, read by <see cref="FromVariable"/>. <c>src/eng/test-env.example.bat</c>
-    ///   lists every variable; copy it to <c>src/eng/test-env.local.bat</c> (not in git), fill in the
-    ///   folders on your machine, and run it in the console you run the tests from.
-    ///   </description></item>
-    /// </list>
+    ///  - The downloaded test set (<c>src/eng/fetch-test-images</c> puts it in
+    ///    <c>src/tests/demo/test-images</c>). <see cref="Demo"/> finds it by walking up from the test
+    ///    binary to a <c>demo/test-images</c> folder, so it works on every machine with no setting.
+    ///  - Images and tools that only exist on some machines. Each lives in a folder named by an
+    ///    environment variable, read by <see cref="FromVariable"/>. <c>src/eng/test-env.example.bat</c>
+    ///    lists every variable; copy it to <c>src/eng/test-env.local.bat</c> (not in git), fill in the
+    ///    folders on your machine, and run it in the console you run the tests from.
     /// <para>
     /// When the data is not there, both return a path that does not exist and that names what is
     /// missing, so the test's own "file not found" check skips it with a message that says what to set.
@@ -37,22 +31,34 @@ namespace RetroIO.Tests
     /// </remarks>
     internal static class TestData
     {
-        /// <summary>Folder holding the personal test-image collection (d81, dsk, vdk, img, ndfs, ...).</summary>
+        /// <summary>
+        /// Folder holding the personal test-image collection (d81, dsk, vdk, img, ndfs, ...).
+        /// </summary>
         public const string TestImagesVariable = "RETROIO_TEST_IMAGES";
 
-        /// <summary>Folder holding the Dragon and CoCo images (folders vdk, dsk and dmk).</summary>
+        /// <summary>
+        /// Folder holding the Dragon and CoCo images (folders vdk, dsk and dmk).
+        /// </summary>
         public const string DragonImagesVariable = "RETROIO_DRAGON_TEST_IMAGES";
 
-        /// <summary>Folder holding the real ND and Sun hard-disk images (sun2-sunos-3.2.img, SUN2.img, 1325.img).</summary>
+        /// <summary>
+        /// Folder holding the real ND and Sun hard-disk images (sun2-sunos-3.2.img, SUN2.img, 1325.img).
+        /// </summary>
         public const string HddImagesVariable = "RETROIO_HDD_IMAGES";
 
-        /// <summary>Folder holding the 2.11BSD images taken from tape (1.FromTape, 1b.FromTape).</summary>
+        /// <summary>
+        /// Folder holding the 2.11BSD images taken from tape (1.FromTape, 1b.FromTape).
+        /// </summary>
         public const string BsdImagesVariable = "RETROIO_BSD_IMAGES";
 
-        /// <summary>Folder holding loose disk images that belong to no collection (211bsd.img, sun2-s2.0-disk.img).</summary>
+        /// <summary>
+        /// Folder holding loose disk images that belong to no collection (211bsd.img, sun2-s2.0-disk.img).
+        /// </summary>
         public const string LooseImagesVariable = "RETROIO_LOOSE_IMAGES";
 
-        /// <summary>The NDIX source tree, which holds the NDIX filesystem images.</summary>
+        /// <summary>
+        /// The NDIX source tree, which holds the NDIX filesystem images.
+        /// </summary>
         public const string NdixDirectoryVariable = "RETROIO_NDIX_DIR";
 
         /// <summary>

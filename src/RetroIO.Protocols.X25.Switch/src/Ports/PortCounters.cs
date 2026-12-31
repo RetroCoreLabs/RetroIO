@@ -21,28 +21,26 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// What each counter means, and who counts it. Every event is counted once, in one place. The C emulator
     /// (x25switch) keeps the same counters with the same meaning, so a monitor shows two switches side by side.
     /// </para>
-    /// <list type="bullet">
-    /// <item><description><see cref="CallsIn"/>: calls that arrived on this port from outside (an incoming Call
-    /// Request). Counted by <c>SwitchCore</c> when the port reports the call. One call across three switches is one call
-    /// in on each port it arrives on. A call a port refuses itself (no free channel) never reaches the core, so the
-    /// port counts it (in, and cleared).</description></item>
-    /// <item><description><see cref="CallsOut"/>: calls this switch placed out of this port to carry a routed call.
-    /// Counted by <c>SwitchCore</c> when the port accepts the onward Call Request. A call placed by a client of the
-    /// port itself is not counted.</description></item>
-    /// <item><description><see cref="CallsCleared"/>: calls that ended on this port: its channel is free again. The
-    /// X.25 engine reports this once per call, whoever ended it (a Clear Indication from the far side, or the
-    /// Clear Confirmation to a Clear Request the switch sent). Counted by <c>SwitchCore</c> when the port reports it. A
-    /// call that went through and ended normally is therefore one call in or out, and one cleared, on each port.</description></item>
-    /// <item><description><see cref="PacketsIn"/> and <see cref="PacketsOut"/>: DATA packets only (X.25 user data
-    /// packets, whatever their Q, M and D bits). In is counted when a data packet arrives on the port and is
-    /// handed to the switch; out is counted when the switch's forwarding has the port send one that really left.
-    /// Call set-up and clearing, RR, RNR, reset, interrupt, restart and diagnostic packets are not counted here.
-    /// N data packets each way over a call gives N in and N out on every port the call touches.</description></item>
-    /// <item><description><see cref="AllPacketsIn"/>, <see cref="AllPacketsOut"/> and <see cref="BytesIn"/>,
-    /// <see cref="BytesOut"/>: every X.25 packet of every type as it crosses the wire, and their total size.
-    /// Counted by the port itself, because only the port sees the control packets its own X.25 engine answers
-    /// by itself. Data packets are included, so <c>AllPackets</c> is always at least <c>Packets</c>.</description></item>
-    /// </list>
+    ///  - <see cref="CallsIn"/>: calls that arrived on this port from outside (an incoming Call
+    ///    Request). Counted by <c>SwitchCore</c> when the port reports the call. One call across three switches is one call
+    ///    in on each port it arrives on. A call a port refuses itself (no free channel) never reaches the core, so the
+    ///    port counts it (in, and cleared).
+    ///  - <see cref="CallsOut"/>: calls this switch placed out of this port to carry a routed call.
+    ///    Counted by <c>SwitchCore</c> when the port accepts the onward Call Request. A call placed by a client of the
+    ///    port itself is not counted.
+    ///  - <see cref="CallsCleared"/>: calls that ended on this port: its channel is free again. The
+    ///    X.25 engine reports this once per call, whoever ended it (a Clear Indication from the far side, or the
+    ///    Clear Confirmation to a Clear Request the switch sent). Counted by <c>SwitchCore</c> when the port reports it. A
+    ///    call that went through and ended normally is therefore one call in or out, and one cleared, on each port.
+    ///  - <see cref="PacketsIn"/> and <see cref="PacketsOut"/>: DATA packets only (X.25 user data
+    ///    packets, whatever their Q, M and D bits). In is counted when a data packet arrives on the port and is
+    ///    handed to the switch; out is counted when the switch's forwarding has the port send one that really left.
+    ///    Call set-up and clearing, RR, RNR, reset, interrupt, restart and diagnostic packets are not counted here.
+    ///    N data packets each way over a call gives N in and N out on every port the call touches.
+    ///  - <see cref="AllPacketsIn"/>, <see cref="AllPacketsOut"/> and <see cref="BytesIn"/>,
+    ///    <see cref="BytesOut"/>: every X.25 packet of every type as it crosses the wire, and their total size.
+    ///    Counted by the port itself, because only the port sees the control packets its own X.25 engine answers
+    ///    by itself. Data packets are included, so <c>AllPackets</c> is always at least <c>Packets</c>.
     /// </remarks>
     public sealed class PortCounters
     {

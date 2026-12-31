@@ -15,7 +15,9 @@ using RetroIO.Protocols.X25.Host;
 
 namespace RetroIO.Protocols.X25.Tests
 {
-    /// <summary>HostDescription and DescribedHost.</summary>
+    /// <summary>
+    /// HostDescription and DescribedHost.
+    /// </summary>
     [TestFixture]
     public class DescribedHostTests
     {
@@ -179,7 +181,9 @@ namespace RetroIO.Protocols.X25.Tests
 
             public void SetEcho(int session, bool echo) => Echo.Add(session + (echo ? " on" : " off"));
 
-            /// <summary>What was sent to the session since the last call, then forgotten.</summary>
+            /// <summary>
+            /// What was sent to the session since the last call, then forgotten.
+            /// </summary>
             public string Take(int session)
             {
                 if (!Text.TryGetValue(session, out StringBuilder? sb))

@@ -50,11 +50,21 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Makes a frame reject description.
         /// </summary>
-        /// <param name="rejectedControl">The rejected control field: one byte, or two for a modulo-128 information or supervisory frame (first byte in the low half).</param>
-        /// <param name="sendCount">The rejecting station's N(S).</param>
-        /// <param name="receiveCount">The rejecting station's N(R).</param>
-        /// <param name="status">The status byte (w, x, y, z bits).</param>
-        /// <param name="modulus">The link's numbering.</param>
+        /// <param name="rejectedControl">
+        /// The rejected control field: one byte, or two for a modulo-128 information or supervisory frame (first byte in the low half).
+        /// </param>
+        /// <param name="sendCount">
+        /// The rejecting station's N(S).
+        /// </param>
+        /// <param name="receiveCount">
+        /// The rejecting station's N(R).
+        /// </param>
+        /// <param name="status">
+        /// The status byte (w, x, y, z bits).
+        /// </param>
+        /// <param name="modulus">
+        /// The link's numbering.
+        /// </param>
         public SdlcFrameReject(ushort rejectedControl, int sendCount, int receiveCount, byte status, SdlcModulus modulus)
         {
             RejectedControl = rejectedControl;
@@ -112,17 +122,29 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Gets the length of the field for a modulus: 3 bytes modulo 8, 5 bytes modulo 128.
         /// </summary>
-        /// <param name="modulus">The numbering.</param>
-        /// <returns>The length in bytes.</returns>
+        /// <param name="modulus">
+        /// The numbering.
+        /// </param>
+        /// <returns>
+        /// The length in bytes.
+        /// </returns>
         public static int LengthFor(SdlcModulus modulus) => modulus == SdlcModulus.Modulo128 ? 5 : 3;
 
         /// <summary>
         /// Reads an FRMR information field.
         /// </summary>
-        /// <param name="information">The information field of the FRMR frame.</param>
-        /// <param name="modulus">The link's numbering.</param>
-        /// <param name="reject">The decoded field.</param>
-        /// <returns>False when the field is shorter than <see cref="LengthFor"/>.</returns>
+        /// <param name="information">
+        /// The information field of the FRMR frame.
+        /// </param>
+        /// <param name="modulus">
+        /// The link's numbering.
+        /// </param>
+        /// <param name="reject">
+        /// The decoded field.
+        /// </param>
+        /// <returns>
+        /// False when the field is shorter than <see cref="LengthFor"/>.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> information, SdlcModulus modulus, out SdlcFrameReject reject)
         {
             if (information.Length < LengthFor(modulus))
@@ -154,8 +176,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Writes the field.
         /// </summary>
-        /// <param name="destination">At least <see cref="LengthFor"/> bytes.</param>
-        /// <returns>The bytes written.</returns>
+        /// <param name="destination">
+        /// At least <see cref="LengthFor"/> bytes.
+        /// </param>
+        /// <returns>
+        /// The bytes written.
+        /// </returns>
         public int Write(Span<byte> destination)
         {
             if (Modulus == SdlcModulus.Modulo128)
@@ -177,7 +203,9 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// The field in plain words.
         /// </summary>
-        /// <returns>For example "rejected control X'09', its N(S)=2 N(R)=1, reason: invalid or not implemented command".</returns>
+        /// <returns>
+        /// For example "rejected control X'09', its N(S)=2 N(R)=1, reason: invalid or not implemented command".
+        /// </returns>
         public override string ToString()
         {
             StringBuilder text = new StringBuilder(96);

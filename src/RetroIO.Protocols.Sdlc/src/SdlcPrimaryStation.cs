@@ -56,8 +56,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Makes a primary station with no secondaries.
         /// </summary>
-        /// <param name="options">Its settings.</param>
-        /// <exception cref="ArgumentException">A setting out of range.</exception>
+        /// <param name="options">
+        /// Its settings.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// A setting out of range.
+        /// </exception>
         public SdlcPrimaryStation(SdlcPrimaryOptions options)
         {
             _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -122,8 +126,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Adds a secondary station on the line, in <see cref="SdlcLinkState.Disconnected"/>.
         /// </summary>
-        /// <param name="address">Its address.</param>
-        /// <exception cref="ArgumentException">X'00', X'FF', or an address already added.</exception>
+        /// <param name="address">
+        /// Its address.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// X'00', X'FF', or an address already added.
+        /// </exception>
         public void AddSecondary(byte address)
         {
             if (address == SdlcAddressFilter.Broadcast || address == SdlcAddressFilter.NoStation)
@@ -139,8 +147,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Starts bringing a secondary on line: XID first when asked, then SNRM or SNRME.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
-        /// <param name="identifyFirst">Send XID before SNRM (as SNA does for a switched or unknown station).</param>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
+        /// <param name="identifyFirst">
+        /// Send XID before SNRM (as SNA does for a switched or unknown station).
+        /// </param>
         public void Connect(byte address, bool identifyFirst)
         {
             Secondary s = Get(address);
@@ -151,7 +163,9 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Starts taking a secondary off line with DISC.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
         public void Disconnect(byte address)
         {
             Secondary s = Get(address);
@@ -162,52 +176,80 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Gets a secondary's state.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
-        /// <returns>Its state.</returns>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
+        /// <returns>
+        /// Its state.
+        /// </returns>
         public SdlcLinkState GetState(byte address) => Get(address).State;
 
         /// <summary>
         /// Gets the number of the next I frame expected from a secondary.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
-        /// <returns>N(R).</returns>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
+        /// <returns>
+        /// N(R).
+        /// </returns>
         public int GetReceiveCount(byte address) => Get(address).ReceiveCount;
 
         /// <summary>
         /// Gets how many information fields wait for a secondary, sent-but-unconfirmed included.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
-        /// <returns>The count.</returns>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
+        /// <returns>
+        /// The count.
+        /// </returns>
         public int GetQueued(byte address) => Get(address).Queue.Count;
 
         /// <summary>
         /// Gets a value indicating whether the secondary last said RNR.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
-        /// <returns>True while it is busy.</returns>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
+        /// <returns>
+        /// True while it is busy.
+        /// </returns>
         public bool IsRemoteBusy(byte address) => Get(address).RemoteBusy;
 
         /// <summary>
         /// Says the primary has no room for a secondary's frames: its polls become RNR and I frames
         /// from it are not taken.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
-        /// <param name="busy">True while busy.</param>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
+        /// <param name="busy">
+        /// True while busy.
+        /// </param>
         public void SetBusy(byte address, bool busy) => Get(address).LocalBusy = busy;
 
         /// <summary>
         /// Queues an information field for a secondary.
         /// </summary>
-        /// <param name="address">The secondary's address.</param>
-        /// <param name="information">The field.</param>
-        /// <returns>False when the queue is full or the field is too long.</returns>
+        /// <param name="address">
+        /// The secondary's address.
+        /// </param>
+        /// <param name="information">
+        /// The field.
+        /// </param>
+        /// <returns>
+        /// False when the queue is full or the field is too long.
+        /// </returns>
         public bool Send(byte address, ReadOnlySpan<byte> information) => Get(address).Queue.Enqueue(information);
 
         /// <summary>
         /// Moves time on: notices an expired reply time-out, and starts the next turn when the line
         /// is free.
         /// </summary>
-        /// <param name="now">The present time, in the units of <see cref="SdlcPrimaryOptions.ReplyTimeout"/>.</param>
+        /// <param name="now">
+        /// The present time, in the units of <see cref="SdlcPrimaryOptions.ReplyTimeout"/>.
+        /// </param>
         public void Advance(long now)
         {
             if (_polled >= 0)
@@ -234,8 +276,12 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Takes one response frame from the line.
         /// </summary>
-        /// <param name="frame">Address, control and information; no flags, no frame check.</param>
-        /// <param name="now">The present time.</param>
+        /// <param name="frame">
+        /// Address, control and information; no flags, no frame check.
+        /// </param>
+        /// <param name="now">
+        /// The present time.
+        /// </param>
         public void Receive(ReadOnlySpan<byte> frame, long now)
         {
             if (_polled < 0 || frame.Length < 1 || frame[0] != _secondaries[_polled].Address)
@@ -298,7 +344,9 @@ namespace RetroIO.Protocols.Sdlc
             if (decoded.PollFinal) EndTurn(now, true);
         }
 
-        /// <summary>A frame from a connected secondary. False when the turn ends here (link reset or lost).</summary>
+        /// <summary>
+        /// A frame from a connected secondary. False when the turn ends here (link reset or lost).
+        /// </summary>
         private bool ConnectedFrame(Secondary s, SdlcFrame frame)
         {
             int mask = (int)_options.Modulus - 1;
@@ -409,12 +457,20 @@ namespace RetroIO.Protocols.Sdlc
             Emit(SdlcFrameWriter.WriteSupervisory(_out, s.Address, status, s.ReceiveCount, true, _options.Modulus));
         }
 
-        /// <summary>No frame with final before the idle-detect time-out (GA27-3093-3 page 29): the turn ends, and the next turn repeats the command.</summary>
+        /// <summary>
+        /// No frame with final before the idle-detect time-out (GA27-3093-3 page 29): the turn ends, and the next turn repeats the command.
+        /// </summary>
         private void TimedOut(long now) => EndTurn(now, false);
 
-        /// <summary>The turn is over: an answer with final came (or a time-out, or DM to SNRM).</summary>
-        /// <param name="now">The present time.</param>
-        /// <param name="answered">False for a time-out or a refusal: counts as a retry.</param>
+        /// <summary>
+        /// The turn is over: an answer with final came (or a time-out, or DM to SNRM).
+        /// </summary>
+        /// <param name="now">
+        /// The present time.
+        /// </param>
+        /// <param name="answered">
+        /// False for a time-out or a refusal: counts as a retry.
+        /// </param>
         private void EndTurn(long now, bool answered)
         {
             Secondary s = _secondaries[_polled];
@@ -474,7 +530,9 @@ namespace RetroIO.Protocols.Sdlc
 
         private void Emit(int length) => FrameReady?.Invoke(new ReadOnlySpan<byte>(_out, 0, length));
 
-        /// <summary>What the primary keeps about one secondary.</summary>
+        /// <summary>
+        /// What the primary keeps about one secondary.
+        /// </summary>
         private sealed class Secondary
         {
             public Secondary(byte address, int capacity, int maximumInformation)
@@ -505,7 +563,9 @@ namespace RetroIO.Protocols.Sdlc
 
             public bool RejectToSend { get; set; }
 
-            /// <summary>Counts back to 0 after UA to SNRM (GA27-3093-3 page 39). Queued fields stay and are numbered from 0.</summary>
+            /// <summary>
+            /// Counts back to 0 after UA to SNRM (GA27-3093-3 page 39). Queued fields stay and are numbered from 0.
+            /// </summary>
             public void ResetCounts()
             {
                 Acknowledged = 0;

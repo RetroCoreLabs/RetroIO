@@ -159,7 +159,9 @@ namespace RetroIO.Protocols.X25.Tests
                 return true;
             }
 
-            /// <summary>Drops every connection now, as a peer that refuses to keep them does.</summary>
+            /// <summary>
+            /// Drops every connection now, as a peer that refuses to keep them does.
+            /// </summary>
             public void DropAll()
             {
                 lock (_lock)

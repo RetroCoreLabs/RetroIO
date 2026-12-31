@@ -25,12 +25,10 @@ namespace RetroIO.Protocols.Xmsg.ListNames
     /// VERIFIED 2026-11-10 from a complete LIST-NAMES walk, D102 asking D100, decoded byte for byte
     /// from the COSMOS Ethernet hub:
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>first request: <c>01 45 00 04 01 02 00 00</c> - serial 1, service 0x45, parameter 1 as a 16-bit zero;</description></item>
-    ///   <item><description>every later request: <c>01 45 00 06 01 04 &lt;magic32&gt;</c>, the previous reply's magic plus one;</description></item>
-    ///   <item><description>a row: <c>01 00 &lt;len16&gt; 01 04 &lt;magic32&gt; FE &lt;n&gt; &lt;name&gt;</c>, one pad byte <c>00</c> when n is odd (n itself is unchanged and the pad is counted in len16), then <c>03 02 &lt;free16&gt;</c> for a connection port only;</description></item>
-    ///   <item><description>end of table: <c>01 00 00 04 01 02 00 00</c>.</description></item>
-    /// </list>
+    ///  - first request: <c>01 45 00 04 01 02 00 00</c> - serial 1, service 0x45, parameter 1 as a 16-bit zero.
+    ///  - every later request: <c>01 45 00 06 01 04 MAGIC32</c>, the previous reply's magic plus one.
+    ///  - a row: <c>01 00 LEN16 01 04 MAGIC32 FE N NAME</c>, one pad byte <c>00</c> when N is odd (N itself is unchanged and the pad is counted in LEN16), then <c>03 02 FREE16</c> for a connection port only.
+    ///  - end of table: <c>01 00 00 04 01 02 00 00</c>.
     /// The parameter-block layout itself is the general XROUT one, so this class builds and reads
     /// bodies through <see cref="XroutMessage"/> rather than by hand.
     /// </remarks>

@@ -10,29 +10,45 @@ using System.Text;
 
 namespace RetroIO.Protocols.X25.Host
 {
-    /// <summary>How typed words are compared with the words in the file.</summary>
+    /// <summary>
+    /// How typed words are compared with the words in the file.
+    /// </summary>
     public enum HostCase
     {
-        /// <summary>As typed.</summary>
+        /// <summary>
+        /// As typed.
+        /// </summary>
         Exact,
 
-        /// <summary>Upper case: typed words are made upper case first (VMS).</summary>
+        /// <summary>
+        /// Upper case: typed words are made upper case first (VMS).
+        /// </summary>
         Upper,
 
-        /// <summary>Lower case: typed words are made lower case first.</summary>
+        /// <summary>
+        /// Lower case: typed words are made lower case first.
+        /// </summary>
         Lower,
     }
 
-    /// <summary>How <c>{date}</c>, <c>{time}</c> and <c>do = time</c> are written.</summary>
+    /// <summary>
+    /// How <c>{date}</c>, <c>{time}</c> and <c>do = time</c> are written.
+    /// </summary>
     public enum HostTimeFormat
     {
-        /// <summary>2026-11-18 15:04:05.</summary>
+        /// <summary>
+        /// 2026-11-18 15:04:05.
+        /// </summary>
         Iso,
 
-        /// <summary>18-NOV-2026 15:04:05.</summary>
+        /// <summary>
+        /// 18-NOV-2026 15:04:05.
+        /// </summary>
         Vms,
 
-        /// <summary>Wed Nov 18 15:04:05 2026.</summary>
+        /// <summary>
+        /// Wed Nov 18 15:04:05 2026.
+        /// </summary>
         Unix,
     }
 
@@ -48,17 +64,23 @@ namespace RetroIO.Protocols.X25.Host
     /// </remarks>
     public sealed class HostDescription
     {
-        /// <summary>X.25 (10/96) 5.2.1: at most 15 digits in an address.</summary>
+        /// <summary>
+        /// X.25 (10/96) 5.2.1: at most 15 digits in an address.
+        /// </summary>
         private const int MaxAddressDigits = 15;
 
-        /// <summary>The placeholders of the format's table. The table is the whole list.</summary>
+        /// <summary>
+        /// The placeholders of the format's table. The table is the whole list.
+        /// </summary>
         private static readonly HashSet<string> Placeholders = new HashSet<string>(StringComparer.Ordinal)
         {
             "date", "time", "hostname", "node", "address", "calling", "sessions", "uptime", "nl",
             "user", "cwd", "word", "args", "from", "text", "since", "idle",
         };
 
-        /// <summary>The closed list of built-in actions (besides <c>menu.&lt;name&gt;</c> and <c>room.&lt;name&gt;</c>).</summary>
+        /// <summary>
+        /// The closed list of built-in actions (besides <c>menu.NAME</c> and <c>room.NAME</c>).
+        /// </summary>
         private static readonly HashSet<string> Actions = new HashSet<string>(StringComparer.Ordinal)
         {
             "logout", "echo", "time", "who", "ls", "cat", "cd", "clear", "finger", "wall", "send", "mesg",
@@ -70,62 +92,104 @@ namespace RetroIO.Protocols.X25.Host
 
         // ------------------------------------------------------------------ [host]
 
-        /// <summary>The machine's name: <c>{hostname}</c> and <c>{node}</c>.</summary>
+        /// <summary>
+        /// The machine's name: <c>{hostname}</c> and <c>{node}</c>.
+        /// </summary>
         public string Hostname { get; private set; } = string.Empty;
 
-        /// <summary>The X.121 address the host answers.</summary>
+        /// <summary>
+        /// The X.121 address the host answers.
+        /// </summary>
         public string Address { get; private set; } = string.Empty;
 
-        /// <summary>Calls served at once.</summary>
+        /// <summary>
+        /// Calls served at once.
+        /// </summary>
         public int Sessions { get; private set; } = 8;
 
-        /// <summary>Sent for every "\n" of a text.</summary>
+        /// <summary>
+        /// Sent for every "\n" of a text.
+        /// </summary>
         public string LineEnd { get; private set; } = "\r\n";
 
-        /// <summary>Minutes with no input before a call is cleared; 0 = never.</summary>
+        /// <summary>
+        /// Minutes with no input before a call is cleared; 0 = never.
+        /// </summary>
         public int IdleMinutes { get; private set; } = 15;
 
-        /// <summary>Answer only calls whose call user data starts 01 00 00 00 or is empty.</summary>
+        /// <summary>
+        /// Answer only calls whose call user data starts 01 00 00 00 or is empty.
+        /// </summary>
         public bool PadCallsOnly { get; private set; } = true;
 
-        /// <summary>The banner text, or null.</summary>
+        /// <summary>
+        /// The banner text, or null.
+        /// </summary>
         public string? Banner { get; private set; }
 
-        /// <summary>Where a call starts: <c>login</c>, <c>shell</c> or <c>menu.&lt;name&gt;</c>.</summary>
+        /// <summary>
+        /// Where a call starts: <c>login</c>, <c>shell</c> or <c>menu.NAME</c>.
+        /// </summary>
         public string Start { get; private set; } = string.Empty;
 
         // ------------------------------------------------------------------ [login], [user.N]
 
-        /// <summary>The login, or null when the host has none.</summary>
+        /// <summary>
+        /// The login, or null when the host has none.
+        /// </summary>
         public HostLogin? Login { get; private set; }
 
-        /// <summary>The accounts, in the order of their numbers.</summary>
+        /// <summary>
+        /// The accounts, in the order of their numbers.
+        /// </summary>
         public List<HostUser> Users { get; } = new List<HostUser>();
 
         // ------------------------------------------------------------------ [shell], [command.N], [menu.x], [file.N]
 
-        /// <summary>The command line.</summary>
+        /// <summary>
+        /// The command line.
+        /// </summary>
         public HostShell Shell { get; } = new HostShell();
 
-        /// <summary>The commands, in the order of their numbers.</summary>
+        /// <summary>
+        /// The commands, in the order of their numbers.
+        /// </summary>
         public List<HostCommand> Commands { get; } = new List<HostCommand>();
 
-        /// <summary>The menus by name.</summary>
+        /// <summary>
+        /// The menus by name.
+        /// </summary>
         public Dictionary<string, HostMenu> Menus { get; } = new Dictionary<string, HostMenu>(StringComparer.Ordinal);
 
-        /// <summary>The fake file tree, in the order of the numbers.</summary>
+        /// <summary>
+        /// The fake file tree, in the order of the numbers.
+        /// </summary>
         public List<HostFile> Files { get; } = new List<HostFile>();
 
-        /// <summary>True when any path starts with "/": a Unix-style tree whose first directory is "/".</summary>
+        /// <summary>
+        /// True when any path starts with "/": a Unix-style tree whose first directory is "/".
+        /// </summary>
         public bool RootedFiles { get; private set; }
 
-        /// <summary>Reads a host folder.</summary>
-        /// <param name="folder">The folder that holds host.ini.</param>
-        /// <param name="hostname">The name of this one machine (the machine list's <c>hostname</c>, or <c>-n</c>); null
-        /// takes <c>[host] hostname</c>, then the folder name.</param>
-        /// <param name="address">The address of this one machine; null takes <c>[host] address</c>.</param>
-        /// <returns>The description.</returns>
-        /// <exception cref="FormatException">Anything wrong; the message names the file, line and name.</exception>
+        /// <summary>
+        /// Reads a host folder.
+        /// </summary>
+        /// <param name="folder">
+        /// The folder that holds host.ini.
+        /// </param>
+        /// <param name="hostname">
+        /// The name of this one machine (the machine list's <c>hostname</c>, or <c>-n</c>); null
+        /// takes <c>[host] hostname</c>, then the folder name.
+        /// </param>
+        /// <param name="address">
+        /// The address of this one machine; null takes <c>[host] address</c>.
+        /// </param>
+        /// <returns>
+        /// The description.
+        /// </returns>
+        /// <exception cref="FormatException">
+        /// Anything wrong; the message names the file, line and name.
+        /// </exception>
         public static HostDescription Load(string folder, string? hostname, string? address)
         {
             string full = Path.GetFullPath(folder);
@@ -142,16 +206,34 @@ namespace RetroIO.Protocols.X25.Host
             }, hostname, address);
         }
 
-        /// <summary>Reads a host.ini given as text, with its text files given by <paramref name="readFile"/>.</summary>
-        /// <param name="iniText">The text of host.ini.</param>
-        /// <param name="iniName">The file's name, for messages.</param>
-        /// <param name="folderName">The folder's name: the hostname when nothing else gives one.</param>
-        /// <param name="readFile">Reads a text file of the folder by its name; null when it is not there. Only called
-        /// with a name that has no <c>/</c>, <c>\</c> or <c>..</c>.</param>
-        /// <param name="hostname">See <see cref="Load"/>.</param>
-        /// <param name="address">See <see cref="Load"/>.</param>
-        /// <returns>The description.</returns>
-        /// <exception cref="FormatException">Anything wrong; the message names the file, line and name.</exception>
+        /// <summary>
+        /// Reads a host.ini given as text, with its text files given by <paramref name="readFile"/>.
+        /// </summary>
+        /// <param name="iniText">
+        /// The text of host.ini.
+        /// </param>
+        /// <param name="iniName">
+        /// The file's name, for messages.
+        /// </param>
+        /// <param name="folderName">
+        /// The folder's name: the hostname when nothing else gives one.
+        /// </param>
+        /// <param name="readFile">
+        /// Reads a text file of the folder by its name; null when it is not there. Only called
+        /// with a name that has no <c>/</c>, <c>\</c> or <c>..</c>.
+        /// </param>
+        /// <param name="hostname">
+        /// See <see cref="Load"/>.
+        /// </param>
+        /// <param name="address">
+        /// See <see cref="Load"/>.
+        /// </param>
+        /// <returns>
+        /// The description.
+        /// </returns>
+        /// <exception cref="FormatException">
+        /// Anything wrong; the message names the file, line and name.
+        /// </exception>
         public static HostDescription Parse(string iniText, string iniName, string folderName, Func<string, string?> readFile,
             string? hostname, string? address)
         {
@@ -166,7 +248,9 @@ namespace RetroIO.Protocols.X25.Host
 
         // ------------------------------------------------------------------ the reader
 
-        /// <summary>Reads the file once, section by section, and checks what refers to what at the end.</summary>
+        /// <summary>
+        /// Reads the file once, section by section, and checks what refers to what at the end.
+        /// </summary>
         private sealed class Reader
         {
             private readonly HostDescription _d;
@@ -551,7 +635,9 @@ namespace RetroIO.Protocols.X25.Host
                 }
             }
 
-            /// <summary><c>&lt;key&gt; | &lt;label&gt; | &lt;action&gt;</c>.</summary>
+            /// <summary>
+            /// <c>KEY | LABEL | ACTION</c>.
+            /// </summary>
             private HostMenuItem Item(string value, string where)
             {
                 string[] parts = value.Split('|');
@@ -723,14 +809,18 @@ namespace RetroIO.Protocols.X25.Host
 
             // ------------------------------------------------------------------ values
 
-            /// <summary>A text value: its placeholders checked against the table.</summary>
+            /// <summary>
+            /// A text value: its placeholders checked against the table.
+            /// </summary>
             private static string Text(string value, string where)
             {
                 CheckPlaceholders(value, where);
                 return value;
             }
 
-            /// <summary>A text file of the folder, read and checked once. Its line ends become "\n".</summary>
+            /// <summary>
+            /// A text file of the folder, read and checked once. Its line ends become "\n".
+            /// </summary>
             private string TextFile(string name, string where)
             {
                 if (name.Length == 0 || name.Contains('/', StringComparison.Ordinal) || name.Contains('\\', StringComparison.Ordinal)
@@ -859,7 +949,9 @@ namespace RetroIO.Protocols.X25.Host
                     && int.TryParse(name.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out number);
             }
 
-            /// <summary>Drops a <c>#</c> comment, but not a <c>#</c> inside double quotes.</summary>
+            /// <summary>
+            /// Drops a <c>#</c> comment, but not a <c>#</c> inside double quotes.
+            /// </summary>
             private static string StripComment(string line)
             {
                 bool quoted = false;
@@ -890,31 +982,49 @@ namespace RetroIO.Protocols.X25.Host
         }
     }
 
-    /// <summary><c>[login]</c>.</summary>
+    /// <summary>
+    /// <c>[login]</c>.
+    /// </summary>
     public sealed class HostLogin
     {
-        /// <summary>Text before the user name.</summary>
+        /// <summary>
+        /// Text before the user name.
+        /// </summary>
         public string UserPrompt { get; set; } = "Username: ";
 
-        /// <summary>Text before the password.</summary>
+        /// <summary>
+        /// Text before the password.
+        /// </summary>
         public string PasswordPrompt { get; set; } = "Password: ";
 
-        /// <summary>Tell the PAD to stop echoing while the password is typed.</summary>
+        /// <summary>
+        /// Tell the PAD to stop echoing while the password is typed.
+        /// </summary>
         public bool HidePassword { get; set; } = true;
 
-        /// <summary>How the user name is compared.</summary>
+        /// <summary>
+        /// How the user name is compared.
+        /// </summary>
         public HostCase Case { get; set; } = HostCase.Exact;
 
-        /// <summary>Wrong logins before the call is cleared.</summary>
+        /// <summary>
+        /// Wrong logins before the call is cleared.
+        /// </summary>
         public int Attempts { get; set; } = 3;
 
-        /// <summary>Text after a wrong login.</summary>
+        /// <summary>
+        /// Text after a wrong login.
+        /// </summary>
         public string FailText { get; set; } = "Login incorrect";
 
-        /// <summary>Text sent after a good login, or null.</summary>
+        /// <summary>
+        /// Text sent after a good login, or null.
+        /// </summary>
         public string? Motd { get; set; }
 
-        /// <summary>Where a good login goes: <c>shell</c> or <c>menu.&lt;name&gt;</c>.</summary>
+        /// <summary>
+        /// Where a good login goes: <c>shell</c> or <c>menu.NAME</c>.
+        /// </summary>
         public string Then { get; set; } = string.Empty;
 
         /// <summary>
@@ -923,145 +1033,231 @@ namespace RetroIO.Protocols.X25.Host
         /// </summary>
         public string[] Commands { get; set; } = Array.Empty<string>();
 
-        /// <summary>The prompt before login when <see cref="Commands"/> is set.</summary>
+        /// <summary>
+        /// The prompt before login when <see cref="Commands"/> is set.
+        /// </summary>
         public string CommandPrompt { get; set; } = "@";
 
-        /// <summary>The answer to any other line before login; <c>{word}</c> is the word typed.</summary>
+        /// <summary>
+        /// The answer to any other line before login; <c>{word}</c> is the word typed.
+        /// </summary>
         public string CommandRefused { get; set; } = "?Please log in";
     }
 
-    /// <summary><c>[user.N]</c>.</summary>
+    /// <summary>
+    /// <c>[user.N]</c>.
+    /// </summary>
     public sealed class HostUser
     {
-        /// <summary>The user name.</summary>
+        /// <summary>
+        /// The user name.
+        /// </summary>
         public string Name { get; set; } = string.Empty;
 
-        /// <summary>The password; empty takes any password.</summary>
+        /// <summary>
+        /// The password; empty takes any password.
+        /// </summary>
         public string Password { get; set; } = string.Empty;
 
-        /// <summary>Text sent after the motd for this user, or null.</summary>
+        /// <summary>
+        /// Text sent after the motd for this user, or null.
+        /// </summary>
         public string? Greeting { get; set; }
 
         internal int Line { get; set; }
     }
 
-    /// <summary><c>[shell]</c>.</summary>
+    /// <summary>
+    /// <c>[shell]</c>.
+    /// </summary>
     public sealed class HostShell
     {
-        /// <summary>The prompt.</summary>
+        /// <summary>
+        /// The prompt.
+        /// </summary>
         public string Prompt { get; set; } = "$ ";
 
-        /// <summary>How command words are compared.</summary>
+        /// <summary>
+        /// How command words are compared.
+        /// </summary>
         public HostCase Case { get; set; } = HostCase.Exact;
 
-        /// <summary>Text for a command not in the file.</summary>
+        /// <summary>
+        /// Text for a command not in the file.
+        /// </summary>
         public string Unknown { get; set; } = "{word}: command not found";
 
-        /// <summary>Text before a logout clears the call, or null.</summary>
+        /// <summary>
+        /// Text before a logout clears the call, or null.
+        /// </summary>
         public string? LogoutText { get; set; }
 
-        /// <summary>Text for <c>cat</c> of a name not in the tree.</summary>
+        /// <summary>
+        /// Text for <c>cat</c> of a name not in the tree.
+        /// </summary>
         public string UnknownFile { get; set; } = "{args}: no such file";
 
-        /// <summary>How dates and times are written.</summary>
+        /// <summary>
+        /// How dates and times are written.
+        /// </summary>
         public HostTimeFormat TimeFormat { get; set; } = HostTimeFormat.Iso;
 
-        /// <summary>The frame of a <c>wall</c> message.</summary>
+        /// <summary>
+        /// The frame of a <c>wall</c> message.
+        /// </summary>
         public string WallText { get; set; } = "{nl}Broadcast message from {from} at {time}...{nl}{text}{nl}";
 
-        /// <summary>The frame of a <c>send</c> message.</summary>
+        /// <summary>
+        /// The frame of a <c>send</c> message.
+        /// </summary>
         public string SendText { get; set; } = "{nl}Message from {from}: {text}{nl}";
 
-        /// <summary>Text when the named user is not logged in.</summary>
+        /// <summary>
+        /// Text when the named user is not logged in.
+        /// </summary>
         public string UserNotOn { get; set; } = "{args}: not logged in";
 
-        /// <summary>Text when the named user has no account.</summary>
+        /// <summary>
+        /// Text when the named user has no account.
+        /// </summary>
         public string UserUnknown { get; set; } = "{args}: no such user";
 
-        /// <summary>One line of <c>who</c>.</summary>
+        /// <summary>
+        /// One line of <c>who</c>.
+        /// </summary>
         public string WhoFormat { get; set; } = "{user} {calling} {since} {idle}";
 
-        /// <summary>A line said in a room, as the others see it.</summary>
+        /// <summary>
+        /// A line said in a room, as the others see it.
+        /// </summary>
         public string RoomText { get; set; } = "{from} says: {text}";
 
-        /// <summary>Shown to the others when someone joins a room.</summary>
+        /// <summary>
+        /// Shown to the others when someone joins a room.
+        /// </summary>
         public string RoomJoinText { get; set; } = "+++{from}+++";
 
-        /// <summary>Shown to the others when someone leaves a room.</summary>
+        /// <summary>
+        /// Shown to the others when someone leaves a room.
+        /// </summary>
         public string RoomLeaveText { get; set; } = "---{from}---";
 
-        /// <summary>What a user types to leave a room.</summary>
+        /// <summary>
+        /// What a user types to leave a room.
+        /// </summary>
         public string RoomLeave { get; set; } = ".x";
     }
 
-    /// <summary><c>[command.N]</c>.</summary>
+    /// <summary>
+    /// <c>[command.N]</c>.
+    /// </summary>
     public sealed class HostCommand
     {
-        /// <summary>The command word.</summary>
+        /// <summary>
+        /// The command word.
+        /// </summary>
         public string Name { get; set; } = string.Empty;
 
-        /// <summary>Other words for it.</summary>
+        /// <summary>
+        /// Other words for it.
+        /// </summary>
         public List<string> Aliases { get; } = new List<string>();
 
-        /// <summary>One line of output, or null.</summary>
+        /// <summary>
+        /// One line of output, or null.
+        /// </summary>
         public string? Text { get; set; }
 
-        /// <summary>A text file as the output (its text), or null.</summary>
+        /// <summary>
+        /// A text file as the output (its text), or null.
+        /// </summary>
         public string? File { get; set; }
 
-        /// <summary>A built-in action, or null.</summary>
+        /// <summary>
+        /// A built-in action, or null.
+        /// </summary>
         public string? Do { get; set; }
 
         internal string Where { get; set; } = string.Empty;
     }
 
-    /// <summary><c>[menu.&lt;name&gt;]</c>.</summary>
+    /// <summary>
+    /// <c>[menu.NAME]</c>.
+    /// </summary>
     public sealed class HostMenu
     {
-        /// <summary>The menu's name (after <c>menu.</c>).</summary>
+        /// <summary>
+        /// The menu's name (after <c>menu.</c>).
+        /// </summary>
         public string Name { get; set; } = string.Empty;
 
-        /// <summary>Text sent before the choices each time the menu is shown, or null.</summary>
+        /// <summary>
+        /// Text sent before the choices each time the menu is shown, or null.
+        /// </summary>
         public string? Title { get; set; }
 
-        /// <summary>The prompt.</summary>
+        /// <summary>
+        /// The prompt.
+        /// </summary>
         public string Prompt { get; set; } = "Choice: ";
 
-        /// <summary>Text for a key not in the menu.</summary>
+        /// <summary>
+        /// Text for a key not in the menu.
+        /// </summary>
         public string Unknown { get; set; } = "No such choice.";
 
-        /// <summary>The choices, in the order of their numbers.</summary>
+        /// <summary>
+        /// The choices, in the order of their numbers.
+        /// </summary>
         public List<HostMenuItem> Items { get; } = new List<HostMenuItem>();
 
         internal SortedDictionary<int, HostMenuItem> ItemNumbers { get; } = new SortedDictionary<int, HostMenuItem>();
     }
 
-    /// <summary>One <c>item.N</c> of a menu.</summary>
+    /// <summary>
+    /// One <c>item.N</c> of a menu.
+    /// </summary>
     public sealed class HostMenuItem
     {
-        /// <summary>What to type.</summary>
+        /// <summary>
+        /// What to type.
+        /// </summary>
         public string Key { get; set; } = string.Empty;
 
-        /// <summary>What is shown.</summary>
+        /// <summary>
+        /// What is shown.
+        /// </summary>
         public string Label { get; set; } = string.Empty;
 
-        /// <summary><c>text:</c> line, or null.</summary>
+        /// <summary>
+        /// <c>text:</c> line, or null.
+        /// </summary>
         public string? Text { get; set; }
 
-        /// <summary><c>file:</c> text, or null.</summary>
+        /// <summary>
+        /// <c>file:</c> text, or null.
+        /// </summary>
         public string? File { get; set; }
 
-        /// <summary><c>menu.&lt;name&gt;</c>, <c>shell</c> or <c>logout</c>, or null.</summary>
+        /// <summary>
+        /// <c>menu.NAME</c>, <c>shell</c> or <c>logout</c>, or null.
+        /// </summary>
         public string? Goto { get; set; }
     }
 
-    /// <summary><c>[file.N]</c>: one name of the fake file tree.</summary>
+    /// <summary>
+    /// <c>[file.N]</c>: one name of the fake file tree.
+    /// </summary>
     public sealed class HostFile
     {
-        /// <summary>The name the user sees.</summary>
+        /// <summary>
+        /// The name the user sees.
+        /// </summary>
         public string Path { get; set; } = string.Empty;
 
-        /// <summary>The text <c>cat</c> sends; null for a directory.</summary>
+        /// <summary>
+        /// The text <c>cat</c> sends; null for a directory.
+        /// </summary>
         public string? Content { get; set; }
 
         internal string Where { get; set; } = string.Empty;

@@ -24,25 +24,39 @@ namespace RetroIO.Protocols.X25.Transport
     /// </summary>
     public class XotPeerConfig
     {
-        /// <summary>Gets or sets the unique name of the entry.</summary>
+        /// <summary>
+        /// Gets or sets the unique name of the entry.
+        /// </summary>
         public string Name { get; set; } = string.Empty;
 
-        /// <summary>Gets or sets the peer's IP address (or host name): where we dial, and which source address is accepted as this peer.</summary>
+        /// <summary>
+        /// Gets or sets the peer's IP address (or host name): where we dial, and which source address is accepted as this peer.
+        /// </summary>
         public string? PeerAddress { get; set; }
 
-        /// <summary>Gets or sets the peer's TCP port for dialling out (RFC 1613 section 5: 1998).</summary>
+        /// <summary>
+        /// Gets or sets the peer's TCP port for dialling out (RFC 1613 section 5: 1998).
+        /// </summary>
         public int PeerPort { get; set; } = 1998;
 
-        /// <summary>Gets or sets the local address to listen on.</summary>
+        /// <summary>
+        /// Gets or sets the local address to listen on.
+        /// </summary>
         public string ListenAddress { get; set; } = "0.0.0.0";
 
-        /// <summary>Gets or sets the local TCP port to listen on.</summary>
+        /// <summary>
+        /// Gets or sets the local TCP port to listen on.
+        /// </summary>
         public int ListenPort { get; set; } = 1998;
 
-        /// <summary>Gets or sets the time to wait for a dialled connection, in milliseconds.</summary>
+        /// <summary>
+        /// Gets or sets the time to wait for a dialled connection, in milliseconds.
+        /// </summary>
         public int ConnectTimeoutMs { get; set; } = 5000;
 
-        /// <summary>Gets or sets whether the TCP keep-alive option is switched on for the connections.</summary>
+        /// <summary>
+        /// Gets or sets whether the TCP keep-alive option is switched on for the connections.
+        /// </summary>
         public bool TcpKeepalive { get; set; } = true;
 
         /// <summary>
@@ -54,10 +68,14 @@ namespace RetroIO.Protocols.X25.Transport
         /// </summary>
         public int MaxConnections { get; set; } = RetroIO.Protocols.X25.PacketLayer.X25Channels.Highest;
 
-        /// <summary>Gets or sets whether connections from addresses no entry lists are refused.</summary>
+        /// <summary>
+        /// Gets or sets whether connections from addresses no entry lists are refused.
+        /// </summary>
         public bool AllowOnlyListedPeers { get; set; }
 
-        /// <summary>Gets or sets the first logical channel number for calls we place (dialled connections).</summary>
+        /// <summary>
+        /// Gets or sets the first logical channel number for calls we place (dialled connections).
+        /// </summary>
         public ushort LciBase { get; set; } = 1;
 
         private ushort? _lciCount;
@@ -72,7 +90,9 @@ namespace RetroIO.Protocols.X25.Transport
             set => _lciCount = value;
         }
 
-        /// <summary>Gets or sets the listener registry to share a port through; null gives the entry a private one.</summary>
+        /// <summary>
+        /// Gets or sets the listener registry to share a port through; null gives the entry a private one.
+        /// </summary>
         public XotListenerRegistry? Listeners { get; set; }
 
         /// <summary>
@@ -110,25 +130,39 @@ namespace RetroIO.Protocols.X25.Transport
     /// </summary>
     public sealed class XotUnlistedPeerReport
     {
-        /// <summary>Gets the source address.</summary>
+        /// <summary>
+        /// Gets the source address.
+        /// </summary>
         public string Address { get; internal set; } = string.Empty;
 
-        /// <summary>Gets how many connections it made since the entry started.</summary>
+        /// <summary>
+        /// Gets how many connections it made since the entry started.
+        /// </summary>
         public int Accepted { get; internal set; }
 
-        /// <summary>Gets how many of its connections are open now.</summary>
+        /// <summary>
+        /// Gets how many of its connections are open now.
+        /// </summary>
         public int OpenNow { get; internal set; }
 
-        /// <summary>Gets the bytes received from it.</summary>
+        /// <summary>
+        /// Gets the bytes received from it.
+        /// </summary>
         public long BytesIn { get; internal set; }
 
-        /// <summary>Gets the bytes sent to it.</summary>
+        /// <summary>
+        /// Gets the bytes sent to it.
+        /// </summary>
         public long BytesOut { get; internal set; }
 
-        /// <summary>Gets when it last connected, or null.</summary>
+        /// <summary>
+        /// Gets when it last connected, or null.
+        /// </summary>
         public DateTime? LastAcceptedUtc { get; internal set; }
 
-        /// <summary>Gets how many of its connections ended while a call was still up.</summary>
+        /// <summary>
+        /// Gets how many of its connections ended while a call was still up.
+        /// </summary>
         public int Drops { get; internal set; }
     }
 
@@ -138,76 +172,124 @@ namespace RetroIO.Protocols.X25.Transport
     /// </summary>
     public sealed class XotPeerReport
     {
-        /// <summary>Gets the entry name.</summary>
+        /// <summary>
+        /// Gets the entry name.
+        /// </summary>
         public string Name { get; internal set; } = string.Empty;
 
-        /// <summary>Gets the peer address we dial and match, as text; empty if none.</summary>
+        /// <summary>
+        /// Gets the peer address we dial and match, as text; empty if none.
+        /// </summary>
         public string PeerAddress { get; internal set; } = string.Empty;
 
-        /// <summary>Gets the peer port we dial.</summary>
+        /// <summary>
+        /// Gets the peer port we dial.
+        /// </summary>
         public int PeerPort { get; internal set; }
 
-        /// <summary>Gets the local port we listen on.</summary>
+        /// <summary>
+        /// Gets the local port we listen on.
+        /// </summary>
         public int ListenPort { get; internal set; }
 
-        /// <summary>Gets how many times a call tried to dial out.</summary>
+        /// <summary>
+        /// Gets how many times a call tried to dial out.
+        /// </summary>
         public int DialAttempts { get; internal set; }
 
-        /// <summary>Gets how many dials failed.</summary>
+        /// <summary>
+        /// Gets how many dials failed.
+        /// </summary>
         public int DialFailures { get; internal set; }
 
-        /// <summary>Gets how many connections we opened since the entry started.</summary>
+        /// <summary>
+        /// Gets how many connections we opened since the entry started.
+        /// </summary>
         public int DialedOpened { get; internal set; }
 
-        /// <summary>Gets how many dialled connections are open now.</summary>
+        /// <summary>
+        /// Gets how many dialled connections are open now.
+        /// </summary>
         public int DialedOpenNow { get; internal set; }
 
-        /// <summary>Gets how many dialled connections ended while a call was still up.</summary>
+        /// <summary>
+        /// Gets how many dialled connections ended while a call was still up.
+        /// </summary>
         public int DialDrops { get; internal set; }
 
-        /// <summary>Gets why the last dial failed; empty if none has.</summary>
+        /// <summary>
+        /// Gets why the last dial failed; empty if none has.
+        /// </summary>
         public string LastDialError { get; internal set; } = string.Empty;
 
-        /// <summary>Gets when a dial last worked, or null.</summary>
+        /// <summary>
+        /// Gets when a dial last worked, or null.
+        /// </summary>
         public DateTime? LastDialConnectedUtc { get; internal set; }
 
-        /// <summary>Gets when a dial last failed, or null.</summary>
+        /// <summary>
+        /// Gets when a dial last failed, or null.
+        /// </summary>
         public DateTime? LastDialFailureUtc { get; internal set; }
 
-        /// <summary>Gets the bytes received on dialled connections.</summary>
+        /// <summary>
+        /// Gets the bytes received on dialled connections.
+        /// </summary>
         public long DialBytesIn { get; internal set; }
 
-        /// <summary>Gets the bytes sent on dialled connections.</summary>
+        /// <summary>
+        /// Gets the bytes sent on dialled connections.
+        /// </summary>
         public long DialBytesOut { get; internal set; }
 
-        /// <summary>Gets how many connections the peer made to us.</summary>
+        /// <summary>
+        /// Gets how many connections the peer made to us.
+        /// </summary>
         public int Accepted { get; internal set; }
 
-        /// <summary>Gets how many accepted connections are open now.</summary>
+        /// <summary>
+        /// Gets how many accepted connections are open now.
+        /// </summary>
         public int AcceptedOpenNow { get; internal set; }
 
-        /// <summary>Gets how many accepted connections ended while a call was still up.</summary>
+        /// <summary>
+        /// Gets how many accepted connections ended while a call was still up.
+        /// </summary>
         public int AcceptDrops { get; internal set; }
 
-        /// <summary>Gets when a connection was last accepted, or null.</summary>
+        /// <summary>
+        /// Gets when a connection was last accepted, or null.
+        /// </summary>
         public DateTime? LastAcceptedUtc { get; internal set; }
 
-        /// <summary>Gets the bytes received on accepted connections.</summary>
+        /// <summary>
+        /// Gets the bytes received on accepted connections.
+        /// </summary>
         public long AcceptBytesIn { get; internal set; }
 
-        /// <summary>Gets the bytes sent on accepted connections.</summary>
+        /// <summary>
+        /// Gets the bytes sent on accepted connections.
+        /// </summary>
         public long AcceptBytesOut { get; internal set; }
 
-        /// <summary>Gets how many Call Request packets came in on accepted connections.</summary>
+        /// <summary>
+        /// Gets how many Call Request packets came in on accepted connections.
+        /// </summary>
         public int CallsReceived { get; internal set; }
 
-        /// <summary>Gets how many calls we placed (a Call Request went out on a dialled connection).</summary>
+        /// <summary>
+        /// Gets how many calls we placed (a Call Request went out on a dialled connection).
+        /// </summary>
         public int CallsPlaced { get; internal set; }
 
-        /// <summary>Gets how many connections from unlisted addresses were refused.</summary>
+        /// <summary>
+        /// Gets how many connections from unlisted addresses were refused.
+        /// </summary>
         public int RefusedUnlisted { get; internal set; }
 
-        /// <summary>Gets one entry per unlisted source address that connected.</summary>
+        /// <summary>
+        /// Gets one entry per unlisted source address that connected.
+        /// </summary>
         public List<XotUnlistedPeerReport> Unlisted { get; } = new List<XotUnlistedPeerReport>();
     }
 
@@ -238,22 +320,34 @@ namespace RetroIO.Protocols.X25.Transport
             OpenedUtc = DateTime.UtcNow;
         }
 
-        /// <summary>Gets the entry this connection belongs to.</summary>
+        /// <summary>
+        /// Gets the entry this connection belongs to.
+        /// </summary>
         public XotPeerTransport Owner => _owner;
 
-        /// <summary>Gets whether we opened this connection (true) or the peer did (false).</summary>
+        /// <summary>
+        /// Gets whether we opened this connection (true) or the peer did (false).
+        /// </summary>
         public bool Dialed { get; }
 
-        /// <summary>Gets whether the source address is listed as this entry's peer. Always true for a dialled connection.</summary>
+        /// <summary>
+        /// Gets whether the source address is listed as this entry's peer. Always true for a dialled connection.
+        /// </summary>
         public bool Listed { get; }
 
-        /// <summary>Gets the peer's address.</summary>
+        /// <summary>
+        /// Gets the peer's address.
+        /// </summary>
         public IPAddress? RemoteAddress { get; }
 
-        /// <summary>Gets the peer's address and port as text.</summary>
+        /// <summary>
+        /// Gets the peer's address and port as text.
+        /// </summary>
         public string RemoteText { get; }
 
-        /// <summary>Gets when the connection was made.</summary>
+        /// <summary>
+        /// Gets when the connection was made.
+        /// </summary>
         public DateTime OpenedUtc { get; }
 
         /// <summary>
@@ -263,13 +357,19 @@ namespace RetroIO.Protocols.X25.Transport
         /// </summary>
         public int OpenCircuits { get; internal set; }
 
-        /// <summary>Gets the bytes received (X.25 packet bytes, without the 4-byte XOT header).</summary>
+        /// <summary>
+        /// Gets the bytes received (X.25 packet bytes, without the 4-byte XOT header).
+        /// </summary>
         public long BytesIn { get; internal set; }
 
-        /// <summary>Gets the bytes sent (X.25 packet bytes, without the 4-byte XOT header).</summary>
+        /// <summary>
+        /// Gets the bytes sent (X.25 packet bytes, without the 4-byte XOT header).
+        /// </summary>
         public long BytesOut { get; internal set; }
 
-        /// <summary>Gets whether this side closed the connection.</summary>
+        /// <summary>
+        /// Gets whether this side closed the connection.
+        /// </summary>
         internal bool ClosedByUs => _closedByUs;
 
         internal event Action<XotPeerLink, byte[]>? PacketReceived;
@@ -280,8 +380,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// version 0, 2 octets length, then the packet), as one write under a lock so two threads
         /// cannot interleave their frames.
         /// </summary>
-        /// <param name="x25Packet">The packet, without the XOT header.</param>
-        /// <returns>True when the frame was written.</returns>
+        /// <param name="x25Packet">
+        /// The packet, without the XOT header.
+        /// </param>
+        /// <returns>
+        /// True when the frame was written.
+        /// </returns>
         public bool SendPacket(byte[] x25Packet)
         {
             try
@@ -497,8 +601,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Creates the peer transport in the stopped state.
         /// </summary>
-        /// <param name="logger">Diagnostics logger.</param>
-        /// <param name="config">The peer's configuration.</param>
+        /// <param name="logger">
+        /// Diagnostics logger.
+        /// </param>
+        /// <param name="config">
+        /// The peer's configuration.
+        /// </param>
         public XotPeerTransport(ILogger logger, XotPeerConfig config)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -518,7 +626,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// </summary>
         public Func<XotPeerTransport, XotPeerLink, X25CallRequest, bool>? PacketLayerPlaceCall { get; set; }
 
-        /// <summary>Gets the entry's configuration.</summary>
+        /// <summary>
+        /// Gets the entry's configuration.
+        /// </summary>
         public XotPeerConfig Config => _config;
 
         /// <inheritdoc />
@@ -579,7 +689,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Starts the entry: resolves the peer address and joins the listener for the local port.
         /// </summary>
-        /// <returns>True when the entry is active afterwards.</returns>
+        /// <returns>
+        /// True when the entry is active afterwards.
+        /// </returns>
         public bool Start()
         {
             if (_status != TransportStatus.Stopped)
@@ -706,8 +818,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Opens a new TCP connection to the peer for this call and places the call on it.
         /// </summary>
-        /// <param name="callRequest">The call to place.</param>
-        /// <returns>True when the packet layer took the call; false when the entry is not active, has no peer address, the dial failed or no packet layer is installed.</returns>
+        /// <param name="callRequest">
+        /// The call to place.
+        /// </param>
+        /// <returns>
+        /// True when the packet layer took the call; false when the entry is not active, has no peer address, the dial failed or no packet layer is installed.
+        /// </returns>
         public bool PlaceCall(X25CallRequest callRequest)
         {
             if (_status != TransportStatus.Active)
@@ -776,11 +892,19 @@ namespace RetroIO.Protocols.X25.Transport
         /// Opens one TCP connection to the peer and registers it as a dialled connection of this entry. Receiving is
         /// not started: the caller starts it once it has recorded what the connection is for.
         /// </summary>
-        /// <param name="host">The peer's address.</param>
-        /// <param name="nextTry">Words for the log on a failure: when the next try is made.</param>
-        /// <param name="asSpare">True when the connection becomes the spare: it is recorded as such under the same lock
-        /// that registers it.</param>
-        /// <returns>The registered connection, or null when the dial failed (counted and logged).</returns>
+        /// <param name="host">
+        /// The peer's address.
+        /// </param>
+        /// <param name="nextTry">
+        /// Words for the log on a failure: when the next try is made.
+        /// </param>
+        /// <param name="asSpare">
+        /// True when the connection becomes the spare: it is recorded as such under the same lock
+        /// that registers it.
+        /// </param>
+        /// <returns>
+        /// The registered connection, or null when the dial failed (counted and logged).
+        /// </returns>
         private XotPeerLink? DialLink(string host, string nextTry, bool asSpare)
         {
             TcpClient tcp = new TcpClient();
@@ -901,7 +1025,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// Dials the spare again after the next wait of <see cref="XotSpareRedial"/>, unless the entry has stopped, a
         /// spare is already there, or a redial is already waiting. Safe to call with <c>_lock</c> held.
         /// </summary>
-        /// <param name="why">Words for the log: why the spare is needed again.</param>
+        /// <param name="why">
+        /// Words for the log: why the spare is needed again.
+        /// </param>
         private void ScheduleSpareRedial(string why)
         {
             int wait;
@@ -1242,7 +1368,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Takes a snapshot of the entry, dialling and accepting counted apart.
         /// </summary>
-        /// <returns>The snapshot.</returns>
+        /// <returns>
+        /// The snapshot.
+        /// </returns>
         public XotPeerReport GetPeerReport()
         {
             XotPeerReport report = new XotPeerReport
@@ -1306,7 +1434,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Gets the transport statistics (the dialling and accepting counts added together).
         /// </summary>
-        /// <returns>The transport's own statistics object.</returns>
+        /// <returns>
+        /// The transport's own statistics object.
+        /// </returns>
         public TransportStatistics GetStatistics()
         {
             lock (_lock)

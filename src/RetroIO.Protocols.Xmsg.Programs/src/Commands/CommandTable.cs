@@ -20,20 +20,17 @@ namespace RetroIO.Protocols.Xmsg.Programs.Commands
     /// prefix), and the lines of a server's startup file.
     /// </para>
     /// <para><b>The rules</b></para>
-    /// <list type="bullet">
-    /// <item><description>A command is found by SINTRAN's abbreviation rule (see
-    /// <see cref="CommandDefinition.Matches"/>), in any letter case. An abbreviation that fits more
-    /// than one command is refused, and the commands it could mean are listed.</description></item>
-    /// <item><description>Parameters are separated by spaces or commas. An empty place between two
-    /// commas means "not given": <c>CMD a,,c</c> gives the first and the third.</description></item>
-    /// <item><description>Nothing is asked for. A missing required parameter fails the command, and
-    /// the message names every one that is missing and what it is. (SINTRAN would ask for it; here it is a clear failure instead.)
-    /// </description></item>
-    /// <item><description>A command gives back zero or more output lines (<see cref="CommandResult"/>),
-    /// so every front end shows the same thing.</description></item>
-    /// <item><description><c>HELP</c> and <c>?</c> are built in and generated from the
-    /// registrations; <c>HELP &lt;command&gt;</c> describes one command and its parameters.</description></item>
-    /// </list>
+    ///  - A command is found by SINTRAN's abbreviation rule (see
+    ///    <see cref="CommandDefinition.Matches"/>), in any letter case. An abbreviation that fits more
+    ///    than one command is refused, and the commands it could mean are listed.
+    ///  - Parameters are separated by spaces or commas. An empty place between two
+    ///    commas means "not given": <c>CMD a,,c</c> gives the first and the third.
+    ///  - Nothing is asked for. A missing required parameter fails the command, and
+    ///    the message names every one that is missing and what it is. (SINTRAN would ask for it; here it is a clear failure instead.)
+    ///  - A command gives back zero or more output lines (<see cref="CommandResult"/>),
+    ///    so every front end shows the same thing.
+    ///  - <c>HELP</c> and <c>?</c> are built in and generated from the
+    ///    registrations; <c>HELP COMMAND</c> describes one command and its parameters.
     /// </remarks>
     public sealed class CommandTable
     {

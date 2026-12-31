@@ -251,7 +251,7 @@ namespace RetroIO.Protocols.Xmsg.Hosting
         /// folder cannot be opened.
         /// </returns>
         /// <remarks>
-        /// <b>No folder configured means NO file server</b>, and a line in the log saying so. Falling
+        /// No folder configured means NO file server, and a line in the log saying so. Falling
         /// back to a folder next to the executable would share the runner's own logs, state files and
         /// DLLs with any machine that asked, which nobody chose. Sharing files is an explicit act.
         /// </remarks>

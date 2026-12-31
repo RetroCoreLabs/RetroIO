@@ -45,29 +45,11 @@ public enum RetroModuleState
 /// The common structure of every module. A module can be started, stopped and started again any number of
 /// times in one process:
 /// </para>
-/// <list type="bullet">
-/// <item>
-/// <description>
-/// Starting reads the module's settings at that moment, so a saved change is used at the next start.
-/// </description>
-/// </item>
-/// <item>
-/// <description>
-/// A start that fails throws, closes whatever it had opened, and leaves the module <see cref="RetroModuleState.Failed"/>
-/// with the reason.
-/// </description>
-/// </item>
-/// <item>
-/// <description>
-/// Stopping closes everything the run opened, waits for it, and resets what belongs to one run only.
-/// </description>
-/// </item>
-/// <item>
-/// <description>
-/// The module owns its <see cref="Telemetry"/> for its whole life; its metrics and log survive a restart.
-/// </description>
-/// </item>
-/// </list>
+///  - Starting reads the module's settings at that moment, so a saved change is used at the next start.
+///  - A start that fails throws, closes whatever it had opened, and leaves the module <see cref="RetroModuleState.Failed"/>
+///    with the reason.
+///  - Stopping closes everything the run opened, waits for it, and resets what belongs to one run only.
+///  - The module owns its <see cref="Telemetry"/> for its whole life; its metrics and log survive a restart.
 /// <para>
 /// It is an <see cref="IHostedService"/> too, so a module's registration still adds exactly one hosted service, which the
 /// switch takes out and drives.

@@ -39,7 +39,9 @@ namespace RetroIO.Storage.Formats.Images
         /// <param name="readOnly">
         /// <see langword="true"/> to refuse every write.
         /// </param>
-        /// <exception cref="InvalidDataException">The size is not that of an image with 11 or 22 sectors on a track.</exception>
+        /// <exception cref="InvalidDataException">
+        /// The size is not that of an image with 11 or 22 sectors on a track.
+        /// </exception>
         public AdfTrackImage(Stream image, bool readOnly)
         {
             ArgumentNullException.ThrowIfNull(image);

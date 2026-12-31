@@ -202,14 +202,12 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// SINTRAN never does this by itself; an operator would run TAKE-USER-SPACE first. It is done the way
         /// that command does it: the user's reservation goes down, the stored unreserved count goes up by the
         /// same number (TAUSE 145300B-145327B), and that user's entry is written. Rules:
-        /// <list type="bullet">
-        /// <item><description>SYSTEM first, then the others by most unused pages; on equal counts the lower
-        /// user index first.</description></item>
-        /// <item><description>Never from <paramref name="forUser"/>, the user the pages are for.</description></item>
-        /// <item><description>Only the pages that are missing are taken.</description></item>
-        /// <item><description>Nothing changes when the count plus every other user's unused pages is still too
-        /// small (no page on the disc is free); the caller then refuses as before.</description></item>
-        /// </list>
+        ///  - SYSTEM first, then the others by most unused pages; on equal counts the lower
+        ///    user index first.
+        ///  - Never from <paramref name="forUser"/>, the user the pages are for.
+        ///  - Only the pages that are missing are taken.
+        ///  - Nothing changes when the count plus every other user's unused pages is still too
+        ///    small (no page on the disc is free); the caller then refuses as before.
         /// The same C, Python and TypeScript libraries follow the same order.
         /// </remarks>
         /// <param name="needed">
@@ -2144,7 +2142,7 @@ namespace RetroIO.Storage.Ndfs.FileSystems
         /// below would give 256. SINTRAN finds a block with a fixed formula and moves none (carve ROBJE, FINDX,
         /// COBJE). Entries the old placement wrote keep their old-rule number and are marked
         /// (<see cref="ObjectEntry.SintranCannotSee"/>).
-        /// <para><b>HISTORY, until 2026-12-20</b> - this used the ORDINAL RANK of the entry's index-block group
+        /// <para>HISTORY, until 2026-12-20 - this used the ORDINAL RANK of the entry's index-block group
         /// among the groups that user occupies, from the 2026-08-02 account below. Which program wrote the group-2
         /// and group-3 states it describes is NOT VALIDATED.</para>
         /// <para>

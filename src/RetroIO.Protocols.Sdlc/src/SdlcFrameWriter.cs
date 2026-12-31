@@ -29,14 +29,30 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Writes an information frame.
         /// </summary>
-        /// <param name="destination">Room for the header and the information.</param>
-        /// <param name="address">The secondary station's address.</param>
-        /// <param name="sendCount">N(S).</param>
-        /// <param name="receiveCount">N(R).</param>
-        /// <param name="pollFinal">Poll (command) or final (response).</param>
-        /// <param name="modulus">The link's numbering.</param>
-        /// <param name="information">The information field.</param>
-        /// <returns>The bytes written.</returns>
+        /// <param name="destination">
+        /// Room for the header and the information.
+        /// </param>
+        /// <param name="address">
+        /// The secondary station's address.
+        /// </param>
+        /// <param name="sendCount">
+        /// N(S).
+        /// </param>
+        /// <param name="receiveCount">
+        /// N(R).
+        /// </param>
+        /// <param name="pollFinal">
+        /// Poll (command) or final (response).
+        /// </param>
+        /// <param name="modulus">
+        /// The link's numbering.
+        /// </param>
+        /// <param name="information">
+        /// The information field.
+        /// </param>
+        /// <returns>
+        /// The bytes written.
+        /// </returns>
         public static int WriteInformation(Span<byte> destination, byte address, int sendCount, int receiveCount, bool pollFinal, SdlcModulus modulus, ReadOnlySpan<byte> information)
         {
             int n = WriteNumberedHeader(destination, address, (byte)0, sendCount, receiveCount, pollFinal, modulus, true);
@@ -47,14 +63,30 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Writes a supervisory frame: RR, RNR or REJ (or SREJ, which is HDLC, not SDLC).
         /// </summary>
-        /// <param name="destination">Room for 3 bytes.</param>
-        /// <param name="address">The secondary station's address.</param>
-        /// <param name="type">RR, RNR, REJ or SREJ.</param>
-        /// <param name="receiveCount">N(R).</param>
-        /// <param name="pollFinal">Poll (command) or final (response).</param>
-        /// <param name="modulus">The link's numbering.</param>
-        /// <returns>The bytes written.</returns>
-        /// <exception cref="ArgumentException"><paramref name="type"/> is not a supervisory frame.</exception>
+        /// <param name="destination">
+        /// Room for 3 bytes.
+        /// </param>
+        /// <param name="address">
+        /// The secondary station's address.
+        /// </param>
+        /// <param name="type">
+        /// RR, RNR, REJ or SREJ.
+        /// </param>
+        /// <param name="receiveCount">
+        /// N(R).
+        /// </param>
+        /// <param name="pollFinal">
+        /// Poll (command) or final (response).
+        /// </param>
+        /// <param name="modulus">
+        /// The link's numbering.
+        /// </param>
+        /// <returns>
+        /// The bytes written.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="type"/> is not a supervisory frame.
+        /// </exception>
         public static int WriteSupervisory(Span<byte> destination, byte address, SdlcFrameType type, int receiveCount, bool pollFinal, SdlcModulus modulus)
         {
             byte code;
@@ -73,13 +105,27 @@ namespace RetroIO.Protocols.Sdlc
         /// <summary>
         /// Writes an unnumbered frame.
         /// </summary>
-        /// <param name="destination">Room for 2 bytes and the information.</param>
-        /// <param name="address">The secondary station's address.</param>
-        /// <param name="type">An unnumbered frame type.</param>
-        /// <param name="pollFinal">Poll (command) or final (response).</param>
-        /// <param name="information">The information field; empty for most types.</param>
-        /// <returns>The bytes written.</returns>
-        /// <exception cref="ArgumentException"><paramref name="type"/> is not an unnumbered frame.</exception>
+        /// <param name="destination">
+        /// Room for 2 bytes and the information.
+        /// </param>
+        /// <param name="address">
+        /// The secondary station's address.
+        /// </param>
+        /// <param name="type">
+        /// An unnumbered frame type.
+        /// </param>
+        /// <param name="pollFinal">
+        /// Poll (command) or final (response).
+        /// </param>
+        /// <param name="information">
+        /// The information field; empty for most types.
+        /// </param>
+        /// <returns>
+        /// The bytes written.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="type"/> is not an unnumbered frame.
+        /// </exception>
         public static int WriteUnnumbered(Span<byte> destination, byte address, SdlcFrameType type, bool pollFinal, ReadOnlySpan<byte> information)
         {
             if (!SdlcControl.TryGetUnnumberedCode(type, out byte code))

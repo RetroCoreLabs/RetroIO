@@ -184,9 +184,15 @@ namespace RetroIO.Protocols.Sna.Tests
         /// <summary>
         /// Every request name the brief lists, by category and code (page 4-13 and pages 4-10 to 4-12).
         /// </summary>
-        /// <param name="category">The RU category.</param>
-        /// <param name="code">The request code or NS header.</param>
-        /// <param name="name">The expected abbreviation.</param>
+        /// <param name="category">
+        /// The RU category.
+        /// </param>
+        /// <param name="code">
+        /// The request code or NS header.
+        /// </param>
+        /// <param name="name">
+        /// The expected abbreviation.
+        /// </param>
         [TestCase(SnaRuCategory.SessionControl, 0x11u, "ACTPU")]
         [TestCase(SnaRuCategory.SessionControl, 0x12u, "DACTPU")]
         [TestCase(SnaRuCategory.SessionControl, 0x0Du, "ACTLU")]

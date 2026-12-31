@@ -24,10 +24,18 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         private readonly HashSet<ushort> _pvcs = new HashSet<ushort>();
         private readonly HashSet<ushort> _connected = new HashSet<ushort>();
 
-        /// <param name="interfaceName">This port's interface name; empty accepts any name asked for.</param>
-        /// <param name="window">The window on this port's PVCs.</param>
-        /// <param name="packetSize">The packet size on this port's PVCs.</param>
-        /// <param name="maxPacketSize">The largest packet this port can carry.</param>
+        /// <param name="interfaceName">
+        /// This port's interface name; empty accepts any name asked for.
+        /// </param>
+        /// <param name="window">
+        /// The window on this port's PVCs.
+        /// </param>
+        /// <param name="packetSize">
+        /// The packet size on this port's PVCs.
+        /// </param>
+        /// <param name="maxPacketSize">
+        /// The largest packet this port can carry.
+        /// </param>
         public XotPvcResponder(string interfaceName, byte window, int packetSize, int maxPacketSize)
         {
             _interfaceName = interfaceName;
@@ -42,13 +50,17 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// </summary>
         public Func<ushort, bool>? InterfaceUp { get; set; }
 
-        /// <summary>Adds one of this port's PVC channels.</summary>
+        /// <summary>
+        /// Adds one of this port's PVC channels.
+        /// </summary>
         public void AddPvc(ushort lci)
         {
             _pvcs.Add(lci);
         }
 
-        /// <summary>Frees a channel when its XOT connection closes ("broken by simply closing the TCP connection").</summary>
+        /// <summary>
+        /// Frees a channel when its XOT connection closes ("broken by simply closing the TCP connection").
+        /// </summary>
         public void Disconnected(ushort lci)
         {
             _connected.Remove(lci);
@@ -58,10 +70,16 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// Decides the answer. A packet that cannot be read gets 0x1A; otherwise the checks run in the order a far end can
         /// act on: interface (0x13), PVC (0x16), destination down (0x14), already joined (0x17), flow control (0x19, 0x18).
         /// </summary>
-        /// <param name="packet">The packet as it arrived, without the XOT header.</param>
-        /// <param name="reply">The setup packet to send back: the received one with the status changed, as the RFC
-        /// designed it ("the responder could simply modify a few fields of the received packet").</param>
-        /// <returns>The status in the reply; 0x00 means the PVC is joined and now counts as connected.</returns>
+        /// <param name="packet">
+        /// The packet as it arrived, without the XOT header.
+        /// </param>
+        /// <param name="reply">
+        /// The setup packet to send back: the received one with the status changed, as the RFC
+        /// designed it ("the responder could simply modify a few fields of the received packet").
+        /// </param>
+        /// <returns>
+        /// The status in the reply; 0x00 means the PVC is joined and now counts as connected.
+        /// </returns>
         public byte Answer(ReadOnlySpan<byte> packet, out XotPvcSetup reply)
         {
             if (!XotPvcSetup.TryParse(packet, out reply) || reply.Status != XotPvcSetup.StatusOk)

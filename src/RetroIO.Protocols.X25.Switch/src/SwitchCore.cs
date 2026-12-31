@@ -159,7 +159,9 @@ namespace RetroIO.Protocols.X25.Switch
             }
         }
 
-        /// <summary>Fires <see cref="WritePvcRecordsDue"/> once a second; held so it is not collected.</summary>
+        /// <summary>
+        /// Fires <see cref="WritePvcRecordsDue"/> once a second; held so it is not collected.
+        /// </summary>
         private readonly Timer? _pvcRecordTimer;
 
         private readonly object _pvcRecordGate = new object();
@@ -289,19 +291,29 @@ namespace RetroIO.Protocols.X25.Switch
             return ClockMs();
         }
 
-        /// <summary>Facility code of the reverse charging element (X.25 Table 7-2, 7.3.6).</summary>
+        /// <summary>
+        /// Facility code of the reverse charging element (X.25 Table 7-2, 7.3.6).
+        /// </summary>
         private const byte ReverseChargingCode = 0x01;
 
-        /// <summary>Facility code of the charging information request (X.25 Table 7-2, 7.3.8.1).</summary>
+        /// <summary>
+        /// Facility code of the charging information request (X.25 Table 7-2, 7.3.8.1).
+        /// </summary>
         private const byte ChargingRequestCode = 0x04;
 
-        /// <summary>Facility code of the call duration answer (X.25 Table 7-2, 7.3.8.4).</summary>
+        /// <summary>
+        /// Facility code of the call duration answer (X.25 Table 7-2, 7.3.8.4).
+        /// </summary>
         private const byte CallDurationCode = 0xC1;
 
-        /// <summary>Facility code of the segment count answer (X.25 Table 7-2, 7.3.8.3).</summary>
+        /// <summary>
+        /// Facility code of the segment count answer (X.25 Table 7-2, 7.3.8.3).
+        /// </summary>
         private const byte SegmentCountCode = 0xC2;
 
-        /// <summary>Facility code of the monetary unit answer (X.25 Table 7-2, 7.3.8.2).</summary>
+        /// <summary>
+        /// Facility code of the monetary unit answer (X.25 Table 7-2, 7.3.8.2).
+        /// </summary>
         private const byte MonetaryUnitCode = 0xC5;
 
         // A class A element whose parameter has bit 1 set: reverse charging requested (7.3.6), charging information
@@ -2083,10 +2095,18 @@ namespace RetroIO.Protocols.X25.Switch
         /// period that ran out or the reset cause that ended it. The lines of one PVC add up to its total. A message still
         /// open is kept for the next period, except after a reset, which discards everything in flight (X.25 4.4).
         /// </remarks>
-        /// <param name="stitch">The PVC.</param>
-        /// <param name="cause">0, or the reset cause that ended the period.</param>
-        /// <param name="diagnostic">The reset diagnostic, or 0.</param>
-        /// <param name="wasReset">True when a reset ended the period.</param>
+        /// <param name="stitch">
+        /// The PVC.
+        /// </param>
+        /// <param name="cause">
+        /// 0, or the reset cause that ended the period.
+        /// </param>
+        /// <param name="diagnostic">
+        /// The reset diagnostic, or 0.
+        /// </param>
+        /// <param name="wasReset">
+        /// True when a reset ended the period.
+        /// </param>
         private void EndPvcPeriod(VcStitch stitch, byte cause, byte diagnostic, bool wasReset)
         {
             // The same lock the port threads count traffic under, so a packet lands wholly in one period.

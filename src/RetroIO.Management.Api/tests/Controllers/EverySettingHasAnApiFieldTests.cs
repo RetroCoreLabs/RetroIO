@@ -57,9 +57,15 @@ public class EverySettingHasAnApiFieldTests
     /// <summary>
     /// Every public settable property of the file type is in the API type.
     /// </summary>
-    /// <param name="file">The type the file is read into.</param>
-    /// <param name="api">The type the API sends.</param>
-    /// <param name="renames">"FileName=ApiName" pairs; "+" joins several API names that together carry one key.</param>
+    /// <param name="file">
+    /// The type the file is read into.
+    /// </param>
+    /// <param name="api">
+    /// The type the API sends.
+    /// </param>
+    /// <param name="renames">
+    /// "FileName=ApiName" pairs; "+" joins several API names that together carry one key.
+    /// </param>
     [TestCaseSource(nameof(Files))]
     public void EveryKey_HasAnApiField(Type file, Type api, string[] renames)
     {

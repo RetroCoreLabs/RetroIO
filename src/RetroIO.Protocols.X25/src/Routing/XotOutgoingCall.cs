@@ -244,9 +244,15 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Resets the call (X.25 (10/96) 4.4.3): a Reset Request goes out and the call stays.
         /// </summary>
-        /// <param name="cause">Resetting cause.</param>
-        /// <param name="diagnostic">Diagnostic code.</param>
-        /// <returns>False when the call is not up or the packet layer would not send it.</returns>
+        /// <param name="cause">
+        /// Resetting cause.
+        /// </param>
+        /// <param name="diagnostic">
+        /// Diagnostic code.
+        /// </param>
+        /// <returns>
+        /// False when the call is not up or the packet layer would not send it.
+        /// </returns>
         public bool Reset(byte cause, byte diagnostic)
         {
             lock (_sync)

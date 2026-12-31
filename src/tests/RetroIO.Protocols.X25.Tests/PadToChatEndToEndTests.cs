@@ -54,7 +54,9 @@ namespace RetroIO.Protocols.X25.Tests
             _runtime.Dispose();
         }
 
-        /// <summary>One PAD and everything its terminal shows.</summary>
+        /// <summary>
+        /// One PAD and everything its terminal shows.
+        /// </summary>
         private sealed class Terminal : IDisposable
         {
             private readonly StringBuilder _screen = new StringBuilder();

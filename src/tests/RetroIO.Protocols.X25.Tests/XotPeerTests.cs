@@ -34,7 +34,9 @@ namespace RetroIO.Protocols.X25.Tests
 
         private readonly List<IDisposable> _toDispose = new List<IDisposable>();
 
-        /// <summary>A logger that keeps every message, so a test can read the warnings.</summary>
+        /// <summary>
+        /// A logger that keeps every message, so a test can read the warnings.
+        /// </summary>
         private sealed class ListLogger : ILogger
         {
             private readonly List<string> _lines = new List<string>();

@@ -35,9 +35,15 @@ namespace RetroIO.Protocols.X25.Client
         /// <summary>
         /// Creates a leg. The packet layer is set by the owner right after, because it needs this leg for its sink.
         /// </summary>
-        /// <param name="isPrimary">True for the connection <c>Open</c> made.</param>
-        /// <param name="transport">The TCP transport.</param>
-        /// <param name="codec">The XOT framing codec on it.</param>
+        /// <param name="isPrimary">
+        /// True for the connection <c>Open</c> made.
+        /// </param>
+        /// <param name="transport">
+        /// The TCP transport.
+        /// </param>
+        /// <param name="codec">
+        /// The XOT framing codec on it.
+        /// </param>
         internal X25ClientLeg(bool isPrimary, TcpLinkTransport transport, XotFrameCodec codec)
         {
             IsPrimary = isPrimary;
@@ -51,13 +57,19 @@ namespace RetroIO.Protocols.X25.Client
         /// </summary>
         internal bool IsPrimary { get; }
 
-        /// <summary>The TCP transport.</summary>
+        /// <summary>
+        /// The TCP transport.
+        /// </summary>
         internal TcpLinkTransport Transport { get; }
 
-        /// <summary>The XOT framing codec.</summary>
+        /// <summary>
+        /// The XOT framing codec.
+        /// </summary>
         internal XotFrameCodec Codec { get; }
 
-        /// <summary>The packet layer on this connection.</summary>
+        /// <summary>
+        /// The packet layer on this connection.
+        /// </summary>
         internal X25Layer Layer { get; set; } = null!;
 
         /// <summary>
@@ -76,16 +88,22 @@ namespace RetroIO.Protocols.X25.Client
         /// </summary>
         internal bool Dead { get; set; }
 
-        /// <summary>The circuits on this connection, by the packet layer's own channel number.</summary>
+        /// <summary>
+        /// The circuits on this connection, by the packet layer's own channel number.
+        /// </summary>
         internal Dictionary<ushort, X25Vc> Vcs { get; } = new Dictionary<ushort, X25Vc>();
 
-        /// <summary>Calls placed and not yet answered (the packet layer's channel numbers).</summary>
+        /// <summary>
+        /// Calls placed and not yet answered (the packet layer's channel numbers).
+        /// </summary>
         internal List<ushort> AwaitingAnswer { get; } = new List<ushort>();
 
         /// <summary>
         /// Forgets the channel the peer chose for a circuit.
         /// </summary>
-        /// <param name="local">Our channel number for the circuit.</param>
+        /// <param name="local">
+        /// Our channel number for the circuit.
+        /// </param>
         internal void ForgetChannel(ushort local)
         {
             if (_localToWire.TryGetValue(local, out ushort boundWire))

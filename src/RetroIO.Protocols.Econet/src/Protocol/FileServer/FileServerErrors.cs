@@ -209,14 +209,14 @@ public static class FileServerErrors
 
     /// <summary>
     /// Error 0x6D, function 13 asked to set something other than the pointer (0) or the extent (1)
-    /// (RDERRM, MODRND+&amp;0D, RDSTAR in Rman02). Level 3 has no text for it in ERRTAB, so it is sent as
+    /// (RDERRM, MODRND+0x0D, RDSTAR in Rman02). Level 3 has no text for it in ERRTAB, so it is sent as
     /// "F.S. Error 6D".
     /// </summary>
     public const byte BadSetArgs = 0x6D;
 
     /// <summary>
     /// Error 0xB3, "Dir. full": a folder that has to grow for a new entry is already as big as Level 3
-    /// makes one (DRERRM, EXTER0-&amp;D, CHZSZE in Uade0EA).
+    /// makes one (DRERRM, EXTER0-0xD, CHZSZE in Uade0EA).
     /// </summary>
     public const byte DirFull = 0xB3;
 

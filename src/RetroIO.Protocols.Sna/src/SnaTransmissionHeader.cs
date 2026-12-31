@@ -17,25 +17,39 @@ namespace RetroIO.Protocols.Sna
     /// </summary>
     public enum SnaFid : byte
     {
-        /// <summary>FID0, 10 bytes: non-SNA devices between adjacent subarea nodes without explicit and virtual routes.</summary>
+        /// <summary>
+        /// FID0, 10 bytes: non-SNA devices between adjacent subarea nodes without explicit and virtual routes.
+        /// </summary>
         Fid0 = 0x0,
 
-        /// <summary>FID1, 10 bytes: between adjacent subarea nodes without explicit and virtual routes.</summary>
+        /// <summary>
+        /// FID1, 10 bytes: between adjacent subarea nodes without explicit and virtual routes.
+        /// </summary>
         Fid1 = 0x1,
 
-        /// <summary>FID2, 6 bytes: between a subarea node and an adjacent PU type 2 peripheral node (a 3274).</summary>
+        /// <summary>
+        /// FID2, 6 bytes: between a subarea node and an adjacent PU type 2 peripheral node (a 3274).
+        /// </summary>
         Fid2 = 0x2,
 
-        /// <summary>FID3, 2 bytes: between a subarea node and an adjacent PU type 1 peripheral node.</summary>
+        /// <summary>
+        /// FID3, 2 bytes: between a subarea node and an adjacent PU type 1 peripheral node.
+        /// </summary>
         Fid3 = 0x3,
 
-        /// <summary>FID4, 26 bytes: between adjacent subarea nodes with explicit and virtual routes.</summary>
+        /// <summary>
+        /// FID4, 26 bytes: between adjacent subarea nodes with explicit and virtual routes.
+        /// </summary>
         Fid4 = 0x4,
 
-        /// <summary>FIDF, 26 bytes: commands (such as transmission group control) between such nodes.</summary>
+        /// <summary>
+        /// FIDF, 26 bytes: commands (such as transmission group control) between such nodes.
+        /// </summary>
         FidF = 0xF,
 
-        /// <summary>Any other value: reserved.</summary>
+        /// <summary>
+        /// Any other value: reserved.
+        /// </summary>
         Unknown = 0xFF,
     }
 
@@ -44,16 +58,24 @@ namespace RetroIO.Protocols.Sna
     /// </summary>
     public enum SnaMapping : byte
     {
-        /// <summary>B'00': a middle segment.</summary>
+        /// <summary>
+        /// B'00': a middle segment.
+        /// </summary>
         Middle = 0,
 
-        /// <summary>B'01': the last segment.</summary>
+        /// <summary>
+        /// B'01': the last segment.
+        /// </summary>
         Last = 1,
 
-        /// <summary>B'10': the first segment.</summary>
+        /// <summary>
+        /// B'10': the first segment.
+        /// </summary>
         First = 2,
 
-        /// <summary>B'11': the whole unit in one PIU.</summary>
+        /// <summary>
+        /// B'11': the whole unit in one PIU.
+        /// </summary>
         Only = 3,
     }
 
@@ -157,70 +179,114 @@ namespace RetroIO.Protocols.Sna
         /// </summary>
         public byte LocalSessionId => Fid == SnaFid.Fid3 ? Raw[1] : (byte)0;
 
-        /// <summary>FID4 byte 0 bit 4: transmission group sweep indicator (1 = this PIU may not pass PIUs sent before it).</summary>
+        /// <summary>
+        /// FID4 byte 0 bit 4: transmission group sweep indicator (1 = this PIU may not pass PIUs sent before it).
+        /// </summary>
         public bool TgSweep => Fid == SnaFid.Fid4 && (Raw[0] & 0x08) != 0;
 
-        /// <summary>FID4 byte 0 bit 5: explicit and virtual route support indicator (1 = a node on the path does not support them).</summary>
+        /// <summary>
+        /// FID4 byte 0 bit 5: explicit and virtual route support indicator (1 = a node on the path does not support them).
+        /// </summary>
         public bool ErVrSupport => Fid == SnaFid.Fid4 && (Raw[0] & 0x04) != 0;
 
-        /// <summary>FID4 byte 0 bit 6: VR pacing count indicator (1 = the count is 0).</summary>
+        /// <summary>
+        /// FID4 byte 0 bit 6: VR pacing count indicator (1 = the count is 0).
+        /// </summary>
         public bool VrPacingCountZero => Fid == SnaFid.Fid4 && (Raw[0] & 0x02) != 0;
 
-        /// <summary>FID4 byte 0 bit 7: network priority (1 = this flow is network priority).</summary>
+        /// <summary>
+        /// FID4 byte 0 bit 7: network priority (1 = this flow is network priority).
+        /// </summary>
         public bool NetworkPriority => Fid == SnaFid.Fid4 && (Raw[0] & 0x01) != 0;
 
-        /// <summary>FID4 byte 2 bits 0-3: initial explicit route number.</summary>
+        /// <summary>
+        /// FID4 byte 2 bits 0-3: initial explicit route number.
+        /// </summary>
         public int InitialExplicitRoute => Fid == SnaFid.Fid4 ? Raw[2] >> 4 : 0;
 
-        /// <summary>FID4 byte 2 bits 4-7: explicit route number.</summary>
+        /// <summary>
+        /// FID4 byte 2 bits 4-7: explicit route number.
+        /// </summary>
         public int ExplicitRoute => Fid == SnaFid.Fid4 ? Raw[2] & 0x0F : 0;
 
-        /// <summary>FID4 byte 3 bits 0-3: virtual route number.</summary>
+        /// <summary>
+        /// FID4 byte 3 bits 0-3: virtual route number.
+        /// </summary>
         public int VirtualRoute => Fid == SnaFid.Fid4 ? Raw[3] >> 4 : 0;
 
-        /// <summary>FID4 byte 3 bits 6-7: transmission priority (0 low, 1 medium, 2 high).</summary>
+        /// <summary>
+        /// FID4 byte 3 bits 6-7: transmission priority (0 low, 1 medium, 2 high).
+        /// </summary>
         public int TransmissionPriority => Fid == SnaFid.Fid4 ? Raw[3] & 0x03 : 0;
 
-        /// <summary>FID4 byte 4 bit 0: VR change window indicator (0 increment, 1 decrement the window size).</summary>
+        /// <summary>
+        /// FID4 byte 4 bit 0: VR change window indicator (0 increment, 1 decrement the window size).
+        /// </summary>
         public bool VrChangeWindowDecrement => Fid == SnaFid.Fid4 && (Raw[4] & 0x80) != 0;
 
-        /// <summary>FID4 byte 4 bit 1: TG non-FIFO indicator (1 = FIFO not required).</summary>
+        /// <summary>
+        /// FID4 byte 4 bit 1: TG non-FIFO indicator (1 = FIFO not required).
+        /// </summary>
         public bool TgNonFifo => Fid == SnaFid.Fid4 && (Raw[4] & 0x40) != 0;
 
-        /// <summary>FID4 byte 4 bits 2-3: TG sequence indicator (0 non-sequenced non-supervisory, 1 non-sequenced supervisory, 2 singly sequenced).</summary>
+        /// <summary>
+        /// FID4 byte 4 bits 2-3: TG sequence indicator (0 non-sequenced non-supervisory, 1 non-sequenced supervisory, 2 singly sequenced).
+        /// </summary>
         public int TgSequenceType => Fid == SnaFid.Fid4 ? (Raw[4] >> 4) & 3 : 0;
 
-        /// <summary>FID4 bytes 4-5 bits 4-15: transmission group sequence number.</summary>
+        /// <summary>
+        /// FID4 bytes 4-5 bits 4-15: transmission group sequence number.
+        /// </summary>
         public int TgSequenceNumber => Fid == SnaFid.Fid4 ? BinaryPrimitives.ReadUInt16BigEndian(Raw.AsSpan(4)) & 0x0FFF : 0;
 
-        /// <summary>FID4 byte 6 bit 0: VR pacing request.</summary>
+        /// <summary>
+        /// FID4 byte 6 bit 0: VR pacing request.
+        /// </summary>
         public bool VrPacingRequest => Fid == SnaFid.Fid4 && (Raw[6] & 0x80) != 0;
 
-        /// <summary>FID4 byte 6 bit 1: VR pacing response.</summary>
+        /// <summary>
+        /// FID4 byte 6 bit 1: VR pacing response.
+        /// </summary>
         public bool VrPacingResponse => Fid == SnaFid.Fid4 && (Raw[6] & 0x40) != 0;
 
-        /// <summary>FID4 byte 6 bit 2: VR change window reply indicator.</summary>
+        /// <summary>
+        /// FID4 byte 6 bit 2: VR change window reply indicator.
+        /// </summary>
         public bool VrChangeWindowReply => Fid == SnaFid.Fid4 && (Raw[6] & 0x20) != 0;
 
-        /// <summary>FID4 byte 6 bit 3: VR reset window indicator (1 = reset the window size to its minimum).</summary>
+        /// <summary>
+        /// FID4 byte 6 bit 3: VR reset window indicator (1 = reset the window size to its minimum).
+        /// </summary>
         public bool VrResetWindow => Fid == SnaFid.Fid4 && (Raw[6] & 0x10) != 0;
 
-        /// <summary>FID4 bytes 6-7 bits 4-15: VR send sequence number.</summary>
+        /// <summary>
+        /// FID4 bytes 6-7 bits 4-15: VR send sequence number.
+        /// </summary>
         public int VrSendSequenceNumber => Fid == SnaFid.Fid4 ? BinaryPrimitives.ReadUInt16BigEndian(Raw.AsSpan(6)) & 0x0FFF : 0;
 
-        /// <summary>FID4 bytes 8-11: destination subarea address.</summary>
+        /// <summary>
+        /// FID4 bytes 8-11: destination subarea address.
+        /// </summary>
         public uint DestinationSubarea => Fid == SnaFid.Fid4 ? BinaryPrimitives.ReadUInt32BigEndian(Raw.AsSpan(8)) : 0;
 
-        /// <summary>FID4 bytes 12-15: origin subarea address.</summary>
+        /// <summary>
+        /// FID4 bytes 12-15: origin subarea address.
+        /// </summary>
         public uint OriginSubarea => Fid == SnaFid.Fid4 ? BinaryPrimitives.ReadUInt32BigEndian(Raw.AsSpan(12)) : 0;
 
-        /// <summary>FID4 byte 16 bit 3: SNA indicator (1 = SNA, 0 = not SNA).</summary>
+        /// <summary>
+        /// FID4 byte 16 bit 3: SNA indicator (1 = SNA, 0 = not SNA).
+        /// </summary>
         public bool SnaIndicator => Fid == SnaFid.Fid4 && (Raw[16] & 0x10) != 0;
 
-        /// <summary>FIDF byte 2: command format (X'01' the only value defined).</summary>
+        /// <summary>
+        /// FIDF byte 2: command format (X'01' the only value defined).
+        /// </summary>
         public byte CommandFormat => Fid == SnaFid.FidF ? Raw[2] : (byte)0;
 
-        /// <summary>FIDF byte 3: command type (X'01' TG SNF wrap acknowledgment, the only value defined).</summary>
+        /// <summary>
+        /// FIDF byte 3: command type (X'01' TG SNF wrap acknowledgment, the only value defined).
+        /// </summary>
         public byte CommandType => Fid == SnaFid.FidF ? Raw[3] : (byte)0;
 
         private byte[] Raw { get; }
@@ -228,8 +294,12 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The header length for a FID type, from the first byte of a PIU.
         /// </summary>
-        /// <param name="first">Byte 0 of the PIU.</param>
-        /// <returns>The length, or 0 for a reserved FID.</returns>
+        /// <param name="first">
+        /// Byte 0 of the PIU.
+        /// </param>
+        /// <returns>
+        /// The length, or 0 for a reserved FID.
+        /// </returns>
         public static int LengthFor(byte first)
         {
             switch (first >> 4)
@@ -247,9 +317,15 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Reads the transmission header at the start of a PIU.
         /// </summary>
-        /// <param name="piu">The PIU.</param>
-        /// <param name="header">The header.</param>
-        /// <returns>False for a reserved FID or a PIU shorter than its header.</returns>
+        /// <param name="piu">
+        /// The PIU.
+        /// </param>
+        /// <param name="header">
+        /// The header.
+        /// </param>
+        /// <returns>
+        /// False for a reserved FID or a PIU shorter than its header.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> piu, out SnaTransmissionHeader header)
         {
             header = default;
@@ -264,7 +340,9 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The header in plain words.
         /// </summary>
-        /// <returns>For example "FID2, only segment, expedited, DAF' 0, OAF' 0, SNF 1".</returns>
+        /// <returns>
+        /// For example "FID2, only segment, expedited, DAF' 0, OAF' 0, SNF 1".
+        /// </returns>
         public override string ToString()
         {
             if (Raw == null) return "no transmission header";
@@ -328,7 +406,9 @@ namespace RetroIO.Protocols.Sna
             _ => "reserved",
         };
 
-        /// <summary>The FID3 LSID: 00000000 SSCP-PU, 01xxxxxx SSCP-LU, 10xxxxxx reserved, 11xxxxxx LU-LU (page 2-3).</summary>
+        /// <summary>
+        /// The FID3 LSID: 00000000 SSCP-PU, 01xxxxxx SSCP-LU, 10xxxxxx reserved, 11xxxxxx LU-LU (page 2-3).
+        /// </summary>
         private static string LsidText(byte lsid)
         {
             if (lsid == 0) return "SSCP-PU session";

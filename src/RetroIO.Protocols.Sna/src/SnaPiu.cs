@@ -32,24 +32,38 @@ namespace RetroIO.Protocols.Sna
             Ru = ru;
         }
 
-        /// <summary>Gets the transmission header.</summary>
+        /// <summary>
+        /// Gets the transmission header.
+        /// </summary>
         public SnaTransmissionHeader TransmissionHeader { get; }
 
-        /// <summary>Gets a value indicating whether a request/response header is present.</summary>
+        /// <summary>
+        /// Gets a value indicating whether a request/response header is present.
+        /// </summary>
         public bool HasRequestHeader { get; }
 
-        /// <summary>Gets the request/response header (default when absent).</summary>
+        /// <summary>
+        /// Gets the request/response header (default when absent).
+        /// </summary>
         public SnaRequestHeader RequestHeader { get; }
 
-        /// <summary>Gets the request/response unit (or the segment's RU bytes).</summary>
+        /// <summary>
+        /// Gets the request/response unit (or the segment's RU bytes).
+        /// </summary>
         public ReadOnlySpan<byte> Ru { get; }
 
         /// <summary>
         /// Splits a PIU into its parts.
         /// </summary>
-        /// <param name="bytes">The PIU, as carried in the I frame's information field.</param>
-        /// <param name="piu">The parts.</param>
-        /// <returns>False when the TH is not known or incomplete, or a first segment has no complete RH.</returns>
+        /// <param name="bytes">
+        /// The PIU, as carried in the I frame's information field.
+        /// </param>
+        /// <param name="piu">
+        /// The parts.
+        /// </param>
+        /// <returns>
+        /// False when the TH is not known or incomplete, or a first segment has no complete RH.
+        /// </returns>
         public static bool TryDecode(ReadOnlySpan<byte> bytes, out SnaPiu piu)
         {
             piu = default;
@@ -70,9 +84,13 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Names the RU: the request or response it is, when the header and table allow.
         /// </summary>
-        /// <param name="info">The request entry.</param>
-        /// <returns>False when there is no RH, the RU is empty, the category is FMD LU-LU data without a
-        /// known NS header, or the code is not in the table.</returns>
+        /// <param name="info">
+        /// The request entry.
+        /// </param>
+        /// <returns>
+        /// False when there is no RH, the RU is empty, the category is FMD LU-LU data without a
+        /// known NS header, or the code is not in the table.
+        /// </returns>
         public bool TryName(out SnaRequestInfo info)
         {
             info = default;
@@ -92,7 +110,9 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// The PIU in plain words: TH, RH, and the RU by name, with BIND, sense data and the rest decoded.
         /// </summary>
-        /// <returns>The text, one part per line.</returns>
+        /// <returns>
+        /// The text, one part per line.
+        /// </returns>
         public string Describe()
         {
             StringBuilder text = new StringBuilder(256);

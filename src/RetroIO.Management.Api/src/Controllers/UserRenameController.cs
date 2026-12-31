@@ -28,20 +28,10 @@ namespace RetroIO.Management.Api.Controllers;
 /// <para>
 /// What it does, in order:
 /// </para>
-/// <list type="number">
-/// <item>
-/// <description>Refuses the new name when any user already has it, in any case (the user's own name included), or when it is empty.</description>
-/// </item>
-/// <item>
-/// <description>Renames the user in the user store, changes each element of the saved Econet home and library paths that is the old name to the new name, and saves the store.</description>
-/// </item>
-/// <item>
-/// <description>On every storage GET api/v1/storage-folders lists (the shared storage, each volume, each Econet disc, each COSMOS pack): moves <c>users/OLD</c> to <c>users/NEW</c> under each served root, unless <c>users/NEW</c> is already there. In a COSMOS folder pack the top folder <c>OLD</c> moves to <c>NEW</c> as well; a disk-image pack keeps its layout.</description>
-/// </item>
-/// <item>
-/// <description>On the same storages: gives every file and folder whose owner is the old name the new name. Each file is one write, so each file is either changed or left as it was.</description>
-/// </item>
-/// </list>
+///  - 1: Refuses the new name when any user already has it, in any case (the user's own name included), or when it is empty.
+///  - 2: Renames the user in the user store, changes each element of the saved Econet home and library paths that is the old name to the new name, and saves the store.
+///  - 3: On every storage GET api/v1/storage-folders lists (the shared storage, each volume, each Econet disc, each COSMOS pack): moves <c>users/OLD</c> to <c>users/NEW</c> under each served root, unless <c>users/NEW</c> is already there. In a COSMOS folder pack the top folder <c>OLD</c> moves to <c>NEW</c> as well; a disk-image pack keeps its layout.
+///  - 4: On the same storages: gives every file and folder whose owner is the old name the new name. Each file is one write, so each file is either changed or left as it was.
 /// <para>
 /// Nothing stops at a problem after the store is changed: the answer lists every file, folder or storage
 /// that could not be changed, with the reason, so an administrator can fix it by hand.

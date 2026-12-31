@@ -803,7 +803,9 @@ namespace RetroIO.Protocols.X25.Models
         /// Writes the X.75 network utility length octet and field (X.75 4.2.1.4, 4.2.1.5): bits 6-1 the length, bits 8
         /// and 7 zero, at most 63 octets. Null writes nothing - an X.25 packet has no such field.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException">The field is longer than 63 octets.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// The field is longer than 63 octets.
+        /// </exception>
         private static void WriteNetworkUtilities(MemoryStream ms, byte[]? networkUtilities)
         {
             if (networkUtilities == null)
@@ -825,9 +827,15 @@ namespace RetroIO.Protocols.X25.Models
         /// Refuses an address that a Call Request address block cannot carry: more than 15 digits (the length is
         /// four bits) or any character that is not a decimal digit (each digit is one BCD semi-octet).
         /// </summary>
-        /// <param name="address">The address digits; null counts as empty.</param>
-        /// <param name="parameterName">The parameter name for the exception.</param>
-        /// <exception cref="ArgumentException">The address is too long or holds a non-digit.</exception>
+        /// <param name="address">
+        /// The address digits; null counts as empty.
+        /// </param>
+        /// <param name="parameterName">
+        /// The parameter name for the exception.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// The address is too long or holds a non-digit.
+        /// </exception>
         private static void CheckAddressDigits(string? address, string parameterName)
         {
             if (address == null)

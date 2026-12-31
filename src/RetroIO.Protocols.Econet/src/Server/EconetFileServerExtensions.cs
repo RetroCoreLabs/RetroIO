@@ -407,7 +407,7 @@ public sealed class EconetFileServerOptions
     public string DiscName { get; set; } = "RetroSrv";
     /// <summary>
     /// Gets or sets a value telling whether <see cref="RootDirectory"/> is the storage's one root with the shared
-    /// layout under it (users/&lt;USER&gt;/econet, public). It is then served as one disc named <see cref="DiscName"/>,
+    /// layout under it (users/USER/econet, public). It is then served as one disc named <see cref="DiscName"/>,
     /// whose <c>$</c> is the root, and no disc directories are looked for. The default is false: the root holds
     /// one directory per disc, as before.
     /// </summary>

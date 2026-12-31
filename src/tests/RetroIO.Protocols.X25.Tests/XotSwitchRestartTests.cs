@@ -305,7 +305,9 @@ namespace RetroIO.Protocols.X25.Tests
             public XotSwitchPort SubscriberPort = null!;
             public XotSwitchPort CallerPort = null!;
 
-            /// <summary>The switch dies: both ports stop and close every connection.</summary>
+            /// <summary>
+            /// The switch dies: both ports stop and close every connection.
+            /// </summary>
             public void Kill()
             {
                 SubscriberPort.Dispose();

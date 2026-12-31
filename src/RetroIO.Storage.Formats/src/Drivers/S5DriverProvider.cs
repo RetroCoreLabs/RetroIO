@@ -12,7 +12,7 @@ using RetroIO.Storage.Formats.FileSystems;
 namespace RetroIO.Storage.Formats.Drivers
 {
     /// <summary>
-    /// Recognises disks with the "s5" file system of AT&amp;T Unix System V.
+    /// Recognises disks with the "s5" file system of Unix System V.
     /// </summary>
     public sealed class S5DriverProvider : FileSystemDriverProviderBase
     {

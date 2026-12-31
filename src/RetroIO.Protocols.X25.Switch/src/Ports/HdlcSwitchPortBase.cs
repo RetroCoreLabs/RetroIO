@@ -1400,22 +1400,34 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             WireBytesOut = wireBytesOut;
         }
 
-        /// <summary>The line the link runs on: <c>TCP</c> or <c>serial</c>.</summary>
+        /// <summary>
+        /// The line the link runs on: <c>TCP</c> or <c>serial</c>.
+        /// </summary>
         public string Medium { get; }
 
-        /// <summary>The LAPB state in words (Disconnected, Connecting, DataTransfer, Disconnecting).</summary>
+        /// <summary>
+        /// The LAPB state in words (Disconnected, Connecting, DataTransfer, Disconnecting).
+        /// </summary>
         public string LapbState { get; }
 
-        /// <summary>True while a TCP connection or an opened device is attached.</summary>
+        /// <summary>
+        /// True while a TCP connection or an opened device is attached.
+        /// </summary>
         public bool LineOpen { get; }
 
-        /// <summary>True while the LAPB link is up (the SABM and UA exchange is done).</summary>
+        /// <summary>
+        /// True while the LAPB link is up (the SABM and UA exchange is done).
+        /// </summary>
         public bool LinkUp { get; }
 
-        /// <summary>When the link last came up, as <see cref="Environment.TickCount64"/>; 0 if never.</summary>
+        /// <summary>
+        /// When the link last came up, as <see cref="Environment.TickCount64"/>; 0 if never.
+        /// </summary>
         public long LastLinkUpMs { get; }
 
-        /// <summary>How many times the link came up.</summary>
+        /// <summary>
+        /// How many times the link came up.
+        /// </summary>
         public int LinkUps { get; }
 
         /// <summary>
@@ -1424,40 +1436,64 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// </summary>
         public long LinkResets { get; }
 
-        /// <summary>LAPB frames received (information, supervisory and unnumbered).</summary>
+        /// <summary>
+        /// LAPB frames received (information, supervisory and unnumbered).
+        /// </summary>
         public long FramesIn { get; }
 
-        /// <summary>LAPB frames sent, retransmissions included.</summary>
+        /// <summary>
+        /// LAPB frames sent, retransmissions included.
+        /// </summary>
         public long FramesOut { get; }
 
-        /// <summary>Information frames received.</summary>
+        /// <summary>
+        /// Information frames received.
+        /// </summary>
         public long InformationFramesIn { get; }
 
-        /// <summary>Information frames sent, retransmissions included.</summary>
+        /// <summary>
+        /// Information frames sent, retransmissions included.
+        /// </summary>
         public long InformationFramesOut { get; }
 
-        /// <summary>Information frames sent again.</summary>
+        /// <summary>
+        /// Information frames sent again.
+        /// </summary>
         public long Retransmissions { get; }
 
-        /// <summary>REJ frames sent (we saw a gap and asked for a resend).</summary>
+        /// <summary>
+        /// REJ frames sent (we saw a gap and asked for a resend).
+        /// </summary>
         public long RejectsSent { get; }
 
-        /// <summary>REJ frames received (the peer asked for a resend).</summary>
+        /// <summary>
+        /// REJ frames received (the peer asked for a resend).
+        /// </summary>
         public long RejectsReceived { get; }
 
-        /// <summary>How many times T1 ran out.</summary>
+        /// <summary>
+        /// How many times T1 ran out.
+        /// </summary>
         public long T1Timeouts { get; }
 
-        /// <summary>Frames dropped because the FCS was wrong.</summary>
+        /// <summary>
+        /// Frames dropped because the FCS was wrong.
+        /// </summary>
         public long FcsErrors { get; }
 
-        /// <summary>Frames dropped as too short, too long or aborted.</summary>
+        /// <summary>
+        /// Frames dropped as too short, too long or aborted.
+        /// </summary>
         public long BadFramesOther { get; }
 
-        /// <summary>Bytes read from the line, framing included.</summary>
+        /// <summary>
+        /// Bytes read from the line, framing included.
+        /// </summary>
         public long WireBytesIn { get; }
 
-        /// <summary>Bytes written to the line, framing included.</summary>
+        /// <summary>
+        /// Bytes written to the line, framing included.
+        /// </summary>
         public long WireBytesOut { get; }
     }
 }

@@ -26,20 +26,18 @@ namespace RetroIO.Storage.Compression
     /// <para>
     /// The format, outermost first:
     /// </para>
-    /// <list type="number">
-    /// <item><description>Stream header "BZh" plus one digit '1'..'9': the block size in units of 100 000 bytes.</description></item>
-    /// <item><description>Blocks, each starting with the 48-bit number 0x314159265359, then the block CRC (32 bits),
-    /// the "randomised" bit, and the 24-bit start pointer of the inverse BWT.</description></item>
-    /// <item><description>Inside a block: which byte values occur (a two-level 16x16 bit map), the number of
-    /// Huffman tables (2..6), which table each group of 50 symbols uses (move-to-front coded in unary),
-    /// the code lengths of each table (delta coded), then the Huffman-coded symbols.</description></item>
-    /// <item><description>The symbols are RUNA/RUNB (a run of the front byte, counted in bijective base 2 - the
-    /// "RLE2" stage), move-to-front indexes, and an end-of-block symbol.</description></item>
-    /// <item><description>Undoing move-to-front gives the BWT output; undoing the BWT gives the first-stage
-    /// run-length text ("RLE1": four equal bytes are followed by a count byte 0..255 of more copies).</description></item>
-    /// <item><description>The stream ends with the 48-bit number 0x177245385090, the combined CRC (32 bits),
-    /// and padding to a byte boundary.</description></item>
-    /// </list>
+    ///  - 1: Stream header "BZh" plus one digit '1'..'9': the block size in units of 100 000 bytes.
+    ///  - 2: Blocks, each starting with the 48-bit number 0x314159265359, then the block CRC (32 bits),
+    ///    the "randomised" bit, and the 24-bit start pointer of the inverse BWT.
+    ///  - 3: Inside a block: which byte values occur (a two-level 16x16 bit map), the number of
+    ///    Huffman tables (2..6), which table each group of 50 symbols uses (move-to-front coded in unary),
+    ///    the code lengths of each table (delta coded), then the Huffman-coded symbols.
+    ///  - 4: The symbols are RUNA/RUNB (a run of the front byte, counted in bijective base 2 - the
+    ///    "RLE2" stage), move-to-front indexes, and an end-of-block symbol.
+    ///  - 5: Undoing move-to-front gives the BWT output; undoing the BWT gives the first-stage
+    ///    run-length text ("RLE1": four equal bytes are followed by a count byte 0..255 of more copies).
+    ///  - 6: The stream ends with the 48-bit number 0x177245385090, the combined CRC (32 bits),
+    ///    and padding to a byte boundary.
     /// <para>
     /// Every bit field is stored most significant bit first. The CRC is the CRC-32 with polynomial
     /// 0x04C11DB7, NOT bit-reversed (unlike zlib), start value 0xFFFFFFFF, inverted at the end. The
@@ -76,27 +74,41 @@ namespace RetroIO.Storage.Compression
         private readonly byte[] _mtf = new byte[256];
         private readonly int[] _byteCount = new int[256];
 
-        /// <summary>Block start number, 0x314159265359 (the digits of pi).</summary>
+        /// <summary>
+        /// Block start number, 0x314159265359 (the digits of pi).
+        /// </summary>
         private const ulong BlockMagic = 0x314159265359UL;
 
-        /// <summary>Stream end number, 0x177245385090 (the digits of the square root of pi).</summary>
+        /// <summary>
+        /// Stream end number, 0x177245385090 (the digits of the square root of pi).
+        /// </summary>
         private const ulong EndMagic = 0x177245385090UL;
 
-        /// <summary>At most six Huffman tables per block (format description, "numTrees" 2..6).</summary>
+        /// <summary>
+        /// At most six Huffman tables per block (format description, "numTrees" 2..6).
+        /// </summary>
         private const int MaxGroups = 6;
 
-        /// <summary>Byte values in use (up to 256) plus RUNA/RUNB and end of block minus one: 258.</summary>
+        /// <summary>
+        /// Byte values in use (up to 256) plus RUNA/RUNB and end of block minus one: 258.
+        /// </summary>
         private const int MaxAlphabet = 258;
 
-        /// <summary>Longest Huffman code (format description: code lengths 1..20).</summary>
+        /// <summary>
+        /// Longest Huffman code (format description: code lengths 1..20).
+        /// </summary>
         private const int MaxCodeLength = 20;
 
-        /// <summary>Bits answered by the one-step lookup.</summary>
+        /// <summary>
+        /// Bits answered by the one-step lookup.
+        /// </summary>
         private const int LookupBits = 10;
 
         private const int LookupSize = 1 << LookupBits;
 
-        /// <summary>Symbols per selector group.</summary>
+        /// <summary>
+        /// Symbols per selector group.
+        /// </summary>
         private const int GroupSize = 50;
 
         /// <summary>
@@ -118,11 +130,21 @@ namespace RetroIO.Storage.Compression
         /// <summary>
         /// Decodes a whole bzip2 input (one stream, or several one after the other) into a buffer.
         /// </summary>
-        /// <param name="input">The compressed bytes; must hold complete streams and nothing else.</param>
-        /// <param name="destination">Where the decoded bytes go.</param>
-        /// <returns>Number of decoded bytes written to <paramref name="destination"/>.</returns>
-        /// <exception cref="InvalidDataException">The input is damaged, ends early, fails a CRC check, or decodes to more than <paramref name="destination"/> holds.</exception>
-        /// <exception cref="NotSupportedException">A block uses the "randomised" mode of bzip2 before 0.9.5.</exception>
+        /// <param name="input">
+        /// The compressed bytes; must hold complete streams and nothing else.
+        /// </param>
+        /// <param name="destination">
+        /// Where the decoded bytes go.
+        /// </param>
+        /// <returns>
+        /// Number of decoded bytes written to <paramref name="destination"/>.
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// The input is damaged, ends early, fails a CRC check, or decodes to more than <paramref name="destination"/> holds.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// A block uses the "randomised" mode of bzip2 before 0.9.5.
+        /// </exception>
         public static int Decompress(ReadOnlySpan<byte> input, Span<byte> destination)
         {
             return new Bzip2Decoder().Decode(input, destination);
@@ -131,11 +153,21 @@ namespace RetroIO.Storage.Compression
         /// <summary>
         /// Decodes a whole bzip2 input using this instance's tables (no table allocation).
         /// </summary>
-        /// <param name="input">The compressed bytes; must hold complete streams and nothing else.</param>
-        /// <param name="destination">Where the decoded bytes go.</param>
-        /// <returns>Number of decoded bytes written to <paramref name="destination"/>.</returns>
-        /// <exception cref="InvalidDataException">The input is damaged, ends early, fails a CRC check, or decodes to more than <paramref name="destination"/> holds.</exception>
-        /// <exception cref="NotSupportedException">A block uses the "randomised" mode of bzip2 before 0.9.5.</exception>
+        /// <param name="input">
+        /// The compressed bytes; must hold complete streams and nothing else.
+        /// </param>
+        /// <param name="destination">
+        /// Where the decoded bytes go.
+        /// </param>
+        /// <returns>
+        /// Number of decoded bytes written to <paramref name="destination"/>.
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// The input is damaged, ends early, fails a CRC check, or decodes to more than <paramref name="destination"/> holds.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// A block uses the "randomised" mode of bzip2 before 0.9.5.
+        /// </exception>
         public int Decode(ReadOnlySpan<byte> input, Span<byte> destination)
         {
             BitReader reader = new BitReader(input);
@@ -547,7 +579,9 @@ namespace RetroIO.Storage.Compression
             _maxLength[g] = maxLength;
         }
 
-        /// <summary>Reads one Huffman-coded symbol with table <paramref name="g"/>.</summary>
+        /// <summary>
+        /// Reads one Huffman-coded symbol with table <paramref name="g"/>.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int DecodeSymbol(ref BitReader reader, int g, int block)
         {
@@ -620,10 +654,14 @@ namespace RetroIO.Storage.Compression
                 _bits = 0;
             }
 
-            /// <summary>Whole bytes not yet consumed (buffered plus unread).</summary>
+            /// <summary>
+            /// Whole bytes not yet consumed (buffered plus unread).
+            /// </summary>
             public readonly int BytesLeft => (_bits >> 3) + (_data.Length - _next);
 
-            /// <summary>Real input bits held in the buffer.</summary>
+            /// <summary>
+            /// Real input bits held in the buffer.
+            /// </summary>
             public readonly int BitsLeftInBuffer => _bits;
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -20,7 +20,9 @@ using RetroIO.Protocols.X25.Protocols;
 
 namespace RetroIO.Protocols.X25.Tests
 {
-    /// <summary>The scripted Altos chat against the C# Altos chat, step by step.</summary>
+    /// <summary>
+    /// The scripted Altos chat against the C# Altos chat, step by step.
+    /// </summary>
     [TestFixture]
     public class ScriptedAltosChatParityTests
     {
@@ -87,7 +89,9 @@ namespace RetroIO.Protocols.X25.Tests
         // The bytes of a send action as text (the chat speaks Latin-1).
         private static string Sent(AltosChatAction a) => a.Data == null ? string.Empty : Encoding.Latin1.GetString(a.Data);
 
-        /// <summary>A step given to both engines.</summary>
+        /// <summary>
+        /// A step given to both engines.
+        /// </summary>
         private enum Op
         {
             Connect,
@@ -131,7 +135,9 @@ namespace RetroIO.Protocols.X25.Tests
             }
         }
 
-        /// <summary>Copies the host's output into an action list, so both engines are compared the same way.</summary>
+        /// <summary>
+        /// Copies the host's output into an action list, so both engines are compared the same way.
+        /// </summary>
         private sealed class HostToList : IHostOutput
         {
             public HostToList(AltosChatActionList list)
@@ -148,7 +154,9 @@ namespace RetroIO.Protocols.X25.Tests
             public void Log(string text) => List.Line(text);
         }
 
-        /// <summary>Both engines, made with the same settings.</summary>
+        /// <summary>
+        /// Both engines, made with the same settings.
+        /// </summary>
         private sealed class Pair
         {
             public Pair(AltosChatSettings settings)
@@ -209,7 +217,9 @@ namespace RetroIO.Protocols.X25.Tests
             }
         }
 
-        /// <summary>Run every step on both, and compare after each one, so a failure names the first step that differs.</summary>
+        /// <summary>
+        /// Run every step on both, and compare after each one, so a failure names the first step that differs.
+        /// </summary>
         private static void RunAndCompare(AltosChatSettings settings, List<Step> steps)
         {
             var pair = new Pair(settings);

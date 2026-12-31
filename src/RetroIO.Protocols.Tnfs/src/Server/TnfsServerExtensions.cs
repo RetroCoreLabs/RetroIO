@@ -375,7 +375,7 @@ public class TnfsServerOptions
 
     /// <summary>
     /// Gets or sets whether <see cref="RootDirectory"/> is the storage's one root with the shared layout
-    /// under it. Then <c>/</c> shows <c>home</c> (the user's <c>users/&lt;USER&gt;/tnfs</c>), <c>shared</c>,
+    /// under it. Then <c>/</c> shows <c>home</c> (the user's <c>users/USER/tnfs</c>), <c>shared</c>,
     /// <c>public</c> and the mapped folders. The default is false: as before.
     /// </summary>
     public bool UseStorageLayout { get; set; }

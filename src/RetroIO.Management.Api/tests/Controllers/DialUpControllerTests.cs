@@ -124,8 +124,12 @@ public class DialUpControllerTests
     /// <summary>
     /// A value the service could not start with is refused, and nothing is written.
     /// </summary>
-    /// <param name="key">The setting.</param>
-    /// <param name="value">The bad value.</param>
+    /// <param name="key">
+    /// The setting.
+    /// </param>
+    /// <param name="value">
+    /// The bad value.
+    /// </param>
     [TestCase("Port", 0)]
     [TestCase("Port", 65536)]
     [TestCase("BindAddress", "")]
@@ -148,8 +152,12 @@ public class DialUpControllerTests
     /// <summary>
     /// The smallest network the API takes is one the server really starts with; the next smaller is not.
     /// </summary>
-    /// <param name="prefixLength">The prefix length.</param>
-    /// <param name="starts">Whether the server starts.</param>
+    /// <param name="prefixLength">
+    /// The prefix length.
+    /// </param>
+    /// <param name="starts">
+    /// Whether the server starts.
+    /// </param>
     [TestCase(27, true)]
     [TestCase(28, false)]
     public void TheLimitOfThePrefixLength_IsTheServersOwn(int prefixLength, bool starts)

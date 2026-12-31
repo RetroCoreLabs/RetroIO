@@ -19,13 +19,10 @@ namespace RetroIO.Storage.Formats.Images
     /// <para>
     /// The format is described in the VICE manual, section 17.3.1. Numbers are stored low byte first.
     /// </para>
-    /// <list type="table">
-    /// <listheader><term>Offset</term><description>What</description></listheader>
-    /// <item><term>0</term><description><c>GCR-1541</c>, then the version (0)</description></item>
-    /// <item><term>9</term><description>The number of half tracks, usually 84, and at 10 the largest size of a track, usually 7928</description></item>
-    /// <item><term>12</term><description>For each half track the offset of its data, 4 bytes, or 0 when there is none</description></item>
-    /// <item><term>After it</term><description>For each half track its speed zone, 4 bytes, or the offset of a map with the speed of each byte when it is over 3</description></item>
-    /// </list>
+    ///  - Offset 0: <c>GCR-1541</c>, then the version (0).
+    ///  - Offset 9: The number of half tracks, usually 84, and at 10 the largest size of a track, usually 7928.
+    ///  - Offset 12: For each half track the offset of its data, 4 bytes, or 0 when there is none.
+    ///  - After it: For each half track its speed zone, 4 bytes, or the offset of a map with the speed of each byte when it is over 3.
     /// <para>
     /// The data of a track begins with its length, 2 bytes. The blocks can be in any order.
     /// </para>

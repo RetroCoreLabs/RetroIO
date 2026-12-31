@@ -144,16 +144,24 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         private readonly ILogger _logger;
         private readonly X25Layer _layer;
 
-        /// <summary>Reset cause "Out of order" (X.25 Table 5-8, 0x01) - not the clearing cause of the same name, 0x09.</summary>
+        /// <summary>
+        /// Reset cause "Out of order" (X.25 Table 5-8, 0x01) - not the clearing cause of the same name, 0x09.
+        /// </summary>
         private const byte PvcResetCauseOutOfOrder = 0x01;
 
-        /// <summary>Reset cause "Remote DTE operational" (X.25 Table 5-8, 0x09).</summary>
+        /// <summary>
+        /// Reset cause "Remote DTE operational" (X.25 Table 5-8, 0x09).
+        /// </summary>
         private const byte PvcResetCauseRemoteDteOperational = 0x09;
 
-        /// <summary>This port's PVC channels; a lost connection resets these and never clears them.</summary>
+        /// <summary>
+        /// This port's PVC channels; a lost connection resets these and never clears them.
+        /// </summary>
         private readonly HashSet<ushort> _pvcChannels = new HashSet<ushort>();
 
-        /// <summary>The RFC 1613 6.5 responder's decisions for this port's PVCs.</summary>
+        /// <summary>
+        /// The RFC 1613 6.5 responder's decisions for this port's PVCs.
+        /// </summary>
         private readonly XotPvcResponder _pvcResponder;
         private readonly Timer _ticker;
 
@@ -267,8 +275,12 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// Adds a permanent virtual circuit on this port. Over XOT it carries nothing until an RFC 1613 6.5 setup
         /// exchange binds it to a TCP connection; on a responder port the far XOT asks for it by channel.
         /// </summary>
-        /// <param name="lci">The PVC's channel on this port.</param>
-        /// <returns>True.</returns>
+        /// <param name="lci">
+        /// The PVC's channel on this port.
+        /// </param>
+        /// <returns>
+        /// True.
+        /// </returns>
         public bool AddPvc(ushort lci)
         {
             lock (_sync)
@@ -296,10 +308,14 @@ namespace RetroIO.Protocols.X25.Switch.Ports
             set => _pvcResponder.InterfaceUp = value;
         }
 
-        /// <summary>For each PVC this initiator has joined: how to set it up again when its connection is lost.</summary>
+        /// <summary>
+        /// For each PVC this initiator has joined: how to set it up again when its connection is lost.
+        /// </summary>
         private readonly Dictionary<ushort, Action> _pvcRetries = new Dictionary<ushort, Action>();
 
-        /// <summary>The setups this initiator has sent and not yet had answered, by connection.</summary>
+        /// <summary>
+        /// The setups this initiator has sent and not yet had answered, by connection.
+        /// </summary>
         private readonly Dictionary<XotConnection, (ushort Lci, ushort FarLci, Action Retry)> _pendingSetups =
             new Dictionary<XotConnection, (ushort, ushort, Action)>();
 
@@ -309,10 +325,18 @@ namespace RetroIO.Protocols.X25.Switch.Ports
         /// PVC on that connection. A failure is tried again after <see cref="PvcSetupRetryMs"/>, for as long as the port
         /// runs. Returns at once; the exchange runs in the background.
         /// </summary>
-        /// <param name="lci">The PVC's channel on this port (added with <see cref="AddPvc"/>).</param>
-        /// <param name="remoteHost">The far XOT, <c>host</c> or <c>host:port</c>; port 1998 when none is given.</param>
-        /// <param name="remoteInterface">The far XOT's interface name.</param>
-        /// <param name="remoteLci">The PVC's channel on the far interface.</param>
+        /// <param name="lci">
+        /// The PVC's channel on this port (added with <see cref="AddPvc"/>).
+        /// </param>
+        /// <param name="remoteHost">
+        /// The far XOT, <c>host</c> or <c>host:port</c>; port 1998 when none is given.
+        /// </param>
+        /// <param name="remoteInterface">
+        /// The far XOT's interface name.
+        /// </param>
+        /// <param name="remoteLci">
+        /// The PVC's channel on the far interface.
+        /// </param>
         public void StartPvcSetup(ushort lci, string remoteHost, string remoteInterface, ushort remoteLci)
         {
             string host = remoteHost;

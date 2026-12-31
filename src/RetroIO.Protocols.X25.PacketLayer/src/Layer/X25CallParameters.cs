@@ -70,12 +70,24 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// <summary>
         /// Creates a set of values that also carries the call's other facilities and its X.75 network utility field.
         /// </summary>
-        /// <param name="windowOut">The window for packets this end sends.</param>
-        /// <param name="windowIn">The window for packets this end receives.</param>
-        /// <param name="packetSizeOut">The largest user data field, in octets, of a packet this end sends.</param>
-        /// <param name="packetSizeIn">The largest user data field, in octets, of a packet this end receives.</param>
-        /// <param name="otherFacilities">Every facility element other than window and packet size; none when null.</param>
-        /// <param name="networkUtilities">The X.75 network utility field (see <see cref="NetworkUtilities"/>); none when null.</param>
+        /// <param name="windowOut">
+        /// The window for packets this end sends.
+        /// </param>
+        /// <param name="windowIn">
+        /// The window for packets this end receives.
+        /// </param>
+        /// <param name="packetSizeOut">
+        /// The largest user data field, in octets, of a packet this end sends.
+        /// </param>
+        /// <param name="packetSizeIn">
+        /// The largest user data field, in octets, of a packet this end receives.
+        /// </param>
+        /// <param name="otherFacilities">
+        /// Every facility element other than window and packet size; none when null.
+        /// </param>
+        /// <param name="networkUtilities">
+        /// The X.75 network utility field (see <see cref="NetworkUtilities"/>); none when null.
+        /// </param>
         public X25CallParameters(byte windowOut, byte windowIn, int packetSizeOut, int packetSizeIn, byte[]? otherFacilities, byte[]? networkUtilities)
         {
             WindowSizeOut = windowOut;
@@ -107,8 +119,12 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// <summary>
         /// Returns the same values with another X.75 network utility field.
         /// </summary>
-        /// <param name="networkUtilities">The field; none when null.</param>
-        /// <returns>The values with that field.</returns>
+        /// <param name="networkUtilities">
+        /// The field; none when null.
+        /// </param>
+        /// <returns>
+        /// The values with that field.
+        /// </returns>
         public X25CallParameters WithNetworkUtilities(byte[]? networkUtilities)
         {
             return new X25CallParameters(WindowSizeOut, WindowSizeIn, PacketSizeOut, PacketSizeIn, _otherFacilities, networkUtilities);
@@ -338,8 +354,12 @@ namespace RetroIO.Protocols.X25.PacketLayer
         /// Encodes the NUI selection facility element (code 0xC6). The code is in class D (X.25 7.1: codes 0xC0 to 0xFF),
         /// so a length octet follows it, then the identifier.
         /// </summary>
-        /// <param name="identifier">The NUI, at most 255 octets.</param>
-        /// <returns>The element: 0xC6, length, identifier.</returns>
+        /// <param name="identifier">
+        /// The NUI, at most 255 octets.
+        /// </param>
+        /// <returns>
+        /// The element: 0xC6, length, identifier.
+        /// </returns>
         public static byte[] NuiSelectionElement(byte[] identifier)
         {
             if (identifier.Length > 255)

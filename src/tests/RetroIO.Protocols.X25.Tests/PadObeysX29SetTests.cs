@@ -61,7 +61,9 @@ namespace RetroIO.Protocols.X25.Tests
             public void ClearCall(ushort lcn, byte cause, byte diagnostic) { Cleared.Add(lcn); }
         }
 
-        /// <summary>One PAD in a call, with everything its terminal is shown in one string.</summary>
+        /// <summary>
+        /// One PAD in a call, with everything its terminal is shown in one string.
+        /// </summary>
         private sealed class Rig : IDisposable
         {
             public readonly RecordingTransport Transport = new RecordingTransport();

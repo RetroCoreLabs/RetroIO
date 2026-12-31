@@ -15,11 +15,9 @@ namespace RetroIO.Protocols.Xmsg.ListNames
     /// <remarks>
     /// VERIFIED 2026-11-10 from a complete SINTRAN LIST-NAMES walk (D102 asking D100, decoded byte for
     /// byte from the COSMOS Ethernet hub):
-    /// <list type="bullet">
-    ///   <item><description><see cref="Magic"/> is reply parameter 1, 32 bits: the system number in the high half and the port word in the low half.</description></item>
-    ///   <item><description><see cref="Name"/> is reply parameter 2, a string.</description></item>
-    ///   <item><description><see cref="FreeConnections"/> is reply parameter 3, 16 bits, present only for a connection port (*XFTRA, *FA-FSA and *FA-FSA-I in the capture). A plain named port and a system name carry no parameter 3.</description></item>
-    /// </list>
+    ///  - <see cref="Magic"/> is reply parameter 1, 32 bits: the system number in the high half and the port word in the low half.
+    ///  - <see cref="Name"/> is reply parameter 2, a string.
+    ///  - <see cref="FreeConnections"/> is reply parameter 3, 16 bits, present only for a connection port (*XFTRA, *FA-FSA and *FA-FSA-I in the capture). A plain named port and a system name carry no parameter 3.
     /// A system name is the row whose port word is <c>0x0001</c> (D100 is <c>0x00640001</c>).
     /// </remarks>
     public readonly struct NameTableEntry

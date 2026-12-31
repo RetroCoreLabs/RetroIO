@@ -41,7 +41,9 @@ namespace RetroIO.Storage.Formats.BlockDevices
         /// <param name="readOnly">
         /// <see langword="true"/> to refuse every write.
         /// </param>
-        /// <exception cref="InvalidDataException">The blocks do not all lie inside the image.</exception>
+        /// <exception cref="InvalidDataException">
+        /// The blocks do not all lie inside the image.
+        /// </exception>
         public StreamBlockDevice(Stream stream, long offset, int blockSize, uint totalBlocks, bool readOnly)
         {
             ArgumentNullException.ThrowIfNull(stream);
@@ -83,7 +85,9 @@ namespace RetroIO.Storage.Formats.BlockDevices
         /// <param name="readOnly">
         /// Not used.
         /// </param>
-        /// <exception cref="NotSupportedException">Always thrown.</exception>
+        /// <exception cref="NotSupportedException">
+        /// Always thrown.
+        /// </exception>
         public void Mount(Stream imageStream, bool readOnly) => throw new NotSupportedException("This block device has its stream already");
 
         /// <inheritdoc/>

@@ -34,8 +34,12 @@ public sealed class TelemetryLoggerProvider : ILoggerProvider
     /// <summary>
     /// Initialises a provider for one part.
     /// </summary>
-    /// <param name="categoryPrefix">The namespace of the part's classes.</param>
-    /// <param name="telemetry">The part's telemetry, whose log the lines go into.</param>
+    /// <param name="categoryPrefix">
+    /// The namespace of the part's classes.
+    /// </param>
+    /// <param name="telemetry">
+    /// The part's telemetry, whose log the lines go into.
+    /// </param>
     public TelemetryLoggerProvider(string categoryPrefix, RetroTelemetry telemetry)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(categoryPrefix);
@@ -48,9 +52,13 @@ public sealed class TelemetryLoggerProvider : ILoggerProvider
     /// Initialises a provider for one part whose telemetry is looked up only when the first line is
     /// kept.
     /// </summary>
-    /// <param name="categoryPrefix">The namespace of the part's classes, or one class's full name.</param>
-    /// <param name="telemetry">Gives the part's telemetry; called on each kept line, so it must be cheap
-    /// (a singleton lookup).</param>
+    /// <param name="categoryPrefix">
+    /// The namespace of the part's classes, or one class's full name.
+    /// </param>
+    /// <param name="telemetry">
+    /// Gives the part's telemetry; called on each kept line, so it must be cheap
+    /// (a singleton lookup).
+    /// </param>
     /// <remarks>
     /// Needed when the part itself takes a logger: building the part needs the logger factory, the
     /// factory needs this provider, and a provider that wanted the part at once would need the part

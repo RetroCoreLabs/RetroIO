@@ -15,8 +15,12 @@ namespace RetroIO.Protocols.X25.Host
     {
         private const string Prefix = "RetroIO.Protocols.X25.Host.scripts.";
 
-        /// <summary>The names of the built-in scripts, without <c>.js</c>.</summary>
-        /// <returns>The names, sorted.</returns>
+        /// <summary>
+        /// The names of the built-in scripts, without <c>.js</c>.
+        /// </summary>
+        /// <returns>
+        /// The names, sorted.
+        /// </returns>
         public static List<string> Names()
         {
             string[] all = typeof(HostScripts).Assembly.GetManifestResourceNames();
@@ -33,9 +37,15 @@ namespace RetroIO.Protocols.X25.Host
             return names;
         }
 
-        /// <summary>The text of one built-in script.</summary>
-        /// <param name="name">Its name without <c>.js</c>, e.g. <c>altos-chat</c>.</param>
-        /// <returns>The script, or null when there is none of that name.</returns>
+        /// <summary>
+        /// The text of one built-in script.
+        /// </summary>
+        /// <param name="name">
+        /// Its name without <c>.js</c>, e.g. <c>altos-chat</c>.
+        /// </param>
+        /// <returns>
+        /// The script, or null when there is none of that name.
+        /// </returns>
         public static string? Get(string name)
         {
             ArgumentNullException.ThrowIfNull(name);

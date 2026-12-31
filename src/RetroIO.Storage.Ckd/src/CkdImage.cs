@@ -17,26 +17,40 @@ using RetroIO.Storage.Compression;
 
 namespace RetroIO.Storage.Ckd
 {
-    /// <summary>How the tracks are stored in the image file.</summary>
+    /// <summary>
+    /// How the tracks are stored in the image file.
+    /// </summary>
     public enum CkdImageFormat
     {
-        /// <summary>"CKD_P370": every track in a fixed slot, one after the other, uncompressed.</summary>
+        /// <summary>
+        /// "CKD_P370": every track in a fixed slot, one after the other, uncompressed.
+        /// </summary>
         Plain,
 
-        /// <summary>"CKD_C370": tracks found through two lookup tables, each track optionally compressed (CCKD).</summary>
+        /// <summary>
+        /// "CKD_C370": tracks found through two lookup tables, each track optionally compressed (CCKD).
+        /// </summary>
         Compressed,
     }
 
-    /// <summary>Compression of one track in a compressed image (low 2 bits of the track header byte 0).</summary>
+    /// <summary>
+    /// Compression of one track in a compressed image (low 2 bits of the track header byte 0).
+    /// </summary>
     public enum CkdCompression : byte
     {
-        /// <summary>Stored as it is.</summary>
+        /// <summary>
+        /// Stored as it is.
+        /// </summary>
         None = 0,
 
-        /// <summary>zlib stream (RFC 1950) after the 5-byte track header.</summary>
+        /// <summary>
+        /// zlib stream (RFC 1950) after the 5-byte track header.
+        /// </summary>
         Zlib = 1,
 
-        /// <summary>bzip2 stream after the 5-byte track header. Read with RetroIO's own decoder; writing it is not supported.</summary>
+        /// <summary>
+        /// bzip2 stream after the 5-byte track header. Read with RetroIO's own decoder; writing it is not supported.
+        /// </summary>
         Bzip2 = 2,
     }
 
@@ -101,16 +115,24 @@ namespace RetroIO.Storage.Ckd
         private bool _dirty;
         private bool _disposed;
 
-        /// <summary>Size of the device header and of the compressed header.</summary>
+        /// <summary>
+        /// Size of the device header and of the compressed header.
+        /// </summary>
         public const int HeaderSize = 512;
 
-        /// <summary>File offset of the L1 table in a compressed image.</summary>
+        /// <summary>
+        /// File offset of the L1 table in a compressed image.
+        /// </summary>
         public const int L1Offset = 1024;
 
-        /// <summary>How long <see cref="Open"/> keeps trying when another program has the file open, in milliseconds.</summary>
+        /// <summary>
+        /// How long <see cref="Open"/> keeps trying when another program has the file open, in milliseconds.
+        /// </summary>
         public const int InUseWaitMilliseconds = 2000;
 
-        /// <summary>The pause between two tries of an open that found the file in use, in milliseconds.</summary>
+        /// <summary>
+        /// The pause between two tries of an open that found the file in use, in milliseconds.
+        /// </summary>
         private const int InUseRetryMilliseconds = 20;
 
         private const int L2Entries = 256;
@@ -168,34 +190,54 @@ namespace RetroIO.Storage.Ckd
             }
         }
 
-        /// <summary>Path of the image file.</summary>
+        /// <summary>
+        /// Path of the image file.
+        /// </summary>
         public string Path => _path;
 
-        /// <summary>Plain or compressed.</summary>
+        /// <summary>
+        /// Plain or compressed.
+        /// </summary>
         public CkdImageFormat Format => _format;
 
-        /// <summary>Device model (first model of the type named in the header).</summary>
+        /// <summary>
+        /// Device model (first model of the type named in the header).
+        /// </summary>
         public CkdDeviceGeometry Device => _device;
 
-        /// <summary>Device type, for example 0x3390.</summary>
+        /// <summary>
+        /// Device type, for example 0x3390.
+        /// </summary>
         public ushort DeviceType => _device.DeviceType;
 
-        /// <summary>Heads (tracks per cylinder), from the header.</summary>
+        /// <summary>
+        /// Heads (tracks per cylinder), from the header.
+        /// </summary>
         public int Heads => _heads;
 
-        /// <summary>Cylinders the image holds (from the compressed header, or the plain file length).</summary>
+        /// <summary>
+        /// Cylinders the image holds (from the compressed header, or the plain file length).
+        /// </summary>
         public int Cylinders => _cylinders;
 
-        /// <summary>Number of tracks in the image.</summary>
+        /// <summary>
+        /// Number of tracks in the image.
+        /// </summary>
         public int TrackCount => _cylinders * _heads;
 
-        /// <summary>Size of one track slot in bytes; a buffer for <see cref="ReadTrack(int, int, Span{byte})"/> must be at least this long.</summary>
+        /// <summary>
+        /// Size of one track slot in bytes; a buffer for <see cref="ReadTrack(int, int, Span{byte})"/> must be at least this long.
+        /// </summary>
         public int TrackSize => _trackSize;
 
-        /// <summary>Serial number from the device header (ASCII, trailing spaces and zeros removed).</summary>
+        /// <summary>
+        /// Serial number from the device header (ASCII, trailing spaces and zeros removed).
+        /// </summary>
         public string Serial => _serial;
 
-        /// <summary>True when the image was opened for writing.</summary>
+        /// <summary>
+        /// True when the image was opened for writing.
+        /// </summary>
         public bool IsWritable => _writable;
 
         /// <summary>
@@ -219,17 +261,29 @@ namespace RetroIO.Storage.Ckd
             }
         }
 
-        /// <summary>Null track format from the compressed header (0 = HA R0 EOF, 1 = HA R0, 2 = 12 empty 4K records); 0 for plain images.</summary>
+        /// <summary>
+        /// Null track format from the compressed header (0 = HA R0 EOF, 1 = HA R0, 2 = 12 empty 4K records); 0 for plain images.
+        /// </summary>
         public int NullTrackFormat => _compressedHeader == null ? 0 : _compressedHeader[ChNullFormat];
 
         /// <summary>
         /// Opens an existing image.
         /// </summary>
-        /// <param name="path">Image file.</param>
-        /// <param name="writable">True to allow <see cref="WriteTrack"/>; the file is then opened without sharing.</param>
-        /// <returns>The open image.</returns>
-        /// <exception cref="NotSupportedException">A variant this package does not handle (see the class remarks).</exception>
-        /// <exception cref="InvalidDataException">The file is not a well-formed CKD image.</exception>
+        /// <param name="path">
+        /// Image file.
+        /// </param>
+        /// <param name="writable">
+        /// True to allow <see cref="WriteTrack"/>; the file is then opened without sharing.
+        /// </param>
+        /// <returns>
+        /// The open image.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// A variant this package does not handle (see the class remarks).
+        /// </exception>
+        /// <exception cref="InvalidDataException">
+        /// The file is not a well-formed CKD image.
+        /// </exception>
         public static CkdImage Open(string path, bool writable = false)
         {
             ArgumentNullException.ThrowIfNull(path);
@@ -249,13 +303,27 @@ namespace RetroIO.Storage.Ckd
         /// Creates a new image with every track empty (home address, R0, and an end-of-file record
         /// R1 with no key and no data - null track format 0). No volume label is written.
         /// </summary>
-        /// <param name="path">File to create; must not exist.</param>
-        /// <param name="device">Device model.</param>
-        /// <param name="format">Plain or compressed.</param>
-        /// <param name="cylinders">Cylinders, or 0 for the model's <see cref="CkdDeviceGeometry.Cylinders"/>.</param>
-        /// <param name="compression">Compression for tracks written later (compressed images).</param>
-        /// <param name="serial">Up to 12 ASCII characters for the header serial; null for one made of the current time.</param>
-        /// <returns>The new image, open for writing.</returns>
+        /// <param name="path">
+        /// File to create; must not exist.
+        /// </param>
+        /// <param name="device">
+        /// Device model.
+        /// </param>
+        /// <param name="format">
+        /// Plain or compressed.
+        /// </param>
+        /// <param name="cylinders">
+        /// Cylinders, or 0 for the model's <see cref="CkdDeviceGeometry.Cylinders"/>.
+        /// </param>
+        /// <param name="compression">
+        /// Compression for tracks written later (compressed images).
+        /// </param>
+        /// <param name="serial">
+        /// Up to 12 ASCII characters for the header serial; null for one made of the current time.
+        /// </param>
+        /// <returns>
+        /// The new image, open for writing.
+        /// </returns>
         public static CkdImage Create(string path, CkdDeviceGeometry device, CkdImageFormat format, int cylinders = 0,
                                       CkdCompression compression = CkdCompression.Zlib, string? serial = null)
         {
@@ -335,12 +403,24 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Reads one track into a buffer.
         /// </summary>
-        /// <param name="cylinder">Cylinder.</param>
-        /// <param name="head">Head.</param>
-        /// <param name="buffer">At least <see cref="TrackSize"/> bytes.</param>
-        /// <returns>Used length of the track image (header to end-of-track marker, inclusive).</returns>
-        /// <exception cref="InvalidDataException">The stored track is damaged or for another address.</exception>
-        /// <exception cref="NotSupportedException">A bzip2 track uses the "randomised" mode of bzip2 before 0.9.5.</exception>
+        /// <param name="cylinder">
+        /// Cylinder.
+        /// </param>
+        /// <param name="head">
+        /// Head.
+        /// </param>
+        /// <param name="buffer">
+        /// At least <see cref="TrackSize"/> bytes.
+        /// </param>
+        /// <returns>
+        /// Used length of the track image (header to end-of-track marker, inclusive).
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// The stored track is damaged or for another address.
+        /// </exception>
+        /// <exception cref="NotSupportedException">
+        /// A bzip2 track uses the "randomised" mode of bzip2 before 0.9.5.
+        /// </exception>
         public int ReadTrack(int cylinder, int head, Span<byte> buffer)
         {
             ThrowIfDisposed();
@@ -358,10 +438,18 @@ namespace RetroIO.Storage.Ckd
             return ReadCompressedTrack(track, cylinder, head, buffer);
         }
 
-        /// <summary>Reads one track into a new array of its used length.</summary>
-        /// <param name="cylinder">Cylinder.</param>
-        /// <param name="head">Head.</param>
-        /// <returns>The track image.</returns>
+        /// <summary>
+        /// Reads one track into a new array of its used length.
+        /// </summary>
+        /// <param name="cylinder">
+        /// Cylinder.
+        /// </param>
+        /// <param name="head">
+        /// Head.
+        /// </param>
+        /// <returns>
+        /// The track image.
+        /// </returns>
         public byte[] ReadTrack(int cylinder, int head)
         {
             byte[] rented = ArrayPool<byte>.Shared.Rent(_trackSize);
@@ -379,10 +467,18 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Replaces one track.
         /// </summary>
-        /// <param name="cylinder">Cylinder.</param>
-        /// <param name="head">Head.</param>
-        /// <param name="track">A well-formed track image for this address (see <see cref="CkdTrack.Validate"/>); bytes after the end-of-track marker are ignored.</param>
-        /// <exception cref="InvalidOperationException">The image is read-only.</exception>
+        /// <param name="cylinder">
+        /// Cylinder.
+        /// </param>
+        /// <param name="head">
+        /// Head.
+        /// </param>
+        /// <param name="track">
+        /// A well-formed track image for this address (see <see cref="CkdTrack.Validate"/>); bytes after the end-of-track marker are ignored.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// The image is read-only.
+        /// </exception>
         public void WriteTrack(int cylinder, int head, ReadOnlySpan<byte> track)
         {
             ThrowIfDisposed();
@@ -420,13 +516,27 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Reads the record whose count is exactly CCHHR = (cylinder, head, record) from that track.
         /// </summary>
-        /// <param name="cylinder">Cylinder (also the track read).</param>
-        /// <param name="head">Head (also the track read).</param>
-        /// <param name="record">R.</param>
-        /// <param name="count">The record's count when found.</param>
-        /// <param name="key">The key bytes when found.</param>
-        /// <param name="data">The data bytes when found.</param>
-        /// <returns>False when the track has no such record.</returns>
+        /// <param name="cylinder">
+        /// Cylinder (also the track read).
+        /// </param>
+        /// <param name="head">
+        /// Head (also the track read).
+        /// </param>
+        /// <param name="record">
+        /// R.
+        /// </param>
+        /// <param name="count">
+        /// The record's count when found.
+        /// </param>
+        /// <param name="key">
+        /// The key bytes when found.
+        /// </param>
+        /// <param name="data">
+        /// The data bytes when found.
+        /// </param>
+        /// <returns>
+        /// False when the track has no such record.
+        /// </returns>
         public bool TryReadRecord(int cylinder, int head, byte record, out CkdRecordCount count, out byte[] key, out byte[] data)
         {
             byte[] rented = ArrayPool<byte>.Shared.Rent(_trackSize);
@@ -452,7 +562,9 @@ namespace RetroIO.Storage.Ckd
             }
         }
 
-        /// <summary>Writes the compressed image's free-space list and header. Called by <see cref="Dispose"/>.</summary>
+        /// <summary>
+        /// Writes the compressed image's free-space list and header. Called by <see cref="Dispose"/>.
+        /// </summary>
         public void Flush()
         {
             ThrowIfDisposed();
@@ -473,9 +585,15 @@ namespace RetroIO.Storage.Ckd
         /// sharing, so it failed during that moment (seen in the S/370 tests on 2026-12-10, which
         /// create a disk image and open it a millisecond later).
         /// </summary>
-        /// <param name="path">Image file.</param>
-        /// <param name="writable">True for read/write without sharing, false for read with read sharing.</param>
-        /// <returns>The open file.</returns>
+        /// <param name="path">
+        /// Image file.
+        /// </param>
+        /// <param name="writable">
+        /// True for read/write without sharing, false for read with read sharing.
+        /// </param>
+        /// <returns>
+        /// The open file.
+        /// </returns>
         private static FileStream OpenFile(string path, bool writable)
         {
             long deadline = Environment.TickCount64 + InUseWaitMilliseconds;
@@ -494,9 +612,15 @@ namespace RetroIO.Storage.Ckd
             }
         }
 
-        /// <summary>True when the error is Windows' ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33): another program has the file open.</summary>
-        /// <param name="e">The error.</param>
-        /// <returns>True for a file in use.</returns>
+        /// <summary>
+        /// True when the error is Windows' ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33): another program has the file open.
+        /// </summary>
+        /// <param name="e">
+        /// The error.
+        /// </param>
+        /// <returns>
+        /// True for a file in use.
+        /// </returns>
         private static bool IsInUse(IOException e)
         {
             int code = e.HResult & 0xFFFF;
@@ -529,11 +653,21 @@ namespace RetroIO.Storage.Ckd
         /// record R1 (KL 0, DL 0), for format 2 twelve 4096-byte zero records, then the end-of-track
         /// marker (format description, "null track formats").
         /// </summary>
-        /// <param name="buffer">Destination.</param>
-        /// <param name="cylinder">Cylinder.</param>
-        /// <param name="head">Head.</param>
-        /// <param name="nullFormat">0, 1 or 2.</param>
-        /// <returns>Used length.</returns>
+        /// <param name="buffer">
+        /// Destination.
+        /// </param>
+        /// <param name="cylinder">
+        /// Cylinder.
+        /// </param>
+        /// <param name="head">
+        /// Head.
+        /// </param>
+        /// <param name="nullFormat">
+        /// 0, 1 or 2.
+        /// </param>
+        /// <returns>
+        /// Used length.
+        /// </returns>
         internal static int BuildNullTrack(Span<byte> buffer, int cylinder, int head, int nullFormat)
         {
             ushort cc = (ushort)cylinder;
@@ -692,13 +826,27 @@ namespace RetroIO.Storage.Ckd
         /// first free offset. A table at the end of the file is not part of the counted file size; it
         /// is cut off when the image is next written.)
         /// </remarks>
-        /// <param name="file">The image file.</param>
-        /// <param name="ch">The compressed header; changed in memory only.</param>
-        /// <param name="l1">The L1 table.</param>
-        /// <param name="tracks">Number of tracks of the volume.</param>
-        /// <param name="path">Image path, for messages.</param>
-        /// <returns>The free areas, in file order.</returns>
-        /// <exception cref="InvalidDataException">Two areas overlap, or an area lies outside the file.</exception>
+        /// <param name="file">
+        /// The image file.
+        /// </param>
+        /// <param name="ch">
+        /// The compressed header; changed in memory only.
+        /// </param>
+        /// <param name="l1">
+        /// The L1 table.
+        /// </param>
+        /// <param name="tracks">
+        /// Number of tracks of the volume.
+        /// </param>
+        /// <param name="path">
+        /// Image path, for messages.
+        /// </param>
+        /// <returns>
+        /// The free areas, in file order.
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// Two areas overlap, or an area lies outside the file.
+        /// </exception>
         private static List<FreeBlock> FindFreeSpace(FileStream file, byte[] ch, uint[] l1, int tracks, string path)
         {
             uint start = (uint)(L1Offset + l1.Length * 4);
@@ -1128,7 +1276,9 @@ namespace RetroIO.Storage.Ckd
             ObjectDisposedException.ThrowIf(_disposed, this);
         }
 
-        /// <summary>One free area in a compressed image.</summary>
+        /// <summary>
+        /// One free area in a compressed image.
+        /// </summary>
         private readonly struct FreeBlock
         {
             public FreeBlock(uint offset, uint length)

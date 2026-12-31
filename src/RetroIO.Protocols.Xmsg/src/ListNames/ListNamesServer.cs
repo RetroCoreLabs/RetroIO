@@ -18,12 +18,10 @@ namespace RetroIO.Protocols.Xmsg.ListNames
     /// VERIFIED 2026-11-10 from a complete LIST-NAMES walk, D102 asking D100 on the COSMOS Ethernet
     /// hub. Every reply has:
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>the SINTRAN nodes swapped, Flags 2 <c>0x0100</c>;</description></item>
-    ///   <item><description>sub-header frame flags <c>0x86</c>, role <c>0x60</c>, XMCSM <c>0x0100</c>;</description></item>
-    ///   <item><description>BOTH the destination and the source endpoint set to the ASKER's system and port (the request's source);</description></item>
-    ///   <item><description>Flags 1 taken from the ANSWERING node's own outgoing sequence, not copied from the request. D100 answered request 0x0012 with 0x0011, 0x0013 with 0x0012, and so on - the two counters run side by side and never match. So <see cref="Handle"/> takes the reply's Flags 1 from the caller and has no default.</description></item>
-    /// </list>
+    ///  - the SINTRAN nodes swapped, Flags 2 <c>0x0100</c>.
+    ///  - sub-header frame flags <c>0x86</c>, role <c>0x60</c>, XMCSM <c>0x0100</c>.
+    ///  - BOTH the destination and the source endpoint set to the ASKER's system and port (the request's source).
+    ///  - Flags 1 taken from the ANSWERING node's own outgoing sequence, not copied from the request. D100 answered request 0x0012 with 0x0011, 0x0013 with 0x0012, and so on - the two counters run side by side and never match. So <see cref="Handle"/> takes the reply's Flags 1 from the caller and has no default.
     /// <para>
     /// The request is answered whatever its role byte: D102's request carried <c>0x84</c> and
     /// D100's own request to a gateway carried <c>0xC4</c>, with the same body.

@@ -21,21 +21,19 @@ namespace RetroIO.Storage.Formats.Images
     /// (published under the Open Specification Promise). Every value in the footer is big-endian
     /// (the spec says "network byte order"). The footer fields, in order, as offset and size in bytes:
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>0, 8: cookie, the ASCII text <c>conectix</c>.</description></item>
-    ///   <item><description>8, 4: features. Bit 1 (0x00000002) is reserved and "must always be set to 1"; bit 0 marks a temporary disk.</description></item>
-    ///   <item><description>12, 4: file format version, 0x00010000.</description></item>
-    ///   <item><description>16, 8: data offset. Unused by fixed disks; the spec says it "should be set to 0xFFFFFFFF", and this class writes all eight bytes as 0xFF.</description></item>
-    ///   <item><description>24, 4: creation time, seconds since 2000-01-01 00:00:00 UTC.</description></item>
-    ///   <item><description>28, 4: creator application, four ASCII characters.</description></item>
-    ///   <item><description>32, 4: creator version.</description></item>
-    ///   <item><description>36, 4: creator host OS, 0x5769326B ("Wi2k") or 0x4D616320 ("Mac ").</description></item>
-    ///   <item><description>40, 8: original size in bytes. 48, 8: current size in bytes.</description></item>
-    ///   <item><description>56, 4: geometry: cylinders (2 bytes), heads (1), sectors per track (1).</description></item>
-    ///   <item><description>60, 4: disk type: 2 fixed, 3 dynamic, 4 differencing.</description></item>
-    ///   <item><description>64, 4: checksum, the one's complement of the sum of every footer byte except these four.</description></item>
-    ///   <item><description>68, 16: unique id. 84, 1: saved state. 85, 427: reserved, zero.</description></item>
-    /// </list>
+    ///  - 0, 8: cookie, the ASCII text <c>conectix</c>.
+    ///  - 8, 4: features. Bit 1 (0x00000002) is reserved and "must always be set to 1"; bit 0 marks a temporary disk.
+    ///  - 12, 4: file format version, 0x00010000.
+    ///  - 16, 8: data offset. Unused by fixed disks; the spec says it "should be set to 0xFFFFFFFF", and this class writes all eight bytes as 0xFF.
+    ///  - 24, 4: creation time, seconds since 2000-01-01 00:00:00 UTC.
+    ///  - 28, 4: creator application, four ASCII characters.
+    ///  - 32, 4: creator version.
+    ///  - 36, 4: creator host OS, 0x5769326B ("Wi2k") or 0x4D616320 ("Mac ").
+    ///  - 40, 8: original size in bytes. 48, 8: current size in bytes.
+    ///  - 56, 4: geometry: cylinders (2 bytes), heads (1), sectors per track (1).
+    ///  - 60, 4: disk type: 2 fixed, 3 dynamic, 4 differencing.
+    ///  - 64, 4: checksum, the one's complement of the sum of every footer byte except these four.
+    ///  - 68, 16: unique id. 84, 1: saved state. 85, 427: reserved, zero.
     /// <para>
     /// The same field layout and values as RetroCore's PC/AT hard-disk code writes, so a VHD made there
     /// opens here. The spec also says that Virtual PC versions before 2004 wrote a 511-byte footer, so
@@ -384,13 +382,19 @@ namespace RetroIO.Storage.Formats.Images
     /// </summary>
     public enum VhdProbeResult
     {
-        /// <summary>No VHD footer: a raw image, every byte a disk byte.</summary>
+        /// <summary>
+        /// No VHD footer: a raw image, every byte a disk byte.
+        /// </summary>
         NotVhd,
 
-        /// <summary>A fixed VHD: the disk bytes, then the footer.</summary>
+        /// <summary>
+        /// A fixed VHD: the disk bytes, then the footer.
+        /// </summary>
         Fixed,
 
-        /// <summary>A VHD footer that cannot be used (damaged, or a dynamic or differencing VHD).</summary>
+        /// <summary>
+        /// A VHD footer that cannot be used (damaged, or a dynamic or differencing VHD).
+        /// </summary>
         NotUsable,
     }
 

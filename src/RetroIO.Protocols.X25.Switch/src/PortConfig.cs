@@ -207,8 +207,12 @@ namespace RetroIO.Protocols.X25.Switch
         /// The calling address <see cref="CallingAddressBase"/> gives the call on <paramref name="channel"/>; the empty
         /// string when no base is set.
         /// </summary>
-        /// <param name="channel">The call's channel number on the switch's side of this port.</param>
-        /// <returns>The base plus the channel, zero-padded to the base's length; empty without a base.</returns>
+        /// <param name="channel">
+        /// The call's channel number on the switch's side of this port.
+        /// </param>
+        /// <returns>
+        /// The base plus the channel, zero-padded to the base's length; empty without a base.
+        /// </returns>
         public string CallingAddressFor(int channel)
         {
             if (CallingAddressBase.Length == 0)

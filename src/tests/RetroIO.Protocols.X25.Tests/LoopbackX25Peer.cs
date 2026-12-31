@@ -127,22 +127,40 @@ namespace RetroIO.Protocols.X25.Tests
             }
         }
 
-        /// <summary>How many resets of a call the peer has been told of (the client's, after the peer confirmed them).</summary>
+        /// <summary>
+        /// How many resets of a call the peer has been told of (the client's, after the peer confirmed them).
+        /// </summary>
         public int ResetsSeen => System.Threading.Volatile.Read(ref _resetsSeen);
 
-        /// <summary>Resets the call the peer answered last (sends a Reset Request).</summary>
-        /// <param name="cause">Resetting cause.</param>
-        /// <param name="diagnostic">Diagnostic code.</param>
-        /// <returns>False when the packet layer would not send it.</returns>
+        /// <summary>
+        /// Resets the call the peer answered last (sends a Reset Request).
+        /// </summary>
+        /// <param name="cause">
+        /// Resetting cause.
+        /// </param>
+        /// <param name="diagnostic">
+        /// Diagnostic code.
+        /// </param>
+        /// <returns>
+        /// False when the packet layer would not send it.
+        /// </returns>
         public bool ResetLastCall(byte cause, byte diagnostic)
         {
             return _x25.ResetCall(_lastLci, cause, diagnostic);
         }
 
-        /// <summary>Clears the call the peer answered last (sends a Clear Request).</summary>
-        /// <param name="cause">Clearing cause.</param>
-        /// <param name="diagnostic">Diagnostic code.</param>
-        /// <returns>False when the packet layer would not send it.</returns>
+        /// <summary>
+        /// Clears the call the peer answered last (sends a Clear Request).
+        /// </summary>
+        /// <param name="cause">
+        /// Clearing cause.
+        /// </param>
+        /// <param name="diagnostic">
+        /// Diagnostic code.
+        /// </param>
+        /// <returns>
+        /// False when the packet layer would not send it.
+        /// </returns>
         public bool ClearLastCall(byte cause, byte diagnostic)
         {
             return _x25.ClearCall(_lastLci, cause, diagnostic);

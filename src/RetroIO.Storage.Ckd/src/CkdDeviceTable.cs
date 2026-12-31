@@ -18,28 +18,26 @@ namespace RetroIO.Storage.Ckd
     /// comment beside each row names the IBM document and page for each figure. Documents used
     /// (all read from the scanned page, bitsavers.org pdf/ibm unless stated):
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>X20-1705-1, IBM 2311 Capacity and Storage Time card (dasd/2311).</description></item>
-    ///   <item><description>A26-3599-4, IBM 2314/2844 Component Description, Sep 1969 (dasd/2314).</description></item>
-    ///   <item><description>GC20-1649-10, Introduction to IBM Direct-Access Storage Devices and Organization
-    ///   Methods, 1978 (dasd): Figure 2.7 "DASD tracks" (page 2-6), pages 2-10/2-11 (3330-11, 3340, 3350),
-    ///   Figure 3.7 "Track capacity formulas" (pdf page 50, max R1 capacity).</description></item>
-    ///   <item><description>GX20-1983-0, IBM 3350 Reference Summary, Jan 1977 (dasd/3350).</description></item>
-    ///   <item><description>GA26-1664-3, IBM 3380 Description and User's Guide, Dec 1984 (dasd/3380):
-    ///   Figure 15 and Figure 16 "Comparison of Characteristics of Different IBM Disk Storage Types", page 20.</description></item>
-    ///   <item><description>GC35-0033-13, Device Support Facilities User's Guide and Reference Rel 10, Jul 1988
-    ///   (dasd): Figure 19 "Table of Maximum VTOC and VTOC Index Sizes", page 307 (primary cylinders,
-    ///   alternate cylinders, tracks per cylinder). GC35-0033-16 (Rel 13, Mar 1991, 370/DSF) Figure 25,
-    ///   page 348, repeats it and adds the 3390-1 and 3390-2.</description></item>
-    ///   <item><description>GX26-4577-0, IBM 3390 Reference Summary, Jun 1989 (dasd/3390): device
-    ///   comparison table, pdf page 8 (3380 and 3390-1/-2 bytes per track, cylinders, tracks per cylinder).</description></item>
-    ///   <item><description>IBM VM/VSE Technical Conference 2000, session G10 "Planning and Implementation
-    ///   for the Multiprise 3000" (public.dhe.ibm.com/s390/zos/vse/pdf3/techconf2000/G10.pdf), pdf page 29:
-    ///   logical volume sizes 3390-1/2/3/9 = 1,113 / 2,226 / 3,339 / 10,017 cylinders.</description></item>
-    ///   <item><description>IBM z/VM web page "IBM 3390 DASD Model Numbers" (A. Altmark,
-    ///   ibm.com/support/pages/zvm/devpages/altmarka/eckdmodl.html): 3390 model bytes 02/06/0A/0C for
-    ///   models 1/2/3/9, model 9 = 10017 cylinders.</description></item>
-    /// </list>
+    ///  - X20-1705-1, IBM 2311 Capacity and Storage Time card (dasd/2311).
+    ///  - A26-3599-4, IBM 2314/2844 Component Description, Sep 1969 (dasd/2314).
+    ///  - GC20-1649-10, Introduction to IBM Direct-Access Storage Devices and Organization
+    ///    Methods, 1978 (dasd): Figure 2.7 "DASD tracks" (page 2-6), pages 2-10/2-11 (3330-11, 3340, 3350),
+    ///    Figure 3.7 "Track capacity formulas" (pdf page 50, max R1 capacity).
+    ///  - GX20-1983-0, IBM 3350 Reference Summary, Jan 1977 (dasd/3350).
+    ///  - GA26-1664-3, IBM 3380 Description and User's Guide, Dec 1984 (dasd/3380):
+    ///    Figure 15 and Figure 16 "Comparison of Characteristics of Different IBM Disk Storage Types", page 20.
+    ///  - GC35-0033-13, Device Support Facilities User's Guide and Reference Rel 10, Jul 1988
+    ///    (dasd): Figure 19 "Table of Maximum VTOC and VTOC Index Sizes", page 307 (primary cylinders,
+    ///    alternate cylinders, tracks per cylinder). GC35-0033-16 (Rel 13, Mar 1991, 370/DSF) Figure 25,
+    ///    page 348, repeats it and adds the 3390-1 and 3390-2.
+    ///  - GX26-4577-0, IBM 3390 Reference Summary, Jun 1989 (dasd/3390): device
+    ///    comparison table, pdf page 8 (3380 and 3390-1/-2 bytes per track, cylinders, tracks per cylinder).
+    ///  - IBM VM/VSE Technical Conference 2000, session G10 "Planning and Implementation
+    ///    for the Multiprise 3000" (public.dhe.ibm.com/s390/zos/vse/pdf3/techconf2000/G10.pdf), pdf page 29:
+    ///    logical volume sizes 3390-1/2/3/9 = 1,113 / 2,226 / 3,339 / 10,017 cylinders.
+    ///  - IBM z/VM web page "IBM 3390 DASD Model Numbers" (A. Altmark,
+    ///    ibm.com/support/pages/zvm/devpages/altmarka/eckdmodl.html): 3390 model bytes 02/06/0A/0C for
+    ///    models 1/2/3/9, model 9 = 10017 cylinders.
     /// <para>
     /// Changed after the check (2026-12-02): the alternate cylinder counts of the 3375 (was 3), 3380-E
     /// (was 2) and 3380-K (was 3) are 1 in GC35-0033-13 Figure 19 page 307 and GC35-0033-16 Figure 25
@@ -110,12 +108,20 @@ namespace RetroIO.Storage.Ckd
             new CkdDeviceGeometry("3390-9",  0x3390, 0x0C, 10017, 3, 15, 56664, "3990", Src3390Big),
         };
 
-        /// <summary>Number of models in the table.</summary>
+        /// <summary>
+        /// Number of models in the table.
+        /// </summary>
         public static int Count => Devices.Length;
 
-        /// <summary>Gets the model at an index (0..<see cref="Count"/>-1).</summary>
-        /// <param name="index">Row index.</param>
-        /// <returns>The model.</returns>
+        /// <summary>
+        /// Gets the model at an index (0..<see cref="Count"/>-1).
+        /// </summary>
+        /// <param name="index">
+        /// Row index.
+        /// </param>
+        /// <returns>
+        /// The model.
+        /// </returns>
         public static CkdDeviceGeometry Get(int index)
         {
             return Devices[index];
@@ -124,9 +130,15 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Finds a model by name. "3390" means the first 3390 model (3390-1), "3330-1" the 3330.
         /// </summary>
-        /// <param name="name">Model name, for example "3390-3" or "3350".</param>
-        /// <returns>The model.</returns>
-        /// <exception cref="NotSupportedException">The name is not in the table.</exception>
+        /// <param name="name">
+        /// Model name, for example "3390-3" or "3350".
+        /// </param>
+        /// <returns>
+        /// The model.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// The name is not in the table.
+        /// </exception>
         public static CkdDeviceGeometry FindByName(string name)
         {
             ArgumentNullException.ThrowIfNull(name);
@@ -152,10 +164,18 @@ namespace RetroIO.Storage.Ckd
             throw new NotSupportedException("CKD device model '" + name + "' is not in the device table. Known: " + KnownNames() + ".");
         }
 
-        /// <summary>Finds the first (smallest) model of a device type.</summary>
-        /// <param name="deviceType">Device type, for example 0x3390.</param>
-        /// <returns>The model.</returns>
-        /// <exception cref="NotSupportedException">The type is not in the table.</exception>
+        /// <summary>
+        /// Finds the first (smallest) model of a device type.
+        /// </summary>
+        /// <param name="deviceType">
+        /// Device type, for example 0x3390.
+        /// </param>
+        /// <returns>
+        /// The model.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// The type is not in the table.
+        /// </exception>
         public static CkdDeviceGeometry FindByType(ushort deviceType)
         {
             for (int i = 0; i < Devices.Length; i++)
@@ -171,9 +191,15 @@ namespace RetroIO.Storage.Ckd
         /// <summary>
         /// Finds the first model whose type has this low byte (the form the image file header stores).
         /// </summary>
-        /// <param name="lowByte">Low byte of the device type, for example 0x90.</param>
-        /// <returns>The model.</returns>
-        /// <exception cref="NotSupportedException">No device in the table has that low byte.</exception>
+        /// <param name="lowByte">
+        /// Low byte of the device type, for example 0x90.
+        /// </param>
+        /// <returns>
+        /// The model.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// No device in the table has that low byte.
+        /// </exception>
         public static CkdDeviceGeometry FindByTypeLowByte(byte lowByte)
         {
             for (int i = 0; i < Devices.Length; i++)

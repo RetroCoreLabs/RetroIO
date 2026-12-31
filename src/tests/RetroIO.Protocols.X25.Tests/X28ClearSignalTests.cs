@@ -73,7 +73,9 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(X28.ClearSignal(cause, 0, true), Is.EqualTo(expected));
         }
 
-        /// <summary>X.28 3.5: extended dialogue mode when the high 4 bits of parameter 6 are not all zero; Table 7.</summary>
+        /// <summary>
+        /// X.28 3.5: extended dialogue mode when the high 4 bits of parameter 6 are not all zero; Table 7.
+        /// </summary>
         [Test]
         public void ExtendedDialogue_IsTheHighFourBitsOfParameter6_AndConfirmationHasTheTable7Text()
         {
@@ -257,7 +259,9 @@ namespace RetroIO.Protocols.X25.Tests
             Assert.That(seen.ToString(), Does.Contain("RESET DTE 0"));
         }
 
-        /// <summary>Types a line at the prompt (no call) and returns what the PAD answered.</summary>
+        /// <summary>
+        /// Types a line at the prompt (no call) and returns what the PAD answered.
+        /// </summary>
         private static string Type(X28 pad, string line)
         {
             var seen = new StringBuilder();

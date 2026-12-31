@@ -19,14 +19,11 @@ namespace RetroIO.Storage.Formats.Atari.Partitions
     /// <para>
     /// Sector 0 is the root sector. All numbers have their high byte first:
     /// </para>
-    /// <list type="table">
-    /// <listheader><term>Offset</term><description>What</description></listheader>
-    /// <item><term>156h</term><description>8 more entries, on disks made with the programs of ICD; otherwise boot code</description></item>
-    /// <item><term>1C2h</term><description>The sectors of the disk</description></item>
-    /// <item><term>1C6h</term><description>4 entries of 12 bytes: flags, 3 letters for the kind, first sector, number of sectors</description></item>
-    /// <item><term>1F6h</term><description>The first sector and the length of the list of bad sectors</description></item>
-    /// <item><term>1FEh</term><description>A word that makes the sum of all words 1234h when the sector can be run</description></item>
-    /// </list>
+    ///  - Offset 156h: 8 more entries, on disks made with the programs of ICD; otherwise boot code.
+    ///  - Offset 1C2h: The sectors of the disk.
+    ///  - Offset 1C6h: 4 entries of 12 bytes: flags, 3 letters for the kind, first sector, number of sectors.
+    ///  - Offset 1F6h: The first sector and the length of the list of bad sectors.
+    ///  - Offset 1FEh: A word that makes the sum of all words 1234h when the sector can be run.
     /// <para>
     /// For more than 4 partitions one entry has the kind XGM. It points at a sector of the same form, with the partition in the first
     /// entry, counted from that sector, and in the second entry the next XGM, counted from the first sector of the first XGM.

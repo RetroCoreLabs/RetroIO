@@ -23,8 +23,12 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Decodes an EBCDIC name.
         /// </summary>
-        /// <param name="bytes">The name bytes.</param>
-        /// <returns>The text, trailing spaces removed.</returns>
+        /// <param name="bytes">
+        /// The name bytes.
+        /// </param>
+        /// <returns>
+        /// The text, trailing spaces removed.
+        /// </returns>
         public static string Decode(ReadOnlySpan<byte> bytes)
         {
             StringBuilder text = new StringBuilder(bytes.Length);
@@ -39,8 +43,12 @@ namespace RetroIO.Protocols.Sna
         /// <summary>
         /// Decodes one EBCDIC byte of a name.
         /// </summary>
-        /// <param name="value">The byte.</param>
-        /// <returns>The character, or '.' when it is not a name character.</returns>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <returns>
+        /// The character, or '.' when it is not a name character.
+        /// </returns>
         public static char ToChar(byte value)
         {
             if (value >= 0xC1 && value <= 0xC9) return (char)('A' + (value - 0xC1));

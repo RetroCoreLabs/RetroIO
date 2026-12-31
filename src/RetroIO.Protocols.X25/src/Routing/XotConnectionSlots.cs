@@ -36,7 +36,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Creates the slots.
         /// </summary>
-        /// <param name="limit">How many slots: the line's channel count.</param>
+        /// <param name="limit">
+        /// How many slots: the line's channel count.
+        /// </param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// Thrown when <paramref name="limit"/> is below 1.
         /// </exception>
@@ -55,10 +57,14 @@ namespace RetroIO.Protocols.X25.Transport
         /// </summary>
         public event Action? Freed;
 
-        /// <summary>Gets how many slots there are.</summary>
+        /// <summary>
+        /// Gets how many slots there are.
+        /// </summary>
         public int Limit => _limit;
 
-        /// <summary>Gets how many slots are taken now.</summary>
+        /// <summary>
+        /// Gets how many slots are taken now.
+        /// </summary>
         public int Used
         {
             get
@@ -70,7 +76,9 @@ namespace RetroIO.Protocols.X25.Transport
             }
         }
 
-        /// <summary>Gets whether a slot is free now.</summary>
+        /// <summary>
+        /// Gets whether a slot is free now.
+        /// </summary>
         public bool HasFree
         {
             get
@@ -85,7 +93,9 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Takes a slot if one is free.
         /// </summary>
-        /// <returns>True when a slot was taken.</returns>
+        /// <returns>
+        /// True when a slot was taken.
+        /// </returns>
         public bool TryTake()
         {
             lock (_lock)
@@ -103,8 +113,12 @@ namespace RetroIO.Protocols.X25.Transport
         /// <summary>
         /// Waits until a slot is free and takes it.
         /// </summary>
-        /// <param name="cancellationToken">Ends the wait (the entry is stopping).</param>
-        /// <returns>True when a slot was taken; false when the wait was cancelled.</returns>
+        /// <param name="cancellationToken">
+        /// Ends the wait (the entry is stopping).
+        /// </param>
+        /// <returns>
+        /// True when a slot was taken; false when the wait was cancelled.
+        /// </returns>
         public bool WaitAndTake(CancellationToken cancellationToken)
         {
             using CancellationTokenRegistration wake = cancellationToken.Register(() =>

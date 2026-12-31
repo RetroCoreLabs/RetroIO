@@ -25,21 +25,19 @@ namespace RetroIO.Protocols.X25.Switch.Ports
     /// Everything about the link, the framing and the X.25 restart is in <see cref="HdlcSwitchPortBase"/>. This
     /// class only gets the TCP connection, the way the XOT port does:
     /// </para>
-    /// <list type="bullet">
-    /// <item><description>Which end opens the TCP connection is <see cref="PortConfig.TcpListens"/>: the <c>tcp</c>
-    /// setting (<c>listen</c> or <c>dial</c>) when it is written, otherwise the X.25 role (DCE listens, DTE dials).
-    /// The TCP connection is only the emulated cable; the X.25 role is separate.</description></item>
-    /// <item><description>A listening port listens on <c>host:port</c> (the host is the address to bind; empty means every
-    /// address; port 0 lets the system choose, which tests use) and takes the peer's connection when it comes. It
-    /// carries one link, so a new connection replaces the old one: the old one may be half dead, and a peer that
-    /// restarted must not be shut out by its own earlier connection.</description></item>
-    /// <item><description>A dialling port dials <c>host:port</c>. When the dial fails, or the connection is lost, it
-    /// dials again every <see cref="HdlcSwitchPortBase.RedialDelay"/> milliseconds, with the same log lines as the
-    /// XOT port: a warning for the first failure and every fifteenth, a line when the connection is up, a warning
-    /// when it goes down that says when the next try is.</description></item>
-    /// <item><description>The DTE end sends the SABM when the line comes up; the DCE end waits for it. This follows
-    /// the X.25 role, not the TCP direction.</description></item>
-    /// </list>
+    ///  - Which end opens the TCP connection is <see cref="PortConfig.TcpListens"/>: the <c>tcp</c>
+    ///    setting (<c>listen</c> or <c>dial</c>) when it is written, otherwise the X.25 role (DCE listens, DTE dials).
+    ///    The TCP connection is only the emulated cable; the X.25 role is separate.
+    ///  - A listening port listens on <c>host:port</c> (the host is the address to bind; empty means every
+    ///    address; port 0 lets the system choose, which tests use) and takes the peer's connection when it comes. It
+    ///    carries one link, so a new connection replaces the old one: the old one may be half dead, and a peer that
+    ///    restarted must not be shut out by its own earlier connection.
+    ///  - A dialling port dials <c>host:port</c>. When the dial fails, or the connection is lost, it
+    ///    dials again every <see cref="HdlcSwitchPortBase.RedialDelay"/> milliseconds, with the same log lines as the
+    ///    XOT port: a warning for the first failure and every fifteenth, a line when the connection is up, a warning
+    ///    when it goes down that says when the next try is.
+    ///  - The DTE end sends the SABM when the line comes up; the DCE end waits for it. This follows
+    ///    the X.25 role, not the TCP direction.
     /// <para>
     /// Both ends of a trunk must use the same transport family: an <c>hdlc-tcp</c> port cannot talk to an
     /// <c>xot</c> port.

@@ -46,14 +46,18 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         private const string BellText = "+++ requesting for a chat +++\n";
 
-        /// <summary>write_msg's "every channel" value: a channel below zero (CHAT 3.1 serv.c:198).</summary>
+        /// <summary>
+        /// write_msg's "every channel" value: a channel below zero (CHAT 3.1 serv.c:198).
+        /// </summary>
         private const long AllChannels = -1L;
 
         private readonly AltosChatSettings _settings;
         private readonly IAltosChatSink _sink;
         private readonly IAltosChatLog? _log;
 
-        /// <summary>The users[] table of the server (CHAT 3.1 serv.c:18-28), one entry per place.</summary>
+        /// <summary>
+        /// The users[] table of the server (CHAT 3.1 serv.c:18-28), one entry per place.
+        /// </summary>
         private readonly UserSlot[] _users;
 
         /// <summary>
@@ -62,17 +66,29 @@ namespace RetroIO.Protocols.X25.Protocols
         /// </summary>
         private readonly ChanEntry[] _chans;
 
-        /// <summary>Every call on the service, in the order they came, and the same by session number.</summary>
+        /// <summary>
+        /// Every call on the service, in the order they came, and the same by session number.
+        /// </summary>
         private readonly List<Session> _sessions = new List<Session>();
         private readonly Dictionary<int, Session> _byId = new Dictionary<int, Session>();
 
-        /// <summary>The last time the host gave us, through <see cref="Start"/> or <see cref="Tick"/>.</summary>
+        /// <summary>
+        /// The last time the host gave us, through <see cref="Start"/> or <see cref="Tick"/>.
+        /// </summary>
         private DateTime _now;
 
-        /// <summary>Make the engine. Nothing is logged until <see cref="Start"/>.</summary>
-        /// <param name="settings">The settings; read when needed, so later changes count.</param>
-        /// <param name="sink">Where output and call clears go.</param>
-        /// <param name="log">The server log, or null for none (the original logged only with -l).</param>
+        /// <summary>
+        /// Make the engine. Nothing is logged until <see cref="Start"/>.
+        /// </summary>
+        /// <param name="settings">
+        /// The settings; read when needed, so later changes count.
+        /// </param>
+        /// <param name="sink">
+        /// Where output and call clears go.
+        /// </param>
+        /// <param name="log">
+        /// The server log, or null for none (the original logged only with -l).
+        /// </param>
         public AltosChatEngine(AltosChatSettings settings, IAltosChatSink sink, IAltosChatLog? log)
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -100,7 +116,9 @@ namespace RetroIO.Protocols.X25.Protocols
             }
         }
 
-        /// <summary>Number of users in the chat now (joined, not thrown out).</summary>
+        /// <summary>
+        /// Number of users in the chat now (joined, not thrown out).
+        /// </summary>
         public int UserCount
         {
             get
@@ -128,8 +146,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// Copies the users in the chat now into <paramref name="into"/> (cleared first), lowest place first, as
         /// <c>.s</c> lists them. Read only: the chat is not changed and nobody is told.
         /// </summary>
-        /// <param name="into">The list to fill.</param>
-        /// <returns>The number of users copied.</returns>
+        /// <param name="into">
+        /// The list to fill.
+        /// </param>
+        /// <returns>
+        /// The number of users copied.
+        /// </returns>
         public int GetUsers(List<AltosChatUserInfo> into)
         {
             if (into == null)
@@ -158,8 +180,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// channel number first, with its user count and whether it is protected (a <c>.p</c> password; the password is
         /// not copied). Read only.
         /// </summary>
-        /// <param name="into">The list to fill.</param>
-        /// <returns>The number of channels copied.</returns>
+        /// <param name="into">
+        /// The list to fill.
+        /// </param>
+        /// <returns>
+        /// The number of channels copied.
+        /// </returns>
         public int GetChannels(List<AltosChatChannelInfo> into)
         {
             if (into == null)
@@ -220,7 +246,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// <summary>
         /// The server starts: set the time and log "Chat-Server Starting At: ..." (CHAT 3.1 serv.c:166-167).
         /// </summary>
-        /// <param name="now">The wall-clock time now.</param>
+        /// <param name="now">
+        /// The wall-clock time now.
+        /// </param>
         public void Start(DateTime now)
         {
             _now = now;
@@ -230,7 +258,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// <summary>
         /// Give the engine the time. Callers whose pause after "Waiting for connection." is over are joined now.
         /// </summary>
-        /// <param name="now">The wall-clock time now. Also used in log lines and the .w list.</param>
+        /// <param name="now">
+        /// The wall-clock time now. Also used in log lines and the .w list.
+        /// </param>
         public void Tick(DateTime now)
         {
             _now = now;
@@ -265,12 +295,20 @@ namespace RetroIO.Protocols.X25.Protocols
         /// A caller arrives. Sends the banner and "Waiting for connection." at once (CHAT 3.1 chat.c:248-250, 277); the
         /// join itself follows after <see cref="AltosChatSettings.WaitPause"/>, counted from the last time given.
         /// </summary>
-        /// <param name="session">A number the host picks for this call, unique while the call lasts.</param>
-        /// <param name="login">The login name; kept 8 characters, like the /etc/passwd name (chat.c:312).</param>
-        /// <param name="from">Where the caller comes from (the calling X.121 address); kept 16 characters
-        /// (chat.c:325). Null is "somewhere", empty is "localhost" (chat.c:326-328).</param>
-        /// <returns>True; false when the engine already keeps <see cref="AltosChatSettings.MaxCalls"/> calls, and then
-        /// nothing was sent (as altoschat_connect of the C engine returns -1).</returns>
+        /// <param name="session">
+        /// A number the host picks for this call, unique while the call lasts.
+        /// </param>
+        /// <param name="login">
+        /// The login name; kept 8 characters, like the /etc/passwd name (chat.c:312).
+        /// </param>
+        /// <param name="from">
+        /// Where the caller comes from (the calling X.121 address); kept 16 characters
+        /// (chat.c:325). Null is "somewhere", empty is "localhost" (chat.c:326-328).
+        /// </param>
+        /// <returns>
+        /// True; false when the engine already keeps <see cref="AltosChatSettings.MaxCalls"/> calls, and then
+        /// nothing was sent (as altoschat_connect of the C engine returns -1).
+        /// </returns>
         public bool Connect(int session, string login, string? from)
         {
             if (_byId.ContainsKey(session))
@@ -313,8 +351,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// Bytes from the caller, as the PAD forwarded them. Joined into lines; each line is handled as the original
         /// handled one line.
         /// </summary>
-        /// <param name="session">The session.</param>
-        /// <param name="data">The bytes. Unknown sessions are ignored.</param>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="data">
+        /// The bytes. Unknown sessions are ignored.
+        /// </param>
         public void Input(int session, ReadOnlySpan<byte> data)
         {
             if (!_byId.TryGetValue(session, out Session? s))
@@ -373,7 +415,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// The call was cleared by the network or the caller. A user in the chat leaves as with .x: the others see
         /// "---nick---" (the original's SIGHUP ran log_off, CHAT 3.1 chat.c:246, 101-125). No clear is sent back.
         /// </summary>
-        /// <param name="session">The session. Unknown sessions are ignored.</param>
+        /// <param name="session">
+        /// The session. Unknown sessions are ignored.
+        /// </param>
         public void Disconnect(int session)
         {
             if (!_byId.TryGetValue(session, out Session? s))
@@ -388,8 +432,12 @@ namespace RetroIO.Protocols.X25.Protocols
         /// The host has delivered <paramref name="bytes"/> of this session's output. Lowers the count that
         /// <see cref="AltosChatSettings.OutputLimitBytes"/> is checked against; never below zero.
         /// </summary>
-        /// <param name="session">The session.</param>
-        /// <param name="bytes">Bytes delivered.</param>
+        /// <param name="session">
+        /// The session.
+        /// </param>
+        /// <param name="bytes">
+        /// Bytes delivered.
+        /// </param>
         public void OutputDrained(int session, int bytes)
         {
             if (!_byId.TryGetValue(session, out Session? s) || bytes <= 0)
@@ -466,7 +514,9 @@ namespace RetroIO.Protocols.X25.Protocols
         /// One line, as chat.c's process() (CHAT 3.1 chat.c:173-239) and then the server's process()
         /// (serv.c:266-383). The checks are in the original order and match on the start of the line, case kept.
         /// </summary>
-        /// <returns>False when the session is gone (the user left).</returns>
+        /// <returns>
+        /// False when the session is gone (the user left).
+        /// </returns>
         private bool HandleLine(Session s, ReadOnlySpan<byte> line)
         {
             // ---- the user's own program first (chat.c:179-235) ----
@@ -567,7 +617,9 @@ namespace RetroIO.Protocols.X25.Protocols
             _byId.Remove(s.Id);
         }
 
-        /// <summary>The help text, CHAT 3.1 chat.c:87-99.</summary>
+        /// <summary>
+        /// The help text, CHAT 3.1 chat.c:87-99.
+        /// </summary>
         private void Help(Session s)
         {
             Msg(s, ".x           exit this program\n");
@@ -722,7 +774,9 @@ namespace RetroIO.Protocols.X25.Protocols
             }
         }
 
-        /// <summary>.p passwd, CHAT 3.1 serv.c:302-332.</summary>
+        /// <summary>
+        /// .p passwd, CHAT 3.1 serv.c:302-332.
+        /// </summary>
         private void Protect(int i, string text)
         {
             UserSlot me = _users[i];
@@ -775,7 +829,9 @@ namespace RetroIO.Protocols.X25.Protocols
             _chans[e].Pass = Cut(text.Substring(3), 8); // strncpy 8 (serv.c:328)
         }
 
-        /// <summary>.c N[,passwd], CHAT 3.1 serv.c:333-367.</summary>
+        /// <summary>
+        /// .c N[,passwd], CHAT 3.1 serv.c:333-367.
+        /// </summary>
         private void ChangeChannel(int i, string text, ReadOnlySpan<byte> line)
         {
             UserSlot me = _users[i];
@@ -862,7 +918,9 @@ namespace RetroIO.Protocols.X25.Protocols
             CheckFree(u.Channel);
         }
 
-        /// <summary>A channel with nobody left loses its password (CHAT 3.1 serv.c:107-117).</summary>
+        /// <summary>
+        /// A channel with nobody left loses its password (CHAT 3.1 serv.c:107-117).
+        /// </summary>
         private void CheckFree(long ch)
         {
             for (int k = 0; k < _users.Length; k++)
@@ -974,7 +1032,9 @@ namespace RetroIO.Protocols.X25.Protocols
             _log?.Line(line);
         }
 
-        /// <summary>Log a text that ends in "\n", without the "\n".</summary>
+        /// <summary>
+        /// Log a text that ends in "\n", without the "\n".
+        /// </summary>
         private void ToLogText(string text)
         {
             ToLog(text.Substring(0, text.Length - 1));
@@ -1088,7 +1148,9 @@ namespace RetroIO.Protocols.X25.Protocols
             return true;
         }
 
-        /// <summary>filter(), CHAT 3.1 chat.c:73-85: top bit off, control characters and DEL out.</summary>
+        /// <summary>
+        /// filter(), CHAT 3.1 chat.c:73-85: top bit off, control characters and DEL out.
+        /// </summary>
         private static string Filter(string text)
         {
             var sb = new StringBuilder(text.Length);
@@ -1142,20 +1204,30 @@ namespace RetroIO.Protocols.X25.Protocols
 
         private enum SessionState
         {
-            /// <summary>Banner sent, the pause after "Waiting for connection." not over.</summary>
+            /// <summary>
+            /// Banner sent, the pause after "Waiting for connection." not over.
+            /// </summary>
             Waiting,
 
-            /// <summary>In the chat, holding a place.</summary>
+            /// <summary>
+            /// In the chat, holding a place.
+            /// </summary>
             Joined,
 
-            /// <summary>Thrown out as slow (CHAT 3.1 serv.c:203-204): no place, the call stays until .x.</summary>
+            /// <summary>
+            /// Thrown out as slow (CHAT 3.1 serv.c:203-204): no place, the call stays until .x.
+            /// </summary>
             Deaf,
 
-            /// <summary>Gone.</summary>
+            /// <summary>
+            /// Gone.
+            /// </summary>
             Gone,
         }
 
-        /// <summary>One call: the original's user program (chat.c) for one user.</summary>
+        /// <summary>
+        /// One call: the original's user program (chat.c) for one user.
+        /// </summary>
         private sealed class Session
         {
             public Session(int id)
@@ -1167,32 +1239,46 @@ namespace RetroIO.Protocols.X25.Protocols
 
             public SessionState State { get; set; } = SessionState.Waiting;
 
-            /// <summary>The place in the user table while <see cref="SessionState.Joined"/>, else -1.</summary>
+            /// <summary>
+            /// The place in the user table while <see cref="SessionState.Joined"/>, else -1.
+            /// </summary>
             public int Slot { get; set; } = -1;
 
-            /// <summary>The login name padded to 8.</summary>
+            /// <summary>
+            /// The login name padded to 8.
+            /// </summary>
             public string Login { get; set; } = "";
 
-            /// <summary>The origin padded to 16.</summary>
+            /// <summary>
+            /// The origin padded to 16.
+            /// </summary>
             public string From { get; set; } = "";
 
             public DateTime ConnectedAt { get; set; }
 
             public DateTime JoinDue { get; set; }
 
-            /// <summary>Bytes sent and not yet reported delivered.</summary>
+            /// <summary>
+            /// Bytes sent and not yet reported delivered.
+            /// </summary>
             public long Pending { get; set; }
 
-            /// <summary>The line being read, cp_text (CHAT 3.1 chat.h:59).</summary>
+            /// <summary>
+            /// The line being read, cp_text (CHAT 3.1 chat.h:59).
+            /// </summary>
             public byte[] Line { get; } = new byte[TextLen];
 
             public int LineLength { get; set; }
 
-            /// <summary>Input that came while waiting.</summary>
+            /// <summary>
+            /// Input that came while waiting.
+            /// </summary>
             public List<byte> Early { get; } = new List<byte>();
         }
 
-        /// <summary>struct users, CHAT 3.1 serv.c:18-28.</summary>
+        /// <summary>
+        /// struct users, CHAT 3.1 serv.c:18-28.
+        /// </summary>
         private sealed class UserSlot
         {
             public bool InUse { get; set; }
@@ -1208,7 +1294,9 @@ namespace RetroIO.Protocols.X25.Protocols
             public string From { get; set; } = "";
         }
 
-        /// <summary>struct chans, CHAT 3.1 serv.c:29-33.</summary>
+        /// <summary>
+        /// struct chans, CHAT 3.1 serv.c:29-33.
+        /// </summary>
         private struct ChanEntry
         {
             public long Chan;

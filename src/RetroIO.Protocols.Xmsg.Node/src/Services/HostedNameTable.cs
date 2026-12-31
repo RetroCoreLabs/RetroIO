@@ -20,12 +20,10 @@ namespace RetroIO.Protocols.Xmsg.Node.Services
     /// </summary>
     /// <remarks>
     /// <para><b>What the rows are</b></para>
-    /// <list type="bullet">
-    ///   <item><description>This node's own system name at port word <c>0x0001</c>.</description></item>
-    ///   <item><description>Every other system in the routing table, at port word <c>0x0001</c>.</description></item>
-    ///   <item><description>Every registered server, at its real wire port word (<see cref="IXmsgServer.WirePort"/>), under this node's system number.</description></item>
-    ///   <item><description>Every name a bridge server answers for (<see cref="IXmsgNameOwner.AddNameRows"/>), at the magic number it was claimed with.</description></item>
-    /// </list>
+    ///  - This node's own system name at port word <c>0x0001</c>.
+    ///  - Every other system in the routing table, at port word <c>0x0001</c>.
+    ///  - Every registered server, at its real wire port word (<see cref="IXmsgServer.WirePort"/>), under this node's system number.
+    ///  - Every name a bridge server answers for (<see cref="IXmsgNameOwner.AddNameRows"/>), at the magic number it was claimed with.
     /// <para><b>Names</b></para>
     /// <para>
     /// A system's name is <c>"D"</c> followed by its number in decimal (<c>D100</c>, <c>D19999</c>),
