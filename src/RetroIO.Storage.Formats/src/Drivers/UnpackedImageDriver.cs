@@ -16,7 +16,7 @@ namespace RetroIO.Storage.Formats.Drivers
     /// What drivers share whose file is not the plain sectors of a disk: the sectors are taken out into memory, another driver works on
     /// them, and after every change the whole file is made again.
     /// </summary>
-    public abstract class UnpackedImageDriver : ISpaceReport, IDirectoryDamageReport, IFileSystemDriver, IExtendedAttributeSupport
+    public abstract class UnpackedImageDriver : ISpaceReport, IDirectoryDamageReport, IFileDamageReport, IFileSystemDriver, IExtendedAttributeSupport
     {
         private readonly IFileSystemDriver _inner;
         private MemoryStream? _sectors;
@@ -66,11 +66,19 @@ namespace RetroIO.Storage.Formats.Drivers
         /// </exception>
         public void Mount(Stream imageStream, bool readOnly)
         {
+            // The one before is closed; every change of it is in its file already. The new one is ours also when it is refused below.
+            _sectors?.Dispose();
+            _sectors = null;
+            if (_file != imageStream)
+            {
+                _file?.Dispose();
+            }
+
+            _file = imageStream;
             byte[] sectors = Unpack(imageStream, out bool writeProtected);
             _writable = !readOnly && !writeProtected && imageStream.CanWrite && imageStream.CanSeek;
             _sectors = new MemoryStream(sectors, _writable);
             OpenInner(_sectors, !_writable);
-            _file = imageStream;
         }
 
         /// <inheritdoc/>
@@ -81,6 +89,9 @@ namespace RetroIO.Storage.Formats.Drivers
 
         /// <inheritdoc/>
         public string[] GetDirectoryDamage(string path) => _inner is IDirectoryDamageReport report ? report.GetDirectoryDamage(path) : Array.Empty<string>();
+
+        /// <inheritdoc/>
+        public string GetFileDamage(string path) => _inner is IFileDamageReport report ? report.GetFileDamage(path) : string.Empty;
 
         /// <inheritdoc/>
         public FileMetadata? GetMetadata(string path) => _inner.GetMetadata(path);

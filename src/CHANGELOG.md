@@ -5,9 +5,19 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Amiga files with blocks of another file in them are told apart**: new interface `IFileDamageReport` in `RetroIO.Storage.Core`.
+  `ReadFile` gives such a file as before; `GetFileDamage` says how many of its blocks belong to another file or are not in their
+  place. Only disks with the Old File System note this. Tests: `AmigaDamagedFolderTests`.
 - **Damaged Amiga folders say what is missing**: new interface `IDirectoryDamageReport` in `RetroIO.Storage.Core`. A program asks
   it whether the list of a folder is complete, and gets one sentence for each damaged place. `AmigaFloppyDriver` and
   `AmigaHardDiskDriver` have it. Tests: `AmigaDamagedFolderTests`.
+- **Packed Amiga floppies (.dms) are read**: new driver `DmsDriver` with `DmsDriverProvider`, in `RetroIO.Storage.Formats`; register it
+  beside `AmigaFloppyDriverProvider`. All methods of the Disk Masher System, from None to Heavy 2. Every checksum is checked. A file with
+  a cylinder that is damaged or missing is not opened as a disk; `DmsImage.Unpack` gives what can be read of it and says what is
+  wrong. Not read: files with a password, floppies of MS-DOS, and archives with files made by FMS. Nothing is written. Tests:
+  `DmsTests`, also with real files in the folder `DMS_FILES`.
+- **Files packed by PowerPacker are unpacked**: `PowerPackerFile.IsPacked` and `Unpack`, in `RetroIO.Storage.Formats`. Not files with a
+  password (PX20), and not programs that unpack themselves. Tests: `PowerPackerTests`.
 - **.zip archives are read**: new driver `ZipDriver` with `ZipDriverProvider`. Folders, times, and names of DOS or in UTF-8; every size
   and checksum is checked. Nothing is written. Files packed with the methods Shrink and Implode of PKZIP 1, which .NET does not
   read, are unpacked too. A file with a password, or packed with another method, is listed, and opening it says why it cannot be read.
@@ -413,6 +423,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **A `.msa`, `.stx` or `.dmk` image that is refused, or replaced by another one in the same driver, is closed.** It stayed open, and the
+  file was locked. Tests: `ReadOnlyDriverCloseTests`.
 - **Amiga disks: four faults in reading damaged and oddly made disks.** One bad entry no longer hides the other files of its folder.
   A file whose header has the number of blocks of the whole file is read. A folder that is listed inside itself is left out, so that
   a program which walks the folders comes to an end. Two files of one name in one folder are both read: the second has the path

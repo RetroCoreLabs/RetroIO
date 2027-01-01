@@ -28,7 +28,7 @@ namespace RetroIO.Storage.Formats.FileSystems
     /// leaves the image as it was.
     /// </para>
     /// </remarks>
-    public sealed partial class AmigaDosFileSystem : IBlockFileSystem, IDirectoryDamageReport
+    public sealed partial class AmigaDosFileSystem : IBlockFileSystem, IDirectoryDamageReport, IFileDamageReport
     {
         /// <summary>
         /// The number of blocks kept for the boot block at the start of a floppy.
@@ -428,6 +428,9 @@ namespace RetroIO.Storage.Formats.FileSystems
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// Blocks that belong to another file are given too; <see cref="GetFileDamage"/> tells that they are there.
+        /// </remarks>
         /// <exception cref="FileNotFoundException">
         /// There is no such file.
         /// </exception>
@@ -437,7 +440,26 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// <exception cref="InvalidDataException">
         /// A block of the file is damaged.
         /// </exception>
-        public byte[] ReadFile(string path)
+        public byte[] ReadFile(string path) => ReadFile(path, out _);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Only the Old File System notes in a data block which file it belongs to and which number it has in that file. On a disk with
+        /// the Fast File System nothing is found.
+        /// </remarks>
+        public string GetFileDamage(string path)
+        {
+            if (IsFast)
+            {
+                RealFile(FindFile(path), path);
+                return string.Empty;
+            }
+
+            ReadFile(path, out string damage);
+            return damage;
+        }
+
+        private byte[] ReadFile(string path, out string damage)
         {
             uint block = RealFile(FindFile(path), path);
             byte[] header = ReadHeader(block);
@@ -455,6 +477,8 @@ namespace RetroIO.Storage.Formats.FileSystems
             }
 
             int done = 0;
+            int foreign = 0;
+            int misplaced = 0;
             for (int i = 0; i < blocks.Count; i++)
             {
                 byte[] content = ReadBlock(blocks[i]);
@@ -463,11 +487,24 @@ namespace RetroIO.Storage.Formats.FileSystems
                     throw new InvalidDataException($"Data block {blocks[i]} of the file {path} is damaged");
                 }
 
+                if (!IsFast && Get(content, OwnKeyAt) != block)
+                {
+                    foreign++;
+                }
+                else if (!IsFast && Get(content, CountAt) != i + 1)
+                {
+                    misplaced++; // in a data block this place has its number in the file, from 1
+                }
+
                 int count = Math.Min(DataPerBlock, data.Length - done);
                 content.AsSpan(_blockSize - DataPerBlock, count).CopyTo(data.AsSpan(done));
                 done += count;
             }
 
+            damage = foreign == 0 && misplaced == 0 ? string.Empty
+                : foreign == 0 ? $"{misplaced} of its {blocks.Count} blocks are not in their place"
+                : misplaced == 0 ? $"{foreign} of its {blocks.Count} blocks belong to another file"
+                : $"{foreign} of its {blocks.Count} blocks belong to another file, and {misplaced} are not in their place";
             return data;
         }
 

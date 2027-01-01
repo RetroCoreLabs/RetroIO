@@ -23,7 +23,7 @@ namespace RetroIO.Storage.Formats.Drivers
     /// with another file system than AmigaDOS, or one that is not formatted, is listed and cannot be opened. In an image of
     /// one partition the files are on the first level. The partitions are changed through <see cref="IPartitionEditor"/>.
     /// </remarks>
-    public sealed class AmigaHardDiskDriver : PartitionedDiskDriver<AmigaDosFileSystem>, ISpaceReport, IDirectoryDamageReport
+    public sealed class AmigaHardDiskDriver : PartitionedDiskDriver<AmigaDosFileSystem>, ISpaceReport, IDirectoryDamageReport, IFileDamageReport
     {
         private const int SectorSize = 512;
 
@@ -229,6 +229,9 @@ namespace RetroIO.Storage.Formats.Drivers
 
         /// <inheritdoc/>
         public string[] GetDirectoryDamage(string path) => FolderIn(path, out string rest)?.GetDirectoryDamage(rest) ?? Array.Empty<string>();
+
+        /// <inheritdoc/>
+        public string GetFileDamage(string path) => Enter(path, out string rest).GetFileDamage(rest);
 
         // ===================================================================
         // EXTENDED ATTRIBUTES - the same as on an Amiga floppy

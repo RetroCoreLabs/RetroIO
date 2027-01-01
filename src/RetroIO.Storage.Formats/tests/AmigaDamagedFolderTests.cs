@@ -363,6 +363,45 @@ namespace RetroIO.Storage.Formats.Tests
             Assert.That(PathsIn(driver, "/"), Has.Length.EqualTo(4).And.Member("/third{882}").And.Member("/notes{" + block + "}"));
         }
 
+        // A file whose blocks were given to another file, or stand in the wrong order. Its contents are still wanted.
+        [Test]
+        public void BlocksOfAnotherFile_AreGiven_AndReported()
+        {
+            byte[] disk = Filled(0, 2);
+            int first = Find(disk, "0");
+            int second = Find(disk, "1");
+            uint own = Long(disk, first, 308);
+            Point(disk, first, 308, Long(disk, second, 308)); // the first data block; both files have two
+            using (AmigaFloppyDriver driver = Mount(ToStream(disk)))
+            {
+                byte[] expected = Content(0, 600);
+                Content(1, 600).AsSpan(0, 488).CopyTo(expected);
+                Assert.That(driver.ReadFile("/0"), Is.EqualTo(expected));
+                Assert.That(driver.GetFileDamage("/0"), Is.EqualTo("1 of its 2 blocks belong to another file"));
+                Assert.That(driver.GetFileDamage("/1"), Is.Empty);
+                Assert.Throws<FileNotFoundException>(() => driver.GetFileDamage("/none"));
+                Assert.Throws<IOException>(() => driver.GetFileDamage("/A"));
+            }
+
+            Point(disk, first, 308, Long(disk, first, 304));
+            Point(disk, first, 304, own);
+            using AmigaHardDiskDriver swapped = new AmigaHardDiskDriver();
+            swapped.Mount(ToStream(disk), true);
+            Assert.That(swapped.GetFileDamage("/0"), Is.EqualTo("2 of its 2 blocks are not in their place"));
+            Assert.That(swapped.GetFileDamage("/A/B/deep"), Is.Empty);
+        }
+
+        // The blocks of the Fast File System hold nothing but contents.
+        [Test]
+        public void FastFileSystem_FindsNothingToReport()
+        {
+            byte[] disk = Filled(1, 2);
+            Point(disk, Find(disk, "0"), 308, Long(disk, Find(disk, "1"), 308));
+            using AmigaFloppyDriver driver = Mount(ToStream(disk));
+            Assert.That(driver.GetFileDamage("/0"), Is.Empty);
+            Assert.Throws<FileNotFoundException>(() => driver.GetFileDamage("/none"));
+        }
+
         [Test]
         public void HardDiskWithoutATable_ReportsTheSame()
         {
