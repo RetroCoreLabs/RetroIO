@@ -595,7 +595,7 @@ namespace RetroIO.Storage.Formats.Tests
             return (uint)sum;
         }
 
-        private static byte[] Blank(byte variant, int size = 901120)
+        internal static byte[] Blank(byte variant, int size = 901120)
         {
             using MemoryStream image = new MemoryStream();
             image.SetLength(size);

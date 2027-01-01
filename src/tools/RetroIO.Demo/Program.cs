@@ -46,6 +46,7 @@ namespace RetroIO.Demo
             s_drivers.Register(new CpioDriverProvider());
             s_drivers.Register(new LhaDriverProvider());
             s_drivers.Register(new LzxDriverProvider());
+            s_drivers.Register(new DmsDriverProvider());
             s_drivers.Register(new ZipDriverProvider());
             s_drivers.Register(new AmigaUnixBootDriverProvider());
             s_drivers.Register(new AmigaUnixTapeDriverProvider());

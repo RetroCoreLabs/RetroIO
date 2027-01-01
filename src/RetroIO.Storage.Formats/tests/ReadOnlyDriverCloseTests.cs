@@ -32,6 +32,8 @@ namespace RetroIO.Storage.Formats.Tests
             yield return new TestCaseData(new CpioDriverProvider(), CpioTests.Pack(CpioTests.Archive(), 16, true)).SetName("Close CPIO, packed");
             yield return new TestCaseData(new LhaDriverProvider(), LhaTests.Entry("a", "text")).SetName("Close LHA");
             yield return new TestCaseData(new LzxDriverProvider(), LzxTests.Archive(LzxTests.Entry("a", "text"))).SetName("Close LZX");
+            yield return new TestCaseData(new AtariMsaDriverProvider(), new AtariMsaDriverProvider().CreateBlank("atari-msa-720k", new Dictionary<string, string>())).SetName("Close MSA");
+            yield return new TestCaseData(new DmsDriverProvider(), DmsTests.Pack(AmigaFloppyTests.Blank(0), 1)).SetName("Close DMS");
             yield return new TestCaseData(new ZipDriverProvider(), ZipTests.Archive(("a", "text"))).SetName("Close ZIP");
             yield return new TestCaseData(new AmigaUnixBootDriverProvider(), AmigaUnixBootTests.Floppy()).SetName("Close AMIX-BOOT");
             yield return new TestCaseData(new AmigaUnixTapeDriverProvider(), Encoding.ASCII.GetBytes("00\n")).SetName("Close AMIX-TAPE");

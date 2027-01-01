@@ -20,9 +20,14 @@ namespace RetroIO.Storage.Formats.FileSystems
     internal readonly struct CodeTable
     {
         /// <summary>
-        /// The most bits a code can have.
+        /// The most bits a code has in .lha, .lzx and .zip archives.
         /// </summary>
         internal const int LongestCode = 16;
+
+        /// <summary>
+        /// The most bits a code can have here. The codes of .dms floppies can be longer than those of the archives.
+        /// </summary>
+        internal const int MostBits = 24;
 
         private readonly int[]? _counts;
         private readonly ushort[]? _symbols;
@@ -32,7 +37,7 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// Makes a table.
         /// </summary>
         /// <param name="lengths">
-        /// The length of the code of each symbol, up to <see cref="LongestCode"/>; 0 when it has none.
+        /// The length of the code of each symbol, up to <see cref="MostBits"/>; 0 when it has none.
         /// </param>
         /// <exception cref="InvalidDataException">
         /// Thrown when there are more codes than there is room for.
@@ -40,15 +45,15 @@ namespace RetroIO.Storage.Formats.FileSystems
         internal CodeTable(ReadOnlySpan<byte> lengths)
         {
             _only = 0;
-            _counts = new int[LongestCode + 1];
+            _counts = new int[MostBits + 1];
             for (int i = 0; i < lengths.Length; i++)
             {
                 _counts[lengths[i]]++;
             }
 
             int room = 1;
-            int[] next = new int[LongestCode + 2];
-            for (int length = 1; length <= LongestCode; length++)
+            int[] next = new int[MostBits + 2];
+            for (int length = 1; length <= MostBits; length++)
             {
                 room = (room << 1) - _counts[length];
                 next[length + 1] = next[length] + _counts[length];
@@ -85,7 +90,7 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// Finds the code that a row of bits starts with.
         /// </summary>
         /// <param name="ahead">
-        /// 16 bits, the first one highest.
+        /// <see cref="MostBits"/> bits, the first one highest.
         /// </param>
         /// <param name="length">
         /// Gets how many of them are the code.
@@ -106,10 +111,10 @@ namespace RetroIO.Storage.Formats.FileSystems
 
             int first = 0;
             int index = 0;
-            for (length = 1; length <= LongestCode; length++)
+            for (length = 1; length <= MostBits; length++)
             {
                 int count = _counts[length];
-                int place = (ahead >> (LongestCode - length)) - first;
+                int place = (ahead >> (MostBits - length)) - first;
                 if (place < count)
                 {
                     return _symbols[index + place];

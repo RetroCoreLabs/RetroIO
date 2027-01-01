@@ -46,7 +46,7 @@ namespace RetroIO.Storage.Formats.FileSystems
         /// </exception>
         internal int Bits(int count)
         {
-            int value = Ahead() >> (16 - count);
+            int value = Ahead() >> (CodeTable.MostBits - count);
             Skip(count);
             return value;
         }
@@ -94,12 +94,12 @@ namespace RetroIO.Storage.Formats.FileSystems
             return symbol;
         }
 
-        // The next 16 bits. After the end of the data they are zeros; Skip refuses to use those.
+        // The next bits, as many as the longest code. After the end of the data they are zeros; Skip refuses to use those.
         private readonly int Ahead()
         {
             int first = (int)(_at >> 3);
-            int three = ByteAt(first) << 16 | ByteAt(first + 1) << 8 | ByteAt(first + 2);
-            return three >> (8 - (int)(_at & 7)) & 0xFFFF;
+            uint four = (uint)(ByteAt(first) << 24 | ByteAt(first + 1) << 16 | ByteAt(first + 2) << 8 | ByteAt(first + 3));
+            return (int)(four << (int)(_at & 7) >> (32 - CodeTable.MostBits));
         }
 
         private readonly int ByteAt(int at) => at < _packed.Length ? _packed[at] : 0;

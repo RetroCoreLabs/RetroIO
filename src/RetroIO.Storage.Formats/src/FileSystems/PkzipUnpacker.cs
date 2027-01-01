@@ -282,7 +282,7 @@ namespace RetroIO.Storage.Formats.FileSystems
                 ahead = ahead << 1 | BitAt(_bit + i) ^ 1;
             }
 
-            int symbol = table.Find(ahead, out int length);
+            int symbol = table.Find(ahead << (CodeTable.MostBits - CodeTable.LongestCode), out int length);
             Skip(length);
             return symbol;
         }

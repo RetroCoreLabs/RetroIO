@@ -37,6 +37,7 @@ namespace RetroIO.Storage.Formats.Tests
             factory.Register(new CpioDriverProvider());
             factory.Register(new LhaDriverProvider());
             factory.Register(new LzxDriverProvider());
+            factory.Register(new DmsDriverProvider());
             factory.Register(new ZipDriverProvider());
             factory.Register(new AmigaUnixBootDriverProvider());
             factory.Register(new AmigaUnixTapeDriverProvider());
@@ -62,7 +63,7 @@ namespace RetroIO.Storage.Formats.Tests
             // .img and .dsk are claimed by several formats and must still appear only once.
             string[] expected =
             {
-                ".adf", ".bsd", ".cpio", ".crt", ".d64", ".d71", ".d81", ".dhd", ".dmk", ".dsk", ".ffs", ".flp", ".g64", ".hdd", ".hdf",
+                ".adf", ".bsd", ".cpio", ".crt", ".d64", ".d71", ".d81", ".dhd", ".dmk", ".dms", ".dsk", ".ffs", ".flp", ".g64", ".hdd", ".hdf",
                 ".ima", ".img", ".jvc", ".lha", ".lzh", ".lzx", ".msa", ".p00", ".prg", ".st", ".stx", ".t64", ".tap", ".tape", ".ufs", ".vdk", ".vfd", ".vhd", ".zip"
             };
             Assert.That(extensions, Is.EqualTo(expected));

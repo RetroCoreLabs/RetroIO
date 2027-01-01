@@ -283,7 +283,7 @@ namespace RetroIO.Storage.Formats.Tests
             return all.ToArray();
         }
 
-        private static ushort Sum(byte[] data)
+        internal static ushort Sum(byte[] data)
         {
             int sum = 0;
             for (int i = 0; i < data.Length * 8; i++)
@@ -338,31 +338,36 @@ namespace RetroIO.Storage.Formats.Tests
                 }
 
                 bits.Append(tree.Use(256 + best - 3));
-                int high = (back - 1) >> 6;
-                int code = 0;
-                int length = 3;
-                int first = 0;
-                foreach (int count in new[] { 1, 3, 8, 12, 24, 16 })
-                {
-                    if (high < first + count)
-                    {
-                        code += high - first;
-                        break;
-                    }
-
-                    code = (code + count) << 1;
-                    first += count;
-                    length++;
-                }
-
-                bits.Append(Binary(code, length)).Append(Binary((back - 1) & 63, 6));
+                bits.Append(HighDistance((back - 1) >> 6)).Append(Binary((back - 1) & 63, 6));
                 at += best;
             }
 
             return ToBytes(bits);
         }
 
-        private sealed class Lh1Tree
+        // The code for the upper six bits of a distance: 1 of 3 bits, 3 of 4 bits, and so on.
+        internal static string HighDistance(int high)
+        {
+            int code = 0;
+            int length = 3;
+            int first = 0;
+            foreach (int count in new[] { 1, 3, 8, 12, 24, 16 })
+            {
+                if (high < first + count)
+                {
+                    code += high - first;
+                    break;
+                }
+
+                code = (code + count) << 1;
+                first += count;
+                length++;
+            }
+
+            return Binary(code, length);
+        }
+
+        internal sealed class Lh1Tree
         {
             private readonly List<Node> _nodes = new List<Node>();
 

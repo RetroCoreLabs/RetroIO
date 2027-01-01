@@ -50,6 +50,7 @@ namespace RetroIO.Tests
                 new CpioDriverProvider(),
                 new LhaDriverProvider(),
                 new LzxDriverProvider(),
+                new DmsDriverProvider(),
                 new ZipDriverProvider(),
                 new CrtDriverProvider(),
                 new DragonDmkDriverProvider(),

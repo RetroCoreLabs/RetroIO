@@ -267,23 +267,7 @@ namespace RetroIO.Storage.Formats.FileSystems
                 data = method == '1' ? Lh1Unpacker.Unpack(data, (int)entry.Size) : LzhUnpacker.Unpack(data, (int)entry.Size, method);
             }
 
-            return Sum(data) == entry.Sum ? data : throw new InvalidDataException("its checksum is wrong, the archive is damaged");
-        }
-
-        // CRC-16 with the polynomial 8005h, lowest bit first, starting at 0.
-        private static ushort Sum(ReadOnlySpan<byte> data)
-        {
-            int sum = 0;
-            for (int i = 0; i < data.Length; i++)
-            {
-                sum ^= data[i];
-                for (int bit = 0; bit < 8; bit++)
-                {
-                    sum = (sum & 1) != 0 ? sum >> 1 ^ 0xA001 : sum >> 1;
-                }
-            }
-
-            return (ushort)sum;
+            return Crc16.Of(data) == entry.Sum ? data : throw new InvalidDataException("its checksum is wrong, the archive is damaged");
         }
 
         // The time as MS-DOS keeps it, by the clock of the machine that packed the file. Null when it is no time.
@@ -356,7 +340,7 @@ namespace RetroIO.Storage.Formats.FileSystems
                 ushort sum = BinaryPrimitives.ReadUInt16LittleEndian(all.AsSpan(at));
                 all[at] = 0;
                 all[at + 1] = 0;
-                return LhaArchive.Sum(all) == sum;
+                return Crc16.Of(all) == sum;
             }
 
             // Archives made on MS-DOS have a backslash between names. On an Amiga that is a letter like any other.
