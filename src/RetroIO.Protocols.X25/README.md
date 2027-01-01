@@ -168,3 +168,7 @@ which spans this package and `RetroIO.Protocols.X25.PacketLayer`. `X25VectorTest
 [x25-vectors.json](https://github.com/RetroCoreLabs/RetroIO/blob/main/src/tests/x25-vectors/x25-vectors.json) —
 **the same file a second implementation of the stack, written in C, reads**, so the two
 implementations cannot drift apart silently.
+
+## Licence
+
+MIT. The Altos chat follows Altos CHAT 3.1 by Hans Korneder, to whom all credit for it goes. See `THIRD-PARTY-NOTICES.txt` in the package.

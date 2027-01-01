@@ -5,6 +5,10 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+// Names and descriptions of the fields follow sys/ufs/ufs/dinode.h of BSD (https://github.com/NetBSD/src):
+// Copyright (c) The Regents of the University of California, BSD-3-Clause.
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+
 using System;
 using RetroIO.Storage.Formats.BSD.Structures;
 
@@ -15,32 +19,21 @@ namespace RetroIO.Storage.Formats.FFS.Structures
     /// Represents file metadata and block addresses.
     /// Uses 12 direct blocks + 3 indirect blocks (single, double, triple).
     ///
-    /// REFERENCE: SunOS 3.4 source code
-    /// File: sys/ufs/inode.h
-    ///
-    /// Original structure (struct icommon):
-    /// struct icommon {
-    ///     u_short ic_mode;        /*  0: mode and type of file */
-    ///     short   ic_nlink;       /*  2: number of links to file */
-    ///     short   ic_uid;         /*  4: owner's user id */
-    ///     short   ic_gid;         /*  6: owner's group id */
-    ///     quad    ic_size;        /*  8: number of bytes in file (8 bytes) */
-    ///     time_t  ic_atime;       /* 16: time last accessed */
-    ///     long    ic_atspare;     /* 20: reserved */
-    ///     time_t  ic_mtime;       /* 24: time last modified */
-    ///     long    ic_mtspare;     /* 28: reserved */
-    ///     time_t  ic_ctime;       /* 32: last time inode changed */
-    ///     long    ic_ctspare;     /* 36: reserved */
-    ///     daddr_t ic_db[NDADDR];  /* 40: disk block addresses (12 × 4 bytes = 48) */
-    ///     daddr_t ic_ib[NIADDR];  /* 88: indirect blocks (3 × 4 bytes = 12) */
-    ///     long    ic_flags;       /* 100: status flags */
-    ///     long    ic_blocks;      /* 104: blocks actually held */
-    ///     long    ic_gen;         /* 108: generation number */
-    ///     long    ic_spare[4];    /* 112: reserved (16 bytes) */
-    /// };
-    ///
-    /// NOTE: quad type is defined as: typedef struct _quad { long val[2]; } quad;
-    ///       On mc68000 (big-endian), di_size uses val[1] (second 32-bit word).
+    /// The layout is that of SunOS 3.4 (its header file sys/ufs/inode.h), all numbers big-endian:
+    ///   0  2 bytes   file type and permissions
+    ///   2  2 bytes   how many directory entries point here
+    ///   4  2 bytes   user number of the owner
+    ///   6  2 bytes   group number of the owner
+    ///   8  8 bytes   length in bytes; the 68000 machines use the second half (offset 12)
+    ///  16  4 bytes   last read, then 4 unused bytes
+    ///  24  4 bytes   last write, then 4 unused bytes
+    ///  32  4 bytes   last change of the inode, then 4 unused bytes
+    ///  40  48 bytes  12 addresses of data
+    ///  88  12 bytes  3 addresses of address blocks (single, double, triple)
+    /// 100  4 bytes   flags
+    /// 104  4 bytes   space in use
+    /// 108  4 bytes   generation
+    /// 112  16 bytes  unused
     /// </summary>
     public class FfsInode
     {

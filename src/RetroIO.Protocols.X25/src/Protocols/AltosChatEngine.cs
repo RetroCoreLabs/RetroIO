@@ -5,6 +5,9 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+// Follows Altos CHAT 3.1 by Hans Korneder (https://archive.org/details/altoschat).
+// What is known about its licence is in THIRD-PARTY-NOTICES.txt of this package.
+
 using System;
 using System.Buffers;
 using System.Collections.Generic;

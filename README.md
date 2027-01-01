@@ -412,4 +412,6 @@ expected to look like, and what will get a change sent back. A security problem 
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Three packages hold work that comes from others:
+`RetroIO.Storage.Formats`, `RetroIO.Protocols.X25` and `RetroIO.Protocols.X25.Host`. Each has a `THIRD-PARTY-NOTICES.txt` with
+the credits and licences, in its folder and in the package.

@@ -1,0 +1,23 @@
+THIRD-PARTY NOTICES FOR RetroIO.Protocols.X25.Host
+==================================================
+
+This package holds work that comes from somebody else. All credit for it goes
+to its author. The version here is a new program that follows the original.
+Faults in it are ours, not the author's.
+
+
+1. Altos CHAT 3.1
+-----------------
+
+    https://archive.org/details/altoschat
+
+By Hans Korneder, DataVision, Munich, May 1987.
+
+The texts, the rules and the order of the commands are those of the original.
+  used in scripts/:
+    altos-chat.js
+
+The original comes with no licence text. The revision history in its README says
+of version 3.0 "put to public domain", and says nothing separate about 3.1. The
+welcome text of the program itself says "Copyright (C) 1987 Hans Korneder,
+Muenchen"; the chat here sends that line as the original does.

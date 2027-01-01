@@ -80,3 +80,7 @@ C# `AltosChatEngine` side by side and checks they produce the same bytes, clears
 `MaxUsers`, `OutputLimitBytes`, `StartingNickname`, `WaitPauseMs` and `SiteLine`; the last is not in the original:
 one line sent before the 1987 welcome text to say which chat answered (for example `Altos Chat System, Hamburg`
 for a second chat beside the Munich one). The welcome text itself is never changed.
+
+## Licence
+
+MIT. The Altos chat follows Altos CHAT 3.1 by Hans Korneder, to whom all credit for it goes. See `THIRD-PARTY-NOTICES.txt` in the package.

@@ -5,6 +5,10 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+// Names and descriptions of the fields follow sys/ufs/ffs/fs.h of BSD (https://github.com/NetBSD/src):
+// Copyright (c) The Regents of the University of California, BSD-3-Clause.
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+
 using System;
 using RetroIO.Storage.Formats.BSD.Structures;
 

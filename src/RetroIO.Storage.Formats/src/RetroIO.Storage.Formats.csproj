@@ -6,6 +6,8 @@
     <RootNamespace>RetroIO.Storage.Formats</RootNamespace>
     <Description>Disk image and archive format drivers for RetroIO: Commodore (D64, D71, D81, G64, T64, TAP), Amiga, Atari ST, CP/M, Dragon and Tandy CoCo, PC FAT, Unix file systems (V7, BSD FFS, System V), cpio, LHA, LZX and ZIP, with partition detection.</Description>
     <PackageTags>retroio;storage;disk-image;d64;commodore;amiga;atari;cpm;fat;retrocomputing</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -19,5 +21,6 @@
 
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

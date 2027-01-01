@@ -15,16 +15,11 @@ namespace RetroIO.Storage.Formats.FFS.Structures
     /// Minimum size is 8 bytes (header), total size determined by d_reclen.
     /// Directory entries are 4-byte aligned.
     ///
-    /// REFERENCE: SunOS 3.4 source code
-    /// File: sys/ufs/fsdir.h
-    ///
-    /// Original structure (OLD SunOS format):
-    /// struct direct {
-    ///     u_long  d_ino;      // inode number of entry
-    ///     u_short d_reclen;   // length of this record
-    ///     u_short d_namlen;   // length of string in d_name
-    ///     char    d_name[MAXNAMLEN + 1];
-    /// };
+    /// The layout is that of SunOS 3.4 (its header file sys/ufs/fsdir.h), all numbers big-endian:
+    ///   0  4 bytes   inode, 0 when the entry is not in use
+    ///   4  2 bytes   how far it is to the next entry
+    ///   6  2 bytes   how long the name is
+    ///   8            the name, closed with a zero byte
     ///
     /// NOTE: The d_type field was added in later BSD versions and does NOT exist in old SunOS 3.4!
     /// </summary>

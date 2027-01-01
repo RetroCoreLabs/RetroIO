@@ -174,3 +174,8 @@ the bytes are.
 The tests are in the repository: [`RetroIO.Storage.Formats/tests`](https://github.com/RetroCoreLabs/RetroIO/tree/main/src/RetroIO.Storage.Formats/tests).
 They run against **real disk images**, which is the only test that means
 anything for a format driver. A synthetic image proves the code reads what the code wrote.
+
+## Licence
+
+MIT. Names and descriptions of the BSD disk structures come from the header files of BSD (BSD-3-Clause,
+The Regents of the University of California). See `THIRD-PARTY-NOTICES.txt` in the package.

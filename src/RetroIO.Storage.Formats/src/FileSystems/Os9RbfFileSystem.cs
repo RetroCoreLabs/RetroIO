@@ -802,7 +802,7 @@ namespace RetroIO.Storage.Formats.FileSystems
         private const int SasOffset = 63 + 14;
 
         // One allocation map sector holds 256 bytes, so 2048 bits. RBF searches the map one sector at a time, so a segment never crosses
-        // this boundary (level1/modules/rbf.asm, label FatScan: "force one sector of clusters max.").
+        // this boundary (level1/modules/rbf.asm: at most one map sector of clusters a time).
         private const int BitsPerMapSector = 2048;
 
         // RBF grows a file to at most 47 segments: L0D07 looks for a free slot only up to the slot before the last (the 48th slot is read
@@ -946,19 +946,39 @@ namespace RetroIO.Storage.Formats.FileSystems
             parentDesc = currentDesc;
         }
 
-        // ChkAttrs (rbf.asm): keeps the read, write and execute bits of the mode, moves them to the public bits when the user is neither the
-        // super user (0) nor the owner, adds the directory bit of the mode, and requires those bits in the attributes. The directory bit is
-        // compared both ways: a mode without it fails on a directory and a mode with it fails on a file. The sharable bit is not checked here.
+        /// <summary>
+        /// Tells whether the calling user may open a file or directory in a given way.
+        /// </summary>
+        /// <param name="descriptor">
+        /// The file descriptor of the file or directory.
+        /// </param>
+        /// <param name="mode">
+        /// The access asked for: read, write and execute bits, and the directory bit when a directory is meant. Other bits are ignored.
+        /// </param>
+        /// <returns>
+        /// True when the kind of entry matches and every kind of access asked for is allowed.
+        /// </returns>
         private bool HasAccess(byte[] descriptor, int mode)
         {
-            int access = mode & (ModeExec | ModeRead | ModeWrite);
-            int directoryBits = mode & (ModeDirectory | ModeShare);
-            int owner = ReadUInt16(descriptor, FdOwner);
-            if (User != 0 && User != owner)
-                access <<= 3;
+            int attributes = descriptor[FdAttributes];
 
-            int required = (access | directoryBits) & ~ModeShare;
-            return ((required | ModeDirectory) & descriptor[FdAttributes]) == required;
+            // A directory must be asked for as a directory, and a file as a file.
+            if (((attributes ^ mode) & ModeDirectory) != 0)
+            {
+                return false;
+            }
+
+            int allowed = attributes;
+            int user = User;
+
+            // User 0 and the owner are judged by the owner bits; for all others the public bits are moved down to the same place.
+            if (user != 0 && user != ReadUInt16(descriptor, FdOwner))
+            {
+                allowed >>= 3;
+            }
+
+            int wanted = mode & (ModeRead | ModeWrite | ModeExec);
+            return (wanted & ~allowed) == 0;
         }
 
         private void RequireAccess(byte[] descriptor, int mode, string? path)
@@ -1028,13 +1048,13 @@ namespace RetroIO.Storage.Formats.FileSystems
 
         // ---- creating and deleting ----
 
-        // The Create part of I$Create and I$MakDir (rbf.asm, Create): one cluster for the descriptor (FatScan for one sector), then the directory
+        // The Create part of I$Create and I$MakDir (rbf.asm, Create): one cluster for the descriptor, then the directory
         // entry, then the descriptor itself: the given attributes, the user as owner, the date as modified and created, link count 1, and, when a
         // cluster has more than one sector, the rest of the descriptor's cluster as the first segment. The file size is zero. The descriptor
         // is held as pending; the caller changes it further and stores it again.
         private byte[] CreateDescriptor(uint parentFd, byte[] parentDesc, string name, byte attributes, out uint fdLsn)
         {
-            Segment cluster = FatScan(1);
+            Segment cluster = AllocateSectors(1);
             fdLsn = cluster.Lsn;
 
             AddDirectoryEntry(parentDesc, name, fdLsn);
@@ -1051,7 +1071,7 @@ namespace RetroIO.Storage.Formats.FileSystems
             fd[FdLinkCount] = 1;
             if (cluster.Count > 1)
             {
-                // "addd #1 ... adcb #$00": the segment starts at the sector after the descriptor and holds the rest of the cluster.
+                // The segment starts at the sector after the descriptor and holds the rest of the cluster.
                 WriteUInt24(fd, SegmentListStart, (int)(fdLsn + 1));
                 WriteUInt16(fd, SegmentListStart + 3, cluster.Count - 1);
             }
@@ -1061,7 +1081,7 @@ namespace RetroIO.Storage.Formats.FileSystems
         }
 
         // Adds an entry to a directory (rbf.asm, Create from CreatAC): the first slot whose first byte is zero, otherwise a new entry at the end;
-        // the directory then grows by 32 bytes (Writ599 and L0C6F) and its new size is stored (MDir263). The 32 bytes of the entry are cleared
+        // the directory then grows by 32 bytes and its new size is stored. The 32 bytes of the entry are cleared
         // (Creat169) and get the name and the descriptor sector. The directory descriptor is changed in place; the caller stores it. Its date last
         // modified does not change: no part of Create sets it.
         private void AddDirectoryEntry(byte[] dirDesc, string name, uint targetFd)
@@ -1092,7 +1112,7 @@ namespace RetroIO.Storage.Formats.FileSystems
             PatchFile(dirDesc, slot, entry);
         }
 
-        // Frees a directory slot by setting the first byte of the entry to zero (rbf.asm, Delete: "clear first byte of filename"). The
+        // Frees a directory slot by setting the first byte of the entry to zero (rbf.asm, Delete). The
         // directory's date last modified does not change.
         private void ClearDirectoryEntry(byte[] dirDesc, long entryOffset)
         {
@@ -1101,9 +1121,8 @@ namespace RetroIO.Storage.Formats.FileSystems
         }
 
         // The part of I$Delete after the permission check (rbf.asm, Delete from Del332): the link count goes down; while it is above zero only
-        // the descriptor is written. At zero the file is cut to nothing (L0EFE with size 0), then ClrFBits releases the descriptor sector and
-        // as many sectors after it as the first segment still holds ("ldd <$13,x / addd #1": with clusters of more than one sector, the rest of
-        // the descriptor's cluster).
+        // the descriptor is written. At zero the file is cut to nothing, then the descriptor sector is released together with
+        // as many sectors after it as the first segment still holds (with clusters of more than one sector, the rest of the descriptor's cluster).
         private void ReleaseDescriptor(uint fdLsn, byte[] fd)
         {
             fd[FdLinkCount] = (byte)(fd[FdLinkCount] - 1);
@@ -1115,7 +1134,7 @@ namespace RetroIO.Storage.Formats.FileSystems
 
             WriteUInt32(fd, FdSize, 0);
             Truncate(fd, 0);
-            ClrFBits(fdLsn, ReadUInt16(fd, SegmentListStart + 3) + 1);
+            ReleaseSectors(fdLsn, ReadUInt16(fd, SegmentListStart + 3) + 1);
             PutPending(fdLsn, fd);
         }
 
@@ -1220,132 +1239,208 @@ namespace RetroIO.Storage.Formats.FileSystems
             return used;
         }
 
-        // Makes room in a file for newSize bytes (rbf.asm, L0C6F with L0CB4 and L0D07). While the segments hold fewer sectors than the size
-        // needs, the missing number of sectors is asked from FatScan; a request below 256 sectors is raised to the segment allocation size
-        // (PD.SAS), and one above 65535 is cut to 65535. FatScan may give fewer sectors than asked (the longest free run) and the loop asks again.
-        // In RBF the loop compares against the segment that holds the current position; for one write from the start of the file, the only
-        // write done here, that comes to the same as comparing against all the segments.
+        /// <summary>
+        /// Allocates sectors until the segments of a file hold a given number of bytes.
+        /// </summary>
+        /// <param name="fd">
+        /// The file descriptor; its segment list is changed.
+        /// </param>
+        /// <param name="newSize">
+        /// Number of bytes the file must have room for.
+        /// </param>
+        /// <exception cref="IOException">
+        /// The disk or the segment list is full. Space added to the list before that stays with the file.
+        /// </exception>
         private void Extend(byte[] fd, long newSize)
         {
-            long needed = (newSize + SectorSize - 1) / SectorSize;
-            long allocated = 0;
+            long needed = SectorsForBytes(newSize);
+            long held = 0;
             int used = UsedSlots(fd);
+
             for (int i = 0; i < used; i++)
             {
-                allocated += SlotCount(fd, i);
+                held += SlotCount(fd, i);
             }
 
-            while (needed > allocated)
+            while (held < needed)
             {
-                long request = needed - allocated;
-                if (request > 0xFFFF)
-                    request = 0xFFFF;
+                long missing = needed - held;
+                int request = (int)Math.Min(missing, LargestSectorCount);
 
-                if (request < 256 && request < _sas)
+                // A small request is raised to the smallest number of sectors a file grows by.
+                if (missing < 256 && request < _sas)
+                {
                     request = _sas;
+                }
 
-                Segment segment = FatScan((int)request);
-                AddSegment(fd, segment);
-                allocated += segment.Count;
+                Segment piece = AllocateSectors(request);
+                AppendPiece(fd, piece);
+                held += piece.Count;
             }
         }
 
-        // Adds a segment from FatScan to a descriptor (rbf.asm, L0D07). With an empty list it becomes the first segment. When 47 segments are
-        // in use the new sectors are released again and the segment list is full (E$SLF). Otherwise it joins the last segment when it starts
-        // right after it, both start in the same region of 2048 clusters (the high 16 bits of the two sector numbers, exclusive or, shifted
-        // right 3, masked with the complement of DD.BIT - 1, must be zero) and the count stays within 16 bits; if not, it takes the next slot.
-        private void AddSegment(byte[] fd, Segment segment)
+        /// <summary>
+        /// Puts newly allocated space at the end of a segment list, as part of the last segment when that is possible.
+        /// </summary>
+        /// <param name="fd">
+        /// The file descriptor; its segment list is changed.
+        /// </param>
+        /// <param name="piece">
+        /// The new space. It is released again when the list is full.
+        /// </param>
+        /// <exception cref="IOException">
+        /// The segment list is full.
+        /// </exception>
+        private void AppendPiece(byte[] fd, Segment piece)
         {
             int used = UsedSlots(fd);
-            if (used == 0)
-            {
-                StoreSlot(fd, 0, segment.Lsn, segment.Count);
-                return;
-            }
 
+            // The list counts as full even when the new space could be joined to the last segment.
             if (used >= MaxGrowSegments)
             {
-                ClrFBits(segment.Lsn, segment.Count);
-                throw new IOException("The segment list is full (RBF lets a file grow to " + MaxGrowSegments + " segments, OS-9 error 217, E$SLF); the free space is too fragmented for this file");
+                ReleaseSectors(piece.Lsn, piece.Count);
+                throw new IOException(
+                    $"The segment list is full (RBF lets a file grow to {MaxGrowSegments} segments, OS-9 error 217, E$SLF); the free space is too fragmented for this file");
             }
 
-            int last = used - 1;
-            uint lastLsn = SlotLsn(fd, last);
-            int lastCount = SlotCount(fd, last);
-            bool adjacent = ((lastLsn + (uint)lastCount) & 0xFFFFFF) == segment.Lsn;
-            int mask = ~(_sectorsPerBit - 1) & 0xFFFF;
-            bool sameRegion = (((int)((lastLsn >> 8) ^ (segment.Lsn >> 8)) >> 3) & mask) == 0;
-            if (adjacent && sameRegion && lastCount + segment.Count <= 0xFFFF)
+            if (used > 0)
             {
-                StoreSlot(fd, last, lastLsn, lastCount + segment.Count);
+                int last = used - 1;
+                uint lastLsn = SlotLsn(fd, last);
+                int lastCount = SlotCount(fd, last);
+
+                if (CanJoin(lastLsn, lastCount, piece))
+                {
+                    StoreSlot(fd, last, lastLsn, lastCount + piece.Count);
+                    return;
+                }
+            }
+
+            StoreSlot(fd, used, piece.Lsn, piece.Count);
+        }
+
+        /// <summary>
+        /// Tells whether new space can become part of the segment before it.
+        /// </summary>
+        /// <param name="lastLsn">
+        /// Start sector of the last segment in the list.
+        /// </param>
+        /// <param name="lastCount">
+        /// Number of sectors in that segment.
+        /// </param>
+        /// <param name="piece">
+        /// The new space.
+        /// </param>
+        /// <returns>
+        /// True when both can be one segment.
+        /// </returns>
+        private bool CanJoin(uint lastLsn, int lastCount, Segment piece)
+        {
+            // Sector numbers have 24 bits, so the end of a segment is taken modulo 2 to the power 24.
+            uint behindLast = (lastLsn + (uint)lastCount) & 0xFFFFFFu;
+            if (behindLast != piece.Lsn)
+            {
+                return false;
+            }
+
+            if (lastCount + piece.Count > LargestSectorCount)
+            {
+                return false;
+            }
+
+            // Both start sectors must be in the same group of map parts. The mask has 16 bits and drops the bits below the cluster size.
+            uint groupMask = ~((uint)_sectorsPerBit - 1u) & 0xFFFFu;
+            uint difference = ((lastLsn >> 8) ^ (piece.Lsn >> 8)) >> 3;
+            return (difference & groupMask) == 0;
+        }
+
+        /// <summary>
+        /// Releases the sectors of a file behind a given size. The size field of the descriptor is not changed.
+        /// </summary>
+        /// <param name="fd">
+        /// The file descriptor; its segment list is changed.
+        /// </param>
+        /// <param name="newSize">
+        /// Number of bytes the file keeps.
+        /// </param>
+        private void Truncate(byte[] fd, long newSize)
+        {
+            long cutSector = newSize / SectorSize;
+            int used = UsedSlots(fd);
+            int holder = 0;
+            long sectorsBefore = 0;
+
+            // Find the segment that holds the byte at the new size.
+            while (holder < used && cutSector >= sectorsBefore + SlotCount(fd, holder))
+            {
+                sectorsBefore += SlotCount(fd, holder);
+                holder++;
+            }
+
+            // The new size is at or behind the end of the allocated space: there is nothing to cut.
+            if (holder >= used)
+            {
                 return;
             }
 
-            StoreSlot(fd, used, segment.Lsn, segment.Count);
+            uint start = SlotLsn(fd, holder);
+            int count = SlotCount(fd, holder);
+            int keep = (int)(SectorsForBytes(newSize) - sectorsBefore);
+
+            // Only whole clusters, counted from the end of the segment, go back; the sectors left over stay in the segment.
+            int released = ((count - keep) >> _bitShift) << _bitShift;
+            if (released > 0)
+            {
+                int left = count - released;
+                ReleaseSectors((long)start + left, released);
+
+                // The start sector stays in the slot, also when no sectors are left.
+                StoreSlot(fd, holder, start, left);
+            }
+
+            // The last slot of the list is never released or cleared.
+            int end = Math.Min(used, MaxSegments - 1);
+            for (int i = holder + 1; i < end; i++)
+            {
+                ReleaseSectors(SlotLsn(fd, i), SlotCount(fd, i));
+                StoreSlot(fd, i, 0, 0);
+            }
         }
 
-        private static void StoreSlot(byte[] fd, int slot, uint lsn, int count)
+        /// <summary>
+        /// Number of sectors that hold a number of bytes, a partly used last sector included.
+        /// </summary>
+        /// <param name="bytes">
+        /// Number of bytes.
+        /// </param>
+        /// <returns>
+        /// Number of sectors.
+        /// </returns>
+        private static long SectorsForBytes(long bytes)
+        {
+            return (bytes + SectorSize - 1) / SectorSize;
+        }
+
+        /// <summary>
+        /// Writes one slot of a segment list.
+        /// </summary>
+        /// <param name="fd">
+        /// The file descriptor.
+        /// </param>
+        /// <param name="slot">
+        /// Number of the slot, from 0.
+        /// </param>
+        /// <param name="lsn">
+        /// Start sector.
+        /// </param>
+        /// <param name="count">
+        /// Number of sectors.
+        /// </param>
+        private void StoreSlot(byte[] fd, int slot, uint lsn, int count)
         {
             int at = SegmentListStart + (slot * SegmentSize);
             WriteUInt24(fd, at, (int)lsn);
             WriteUInt16(fd, at + 3, count);
-        }
-
-        // Cuts a file to newSize bytes (rbf.asm, L0EFE, as I$Close and I$SetStt SS.Size do it; I$Delete with size 0). The segment that holds the
-        // byte at newSize keeps the sectors up to the one holding that byte, rounded up to whole clusters; the clusters after it are released and
-        // its count is cut. Every later segment is released and its slot cleared, up to the slot before the last (the loop stops one slot early).
-        // When no segment holds that byte, nothing is released. The slot of a segment cut to nothing keeps its sector number with a count of zero.
-        // The file size is set by the caller.
-        private void Truncate(byte[] fd, long newSize)
-        {
-            long cpSector = newSize >> 8;
-            bool partial = (newSize & 0xFF) != 0;
-
-            // L10B2: find the segment that holds the position.
-            long start = 0;
-            int slot = 0;
-            bool found = false;
-            for (; slot < MaxSegments; slot++)
-            {
-                int count = SlotCount(fd, slot);
-                if (count == 0)
-                    break;
-
-                if (start + count > cpSector)
-                {
-                    found = true;
-                    break;
-                }
-
-                start += count;
-            }
-
-            if (found)
-            {
-                int count = SlotCount(fd, slot);
-                long free = start + count - cpSector;
-                if (partial)
-                    free--;
-
-                free &= ~(long)(_sectorsPerBit - 1);
-                if (free > 0)
-                {
-                    int kept = count - (int)free;
-                    ClrFBits(SlotLsn(fd, slot) + (uint)kept, (int)free);
-                    WriteUInt16(fd, SegmentListStart + (slot * SegmentSize) + 3, kept);
-                }
-            }
-
-            // L0F79 to L0FC1: release the segments after it. The loop ends before the last slot.
-            for (int next = slot + 1; next < MaxSegments - 1; next++)
-            {
-                int count = SlotCount(fd, next);
-                if (count == 0)
-                    break;
-
-                ClrFBits(SlotLsn(fd, next), count);
-                StoreSlot(fd, next, 0, 0);
-            }
         }
 
         // ---- allocation map ----
@@ -1365,155 +1460,218 @@ namespace RetroIO.Storage.Formats.FileSystems
             _workMap![(int)(bit >> 3)] &= (byte)~(0x80 >> (int)(bit & 7));
         }
 
-        // Searches the allocation map for sectors and marks them used, as FatScan does (rbf.asm). The request in sectors becomes clusters,
-        // rounded up ((DD.BIT - 1 + sectors) shifted down, 65535 when the sum overflows 16 bits), and at most 2048 clusters, one map sector.
-        // The map is searched one map sector at a time with F$SchBit (level1/modules/kernel/fallbit.asm: the first run that is long enough,
-        // otherwise the first longest run). The search starts at the map sector of the last allocation (V.MapSct, set back to the first map
-        // sector when it is not below the number of whole map sectors) and goes round the map once. The first map sector with a long
-        // enough run wins; when none has one, the first longest run found is taken. A map sector number is 8 bits, so on a map of 256 sectors
-        // the search wraps to sector 0, which counts as the reserved sector (V.ResBit is 0) and is skipped: the last map sector is never searched.
-        // The result is in sectors: the first cluster times DD.BIT and the number of clusters times DD.BIT.
-        private Segment FatScan(int sectors)
+        /// <summary>
+        /// Number of map parts that can be used: the part number is held in one byte and the last value is never reached.
+        /// </summary>
+        private const int UsableMapParts = 255;
+
+        /// <summary>
+        /// Largest number a two-byte sector count can hold.
+        /// </summary>
+        private const int LargestSectorCount = 65535;
+
+        /// <summary>
+        /// Finds free space for a number of sectors, marks it used and returns it.
+        /// </summary>
+        /// <param name="sectors">
+        /// Number of sectors asked for, at least 1.
+        /// </param>
+        /// <returns>
+        /// The space found, in sectors. It is shorter than asked for when no free run in one part of the map is long enough.
+        /// </returns>
+        /// <exception cref="IOException">
+        /// The map has no free cluster.
+        /// </exception>
+        /// <exception cref="InvalidDataException">
+        /// The free space found lies past the end of the volume.
+        /// </exception>
+        private Segment AllocateSectors(int sectors)
         {
-            int sum = _sectorsPerBit - 1 + sectors;
-            if (sum > 0xFFFF)
-                sum = 0xFFFF;
-
-            int want = sum >> _bitShift;
-            if (want >= 0x800)
-                want = 0x800;
-
-            int mapHigh = (_mapBytes >> 8) & 0xFF;
-            int mapLow = _mapBytes & 0xFF;
-            if (_mapSct >= mapHigh)
-                _mapSct = 0;
-
-            int b = _mapSct;
-            int bestSector = 0;
-            int bestStart = 0;
-            int bestLength = 0;
-            while (true)
+            if (sectors <= 0)
             {
-                b = (b + 1) & 0xFF;
-                if (b != 0)
-                {
-                    int bytes = b <= mapHigh ? SectorSize : mapLow;
-                    long firstBit = (long)(b - 1) * BitsPerMapSector;
-                    int found = SearchBits(firstBit, bytes * 8, want, out int runStart);
-                    if (found == want)
-                        return AllocateRun(b, runStart, want);
-
-                    if (found > bestLength)
-                    {
-                        bestLength = found;
-                        bestStart = runStart;
-                        bestSector = b;
-                    }
-                }
-
-                // L0E70: go on with the next map sector, or round to the start after the last one.
-                if (b > mapHigh || (b == mapHigh && mapLow == 0))
-                    b = 0;
-
-                if (b == _mapSct)
-                    break;
+                throw new ArgumentOutOfRangeException(nameof(sectors), sectors, "At least one sector must be asked for");
             }
 
-            if (bestSector == 0)
-                throw new IOException("The disk is full");
+            // The rounding sum is limited to 16 bits before it is divided, so a very large request loses its last, partial cluster.
+            long roundedSectors = Math.Min((long)sectors + _sectorsPerBit - 1, LargestSectorCount);
+            int wanted = (int)Math.Min(roundedSectors >> _bitShift, BitsPerMapSector);
 
-            return AllocateRun(bestSector, bestStart, bestLength);
-        }
+            int partCount = Math.Min((_mapBytes + SectorSize - 1) / SectorSize, UsableMapParts);
+            int wholeParts = _mapBytes / SectorSize;
+            int part = _mapSct < wholeParts ? _mapSct : 0;
 
-        // F$SchBit over the bits of one map sector: gives the length of the first run of free bits that reaches want, or else of the first
-        // longest run, and where it starts (relative to firstBit).
-        private int SearchBits(long firstBit, int bitCount, int want, out int start)
-        {
-            int runStart = 0;
-            int runLength = 0;
+            // Cannot happen for a part number set by this method, but the search must never start at a part that is out of reach.
+            if (part >= partCount)
+            {
+                part = 0;
+            }
+
+            int bestPart = 0;
             int bestStart = 0;
             int bestLength = 0;
-            for (int i = 0; i < bitCount; i++)
+
+            for (int looked = 0; looked < partCount && bestLength < wanted; looked++)
             {
-                long bit = firstBit + i;
-                bool used = (bit >> 3) >= _workMap!.Length || BitIsSet(bit);
-                if (used)
+                int length = FindFreeRun(part, wanted, out int start);
+
+                // Only a longer run replaces the one already found: among equals the first one stays.
+                if (length > bestLength)
                 {
-                    runLength = 0;
+                    bestPart = part;
+                    bestStart = start;
+                    bestLength = length;
+                }
+
+                part++;
+                if (part == partCount)
+                {
+                    part = 0;
+                }
+            }
+
+            if (bestLength == 0)
+            {
+                throw new IOException("The disk is full");
+            }
+
+            long firstCluster = ((long)bestPart * BitsPerMapSector) + bestStart;
+            long lsn = firstCluster << _bitShift;
+            int count = bestLength << _bitShift;
+
+            if (lsn + count > _totalSectors)
+            {
+                throw new InvalidDataException(
+                    $"The allocation map marks sectors past the end of the volume as free (sector {lsn}, {count} sectors)");
+            }
+
+            for (int i = 0; i < bestLength; i++)
+            {
+                SetBit(firstCluster + i);
+            }
+
+            _mapSct = bestPart;
+
+            Segment result = default;
+            result.Lsn = (uint)lsn;
+            result.Count = count;
+            return result;
+        }
+
+        /// <summary>
+        /// Searches one part of the map for free clusters.
+        /// </summary>
+        /// <param name="part">
+        /// Number of the part, from 0.
+        /// </param>
+        /// <param name="wanted">
+        /// Number of clusters wanted, at least 1.
+        /// </param>
+        /// <param name="start">
+        /// Receives the first cluster of the run, counted from the start of the part.
+        /// </param>
+        /// <returns>
+        /// <paramref name="wanted"/> when a run of that length or more exists, else the length of the first of the longest runs, 0 when nothing is free.
+        /// </returns>
+        private int FindFreeRun(int part, int wanted, out int start)
+        {
+            byte[] map = _workMap!;
+            int partOffset = part * SectorSize;
+            int partLength = Math.Min(SectorSize, _mapBytes - partOffset);
+
+            int longest = 0;
+            int run = 0;
+            start = 0;
+
+            for (int i = 0; i < partLength; i++)
+            {
+                int value = map[partOffset + i];
+
+                // Eight clusters in use: nothing to look at, and a run that was open ends here.
+                if (value == 0xFF)
+                {
+                    run = 0;
                     continue;
                 }
 
-                if (runLength == 0)
-                    runStart = i;
-
-                runLength++;
-                if (runLength >= want)
+                for (int bit = 0; bit < 8; bit++)
                 {
-                    start = runStart;
-                    return want;
-                }
+                    if ((value & (0x80 >> bit)) != 0)
+                    {
+                        run = 0;
+                        continue;
+                    }
 
-                if (runLength > bestLength)
-                {
-                    bestLength = runLength;
-                    bestStart = runStart;
+                    run++;
+                    if (run > longest)
+                    {
+                        longest = run;
+                        start = (i * 8) + bit - run + 1;
+
+                        if (longest == wanted)
+                        {
+                            return longest;
+                        }
+                    }
                 }
             }
 
-            start = bestStart;
-            return bestLength;
+            return longest;
         }
 
-        // F$AllBit on the run, then the cluster number becomes a sector number. V.MapSct becomes the map sector of the run.
-        private Segment AllocateRun(int mapSector, int startBit, int clusters)
-        {
-            long firstCluster = ((long)(mapSector - 1) * BitsPerMapSector) + startBit;
-            long lsn = firstCluster << _bitShift;
-            long count = (long)clusters << _bitShift;
-            if (lsn + count > _totalSectors)
-                throw new InvalidDataException("The allocation map marks sectors past the end of the volume as free (sector " + lsn + ", " + count + " sectors)");
-
-            for (int k = 0; k < clusters; k++)
-            {
-                SetBit(firstCluster + k);
-            }
-
-            _mapSct = mapSector - 1;
-
-            Segment segment;
-            segment.Lsn = (uint)lsn;
-            segment.Count = (int)count;
-            return segment;
-        }
-
-        // Releases sectors in the allocation map, as ClrFBits does (rbf.asm): the first sector is rounded up to a whole cluster and the count
-        // down to whole clusters, so a part of a cluster is not released. RBF reads the one map sector that holds the first cluster and clears
-        // the bits there (F$DelBit), so a run that goes on past that map sector, and a map sector number that wraps past 255 to sector 0, are
-        // things RBF gets wrong; both are refused here before anything changes. A cluster past the map (above DD.MAP) is the E$IBA error.
-        private void ClrFBits(long lsn, int count)
+        /// <summary>
+        /// Marks sectors free. Only clusters are counted: the start is rounded up and the number of sectors down to whole clusters.
+        /// </summary>
+        /// <param name="lsn">
+        /// First sector.
+        /// </param>
+        /// <param name="count">
+        /// Number of sectors.
+        /// </param>
+        /// <exception cref="InvalidDataException">
+        /// The sectors lie past the end of the map.
+        /// </exception>
+        /// <exception cref="IOException">
+        /// OS-9 cannot free this run, because of its place in the map.
+        /// </exception>
+        private void ReleaseSectors(long lsn, int count)
         {
             long firstCluster = (lsn + _sectorsPerBit - 1) >> _bitShift;
             int clusters = count >> _bitShift;
-            if (clusters == 0)
+
+            if (clusters <= 0)
+            {
                 return;
+            }
 
-            long mapSectorIndex = firstCluster / BitsPerMapSector;
-            int mapHigh = (_mapBytes >> 8) & 0xFF;
-            if ((mapSectorIndex & 0xFF) > mapHigh)
-                throw new InvalidDataException("Sector " + lsn + " lies past the allocation map (OS-9 error 244, E$IBA)");
+            long part = firstCluster / BitsPerMapSector;
+            int highestPart = Math.Min(_mapBytes / SectorSize, UsableMapParts);
+            long lastSector = lsn + count - 1;
 
-            if (mapSectorIndex >= 255)
-                throw new IOException("RBF cannot release sector " + lsn + ": its map sector number wraps past 255 to sector 0");
+            // The comparison sees only the low byte of the part number, so a part from 256 up can pass it and is caught by the next test.
+            if (part % 256 > highestPart)
+            {
+                throw new InvalidDataException($"Sector {lsn} lies past the allocation map (OS-9 error 244, E$IBA)");
+            }
+
+            if (part >= UsableMapParts)
+            {
+                throw new IOException($"RBF cannot release sector {lsn}: its map sector number wraps past 255 to sector 0");
+            }
 
             if ((firstCluster % BitsPerMapSector) + clusters > BitsPerMapSector)
-                throw new IOException("RBF cannot release sectors " + lsn + " to " + (lsn + count - 1) + ": the run crosses an allocation map sector, and RBF clears bits in one map sector only");
-
-            if (((firstCluster + clusters - 1) >> 3) >= _workMap!.Length)
-                throw new InvalidDataException("Sectors " + lsn + " to " + (lsn + count - 1) + " lie past the allocation map");
-
-            for (int k = 0; k < clusters; k++)
             {
-                ClearBit(firstCluster + k);
+                throw new IOException(
+                    $"RBF cannot release sectors {lsn} to {lastSector}: the run crosses an allocation map sector, and RBF clears bits in one map sector only");
+            }
+
+            if (firstCluster + clusters > (long)_workMap!.Length * 8)
+            {
+                throw new InvalidDataException($"Sectors {lsn} to {lastSector} lie past the allocation map");
+            }
+
+            for (int i = 0; i < clusters; i++)
+            {
+                ClearBit(firstCluster + i);
             }
         }
 
