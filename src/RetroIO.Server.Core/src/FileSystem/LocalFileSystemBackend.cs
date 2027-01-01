@@ -19,9 +19,9 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     // File.Open sharing (none), which every other user of this backend has always had.
     private readonly bool _shareOpenFiles;
 
-    // How long a folder move waits for a file another program holds for a moment, and how often it tries.
-    private const int MoveRetryMilliseconds = 2000;
-    private const int MoveRetryStepMilliseconds = 20;
+    // How long a folder move or an open waits for a file another program holds for a moment, and how often it tries.
+    private const int RetryMilliseconds = 2000;
+    private const int RetryStepMilliseconds = 20;
 
     /// <summary>
     /// Initialises the backend with the plain sharing of <see cref="File.Open(string, FileMode, FileAccess)"/>:
@@ -165,7 +165,7 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// </remarks>
     public void MoveDirectory(ISecurityContext caller, string sourcePath, string destinationPath)
     {
-        long giveUpAt = Environment.TickCount64 + MoveRetryMilliseconds;
+        long giveUpAt = Environment.TickCount64 + RetryMilliseconds;
         while (true)
         {
             try
@@ -175,7 +175,7 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
             }
             catch (IOException ex) when (IsHeldForAMoment(ex) && Environment.TickCount64 < giveUpAt)
             {
-                Thread.Sleep(MoveRetryStepMilliseconds);
+                Thread.Sleep(RetryStepMilliseconds);
             }
         }
     }
@@ -292,7 +292,9 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// Opens a file stream, using <see cref="File.Open(string, FileMode, FileAccess)"/>.
     /// </summary>
     /// <remarks>
-    /// Errors from <see cref="File.Open(string, FileMode, FileAccess)"/> pass through to the caller.
+    /// On Windows the virus scanner or the search indexer opens a newly written file for a moment, and the open fails with error
+    /// 32 (sharing) or 33 (lock). It is tried again every 20 ms for up to 2 s. A file that another user has open gives the
+    /// same error, so that one comes up to 2 s later. Every error passes through to the caller unchanged.
     /// </remarks>
     /// <param name="path">
     /// The file path.
@@ -312,14 +314,20 @@ public sealed class LocalFileSystemBackend : IFileSystemBackend
     /// </param>
     public FileStream OpenFile(ISecurityContext caller, string path, FileMode mode, FileAccess access)
     {
-        if (!_shareOpenFiles)
+        // Shared: a reader lets others write; a writer lets others read. Not shared: as File.Open does it.
+        FileShare share = !_shareOpenFiles ? FileShare.None : (access & FileAccess.Write) != 0 ? FileShare.Read : FileShare.ReadWrite;
+        long giveUpAt = Environment.TickCount64 + RetryMilliseconds;
+        while (true)
         {
-            return File.Open(path, mode, access);
+            try
+            {
+                return new FileStream(path, mode, access, share);
+            }
+            catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33 && Environment.TickCount64 < giveUpAt)
+            {
+                Thread.Sleep(RetryStepMilliseconds);
+            }
         }
-
-        // A reader lets others write; a writer lets others read.
-        FileShare share = (access & FileAccess.Write) != 0 ? FileShare.Read : FileShare.ReadWrite;
-        return new FileStream(path, mode, access, share);
     }
 
     /// <summary>

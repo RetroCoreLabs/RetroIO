@@ -418,6 +418,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **The file server waits for a file that another program holds for a moment.** Opening it is tried again every 20 ms for up to 2
+  seconds, and then gives the same error as before. A virus scanner often holds a file that was just written. Tests:
+  `LocalOpenWhileHeldTests`.
 - **An Amiga file that is written with its properties gets the date that is given**, also when that is a whole second in the second of the
   writing. It kept the time of writing then. Tests: `AmigaFloppyTests`.
 - **A `.msa`, `.stx` or `.dmk` image that is refused, or replaced by another one in the same driver, is closed.** It stayed open, and the
