@@ -22,7 +22,8 @@ namespace RetroIO.Storage.Formats.Images
     ///  - Data: 07h, 256 bytes, checksum, two times 0.
     /// <para>
     /// A checksum is the exclusive or of the other bytes. The data of a sector is the block at the next sync mark after its header.
-    /// Source: gcr.c of the emulator VICE (convert_sector_to_GCR, gcr_find_sync, gcr_read_sector). As VICE does, the disk ID is not compared.
+    /// How a track is laid out was read in gcr.c of the emulator VICE (convert_sector_to_GCR, gcr_find_sync, gcr_read_sector). The code is our
+    /// own and works another way: it finds all sync marks of one turn first. As in VICE, the disk ID is not compared.
     /// </para>
     /// </remarks>
     internal static class GcrSectors
