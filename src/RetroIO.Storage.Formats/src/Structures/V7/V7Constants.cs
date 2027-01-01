@@ -5,6 +5,10 @@
 // RetroIO - Accessing yesterday's data with today's standards
 //
 
+// The names of the partition types and disk types follow sys/sys/disklabel.h of BSD (https://github.com/NetBSD/src):
+// Copyright (c) The Regents of the University of California, BSD-3-Clause.
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+
 namespace RetroIO.Storage.Formats.V7.Structures
 {
     /// <summary>

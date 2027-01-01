@@ -38,13 +38,13 @@ namespace RetroIO.Storage.Formats.V7.Structures
         // =================================================================
 
         /// <summary>
-        /// First block after inode list (size of inode table in blocks).
+        /// The block where the data starts. The inodes fill the blocks from 2 up to this one.
         /// Example: if ISize = 802, then blocks 2-801 are inodes, data starts at 802.
         /// </summary>
         public ushort ISize { get; set; }
 
         /// <summary>
-        /// Size in blocks of entire volume (daddr_t = int32, 4 bytes).
+        /// How many blocks the file system has, with the boot block and this one (4 bytes on the disk).
         /// </summary>
         public int FSize { get; set; }
 
@@ -53,12 +53,12 @@ namespace RetroIO.Storage.Formats.V7.Structures
         // =================================================================
 
         /// <summary>
-        /// Number of addresses in Free array (0-50).
+        /// How many places of <see cref="Free"/> are in use, 0 to 50.
         /// </summary>
         public short NFree { get; set; }
 
         /// <summary>
-        /// Free block list (50 entries, cached from disk).
+        /// Numbers of blocks that no file uses, up to 50. The other free blocks are listed on the disk.
         /// Entry [NFree-1] points to next fblk structure on disk (if NFree == 50).
         /// </summary>
         public uint[] Free { get; set; } = new uint[V7Constants.NICFREE];
@@ -68,12 +68,12 @@ namespace RetroIO.Storage.Formats.V7.Structures
         // =================================================================
 
         /// <summary>
-        /// Number of addresses in Inode array (0-100).
+        /// How many places of <see cref="Inode"/> are in use, 0 to 100.
         /// </summary>
         public short NInode { get; set; }
 
         /// <summary>
-        /// Free inode list (100 entries, cached).
+        /// Numbers of inodes that no file uses, up to 100.
         /// </summary>
         public ushort[] Inode { get; set; } = new ushort[V7Constants.NICINOD];
 
@@ -82,22 +82,22 @@ namespace RetroIO.Storage.Formats.V7.Structures
         // =================================================================
 
         /// <summary>
-        /// Lock during free list manipulation.
+        /// Not zero while the running system changes the list of free blocks. Without meaning on a disk that is not mounted.
         /// </summary>
         public byte FLock { get; set; }
 
         /// <summary>
-        /// Lock during inode list manipulation.
+        /// The same for the list of free inodes.
         /// </summary>
         public byte ILock { get; set; }
 
         /// <summary>
-        /// Super block modified flag.
+        /// Not zero when the copy in memory is newer than the one on the disk.
         /// </summary>
         public byte FMod { get; set; }
 
         /// <summary>
-        /// Mounted read-only flag.
+        /// Not zero when the file system was mounted for reading only.
         /// </summary>
         public byte ROnly { get; set; }
 
@@ -106,17 +106,17 @@ namespace RetroIO.Storage.Formats.V7.Structures
         // =================================================================
 
         /// <summary>
-        /// Last superblock update (Unix timestamp, 32-bit).
+        /// When this block was last written, in seconds since 1970.
         /// </summary>
         public uint Time { get; set; }
 
         /// <summary>
-        /// Total free blocks in entire filesystem.
+        /// How many blocks are free, counted over the whole disk.
         /// </summary>
         public uint TFree { get; set; }
 
         /// <summary>
-        /// Total free inodes in entire filesystem.
+        /// How many inodes are free, counted over the whole disk.
         /// </summary>
         public ushort TInode { get; set; }
 
@@ -125,12 +125,12 @@ namespace RetroIO.Storage.Formats.V7.Structures
         // =================================================================
 
         /// <summary>
-        /// Optimal step in free list pattern.
+        /// The distance between two blocks that follow each other in a file, chosen so that the disk need not turn a full round.
         /// </summary>
         public short Step { get; set; }
 
         /// <summary>
-        /// Number of blocks per pattern.
+        /// After how many blocks that pattern starts again.
         /// </summary>
         public short Cyl { get; set; }
 
@@ -153,17 +153,17 @@ namespace RetroIO.Storage.Formats.V7.Structures
         // =================================================================
 
         /// <summary>
-        /// Last allocated inode (for circular search).
+        /// The inode where the next search for a free one begins.
         /// </summary>
         public ushort LastI { get; set; }
 
         /// <summary>
-        /// Estimated number of free inodes before LastI.
+        /// About how many free inodes lie below <see cref="LastI"/>.
         /// </summary>
         public ushort NBehind { get; set; }
 
         /// <summary>
-        /// Mount flags.
+        /// The options the file system was mounted with.
         /// </summary>
         public ushort Flags { get; set; }
 

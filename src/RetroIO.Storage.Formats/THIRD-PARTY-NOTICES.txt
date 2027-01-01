@@ -33,6 +33,7 @@ sys/sys/disklabel.h
     Structures/FFS/FfsCylinderGroup.cs
     Structures/FFS/FfsInode.cs
     Structures/FFS/FfsSuperblock.cs
+    Structures/V7/V7Constants.cs
 
 All of these header files are under this licence:
 
