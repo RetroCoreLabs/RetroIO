@@ -5,6 +5,9 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 ## [Unreleased]
 
 ### Added
+- **Damaged Amiga folders say what is missing**: new interface `IDirectoryDamageReport` in `RetroIO.Storage.Core`. A program asks
+  it whether the list of a folder is complete, and gets one sentence for each damaged place. `AmigaFloppyDriver` and
+  `AmigaHardDiskDriver` have it. Tests: `AmigaDamagedFolderTests`.
 - **.zip archives are read**: new driver `ZipDriver` with `ZipDriverProvider`. Folders, times, and names of DOS or in UTF-8; every size
   and checksum is checked. Nothing is written. Files packed with the methods Shrink and Implode of PKZIP 1, which .NET does not
   read, are unpacked too. A file with a password, or packed with another method, is listed, and opening it says why it cannot be read.
@@ -410,6 +413,11 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **Amiga disks: four faults in reading damaged and oddly made disks.** One bad entry no longer hides the other files of its folder.
+  A file whose header has the number of blocks of the whole file is read. A folder that is listed inside itself is left out, so that
+  a program which walks the folders comes to an end. Two files of one name in one folder are both read: the second has the path
+  `NAME{number}`, and so has a file that stands in the wrong place of its folder. 58,824 files on 1,057 floppies were compared with
+  amitools 0.11.0; all are the same. Tests: `AmigaDamagedFolderTests`.
 - **A backslash in a file name stays a letter on Amiga, Unix and CP/M disks.** `DriverFileSource` took it as a folder sign, so the
   properties of a file such as `#?+-\` were not found, and a new file lost the backslash from its name. Each disk now says it with
   `FileSystemCapabilities.BackslashInNames`, and `FileSourceBase.NormalizePath` has a second form that takes the answer. Folders of

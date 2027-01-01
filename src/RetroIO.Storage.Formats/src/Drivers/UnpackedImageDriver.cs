@@ -16,7 +16,7 @@ namespace RetroIO.Storage.Formats.Drivers
     /// What drivers share whose file is not the plain sectors of a disk: the sectors are taken out into memory, another driver works on
     /// them, and after every change the whole file is made again.
     /// </summary>
-    public abstract class UnpackedImageDriver : ISpaceReport, IFileSystemDriver, IExtendedAttributeSupport
+    public abstract class UnpackedImageDriver : ISpaceReport, IDirectoryDamageReport, IFileSystemDriver, IExtendedAttributeSupport
     {
         private readonly IFileSystemDriver _inner;
         private MemoryStream? _sectors;
@@ -78,6 +78,9 @@ namespace RetroIO.Storage.Formats.Drivers
 
         /// <inheritdoc/>
         public DirectoryEntry[] ListDirectory(string path) => _inner.ListDirectory(path);
+
+        /// <inheritdoc/>
+        public string[] GetDirectoryDamage(string path) => _inner is IDirectoryDamageReport report ? report.GetDirectoryDamage(path) : Array.Empty<string>();
 
         /// <inheritdoc/>
         public FileMetadata? GetMetadata(string path) => _inner.GetMetadata(path);

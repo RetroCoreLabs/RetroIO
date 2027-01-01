@@ -79,16 +79,24 @@ namespace RetroIO.Storage.Formats.FileSystems
         // The block of a directory, file or link.
         private byte[] ReadHeader(uint block, bool checkSum = true)
         {
-            byte[] data = ReadBlock(block);
+            return TryReadHeader(block, checkSum, out byte[] data)
+                ? data
+                : throw new InvalidDataException($"The disk is damaged: block {block} should hold a file or directory, and it does not");
+        }
+
+        private bool TryReadHeader(uint block, bool checkSum, out byte[] data)
+        {
+            data = Array.Empty<byte>();
+            if (block < _reserved || block >= _blocks)
+            {
+                return false;
+            }
+
+            data = ReadBlock(block);
             int kind = (int)Get(data, SecondTypeAt);
             bool known = kind == RootKind ? block == _root : (kind >= DirectoryKind && kind <= DirectoryLinkKind) || kind == FileKind || kind == FileLinkKind;
             bool sumIsRight = !checkSum || _changed.ContainsKey(block) || Sum(data) == 0; // a block of this change gets its sum at the end
-            if (block < _reserved || !known || Get(data, TypeAt) != HeaderType || !sumIsRight)
-            {
-                throw new InvalidDataException($"The disk is damaged: block {block} should hold a file or directory, and it does not");
-            }
-
-            return data;
+            return known && Get(data, TypeAt) == HeaderType && sumIsRight;
         }
 
         // The bytes of a block, to be changed; they are written at the end of the change.

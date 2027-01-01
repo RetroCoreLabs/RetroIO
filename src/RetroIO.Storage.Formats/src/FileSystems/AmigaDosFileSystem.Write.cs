@@ -389,6 +389,7 @@ namespace RetroIO.Storage.Formats.FileSystems
         // according to a note in ADF FAQ 4.3.
         private void Insert(uint parent, uint block, byte[] entry)
         {
+            CheckChain(parent, NameOf(entry));
             byte[] previous = Edit(parent);
             int at = TableAt + 4 * Hash(NameOf(entry));
             uint next = Get(previous, at);
@@ -406,18 +407,8 @@ namespace RetroIO.Storage.Formats.FileSystems
 
         private void Remove(uint parent, uint block, byte[] entry)
         {
-            byte[] previous = Edit(parent);
-            int at = TableAt + 4 * Hash(NameOf(entry));
-            uint next = Get(previous, at);
-            for (uint steps = 0; next != block; steps++)
-            {
-                StopLoop(steps);
-                previous = Edit(next != 0 ? next : throw new InvalidDataException($"The disk is damaged: block {block} is not in the chain of its directory"));
-                at = HashChainAt;
-                next = Get(previous, at);
-            }
-
-            Set(previous, at, Get(entry, HashChainAt));
+            uint before = FindBefore(parent, block, entry, out int at);
+            Set(Edit(before), at, Get(entry, HashChainAt));
         }
 
         // The AmigaOS manual, "AmigaDOS Error Messages": error 222 when the "d" bit of a file or directory is off, and 223 for writing over a

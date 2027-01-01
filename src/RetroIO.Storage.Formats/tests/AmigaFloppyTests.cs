@@ -24,7 +24,7 @@ namespace RetroIO.Storage.Formats.Tests
     /// </summary>
     [TestFixture]
     [Category("Amiga")]
-    public sealed class AmigaFloppyTests
+    public sealed partial class AmigaFloppyTests
     {
         private const int Root = 880;
         private static readonly DateTime SampleDate = new DateTime(1994, 6, 6, 12, 30, 30);
@@ -312,7 +312,8 @@ namespace RetroIO.Storage.Formats.Tests
             SetLong(disk, header, 496, (uint)header); // a chain that runs in a circle
             FixSum(disk, header);
             driver = Mount(ToStream(disk));
-            Assert.Throws<InvalidDataException>(() => driver.ListDirectory("/"));
+            Assert.That(driver.ListDirectory("/"), Has.Length.EqualTo(2));
+            Assert.That(driver.GetDirectoryDamage("/")[0], Does.Contain("listed twice"));
         }
 
         [Test]

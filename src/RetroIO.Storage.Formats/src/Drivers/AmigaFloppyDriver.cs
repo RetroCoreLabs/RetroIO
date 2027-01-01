@@ -18,7 +18,7 @@ namespace RetroIO.Storage.Formats.Drivers
     /// <summary>
     /// Reads and writes Amiga floppy images (.adf) with an AmigaDOS file system.
     /// </summary>
-    public sealed class AmigaFloppyDriver : IFileSystemDriver, IExtendedAttributeSupport, ISpaceReport
+    public sealed class AmigaFloppyDriver : IFileSystemDriver, IExtendedAttributeSupport, ISpaceReport, IDirectoryDamageReport
     {
         /// <summary>
         /// The property with the comment of a file, up to 79 characters.
@@ -181,6 +181,9 @@ namespace RetroIO.Storage.Formats.Drivers
 
         /// <inheritdoc/>
         public DirectoryEntry[] ListDirectory(string path) => Files().ListDirectory(path);
+
+        /// <inheritdoc/>
+        public string[] GetDirectoryDamage(string path) => Files().GetDirectoryDamage(path);
 
         /// <inheritdoc/>
         public FileMetadata? GetMetadata(string path) => Files().GetMetadata(path);

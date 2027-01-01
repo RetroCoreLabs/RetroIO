@@ -28,7 +28,7 @@ namespace RetroIO.Storage.Formats.FileSystems
     /// leaves the image as it was.
     /// </para>
     /// </remarks>
-    public sealed partial class AmigaDosFileSystem : IBlockFileSystem
+    public sealed partial class AmigaDosFileSystem : IBlockFileSystem, IDirectoryDamageReport
     {
         /// <summary>
         /// The number of blocks kept for the boot block at the start of a floppy.
@@ -217,13 +217,13 @@ namespace RetroIO.Storage.Formats.FileSystems
 
         // The entry block a path stands for; 0 when there is none. A hard link on the way is followed, the last part
         // is not, so that a link itself can be renamed or deleted.
-        private uint Find(string[] parts, int count)
+        private uint Find(string[] parts, int count, List<uint>? above = null)
         {
             EnsureMounted();
             uint block = _root;
             for (int i = 0; i < count; i++)
             {
-                block = FollowLink(block);
+                block = Enter(block, above);
                 if (!IsDirectory(KindOf(ReadHeader(block))))
                 {
                     return 0;
@@ -243,24 +243,6 @@ namespace RetroIO.Storage.Formats.FileSystems
         {
             string[] parts = Split(path);
             return Find(parts, parts.Length);
-        }
-
-        private uint FindIn(uint directory, string name)
-        {
-            uint block = Get(ReadHeader(directory), TableAt + 4 * Hash(name));
-            for (uint steps = 0; block != 0; steps++)
-            {
-                byte[] entry = ReadHeader(block);
-                if (SameName(NameOf(entry), name))
-                {
-                    return block;
-                }
-
-                StopLoop(steps);
-                block = Get(entry, HashChainAt);
-            }
-
-            return 0;
         }
 
         // The directory a new entry goes in.
@@ -308,8 +290,8 @@ namespace RetroIO.Storage.Formats.FileSystems
 
         private static int KindOf(byte[] entry) => (int)Get(entry, SecondTypeAt);
 
-        // The blocks of all entries of a directory. The checksums are not checked, so that one bad block does not hide
-        // the rest of a damaged disk; reading the file itself does check.
+        // The blocks of all entries of a directory, for what must not miss one: counting the used blocks, deleting the directory. It
+        // stops at a bad block. ReadFolder goes on.
         private List<uint> EntriesOf(uint directory)
         {
             byte[] table = ReadHeader(directory);
@@ -341,32 +323,6 @@ namespace RetroIO.Storage.Formats.FileSystems
         // ===================================================================
 
         /// <inheritdoc/>
-        public DirectoryEntry[] ListDirectory(string path)
-        {
-            uint block = Find(path);
-            if (block != 0)
-            {
-                block = FollowLink(block);
-            }
-
-            if (block == 0 || !IsDirectory(KindOf(ReadHeader(block))))
-            {
-                throw new DirectoryNotFoundException("There is no such directory: " + path);
-            }
-
-            string folder = "/" + string.Join('/', Split(path));
-            List<uint> blocks = EntriesOf(block);
-            DirectoryEntry[] entries = new DirectoryEntry[blocks.Count];
-            for (int i = 0; i < entries.Length; i++)
-            {
-                FileMetadata metadata = Describe(blocks[i], folder);
-                entries[i] = new DirectoryEntry { Name = metadata.Name, Metadata = metadata };
-            }
-
-            return entries;
-        }
-
-        /// <inheritdoc/>
         public FileMetadata? GetMetadata(string path)
         {
             string[] parts = Split(path);
@@ -376,18 +332,20 @@ namespace RetroIO.Storage.Formats.FileSystems
                 return null;
             }
 
-            return Describe(block, "/" + string.Join('/', parts, 0, Math.Max(parts.Length - 1, 0)));
+            byte[] entry = ReadHeader(block, checkSum: false);
+            string pathName = parts.Length == 0 ? string.Empty : SameName(NameOf(entry), parts[^1]) ? NameOf(entry) : parts[^1];
+            return Describe(block, entry, "/" + string.Join('/', parts, 0, Math.Max(parts.Length - 1, 0)), pathName);
         }
 
-        private FileMetadata Describe(uint block, string folder)
+        // pathName is the name as it is in the path, which can have a number after it.
+        private FileMetadata Describe(uint block, byte[] entry, string folder, string pathName)
         {
-            byte[] entry = ReadHeader(block, checkSum: false);
             int kind = KindOf(entry);
             string name = kind == RootKind ? string.Empty : NameOf(entry);
             FileMetadata metadata = new FileMetadata
             {
                 Name = name,
-                Path = _path + (folder == "/" ? "/" + name : folder + "/" + name),
+                Path = _path + (folder == "/" ? "/" + pathName : folder + "/" + pathName),
                 IsDirectory = IsDirectory(kind) || (kind == DirectoryLinkKind && !LinksToItsOwnParent(entry)),
                 ModifiedTime = GetDate(entry, DateAt(entry)),
                 UrnIdentifier = UrnIdentifier.Encode(name),
@@ -539,9 +497,17 @@ namespace RetroIO.Storage.Formats.FileSystems
         {
             List<uint> blocks = new List<uint>();
             byte[] table = ReadHeader(file);
+            long needed = BlocksFor(Get(table, FileSizeAt));
             for (uint steps = 0; ; steps++)
             {
                 uint count = Get(table, CountAt);
+                if (count > TableSize && needed > blocks.Count)
+                {
+                    // Some disks have the number of blocks of the whole file here, where that of this table belongs. The size of the
+                    // file says how many of the places are used.
+                    count = (uint)Math.Min(TableSize, needed - blocks.Count);
+                }
+
                 if (count > TableSize)
                 {
                     throw new InvalidDataException($"The file in block {file} has a pointer block with {count} pointers");
@@ -549,7 +515,13 @@ namespace RetroIO.Storage.Formats.FileSystems
 
                 for (int i = 0; i < count; i++)
                 {
-                    blocks.Add(Get(table, PointerAt(i)));
+                    uint data = Get(table, PointerAt(i));
+                    if (data < _reserved || data >= _blocks)
+                    {
+                        throw new InvalidDataException($"The file in block {file} points to block {data} for its data, which cannot be");
+                    }
+
+                    blocks.Add(data);
                 }
 
                 uint next = Get(table, ExtensionAt);

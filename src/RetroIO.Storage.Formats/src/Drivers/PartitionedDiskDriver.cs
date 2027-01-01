@@ -447,8 +447,8 @@ namespace RetroIO.Storage.Formats.Drivers
         /// </exception>
         public DirectoryEntry[] ListDirectory(string path)
         {
-            EnsureMounted();
-            if ((string.IsNullOrEmpty(path) || path == "/") && WholeDisk == null)
+            TFiles? files = FolderIn(path, out string rest);
+            if (files == null)
             {
                 DirectoryEntry[] entries = new DirectoryEntry[_volumes.Length];
                 for (int i = 0; i < entries.Length; i++)
@@ -459,8 +459,20 @@ namespace RetroIO.Storage.Formats.Drivers
                 return entries;
             }
 
-            Volume volume = Find(path, out string rest) ?? throw new DirectoryNotFoundException($"There is no such partition on this disk: {path}");
-            return Open(volume).ListDirectory(rest);
+            return files.ListDirectory(rest);
+        }
+
+        // The files of the partition a folder is on, and the path of the folder there. Null for the list of the partitions.
+        private protected TFiles? FolderIn(string path, out string rest)
+        {
+            EnsureMounted();
+            rest = "/";
+            if ((string.IsNullOrEmpty(path) || path == "/") && WholeDisk == null)
+            {
+                return null;
+            }
+
+            return Open(Find(path, out rest) ?? throw new DirectoryNotFoundException($"There is no such partition on this disk: {path}"));
         }
 
         /// <inheritdoc/>
