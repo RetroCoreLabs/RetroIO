@@ -234,7 +234,7 @@ namespace RetroIO.Storage.Formats.Drivers
         public void WriteFileWithProperties(string path, byte[] data, IDictionary<string, object> propertyBag)
         {
             Files().WriteFile(path, data);
-            AmigaFileProperties.Apply(Files(), path, propertyBag);
+            AmigaFileProperties.Apply(Files(), path, propertyBag, justWritten: true);
         }
 
         /// <inheritdoc/>

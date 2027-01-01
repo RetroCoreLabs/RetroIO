@@ -254,7 +254,7 @@ namespace RetroIO.Storage.Formats.Drivers
         {
             AmigaDosFileSystem files = Enter(path, out string rest);
             files.WriteFile(rest, data);
-            AmigaFileProperties.Apply(files, rest, propertyBag);
+            AmigaFileProperties.Apply(files, rest, propertyBag, justWritten: true);
         }
     }
 }

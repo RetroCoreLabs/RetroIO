@@ -146,11 +146,12 @@ namespace RetroIO.Storage.Formats.Drivers
         internal static void Change(AmigaDosFileSystem files, string path, IReadOnlyDictionary<string, object> changes)
         {
             ExtendedAttributeValues.CheckChanges(Capabilities(), changes);
-            Apply(files, path, new Dictionary<string, object>(changes, StringComparer.Ordinal));
+            Apply(files, path, new Dictionary<string, object>(changes, StringComparer.Ordinal), justWritten: false);
         }
 
-        // Stores the properties that are given; the others stay.
-        internal static void Apply(AmigaDosFileSystem files, string path, IDictionary<string, object> given)
+        // Stores the properties that are given; the others stay. A file that was just written has the time of writing as its date.
+        // Nobody was shown that one, so the date that is given is always stored, in the same second too.
+        internal static void Apply(AmigaDosFileSystem files, string path, IDictionary<string, object> given, bool justWritten)
         {
             FileMetadata metadata = files.GetMetadata(path) ?? throw new FileNotFoundException("There is no such file: " + path);
             uint protection = metadata.GetProperty<uint>(ProtectionEntry);
@@ -166,7 +167,7 @@ namespace RetroIO.Storage.Formats.Drivers
             protection = (protection & 0xFF) | (Number(given, AmigaFloppyDriver.OtherProtectionKey, protection >> 8, 0xFFFFFF) << 8);
             owner = (Number(given, AmigaFloppyDriver.UserKey, owner >> 16, 0xFFFF) << 16) | Number(given, AmigaFloppyDriver.GroupKey, owner & 0xFFFF, 0xFFFF);
             string? comment = ExtendedAttributeValues.TryGetString(given, AmigaFloppyDriver.CommentKey, out string text) ? text : null;
-            files.SetAttributes(path, protection, owner, comment, DateIn(given, metadata.ModifiedTime));
+            files.SetAttributes(path, protection, owner, comment, DateIn(given, justWritten ? null : metadata.ModifiedTime));
         }
 
         private static uint Number(IDictionary<string, object> given, string key, uint current, uint most)

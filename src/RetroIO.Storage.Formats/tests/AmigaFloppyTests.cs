@@ -10,6 +10,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using NUnit.Framework;
 using RetroIO.Storage.Core;
 using RetroIO.Storage.Formats.BlockDevices;
@@ -593,6 +594,25 @@ namespace RetroIO.Storage.Formats.Tests
             }
 
             return (uint)sum;
+        }
+
+        /// <summary>
+        /// A file is written with a date that is a whole second, in that same second. It gets that date, not the time of writing.
+        /// </summary>
+        [Test]
+        public void WriteWithProperties_ADateInTheSecondOfTheWrite_IsStored()
+        {
+            using MemoryStream image = new MemoryStream(Blank(1));
+            using AmigaFloppyDriver driver = new AmigaFloppyDriver();
+            driver.Mount(image, readOnly: false);
+
+            // The write must not come in the first fiftieth of a second, where both times are the same, nor in the next second.
+            SpinWait.SpinUntil(() => DateTime.Now.Millisecond is > 100 and < 700);
+            DateTime now = DateTime.Now;
+            DateTime date = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second);
+            driver.WriteFileWithProperties("/a", new byte[] { 1 }, new Dictionary<string, object> { { AmigaFloppyDriver.DateKey, date } });
+
+            Assert.That(driver.GetFileProperties("/a")![AmigaFloppyDriver.DateKey], Is.EqualTo(date));
         }
 
         internal static byte[] Blank(byte variant, int size = 901120)

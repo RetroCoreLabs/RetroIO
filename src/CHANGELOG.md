@@ -418,6 +418,8 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   - A transit network that refuses a call adds its own DNIC to the transit list in the refusal (X.75 5.3.1).
 
 ### Fixed
+- **An Amiga file that is written with its properties gets the date that is given**, also when that is a whole second in the second of the
+  writing. It kept the time of writing then. Tests: `AmigaFloppyTests`.
 - **A `.msa`, `.stx` or `.dmk` image that is refused, or replaced by another one in the same driver, is closed.** It stayed open, and the
   file was locked. Tests: `ReadOnlyDriverCloseTests`.
 - **Amiga disks: four faults in reading damaged and oddly made disks.** One bad entry no longer hides the other files of its folder.
