@@ -15,7 +15,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Dispatch;
 /// </summary>
 /// <remarks>
 /// <para><b>Level 3 first, then the RetroSrv extensions</b></para>
-/// The commands of Level 3's command table (COMTAB in Uade17 of the 1.33 source: DELETE, INFO, DIR,
+/// The commands of Level 3's command table (COMTAB in Uade15 of the 1.33 source: DELETE, INFO, DIR,
 /// SDISC, CDIR, ACCESS, PASS, I AM, BYE, NEWUSER, PRIV, LIB, REMUSER, RENAME) are registered first,
 /// in that table's order. <see cref="RegisterExtensions"/> then adds the commands Level 3 lacks
 /// (the classes in <c>FileServer/Commands/Extensions</c>, and extra spellings of Level 3 commands).
@@ -49,7 +49,7 @@ public static class OsCliCommandTable
     {
         OsCliCommandRegistry registry = new OsCliCommandRegistry();
 
-        // --- Level 3, in the order of its command table (COMTAB, Uade17). ---
+        // --- Level 3, in the order of its command table (COMTAB, Uade15). ---
 
         // Redirects: the reply carries a file-server return code so the ROM re-issues the request.
         registry.Register(new OsCliRedirectCommand("DELETE", 3, FileServerOpcodes.Delete));
