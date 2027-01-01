@@ -67,6 +67,7 @@ Two design decisions shape the whole package, and both were corrections:
 | Atari ST hard disk | `AtariHardDiskDriver` | `Fat16FileSystem` in each partition | read/write — images with the partition table of Atari (AHDI); partitions can be changed |
 | ZIP archive | `ZipDriver` | container, folders | read-only — not with a password; also files packed with Shrink and Implode of PKZIP 1 |
 | Amiga archive | `LhaDriver` (.lha, .lzh), `LzxDriver` (.lzx) | the files in the archive, with notes and protection bits | read; LhA methods lh0, lh1 and lh4 to lh7 |
+| A single packed file of the Amiga | `PowerPackerFile` (PP20), `RobNorthenFile` (RNC) | none; they give the bytes | unpack; not with a password, and not programs that unpack themselves |
 | Commodore tape archive | `T64Driver` | container, no track/sector | read |
 | Commodore tape signal | `TapDriver` | one blob, presented as `TAPE.RAW` | read |
 | Commodore cartridge | `CrtDriver` | each CHIP packet as an entry | read |
