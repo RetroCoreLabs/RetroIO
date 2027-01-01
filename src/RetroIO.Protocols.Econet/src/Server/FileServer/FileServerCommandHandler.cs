@@ -36,7 +36,6 @@ public sealed class FileServerCommandHandler
     private readonly ExamineCommandHandler _examine;
     private readonly FsOpCommandHandler _fsOp;
     private readonly FileIoCommandHandler _fileIo;
-    private readonly ExtensionsOperationHandler _extensions;
     private readonly SjOpcodeHandler _sj;
     private readonly FreeSpaceCommandHandler _freeSpace;
     private readonly ILogger<FileServerCommandHandler> _logger;
@@ -58,7 +57,6 @@ public sealed class FileServerCommandHandler
         _examine = new ExamineCommandHandler(context);
         _fsOp = new FsOpCommandHandler(context);
         _fileIo = new FileIoCommandHandler(context);
-        _extensions = new ExtensionsOperationHandler(context);
         _sj = new SjOpcodeHandler(context);
         _freeSpace = new FreeSpaceCommandHandler(context);
     }
@@ -91,18 +89,9 @@ public sealed class FileServerCommandHandler
 
         EconetMessage? response;
 
-        // Function 0x60, remote management (a RetroSrv extension), is decided by its own setting
-        // before anything else. Off (the default), it is a function Level 3 does not have: Level 3
-        // checks the function code against FCMAX before the login and answers COERRA 0x85 (Uade15).
-        if (fsRequest.Opcode == FileServerOpcodes.RemoteManagement)
-        {
-            response = _context.Configuration.RemoteManagement
-                ? _extensions.Handle(request, fsRequest)
-                : BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.InvalidFunction, "F.S. Error 85"));
-        }
-        // With the MdfsFunctions flag clear every other operation from 64 up is answered with
+        // With the MdfsFunctions flag clear every operation from 64 up is answered with
         // error 0xFF "Unsupported" before anything else is looked at.
-        else if (fsRequest.Opcode >= 64 && !_context.Configuration.MdfsFunctions)
+        if (fsRequest.Opcode >= 64 && !_context.Configuration.MdfsFunctions)
             response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Unsupported, "Unsupported"));
         else if (fsRequest.Opcode >= 64 && !FileServerOpcodes.IsSjOpcode(fsRequest.Opcode))
             response = BuildReply(request, fsRequest.ReplyPort, FileServerReply.Error(FileServerErrors.Unsupported, "Unsupported"));

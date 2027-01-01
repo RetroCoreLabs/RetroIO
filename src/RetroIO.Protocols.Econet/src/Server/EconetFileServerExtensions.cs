@@ -98,8 +98,7 @@ public static class EconetFileServerExtensions
 
         services.AddSingleton<FileServerHandleManager>();
         services.AddSingleton<BulkTransferManager>();
-        // RemoteManagement comes from the options (econet-config RemoteManagement); every other setting keeps its default.
-        services.AddSingleton(new FileServerConfiguration { RemoteManagement = options.RemoteManagement });
+        services.AddSingleton(new FileServerConfiguration());
         services.AddSingleton<FileServerClock>();
 
         services.AddSingleton(sp =>
@@ -287,7 +286,7 @@ public static class EconetFileServerExtensions
                 fileSystem, users, catalog, options.RootDirectory, folders, backend.DiscFolders);
             FileServerHandleManager handles = new FileServerHandleManager();
             BulkTransferManager bulk = new BulkTransferManager();
-            FileServerConfiguration configuration = new FileServerConfiguration { RemoteManagement = options.RemoteManagement };
+            FileServerConfiguration configuration = new FileServerConfiguration();
             PathResolver paths = new PathResolver(fileSystem, catalog, options.RootDirectory);
             FileServerContext context = new FileServerContext(
                 fileSystem,
@@ -426,7 +425,6 @@ public sealed class EconetFileServerOptions
     public byte Net { get; set; } = 1;
     /// <summary>
     /// Gets or sets the station number of the server. The default is 254.
-    /// The server reports its own address, Net and this station, in the text of the shut down reply of function 0x60 sub-code 19.
     /// An AUN datagram has no station field (it holds the packet type, the port,
     /// the control byte, a pad byte and the sequence number), so the station is not written into any UDP datagram;
     /// the address a client sends to is the IP address of the host, not this number.
@@ -446,12 +444,6 @@ public sealed class EconetFileServerOptions
     /// so existing golden bytes are unchanged. A composition root sets this from econet-config.
     /// </summary>
     public WireProfile DefaultWireProfile { get; set; } = WireProfile.LaterFS;
-
-    /// <summary>
-    /// Gets or sets whether function 0x60, remote management, is answered. The default is false.
-    /// A composition root sets this from econet-config.
-    /// </summary>
-    public bool RemoteManagement { get; set; }
 
     /// <summary>
     /// Optional per-machine wire-profile overrides (net, station → profile). An exact match wins over

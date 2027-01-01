@@ -52,8 +52,7 @@ public class EconetStatisticsResponse
 /// <remarks>
 /// Give either <see cref="Station"/> or <see cref="Username"/>. The station or stations are logged
 /// off as if they had typed *BYE: their open files are closed and their session ends. The BBC is
-/// not told; its next request is answered "Who are you?". This is the same routine the BBC
-/// commands *FLOG and *LOGOFF use.
+/// not told; its next request is answered "Who are you?".
 /// </remarks>
 public class EconetLogOffRequest
 {
@@ -193,11 +192,6 @@ public class EconetSettingsDto
     /// Gets or sets the version text, or null when not set.
     /// </summary>
     public string? VersionString { get; set; }
-    /// <summary>
-    /// Gets or sets whether remote management from a BBC (Econet function 60h) is on.
-    /// </summary>
-    [System.ComponentModel.Description("Remote management from a BBC Micro (Econet function 60h). Off by default. When on, a logged-on Econet system user can, from a BBC on the network, read the server version, look up a user, read and change the server's file settings, shut the Econet file server down and log stations off. Acorn's Level 3 file server has no such function; it is a RetroSrv extension. When off, the server answers it as Level 3 answers a function it does not have.")]
-    public bool RemoteManagement { get; set; }
 }
 
 /// <summary>
@@ -253,11 +247,6 @@ public class UpdateEconetSettingsRequest
     /// Gets or sets the new version text, or null to keep the current one.
     /// </summary>
     public string? VersionString { get; set; }
-    /// <summary>
-    /// Gets or sets whether remote management from a BBC (Econet function 60h) is on, or null to keep it.
-    /// </summary>
-    [System.ComponentModel.Description("Remote management from a BBC Micro (Econet function 60h). Off by default. When on, a logged-on Econet system user can, from a BBC on the network, read the server version, look up a user, read and change the server's file settings, shut the Econet file server down and log stations off. Acorn's Level 3 file server has no such function; it is a RetroSrv extension. When off, the server answers it as Level 3 answers a function it does not have. Empty keeps the current value.")]
-    public bool? RemoteManagement { get; set; }
 }
 
 /// <summary>

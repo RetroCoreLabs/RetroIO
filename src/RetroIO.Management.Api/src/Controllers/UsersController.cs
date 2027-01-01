@@ -637,8 +637,7 @@ public class UsersController : ControllerBase
     }
 
     // The Econet home folder, library, home disc and discs are kept in the user's metadata under the
-    // keys the file server reads at login (EconetMetadataKeys), the same values *SETHOME, *SETLIB and
-    // *DISCMASK change, in the same form: Acorn paths as text, numbers in decimal. Null leaves a
+    // keys the file server reads at login (EconetMetadataKeys): Acorn paths as text, numbers in decimal. Null leaves a
     // value as it is; an empty folder removes the stored one, so the login default applies.
     private static void SetEconetPlaces(RetroUser user, string? home, string? library, byte? homeDisc, ushort? discs)
     {

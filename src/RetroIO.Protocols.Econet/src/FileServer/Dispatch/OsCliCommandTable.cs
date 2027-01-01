@@ -132,24 +132,5 @@ public static class OsCliCommandTable
 
         // Server-side single-file copy.
         registry.Register(new CopyCommand());
-
-        // Store a user's home/library (takes effect at next login). Both need at least 4 characters
-        // ("SETL"/"SETH"). SETLIB is self-service (System only to set another user); SETHOME is
-        // System-only.
-        registry.Register(new SetLibCommand());
-        registry.Register(new SetHomeCommand());
-
-        // SYST resets another user's password (no old-password check). Min 4 ("SETP"). Its password
-        // argument is redacted by EconetLogRedaction.
-        registry.Register(new SetPassCommand());
-
-        // SYST force-log-off, by station (net.stn / bare stn) or username. Two spellings: FLOG (min 3),
-        // LOGOFF (min 5).
-        registry.Register(new FlogCommand("FLOG", 3));
-        registry.Register(new FlogCommand("LOGOFF", 5));
-
-        // SYST sets the discs a user may see (effect at next login). Both spellings min 5.
-        registry.Register(new SetDiscMaskCommand("DISCMASK"));
-        registry.Register(new SetDiscMaskCommand("DISKMASK"));
     }
 }

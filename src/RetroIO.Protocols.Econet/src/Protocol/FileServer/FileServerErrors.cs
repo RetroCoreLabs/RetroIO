@@ -71,15 +71,13 @@ public static class FileServerErrors
     /// Error 0xA8, "Bad directory". Not a Level 3 number.
     /// </summary>
     /// <remarks>
-    /// RetroIO sent it for *SETHOME and *SETLIB until 2026-11-30. Since 2026-12-01 those commands
-    /// answer Level 3's 0xD6 "Not found" or 0xBE "Not a directory", and the server no longer sends
-    /// it; the number is kept so error names still read it.
+    /// The server does not send it; the number is kept so error names still read it.
     /// </remarks>
     public const byte BadDirectory = 0xA8;
 
     /// <summary>
-    /// Error 0xA8, "Bad library": the same number as <see cref="BadDirectory"/>, which *SETLIB sent
-    /// until 2026-11-30. Not sent by the server any more.
+    /// Error 0xA8, "Bad library": the same number as <see cref="BadDirectory"/>.
+    /// The server does not send it.
     /// </summary>
     public const byte BadLibrary = 0xA8;
 

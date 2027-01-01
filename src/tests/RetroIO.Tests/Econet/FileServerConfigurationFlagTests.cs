@@ -387,32 +387,6 @@ public sealed class FileServerConfigurationFlagTests
     }
 
     [Test]
-    public void RemoteManagementCall_MdfsFunctionsClear_IsDecidedByItsOwnSetting()
-    {
-        // Fsop 0x60 is decided by the RemoteManagement setting, before the MdfsFunctions test of
-        // every other fsop from 64 up.
-        SetFlags(0x80);
-        _harness.Configuration.RemoteManagement = true;
-        _harness.LoginAsSyst();
-
-        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [17]).Payload;
-
-        Assert.That(reply[1], Is.EqualTo(0));
-    }
-
-    [Test]
-    public void RemoteManagementCall_MdfsFunctionsSet_IsAnswered()
-    {
-        SetFlags(0x82);
-        _harness.Configuration.RemoteManagement = true;
-        _harness.LoginAsSyst();
-
-        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [17]).Payload;
-
-        Assert.That(reply[1], Is.EqualTo(0));
-    }
-
-    [Test]
     public void GetObjectInfo_Command0x40_MdfsFunctionsClear_IsRefusedAsMdfsUnsupported()
     {
         SetFlags(0x80);

@@ -844,20 +844,6 @@ public static class FileServerReply
     }
 
     /// <summary>
-    /// Builds a reply that holds a count as 2 bytes, lowest byte first.
-    /// </summary>
-    /// <param name="count">
-    /// The count.
-    /// </param>
-    /// <returns>
-    /// The reply payload.
-    /// </returns>
-    public static byte[] LogoffCount(int count)
-    {
-        return [0, 0, (byte)count, (byte)(count >> 8)];
-    }
-
-    /// <summary>
     /// Writes a 27-byte catalogue entry into a buffer.
     /// </summary>
     /// <param name="destination">

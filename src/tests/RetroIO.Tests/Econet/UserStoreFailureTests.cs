@@ -18,8 +18,7 @@ namespace RetroIO.Tests.Econet;
 /// <summary>
 /// When the user store refuses a write (the user was removed after the command found it), the
 /// commands that write to it must reply an error and not success. The codes and texts are the reference
-/// answers for the same failure: PRIV "User not found" 0xBC, DISCMASK "Unknown user" 0xFF,
-/// SETHOME and SETLIB "No such user" 0xFF, and the boot option "Bad user ID" 0xBD.
+/// answers for the same failure: PRIV "User not found" 0xBC and the boot option "Bad user ID" 0xBD.
 /// </summary>
 [TestFixture]
 [Category("Unit")]
@@ -70,51 +69,6 @@ public sealed class UserStoreFailureTests
         _idp.Vanish = true;
 
         Assert.That(Status(_harness.HandleOsCli("PRIV USER S\r")), Is.EqualTo((byte)0xBC));
-    }
-
-    [Test]
-    public void DiscMask_WhenStoreFails_RepliesUnknownUser()
-    {
-        _harness.LoginAsSyst();
-        _idp.Vanish = true;
-
-        Assert.That(Status(_harness.HandleOsCli("DISCMASK USER NONE\r")), Is.EqualTo(FileServerErrors.Unsupported));
-    }
-
-    [Test]
-    public void SetHome_Clear_WhenStoreFails_RepliesError()
-    {
-        _harness.LoginAsSyst();
-        _idp.Vanish = true;
-
-        Assert.That(Status(_harness.HandleOsCli("SETHOME %\r")), Is.Not.EqualTo(0));
-    }
-
-    [Test]
-    public void SetHome_Directory_WhenStoreFails_RepliesError()
-    {
-        _harness.LoginAsSyst();
-        _idp.Vanish = true;
-
-        Assert.That(Status(_harness.HandleOsCli("SETHOME $\r")), Is.Not.EqualTo(0));
-    }
-
-    [Test]
-    public void SetLib_Clear_WhenStoreFails_RepliesError()
-    {
-        _harness.LoginAsSyst();
-        _idp.Vanish = true;
-
-        Assert.That(Status(_harness.HandleOsCli("SETLIB %\r")), Is.Not.EqualTo(0));
-    }
-
-    [Test]
-    public void SetLib_Directory_WhenStoreFails_RepliesError()
-    {
-        _harness.LoginAsSyst();
-        _idp.Vanish = true;
-
-        Assert.That(Status(_harness.HandleOsCli("SETLIB $\r")), Is.Not.EqualTo(0));
     }
 
     [Test]

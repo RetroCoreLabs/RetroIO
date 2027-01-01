@@ -152,9 +152,4 @@ public enum FileServerOpcode : byte
     /// Operation 0x41, an SJ operation reply.
     /// </summary>
     SjOperationReply = 0x41,
-    /// <summary>
-    /// Operation 0x60, remote management: a RetroSrv extension, off unless the server setting
-    /// RemoteManagement is on.
-    /// </summary>
-    RemoteManagement = 0x60,
 }

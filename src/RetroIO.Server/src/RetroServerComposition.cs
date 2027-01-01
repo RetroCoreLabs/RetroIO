@@ -623,7 +623,6 @@ public static class RetroServerComposition
         o.AunStationOctetIndex = config.AunStationOctetIndex;
         o.EnableUdp = config.EnableUdp;
         o.DefaultWireProfile = config.WireProfile;
-        o.RemoteManagement = config.RemoteManagement;
         o.WireProfileOverrides = config.ToWireProfileOverrides();
     }
 

@@ -165,50 +165,6 @@ public static class ObjectOwnership
             AcornAttributeStore.WriteOwnership(context.FileSystem, session.Caller, home, owner, session.UserIndex);
     }
 
-    /// <summary>
-    /// Sets or clears the home owner of a directory, keeping its owner.
-    /// </summary>
-    /// <param name="context">
-    /// The shared file server context.
-    /// </param>
-    /// <param name="unixPath">
-    /// The host path of the directory.
-    /// </param>
-    /// <param name="homeOf">
-    /// The user number whose home directory it is, 0 to clear.
-    /// </param>
-    /// <remarks>
-    /// *SETHOME writes the new homeof with the owner it read.
-    /// </remarks>
-    /// <param name="caller">
-    /// Who is asking: the user of the session the call is made for. It is passed on to every storage
-    /// behind this one; no rights are checked with it yet.
-    /// </param>
-    public static void SetHomeOwner(FileServerContext context, ISecurityContext caller, string unixPath, ushort homeOf)
-    {
-        AcornAttributeStore.ReadOwnership(context.FileSystem, caller, unixPath, out ushort owner, out _);
-        AcornAttributeStore.WriteOwnership(context.FileSystem, caller, unixPath, owner, homeOf);
-    }
-
-    /// <summary>
-    /// Tells whether a host path is the root directory of a disc, which sits directly under the server root.
-    /// </summary>
-    /// <param name="context">
-    /// The shared file server context.
-    /// </param>
-    /// <param name="unixPath">
-    /// The host path to test.
-    /// </param>
-    /// <returns>
-    /// True when the parent of the path is the server root directory.
-    /// </returns>
-    public static bool IsDiscRoot(FileServerContext context, string unixPath)
-    {
-        string parent = ParentOf(unixPath);
-        return parent.Length > 0 &&
-            string.Equals(parent, context.RootDirectory.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase);
-    }
-
     // Walks from the disc root down to the object (the disc root is the child of the server root) and returns the home owner of the first directory that has one.
     private static ushort FindHomeOwner(FileServerContext context, ISecurityContext caller, string unixPath)
     {

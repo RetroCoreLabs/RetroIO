@@ -130,54 +130,6 @@ public sealed class EconetUserDirectory
     }
 
     /// <summary>
-    /// Persist a user's home (URD) directory as an Acorn path string, so <c>*SETHOME</c> takes effect
-    /// at the next login (login reads it back via <see cref="EconetUserProfile.Home"/>). Metadata write
-    /// only — no wire behaviour changes until the login path resolves it.
-    /// </summary>
-    public bool TrySetHome(Guid userId, string acornHome)
-    {
-        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
-        if (user == null)
-            return false;
-
-        user.Metadata[EconetMetadataKeys.Home] = acornHome;
-        PersistUser(user);
-        return true;
-    }
-
-    /// <summary>
-    /// Persist a user's library directory as an Acorn path string, so <c>*SETLIB</c> takes effect at
-    /// the next login (login reads it back via <see cref="EconetUserProfile.Lib"/>). Metadata write
-    /// only — no wire behaviour changes until the login path resolves it.
-    /// </summary>
-    public bool TrySetLib(Guid userId, string acornLib)
-    {
-        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
-        if (user == null)
-            return false;
-
-        user.Metadata[EconetMetadataKeys.Lib] = acornLib;
-        PersistUser(user);
-        return true;
-    }
-
-    /// <summary>
-    /// Persist a user's visible-disc bitmap for <c>*DISCMASK</c>. Stored as a decimal string (the form
-    /// <see cref="EconetUserProfile"/> reads back and <c>DiscCatalog.IsDiscVisible</c> consults at
-    /// login). Metadata write only.
-    /// </summary>
-    public bool TrySetDiscMask(Guid userId, ushort discMask)
-    {
-        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
-        if (user == null)
-            return false;
-
-        user.Metadata[EconetMetadataKeys.DiscMask] = discMask.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        PersistUser(user);
-        return true;
-    }
-
-    /// <summary>
     /// Changes a user's own password after verifying the current one, for <c>*PASS</c>.
     /// </summary>
     /// <param name="userId">
@@ -218,50 +170,6 @@ public sealed class EconetUserDirectory
         if (newTrimmed.Length == 0)
         {
             // Clearing the password is only allowed when the account permits an empty password.
-            EconetUserProfile profile = EconetUserProfile.FromRetroUser(user);
-            if (!profile.AllowEmptyPassword)
-            {
-                errorMessage = "Bad password";
-                return false;
-            }
-        }
-
-        _idp.SetPasswordAsync(user.UserId, newTrimmed).AsTask().GetAwaiter().GetResult();
-        _idp.SaveAsync().AsTask().GetAwaiter().GetResult();
-        return true;
-    }
-
-    /// <summary>
-    /// Sets a user's password WITHOUT verifying the current one, for a System user's <c>*SETPASS</c>.
-    /// Clearing (empty) is only allowed when the target account permits an empty password, mirroring
-    /// <see cref="TryChangePassword"/>.
-    /// </summary>
-    /// <param name="userId">
-    /// The user whose password is being set.
-    /// </param>
-    /// <param name="newAcornPassword">
-    /// The new password; empty clears it (if permitted).
-    /// </param>
-    /// <param name="errorMessage">
-    /// On failure, why.
-    /// </param>
-    /// <returns>
-    /// True on success.
-    /// </returns>
-    public bool TrySetPassword(Guid userId, string newAcornPassword, out string errorMessage)
-    {
-        errorMessage = string.Empty;
-
-        RetroUser? user = _idp.GetUserAsync(userId).AsTask().GetAwaiter().GetResult();
-        if (user == null)
-        {
-            errorMessage = "Unknown user";
-            return false;
-        }
-
-        string newTrimmed = newAcornPassword.TrimEnd(' ');
-        if (newTrimmed.Length == 0)
-        {
             EconetUserProfile profile = EconetUserProfile.FromRetroUser(user);
             if (!profile.AllowEmptyPassword)
             {

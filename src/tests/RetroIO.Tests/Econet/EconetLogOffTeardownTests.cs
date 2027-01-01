@@ -11,15 +11,15 @@ using System.Text;
 using NUnit.Framework;
 using RetroIO.Protocols.Econet.FileServer.Bulk;
 using RetroIO.Protocols.Econet.FileServer.Handles;
+using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
 
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
 /// A log-off ends more than the session: the station's open files are closed and its bulk
-/// transfers released, the same teardown as *BYE. *FLOG and function 0x60 sub-code 20 both go
-/// through EconetLogOff, and each is checked here (the admin tool's endpoint is checked in the
-/// Management.Api tests).
+/// transfers released, the same teardown as *BYE. The admin tool's endpoint, which
+/// goes through the same EconetLogOff, is checked in the Management.Api tests.
 /// </summary>
 [TestFixture]
 [Category("Unit")]
@@ -73,22 +73,11 @@ public sealed class EconetLogOffTeardownTests
     }
 
     [Test]
-    public void Flog_ClosesTheStationsFiles_AndReleasesItsTransfers()
+    public void LogOffStation_ClosesTheStationsFiles_AndReleasesItsTransfers()
     {
-        byte[] reply = _harness.HandleOsCli("FLOG 1.20\r").Payload;
+        int count = EconetLogOff.LogOffStation(_harness.Context, TargetNet, TargetStation);
 
-        Assert.That(reply[1], Is.EqualTo(0));
-        AssertTornDown();
-    }
-
-    [Test]
-    public void RemoteManagementSubCode20_ClosesTheStationsFiles_AndReleasesItsTransfers()
-    {
-        _harness.Configuration.RemoteManagement = true;
-
-        byte[] reply = _harness.Send(FileServerOpcodes.RemoteManagement, [20, 2, TargetNet, TargetStation]).Payload;
-
-        Assert.That(reply[1], Is.EqualTo(0), Encoding.ASCII.GetString(reply));
+        Assert.That(count, Is.EqualTo(1));
         AssertTornDown();
     }
 }

@@ -171,7 +171,7 @@ public class UserDto
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet home folder: the folder a user starts in after logging in to the Econet file server from a BBC Micro, and where $ and & lead, written as an Acorn path such as $.ALICE. A BBC user changes the same value with *SETHOME.")]
+    [System.ComponentModel.Description("Econet home folder: the folder a user starts in after logging in to the Econet file server from a BBC Micro, and where $ and & lead, written as an Acorn path such as $.ALICE.")]
     public string EconetHome { get; set; } = string.Empty;
     /// <summary>
     /// Gets or sets the user's Econet library folder (econet.lib).
@@ -179,7 +179,7 @@ public class UserDto
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet library folder: the folder the Econet file server searches for a program the user runs by name (like a PATH on a PC), written as an Acorn path such as $.Library. A BBC user changes the same value with *SETLIB.")]
+    [System.ComponentModel.Description("Econet library folder: the folder the Econet file server searches for a program the user runs by name (like a PATH on a PC), written as an Acorn path such as $.Library.")]
     public string EconetLibrary { get; set; } = string.Empty;
     /// <summary>
     /// Gets or sets the number of the user's Econet home disc (econet.homeDisc).
@@ -195,7 +195,7 @@ public class UserDto
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet discs this user may see, one bit per disc number: bit 0 is disc 0, bit 1 disc 1, and so on (1 = only disc 0, 65535 = all discs). A disc that is not allowed does not show to the user. A BBC system user changes the same value with *DISCMASK.")]
+    [System.ComponentModel.Description("Econet discs this user may see, one bit per disc number: bit 0 is disc 0, bit 1 disc 1, and so on (1 = only disc 0, 65535 = all discs). A disc that is not allowed does not show to the user.")]
     public ushort EconetDiscs { get; set; }
 }
 /// <summary>
@@ -303,7 +303,7 @@ public class CreateUserRequest
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet home folder: the folder a user starts in after logging in to the Econet file server from a BBC Micro, and where $ and & lead, written as an Acorn path such as $.ALICE. A BBC user changes the same value with *SETHOME. Empty gives the default. The default is $.")]
+    [System.ComponentModel.Description("Econet home folder: the folder a user starts in after logging in to the Econet file server from a BBC Micro, and where $ and & lead, written as an Acorn path such as $.ALICE. Empty gives the default. The default is $.")]
     public string? EconetHome { get; set; }
     /// <summary>
     /// Gets or sets the user's Econet library folder (econet.lib), or null for the default.
@@ -311,7 +311,7 @@ public class CreateUserRequest
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet library folder: the folder the Econet file server searches for a program the user runs by name (like a PATH on a PC), written as an Acorn path such as $.Library. A BBC user changes the same value with *SETLIB. Empty gives the default. The default is LIB:$.Library.")]
+    [System.ComponentModel.Description("Econet library folder: the folder the Econet file server searches for a program the user runs by name (like a PATH on a PC), written as an Acorn path such as $.Library. Empty gives the default. The default is LIB:$.Library.")]
     public string? EconetLibrary { get; set; }
     /// <summary>
     /// Gets or sets the number of the user's Econet home disc (econet.homeDisc), or null for the default.
@@ -327,7 +327,7 @@ public class CreateUserRequest
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet discs this user may see, one bit per disc number: bit 0 is disc 0, bit 1 disc 1, and so on (1 = only disc 0, 65535 = all discs). A disc that is not allowed does not show to the user. A BBC system user changes the same value with *DISCMASK. Empty gives the default. The default is 1, only disc 0.")]
+    [System.ComponentModel.Description("Econet discs this user may see, one bit per disc number: bit 0 is disc 0, bit 1 disc 1, and so on (1 = only disc 0, 65535 = all discs). A disc that is not allowed does not show to the user. Empty gives the default. The default is 1, only disc 0.")]
     public ushort? EconetDiscs { get; set; }
 }
 /// <summary>
@@ -432,7 +432,7 @@ public class UpdateUserRequest
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet home folder: the folder a user starts in after logging in to the Econet file server from a BBC Micro, and where $ and & lead, written as an Acorn path such as $.ALICE. A BBC user changes the same value with *SETHOME. Empty keeps the current value.")]
+    [System.ComponentModel.Description("Econet home folder: the folder a user starts in after logging in to the Econet file server from a BBC Micro, and where $ and & lead, written as an Acorn path such as $.ALICE. Empty keeps the current value.")]
     public string? EconetHome { get; set; }
     /// <summary>
     /// Gets or sets the user's Econet library folder (econet.lib), or null to keep it.
@@ -440,7 +440,7 @@ public class UpdateUserRequest
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet library folder: the folder the Econet file server searches for a program the user runs by name (like a PATH on a PC), written as an Acorn path such as $.Library. A BBC user changes the same value with *SETLIB. Empty keeps the current value.")]
+    [System.ComponentModel.Description("Econet library folder: the folder the Econet file server searches for a program the user runs by name (like a PATH on a PC), written as an Acorn path such as $.Library. Empty keeps the current value.")]
     public string? EconetLibrary { get; set; }
     /// <summary>
     /// Gets or sets the number of the user's Econet home disc (econet.homeDisc), or null to keep it.
@@ -456,7 +456,7 @@ public class UpdateUserRequest
     /// <remarks>
     /// Kept in the user's metadata under the key the Econet file server reads at login.
     /// </remarks>
-    [System.ComponentModel.Description("Econet discs this user may see, one bit per disc number: bit 0 is disc 0, bit 1 disc 1, and so on (1 = only disc 0, 65535 = all discs). A disc that is not allowed does not show to the user. A BBC system user changes the same value with *DISCMASK. Empty keeps the current value.")]
+    [System.ComponentModel.Description("Econet discs this user may see, one bit per disc number: bit 0 is disc 0, bit 1 disc 1, and so on (1 = only disc 0, 65535 = all discs). A disc that is not allowed does not show to the user. Empty keeps the current value.")]
     public ushort? EconetDiscs { get; set; }
 }
 /// <summary>

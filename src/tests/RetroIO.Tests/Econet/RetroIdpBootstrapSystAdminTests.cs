@@ -19,7 +19,7 @@ namespace RetroIO.Tests.Econet;
 /// <summary>
 /// Task 0.2 — <see cref="RetroIdpBootstrap"/> must guarantee the Acorn file-server manager account
 /// (<c>SYST</c>) always carries System privilege, even on an install that predates that rule. A
-/// non-admin SYST is the exact condition that blocked <c>*SETHOME</c> in live BeebEm testing.
+/// non-admin SYST cannot run <c>*PRIV</c> and the other commands for system users.
 /// </summary>
 [TestFixture]
 [Category("Unit")]
@@ -106,7 +106,7 @@ public sealed class RetroIdpBootstrapSystAdminTests
         await verify.LoadAsync();
         RetroUser? syst = await verify.GetUserByUsernameAsync(WellKnownPrincipals.SystUsername);
         Assert.That(syst, Is.Not.Null);
-        Assert.That(syst!.IsAdmin, Is.True, "SYST must be promoted to admin so *SETHOME/*PRIV work.");
+        Assert.That(syst!.IsAdmin, Is.True, "SYST must be promoted to admin so *PRIV works.");
     }
 
     [Test]

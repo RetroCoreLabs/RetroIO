@@ -41,8 +41,8 @@ ANFS at once.
   system with everything else.
 - Serving **several discs**, a mix of local folders and remote TNFS shares, through
   `CompositeVfsFileSystemBackend`.
-- Controlling which discs a user can see (`*DISCMASK`), and System-user operations like setting another
-  user's password or the server clock.
+- Controlling which discs a user can see (set in the admin tool), and System-user operations like making
+  users (`*NEWUSER`) or setting the server clock.
 - **Being a client**: `AunFileServerClient` logs in (`*I AM`), lists directories, reads and writes files,
   deletes, renames, makes directories and sets access against somebody else's Level-3 server.
 - Opening a remote Econet server as a file source, through `EconetFileSource` in `RetroIO.Storage.Providers`.
@@ -139,8 +139,8 @@ than a switch that grows, and adding an operation does not edit a giant method.
 ### The OSCLI commands implemented
 
 `*I AM` / `*IAM` / `*LOGIN` / `*LOGON`, `*BYE`, `*CAT` (and `*.`), `*CDIR`, `*COPY`, `*DIR` (and `*DIR^`),
-`*LIB`, `*LOAD`, `*SAVE`, `*RENAME`, `*PASS`, `*SETPASS`, `*SDISC`, `*DISCMASK` / `*DISKMASK`, `*FSLIST`,
-`*ACCESS`, `*PRIV`, `*FLOG`, plus `SetHome` and `SetLib`.
+`*LIB`, `*LOAD`, `*SAVE`, `*RENAME`, `*PASS`, `*SDISC`, `*FSLIST`, `*ACCESS`, `*PRIV`,
+`*NEWUSER`, `*REMUSER`. Users' home folders, libraries, passwords and discs are set in the admin tool, which also logs users off.
 
 ### A sample of the fsops
 
@@ -160,7 +160,6 @@ than a switch that grows, and adding an operation does not edit a giant method.
 | `0x1A` / `0x1E` / `0x1F` | Free space | Disc free space, the user stub, and setting a quota (System-only) |
 | `0x20` | `ReadClientId` | The caller's own username, raw ASCII, `0x0D`-terminated, **no status bytes** |
 | `0x40` / `0x41` | SJ opcodes | Compatibility stubs |
-| `0x60` | Remote management | RetroSrv extension, off unless the setting `RemoteManagement` is on |
 
 ## Bulk transfers
 

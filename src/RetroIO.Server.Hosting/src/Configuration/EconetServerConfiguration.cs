@@ -64,17 +64,6 @@ public sealed class EconetServerConfiguration
     public WireProfile WireProfile { get; set; } = WireProfile.LaterFS;
 
     /// <summary>
-    /// Gets or sets whether function 0x60, remote management, is answered. The default is false.
-    /// </summary>
-    /// <remarks>
-    /// RetroSrv extension: Acorn's Level 3 file server has no function 0x60. When on, a logged-on
-    /// system user can read the version, look up a user, read and change the server's file
-    /// settings, shut the file server down and log stations off from a BBC. When off, the server
-    /// answers it as Level 3 answers a function it does not have.
-    /// </remarks>
-    public bool RemoteManagement { get; set; }
-
-    /// <summary>
     /// Optional per-machine wire-profile overrides. Pin a single old client to
     /// <see cref="WireProfile.Classic1983"/> while everyone else stays on the default. An exact
     /// (Net, Station) match wins over <see cref="WireProfile"/>.

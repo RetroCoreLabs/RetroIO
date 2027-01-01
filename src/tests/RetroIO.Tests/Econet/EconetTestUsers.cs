@@ -95,8 +95,8 @@ internal static class EconetTestUsers
         user.Metadata[EconetMetadataKeys.DiscMask] = "65535";
 
         // Both users keep the home and library these tests were written for, $.USER on disc RetroFS (the
-        // sample files are there), set as each user's own home and library, the settings *SETHOME and
-        // *SETLIB write. Since 2026-12-01 a user with no
+        // sample files are there), set as each user's own home and library, the settings the
+        // admin tool writes. Since 2026-12-01 a user with no
         // home of its own gets users/<USER>/econet instead; that default is tested where the login is
         // made without the profile (FileServerSessionManager.TryLogin), in StorageLayoutTests and
         // EconetHomeFolderTests.

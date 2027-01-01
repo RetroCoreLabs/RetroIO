@@ -13,9 +13,7 @@ namespace RetroIO.Protocols.Econet.FileServer.Sessions;
 /// Logs an Econet station or user off the file server from outside its own session.
 /// </summary>
 /// <remarks>
-/// The one routine behind <c>*FLOG</c> and <c>*LOGOFF</c>, function 0x60 sub-code 20 and the admin
-/// tool's Econet log-off action, so all three end a session the same way. Each station is ended as
-/// a silent <c>*BYE</c>: its open files are closed, its bulk transfers released and its session
+/// The routine behind the admin tool's Econet log-off action. Each station is ended as a silent <c>*BYE</c>: its open files are closed, its bulk transfers released and its session
 /// dropped. The station is not told.
 /// </remarks>
 public static class EconetLogOff
@@ -74,55 +72,6 @@ public static class EconetLogOff
         }
 
         return count;
-    }
-
-    /// <summary>
-    /// Logs off every station where the user with a given Econet user number is logged on.
-    /// </summary>
-    /// <param name="context">
-    /// The file server.
-    /// </param>
-    /// <param name="userIndex">
-    /// The user's number in the Econet user list.
-    /// </param>
-    /// <returns>
-    /// How many stations were logged off.
-    /// </returns>
-    public static int LogOffUserIndex(FileServerContext context, ushort userIndex)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        int count = 0;
-        FileServerSession[] active = context.Sessions.GetActiveSessions();
-        for (int i = 0; i < active.Length; i++)
-        {
-            Users.EconetUserProfile? profile = context.Users.GetProfile(active[i].RetroUserId);
-            if (profile != null && profile.UserIndex == userIndex)
-            {
-                EndStation(context, active[i].ClientNet, active[i].ClientStation);
-                count++;
-            }
-        }
-
-        return count;
-    }
-
-    /// <summary>
-    /// Logs every station off.
-    /// </summary>
-    /// <param name="context">
-    /// The file server.
-    /// </param>
-    /// <returns>
-    /// How many stations were logged off.
-    /// </returns>
-    public static int LogOffAll(FileServerContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        FileServerSession[] active = context.Sessions.GetActiveSessions();
-        for (int i = 0; i < active.Length; i++)
-            EndStation(context, active[i].ClientNet, active[i].ClientStation);
-
-        return active.Length;
     }
 
     // A silent *BYE: the same teardown as BYE and as LoginCommand's implicit re-login.

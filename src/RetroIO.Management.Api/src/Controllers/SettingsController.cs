@@ -183,7 +183,6 @@ public class SettingsController : ControllerBase
             if (request.Enabled.HasValue) settings.Enabled = request.Enabled.Value;
             if (request.AunStationOctetIndex.HasValue) settings.AunStationOctetIndex = request.AunStationOctetIndex.Value;
             if (request.WireProfile != null) settings.WireProfile = request.WireProfile;
-            if (request.RemoteManagement.HasValue) settings.RemoteManagement = request.RemoteManagement.Value;
             if (request.WireProfileOverrides != null) settings.WireProfileOverrides = request.WireProfileOverrides;
             if (request.Discs != null) settings.Discs = request.Discs;
 
@@ -476,7 +475,6 @@ public class SettingsController : ControllerBase
         config.Enabled = settings.Enabled;
         config.AunStationOctetIndex = settings.AunStationOctetIndex;
         config.WireProfile = ParseWireProfile(settings.WireProfile);
-        config.RemoteManagement = settings.RemoteManagement;
 
         List<EconetMachineWireProfile> overrides = new List<EconetMachineWireProfile>();
         for (int i = 0; i < settings.WireProfileOverrides.Count; i++)
@@ -542,7 +540,6 @@ public class SettingsController : ControllerBase
             Enabled = config.Enabled,
             AunStationOctetIndex = config.AunStationOctetIndex,
             WireProfile = config.WireProfile.ToString(),
-            RemoteManagement = config.RemoteManagement,
             WireProfileOverrides = MapOverrides(config.WireProfileOverrides),
             Discs = MapDiscs(config.Discs),
         };

@@ -29,10 +29,9 @@ public static class EconetLogRedaction
     private const byte CarriageReturn = 0x0D;
 
     // Verbs of the form "<verb> <username> <password>" — the FINAL token is a password to mask.
-    // Upper-case; matched case-insensitively. SETPASS (SYST sets another user's password) has the same
-    // shape as login, and would otherwise be logged in the clear — so we mask it here too. Every
-    // SETPASS abbreviation down to its minimum (4: SETP) is listed, because this matcher is text-based
-    // and would otherwise leak the password when the command is abbreviated.
+    // Upper-case; matched case-insensitively. This server has no SETPASS command (a system user sets
+    // another user's password), but other Econet servers do, and a user who types it here has still
+    // sent a password. So it is masked too, with its abbreviations down to SETP.
     private static readonly string[] LoginPrefixes =
     {
         "I AM ", "IAM ", "LOGIN ", "LOGON ",
