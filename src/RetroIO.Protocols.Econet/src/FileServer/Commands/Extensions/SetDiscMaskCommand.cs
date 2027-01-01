@@ -93,32 +93,29 @@ public sealed class SetDiscMaskCommand : IOsCliCommand
     /// </returns>
     public byte[] Execute(in OsCliCall call)
     {
-        string[] tokens = call.Argument.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length < 2)
+        string[] words = call.Argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 2)
             return FileServerReply.Error(FileServerErrors.Unsupported, "Bad parameters");
 
-        string username = tokens[0];
-        string discs = tokens[1];
-
-        if (!call.Context.Users.TryGetProfileByUsername(username, out EconetUserProfile? profile) || profile == null)
+        if (!call.Context.Users.TryGetProfileByUsername(words[0], out EconetUserProfile? profile) || profile == null)
             return FileServerReply.Error(FileServerErrors.Unsupported, "Unknown user");
 
-        ushort current = profile.DiscMask;
-        ushort mask = current;
-        if (string.Equals(discs, "ALL", StringComparison.OrdinalIgnoreCase))
-            mask = 0xFFFF;
-        else if (string.Equals(discs, "NONE", StringComparison.OrdinalIgnoreCase))
-            mask = 0x0000;
-        else if (!ushort.TryParse(discs, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out mask))
-            mask = current; // Unparseable -> unchanged, rejected below.
-
-        // The server treats "no net change" (including a bad value) as an error rather than a silent no-op.
-        if (mask == current)
+        if (!TryReadMask(words[1], out ushort mask) || mask == profile.DiscMask)
             return FileServerReply.Error(FileServerErrors.Unsupported, "Bad parameter or mask unchanged");
 
         if (!call.Context.Users.TrySetDiscMask(profile.UserId, mask))
             return FileServerReply.Error(FileServerErrors.Unsupported, "Unknown user");
 
         return FileServerReply.Success();
+    }
+
+    // One bit for each disc: a word for all or none of them, or the bits as a hex number.
+    private static bool TryReadMask(string text, out ushort mask)
+    {
+        bool all = text.Equals("ALL", StringComparison.OrdinalIgnoreCase);
+        mask = all ? ushort.MaxValue : (ushort)0;
+        return all
+            || text.Equals("NONE", StringComparison.OrdinalIgnoreCase)
+            || ushort.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out mask);
     }
 }

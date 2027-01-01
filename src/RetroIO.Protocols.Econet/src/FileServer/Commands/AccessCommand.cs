@@ -126,45 +126,39 @@ public sealed class AccessCommand : IOsCliCommand
     {
         access = 0;
 
-        string trimmed = spec.Trim();
-        if (trimmed.Length == 0)
-            return 0; // empty string clears every bit — it means access 0.
-
-        // Split owner side from public side on the single legal '/'. More than one slash is malformed.
-        string[] sides = trimmed.Split('/');
-        if (sides.Length > 2)
+        // One slash at most: the owner's letters before it, everybody else's after it.
+        string letters = spec.Trim();
+        int slash = letters.IndexOf('/');
+        if (slash != letters.LastIndexOf('/'))
             return FileServerErrors.Unsupported;
 
-        // Owner side: W R H/P L are all legal.
-        string owner = sides[0];
-        for (int i = 0; i < owner.Length; i++)
+        // No letters at all clears every bit.
+        EconetAccess bits = 0;
+        for (int i = 0; i < letters.Length; i++)
         {
-            switch (char.ToUpperInvariant(owner[i]))
-            {
-                case 'R': access |= (byte)EconetAccess.OwnerRead; break;
-                case 'W': access |= (byte)EconetAccess.OwnerWrite; break;
-                case 'L': access |= (byte)EconetAccess.Locked; break;
-                case 'H':
-                case 'P': access |= (byte)EconetAccess.Hidden; break;
-                default: return FileServerErrors.BadAttribute;
-            }
+            if (i == slash)
+                continue;
+
+            EconetAccess bit = BitOf(letters[i], isOwner: slash < 0 || i < slash);
+            if (bit == 0)
+                return FileServerErrors.BadAttribute;
+
+            bits |= bit;
         }
 
-        // Public side (after the slash): ONLY W and R are legal here.
-        if (sides.Length == 2)
-        {
-            string other = sides[1];
-            for (int i = 0; i < other.Length; i++)
-            {
-                switch (char.ToUpperInvariant(other[i]))
-                {
-                    case 'R': access |= (byte)EconetAccess.PublicRead; break;
-                    case 'W': access |= (byte)EconetAccess.PublicWrite; break;
-                    default: return FileServerErrors.BadAttribute;
-                }
-            }
-        }
-
+        access = (byte)bits;
         return 0;
     }
+
+    // The bit a letter stands for, or 0 when it is none. Everybody else can only get read and write.
+    private static EconetAccess BitOf(char letter, bool isOwner) => (char.ToUpperInvariant(letter), isOwner) switch
+    {
+        ('R', true) => EconetAccess.OwnerRead,
+        ('W', true) => EconetAccess.OwnerWrite,
+        ('L', true) => EconetAccess.Locked,
+        ('H' or 'P', true) => EconetAccess.Hidden,
+        ('R', false) => EconetAccess.PublicRead,
+        ('W', false) => EconetAccess.PublicWrite,
+        _ => 0,
+    };
 }

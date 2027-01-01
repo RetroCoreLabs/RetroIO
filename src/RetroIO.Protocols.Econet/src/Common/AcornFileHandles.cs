@@ -7,6 +7,7 @@
 
 using RetroIO.Protocols.Econet.FileServer.Sessions;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using System.Numerics;
 
 namespace RetroIO.Protocols.Econet.Common;
 
@@ -59,18 +60,8 @@ public static class AcornFileHandles
         if (manyHandles)
             return wireHandle;
 
-        return wireHandle switch
-        {
-            128 => 8,
-            64 => 7,
-            32 => 6,
-            16 => 5,
-            8 => 4,
-            4 => 3,
-            2 => 2,
-            1 => 1,
-            _ => wireHandle,
-        };
+        // One bit set: its place, counted from 1. Anything else is no mask.
+        return BitOperations.IsPow2(wireHandle) ? (byte)(BitOperations.TrailingZeroCount(wireHandle) + 1) : wireHandle;
     }
 
     /// <summary>

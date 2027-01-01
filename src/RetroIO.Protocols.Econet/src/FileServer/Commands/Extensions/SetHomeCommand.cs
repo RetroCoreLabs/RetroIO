@@ -131,7 +131,7 @@ public sealed class SetHomeCommand : IOsCliCommand
         if (stored && target != null)
         {
             // The old home loses its home owner and the new home gets the user,
-            // except a disc root ("Don't set it on root!"). This is done whatever the AcornHome flag says.
+            // except a disc root, which is nobody's home. This is done whatever the AcornHome flag says.
             if (oldHomeUnix != null)
                 ObjectOwnership.SetHomeOwner(call.Context, call.Session!.Caller, oldHomeUnix, 0);
 

@@ -13,8 +13,8 @@ abbreviation can pick two commands, so the order does not change which command r
 (`OsCliCommandOrderTests` lists every abbreviation to prove it).
 
 The extensions behave as the public Pi Econet Bridge user manual describes, so users of that
-system find them familiar. They are written from that manual and from RetroIO's own history,
-not from any other server's code.
+system find them familiar. Their names, numbers, rules and most of their error texts follow the
+Pi Econet Bridge file server.
 
 ## Commands
 

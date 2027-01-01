@@ -9,6 +9,7 @@ using RetroIO.Protocols.Econet.Common;
 using RetroIO.Protocols.Econet.FileServer.Dispatch;
 using RetroIO.Protocols.Econet.FileServer.Handles;
 using RetroIO.Protocols.Econet.Protocol.FileServer;
+using RetroIO.Protocols.Econet.Server;
 
 namespace RetroIO.Protocols.Econet.FileServer.Operations;
 
@@ -64,33 +65,36 @@ public sealed class GetByteOperation : IFileServerOperation
     /// </returns>
     public byte[] Execute(in FsOpCall call)
     {
-        byte handle = AcornFileHandles.DivHandle(call.FsRequest.Urd, call.Context.Configuration.ManyHandles);
-        byte ctrl = call.Request.Control;
-        OpenFileHandle? open = call.Context.Handles.Get(call.Request.ClientNet, call.Request.ClientStation, handle);
-        if (open == null)
+        EconetMessage request = call.Request;
+        byte channel = AcornFileHandles.DivHandle(call.FsRequest.Urd, call.Context.Configuration.ManyHandles);
+        if (call.Context.Handles.Get(request.ClientNet, request.ClientStation, channel) is not { } file)
             return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
 
-        if (open.IsDirectory)
-            return FileServerReply.GetByte(0xFE, 0xC0);
-
-        if (open.PastEof)
+        // The end was given out once already: the next read is an error, not another end mark.
+        if (file.PastEof && !file.IsDirectory)
             return FileServerReply.Error(FileServerErrors.Eof, "EOF");
 
-        bool seqOk = ChannelSequence.Matches(open.Sequence, ctrl);
-        open.SeekToCursor(!seqOk);
-        int value = open.Stream.ReadByte();
-        byte flags = 0;
+        int value = file.IsDirectory ? -1 : ReadOne(file, request.Control);
         if (value < 0)
-        {
-            open.PastEof = true;
             return FileServerReply.GetByte(0xFE, 0xC0);
+
+        bool wasLast = file.Cursor >= file.Stream.Length;
+        return FileServerReply.GetByte((byte)value, wasLast ? (byte)0x80 : (byte)0);
+    }
+
+    // Reads the byte this request is about, or returns -1 at the end of the file. A station that got no
+    // reply asks again with the same sequence bit, and must get the same byte again.
+    private static int ReadOne(OpenFileHandle file, byte control)
+    {
+        file.SeekToCursor(useOld: !ChannelSequence.Matches(file.Sequence, control));
+        int value = file.Stream.ReadByte();
+        file.PastEof = value < 0;
+        if (value >= 0)
+        {
+            file.SyncCursorFromStream();
+            file.Sequence = (byte)(control & 0x01);
         }
 
-        if (open.Stream.Position >= open.Stream.Length)
-            flags = 0x80;
-
-        open.SyncCursorFromStream();
-        open.Sequence = (byte)(ctrl & 0x01);
-        return FileServerReply.GetByte((byte)value, flags);
+        return value;
     }
 }

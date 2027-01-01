@@ -20,26 +20,18 @@ namespace RetroIO.Protocols.Econet.FileServer.Dispatch;
 /// arm re-inventing (and mis-inventing) its own prefix test.
 ///
 /// <para><b>The rule, as observable behaviour</b></para>
-/// Applied in order:
-///  - Scan for a word boundary: the first space or dot at or after index
-///    <c>minimumAbbreviation</c>. Starting the scan at the minimum rather than at zero
-///    is load-bearing. If neither is found, the boundary is end-of-text.
-///  - The typed word is everything before that boundary. The argument is everything after it, with
-///    leading spaces skipped.
-///  - The word must be a case-insensitive prefix of the command name, and then either be exactly as
-///    long as that name (a full, unabbreviated match), or be dot-terminated and at least
-///    <c>minimumAbbreviation</c> characters long (an abbreviation).
+/// The typed text and the command name are read side by side, as far as they are the same:
+///  - The whole name is there: it is this command when the text ends, or goes on with a space or a dot.
+///  - Only a part of the name is there: it is this command when the part is at least
+///    <c>minimumAbbreviation</c> characters long and a dot comes right after it.
+///  - The argument is what comes after that one space or dot, without leading spaces.
 /// <para><b>Consequences</b></para>
 /// Each is covered by a test:
 ///  - A bare prefix is not a match. <c>*CA</c> does not select CAT; only <c>*CA.</c> does, because
 ///    Acorn abbreviations require the dot.
-///  - Command names may contain spaces, such as "I AM". That works only because the boundary scan
-///    starts at the minimum length and therefore skips the space inside the name.
-///  - <c>*I.</c> selects INFO (minimum 1), not the login command "I AM" (minimum 2). For login the
-///    scan starts at index 2 of "I.", already the end, so the word stays "I." and comparing it
-///    against "I AM" pits '.' (0x2E) against ' ' (0x20), which cannot match. INFO then splits "I."
-///    at the dot, leaving "I": a prefix of "INFO", dot-terminated, length 1, meeting its minimum of
-///    1. The collision resolves itself with no special-casing.
+///  - Command names may contain spaces, such as "I AM". A space in the name is a character like any other.
+///  - <c>*I.</c> selects INFO (minimum 1), not the login command "I AM" (minimum 2): one character is the
+///    same in both, and that is enough for INFO only.
 /// <para><b>Not this method's job</b></para>
 /// Registration order also decides matching, and belongs to
 /// <see cref="OsCliCommandRegistry"/>. This method answers only whether one given command matches.
@@ -69,58 +61,25 @@ public static class OsCliCommandMatcher
     public static bool TryMatch(string typed, string commandName, int minimumAbbreviation, out string argument)
     {
         argument = string.Empty;
-
         if (string.IsNullOrEmpty(typed) || string.IsNullOrEmpty(commandName))
             return false;
 
-        if (minimumAbbreviation < 1)
-            minimumAbbreviation = 1;
-
-        // Step 1 — find the word boundary: the earliest space or dot at or after the minimum.
-        // Scanning from the minimum (not from 0) is what lets a command name contain a space.
-        int boundary = typed.Length;
-        int scanFrom = minimumAbbreviation;
-        if (scanFrom < typed.Length)
+        int same = 0;
+        while (same < typed.Length && same < commandName.Length
+            && char.ToUpperInvariant(typed[same]) == char.ToUpperInvariant(commandName[same]))
         {
-            for (int i = scanFrom; i < typed.Length; i++)
-            {
-                char c = typed[i];
-                if (c == ' ' || c == '.')
-                {
-                    boundary = i;
-                    break;
-                }
-            }
+            same++;
         }
 
-        // Step 2 — split into the typed word and its argument.
-        string word = typed.Substring(0, boundary);
-        if (word.Length == 0)
-            return false;
+        bool atEnd = same == typed.Length;
+        bool dotNext = !atEnd && typed[same] == '.';
+        bool selected = same == commandName.Length
+            ? atEnd || dotNext || typed[same] == ' '
+            : dotNext && same >= Math.Max(minimumAbbreviation, 1);
 
-        if (boundary < typed.Length)
-        {
-            int argStart = boundary + 1; // skip the separator itself
-            while (argStart < typed.Length && typed[argStart] == ' ')
-                argStart++;
+        if (selected && !atEnd)
+            argument = typed.Substring(same + 1).TrimStart(' ');
 
-            argument = argStart < typed.Length ? typed.Substring(argStart) : string.Empty;
-        }
-
-        // Step 3 — the word must be a case-insensitive prefix of the command name. A word longer
-        // than the name cannot be a prefix of it.
-        if (word.Length > commandName.Length)
-            return false;
-
-        if (string.Compare(word, 0, commandName, 0, word.Length, StringComparison.OrdinalIgnoreCase) != 0)
-            return false;
-
-        // Full-length match — no dot required.
-        if (word.Length == commandName.Length)
-            return true;
-
-        // Shorter than the name: only a dot-terminated abbreviation of sufficient length counts.
-        bool dotTerminated = boundary < typed.Length && typed[boundary] == '.';
-        return dotTerminated && word.Length >= minimumAbbreviation;
+        return selected;
     }
 }

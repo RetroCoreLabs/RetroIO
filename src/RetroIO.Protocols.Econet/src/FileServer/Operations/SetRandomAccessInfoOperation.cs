@@ -21,7 +21,10 @@ namespace RetroIO.Protocols.Econet.FileServer.Operations;
 /// <remarks>
 /// The request, as CPSTAR copies it to RDSTAR: byte 0 the handle, byte 1 what to set (0 the pointer,
 /// 1 the extent), bytes 2 to 4 the value, low byte first, and byte 5 a fourth byte RDSTAR does not use.
-/// Until 2026-12-01 RetroIO read bytes 1 to 4 as a 32-bit pointer, so the extent was never set.
+/// So bytes 1 to 4 are not one 32-bit pointer.
+/// <para>
+/// What each request does, and the error numbers, are those of Level 3. The code is our own.
+/// </para>
 /// </remarks>
 public sealed class SetRandomAccessInfoOperation : IFileServerOperation
 {
@@ -75,72 +78,68 @@ public sealed class SetRandomAccessInfoOperation : IFileServerOperation
         if (open == null)
             return FileServerReply.Error(FileServerErrors.BadChannel, FileServerErrors.BadChannelText);
 
-        // RDSTAR: "LSRA / BEQ #20", so 0 sets the pointer, 1 the extent, and anything else is RDERRM,
-        // which has no text in ERRTAB and goes out as "F.S. Error 6D" (LOOKER in Uade20).
-        if (what == 0)
-            return SetPointer(open, value);
-
-        if (what == 1)
-            return SetExtent(open, value);
-
-        return FileServerReply.Error(FileServerErrors.BadSetArgs, "F.S. Error 6D");
+        switch (what)
+        {
+            case 0:
+                return SetPointer(open, value);
+            case 1:
+                return SetExtent(open, value);
+            default:
+                // Level 3 has a number for this error but no text (RDERRM), so the client sees the number.
+                return FileServerReply.Error(FileServerErrors.BadSetArgs, "F.S. Error 6D");
+        }
     }
 
-    // RDSTAR label 20: the pointer.
+    // A pointer may go to any place up to the end of the file. Further on, a file open for update grows
+    // to it, and for a file open for reading it is an error.
     private static byte[] SetPointer(OpenFileHandle open, long pointer)
     {
-        // The size RDSTAR compares with is RTFSZE, the space the file holds (open.Space); with no space
-        // counted (reading only) it is the file's length.
-        long size = open.Space != null ? open.Space.Size : open.Stream.Length;
-        if (pointer >= size)
+        // The end is that of the space the file holds, which can be more than the bytes written so far.
+        // A file whose space is not counted ends where its data ends.
+        long end = open.Space?.Size ?? open.Stream.Length;
+        if (open.ReadOnly)
         {
-            // Not open for update: only a pointer equal to the size is allowed, otherwise RDERRL 0xB7
-            // "Outside file".
-            if (open.ReadOnly)
-            {
-                if (pointer != size)
-                    return FileServerReply.Error(FileServerErrors.OutsideFile, "Outside file");
-            }
-            else if (open.Space != null && !open.Space.TryChangeSize(pointer))
-            {
-                // Label 30: open for update, so RDCHSZ resizes the file to exactly the pointer
-                // (MAPMAN.CHANGESIZE); 0x5C "Insufficient space" when it does not fit, and the pointer stays.
-                return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
-            }
+            if (pointer > end)
+                return FileServerReply.Error(FileServerErrors.OutsideFile, "Outside file");
         }
+        else
+        {
+            if (pointer > end && !TryHold(open, pointer))
+                return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
 
-        // Label 35: the pointer is set, and RDSHWM raises the high water mark to it when it is past
-        // it. The high water mark is the file's length here, so the file grows to the pointer; the new
-        // part is zeros, as RDCHSZ has MAPMAN zero the new area (function 13 of MAPMAN).
-        if (!open.ReadOnly && pointer > open.Stream.Length)
-            open.Stream.SetLength(pointer);
+            // The length is the high water mark of Level 3, which a pointer past it moves. The bytes
+            // between are zeros.
+            if (pointer > open.Stream.Length)
+                open.Stream.SetLength(pointer);
+        }
 
         open.Stream.Position = pointer;
         open.SyncCursorFromStream();
         return FileServerReply.Success();
     }
 
-    // RDSTAR label 50: the extent.
+    // The file becomes exactly as long as asked: cut, or filled up with zeros. The pointer stays where it
+    // is, also when that is now past the end.
     private static byte[] SetExtent(OpenFileHandle open, long extent)
     {
-        // Not open for update: RDERRN 0xC1 "File read only".
         if (open.ReadOnly)
             return FileServerReply.Error(FileServerErrors.FileReadOnly, "File read only");
 
-        // Labels 55 to 65: the same as the high water mark does nothing.
-        if (extent == open.Stream.Length)
-            return FileServerReply.Success();
+        // The length it has already is no change, and then the space held in advance is kept too.
+        if (extent != open.Stream.Length)
+        {
+            if (!TryHold(open, extent))
+                return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
 
-        // Label 75: RDCHSZ makes the space exactly the new extent (MAPMAN.CHANGESIZE), 0x5C when it
-        // does not fit, and the file is left as it was.
-        if (open.Space != null && !open.Space.TryChangeSize(extent))
-            return FileServerReply.Error(FileServerErrors.InsufficientSpace, "Insufficient space");
+            long pointer = open.Stream.Position;
+            open.Stream.SetLength(extent);
+            open.Stream.Position = pointer;
+        }
 
-        // Label 80: the high water mark becomes the extent. A larger file gets zeros (MAPMAN 13 in
-        // RDCHSZ). The pointer is not changed.
-        long pointer = open.Stream.Position;
-        open.Stream.SetLength(extent);
-        open.Stream.Position = pointer;
         return FileServerReply.Success();
     }
+
+    // Makes the file hold exactly this much of the user's space. False, and nothing changed, when the user
+    // has too little; true when the space of the file is not counted.
+    private static bool TryHold(OpenFileHandle open, long bytes) => open.Space?.TryChangeSize(bytes) ?? true;
 }

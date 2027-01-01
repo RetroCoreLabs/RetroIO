@@ -126,12 +126,11 @@ public sealed class RandomAccessSpace
     {
         long end = position + count;
 
-        // "Unless reaching 24 bits": with the top byte at FF it goes straight to the largest size.
+        // In the last 64 KB there may be no room to round up and add, so the file takes all there is.
         if ((end >> 16) >= 0xFF)
             return LargestSize;
 
-        // "Add 255 to round up ... Add extra 1K": the carry out of the low byte goes into the middle
-        // byte with 4 more, and the low byte is cleared.
+        // Whole blocks of 256 bytes, and 1024 bytes more so that not every write has to grow the file.
         return ((end + 0xFF) & ~0xFFL) + 0x400;
     }
 }
