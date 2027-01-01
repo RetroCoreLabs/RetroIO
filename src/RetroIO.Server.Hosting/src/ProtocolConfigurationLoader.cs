@@ -724,6 +724,11 @@ public static class ProtocolConfigurationLoader
         string? udpPortOverride = configuration["Econet:UdpPort"];
         if (!string.IsNullOrEmpty(udpPortOverride) && int.TryParse(udpPortOverride, out int udpPort))
             config.UdpPort = udpPort;
+
+        // Function 0x60, remote management, for this run only (--Econet:RemoteManagement=true).
+        string? remoteManagement = configuration["Econet:RemoteManagement"];
+        if (!string.IsNullOrEmpty(remoteManagement) && bool.TryParse(remoteManagement, out bool isRemoteManagement))
+            config.RemoteManagement = isRemoteManagement;
     }
 
     /// <summary>

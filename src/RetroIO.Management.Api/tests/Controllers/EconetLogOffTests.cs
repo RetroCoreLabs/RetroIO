@@ -24,8 +24,8 @@ using RetroIO.Server.Core.FileSystem;
 namespace RetroIO.Management.Api.Tests.Controllers;
 
 /// <summary>
-/// The admin tool's Econet log-off (POST api/v1/econet/sessions/logoff), which ends a session
-/// as *BYE does.
+/// The admin tool's Econet log-off (POST api/v1/econet/sessions/logoff), which ends a session with
+/// the same routine as *FLOG and function 0x60 sub-code 20.
 /// </summary>
 [TestFixture]
 public sealed class EconetLogOffTests

@@ -62,6 +62,7 @@ rather than links because a relative link across repositories would 404 on GitHu
 ### Recently implemented (AUN / Level-3)
 
 - Opcodes `0x04`–`0x20` via `MiscOpcodeHandler` (cat header, byte/block I/O, object info, logged-on users, time/RTC, EOF, user info/env, client ID, …)
+- Remote management `0x60` (`ExtensionsOperationHandler`, a RetroSrv extension, off unless `RemoteManagement` is on) — version, config read/write, force logoff, server logout
 - SJ ops `0x40`/`0x41` (success stubs)
 - OSCLI: `*SAVE`, `*DELETE`, `*INFO`, `*EX`, `*CREATE`/`*BUILD`, `*ACCESS` (ack), `*REN`, `*FSLIST`, `*SDISC`
 - Acorn attribute read/write through the shared property bag (`AcornAttributeStore`)
@@ -423,6 +424,7 @@ User accounts live in **RetroIDP** (`Documents/RetroFS/idp/users.json`), not und
 | `0x1D` | Create file | `FileIoCommandHandler` | **Yes** (5-byte create close) |
 | `0x1F` | Set user free space | `MiscOpcodeHandler` | **Stub** (SYST success) |
 | `0x20` | Read client ID | `MiscOpcodeHandler` | **Yes** |
+| `0x60` | Remote management (RetroSrv extension) | `ExtensionsOperationHandler` | **Yes**, when the setting `RemoteManagement` is on; otherwise `0x85` as Level 3 |
 | `≥ 0x40` | SJ extensions | — | **No** |
 
 ### Load / save bulk flow
@@ -693,6 +695,7 @@ For load/save, the DFS client uses FS opcodes + bulk ports after login — not p
 | Emulator interop | **Not tested** | — | UDP unit tests only |
 | Outbound retry | **Missing** | — | |
 | AUN Immediate | **Missing** | Not dispatched | |
+| Remote management `0x60` | **Done** | `ExtensionsOperationHandler` | Off unless `RemoteManagement` is on |
 | Unit tests | **25 tests** | `src/tests/RetroIO.Tests/Econet/` | |
 
 ---

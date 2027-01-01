@@ -59,7 +59,7 @@ The folders saved in `tnfs-config.json` and `econet-config.json` are used only w
 ## Econet homes
 
 Each Econet user's home is `users/<USER>/econet` on the disc, made at the first login. This is
-true with and without `FileSystem:Root`. The user's own `econet.home` (**EconetHome** in the admin tool) and the storage's
+true with and without `FileSystem:Root`. The user's own `econet.home` (`*SETHOME`) and the storage's
 home folder pattern win over it.
 
 The discs of `Discs` in `econet-config.json` follow the same rule when the disc is a folder (provider

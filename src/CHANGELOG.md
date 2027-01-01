@@ -391,11 +391,6 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
   default; the HDLC path is unchanged.
 - X.25 switch, end-to-end interrupt confirmation (X.25 4.3.7, X.75 3.3.5): `X25Config.ConfirmInterruptsFromFarEnd`, `X25Layer.ConfirmInterrupt`, `ISwitchPort.InterruptConfirmed` / `ConfirmInterrupt`. The switch passes the far end's confirmation back across the call instead of confirming at once; a second interrupt before it is a procedure error (reset, diagnostic 44).
 
-### Removed
-- **Econet: the commands `*SETHOME`, `*SETLIB`, `*SETPASS`, `*FLOG`, `*LOGOFF`, `*DISCMASK` and `*DISKMASK`, and function 0x60, remote
-  management**, with the setting `RemoteManagement`. The admin tool sets the same values and logs users off. Function 0x60 is answered
-  FF "Unsupported", as other numbers the server does not have.
-
 ### Changed
 - **Color Computer disks: a new file goes where Disk BASIC would put it.** The search for free space follows the ROM: it starts at
   granule 33, looks at the lower granule of each track first, and goes up a track before it goes down one. Before, it started at 34 and

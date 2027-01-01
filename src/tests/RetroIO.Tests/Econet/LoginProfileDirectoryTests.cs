@@ -25,7 +25,7 @@ namespace RetroIO.Tests.Econet;
 
 /// <summary>
 /// End-to-end proof that the login path honours a user's persisted <c>econet.home</c> / <c>econet.lib</c>
-/// preferences (set in the admin tool): a user WITH those set logs in with the CSD/library reported
+/// preferences (the SETLIB/SETHOME wiring): a user WITH those set logs in with the CSD/library reported
 /// by ReadUserEnv (0x15) pointing at the configured directories, while a preference pointing at a
 /// missing directory falls back to the disc-layout default. The default-user path stays byte-identical
 /// (pinned separately by <see cref="GoldenLoginEnvTests"/>).
@@ -90,7 +90,101 @@ public sealed class LoginProfileDirectoryTests
         Assert.That(LibLeaf(env), Is.EqualTo("LIBDIR"), "valid lib still applies");
     }
 
+    // ---- *SETLIB / *SETHOME command round-trip ---------------------------------------------------
+
+    [Test]
+    public void SetLib_SelfService_TakesEffectAtNextLogin()
+    {
+        CreatePlainUser("SL");
+        Login("SL");
+
+        Assert.That(StatusOf(SendOsCli("SETLIB $.LIBDIR")), Is.EqualTo(0), "self *SETLIB should succeed");
+
+        Login("SL"); // re-login: the persisted preference is read back by the login path
+        Assert.That(LibLeaf(ReadUserEnv()), Is.EqualTo("LIBDIR"));
+    }
+
+    [Test]
+    public void SetHome_NonAdmin_ReturnsInsufficientAccess()
+    {
+        CreatePlainUser("NA");
+        Login("NA");
+
+        // SETHOME is System-only; the dispatcher answers a non-admin with 0xBD before Execute.
+        Assert.That(StatusOf(SendOsCli("SETHOME $.HOMEDIR")), Is.EqualTo(FileServerErrors.InsufficientPrivilege));
+    }
+
+    [Test]
+    public void SetHome_SystSetsAnotherUser_TakesEffectAtThatUsersNextLogin()
+    {
+        CreatePlainUser("TG");
+        Login("SYST");
+
+        Assert.That(StatusOf(SendOsCli("SETHOME TG $.HOMEDIR")), Is.EqualTo(0), "SYST *SETHOME <user> <dir> should succeed");
+
+        Login("TG");
+        Assert.That(CsdLeaf(ReadUserEnv()), Is.EqualTo("HOMEDIR"));
+    }
+
+    [Test]
+    public void SetLib_MissingDirectory_ReturnsNotFound()
+    {
+        Login("SYST");
+
+        Assert.That(StatusOf(SendOsCli("SETLIB $.NOSUCHDIR")), Is.EqualTo(FileServerErrors.NotFound));
+    }
+
+    [Test]
+    public void SetLib_TwoArgFromNonAdmin_ReturnsBadParameters()
+    {
+        CreatePlainUser("NA2");
+        Login("NA2");
+
+        // A non-System user supplying a space (the two-argument form) is "Bad parameters" (0xFF).
+        Assert.That(StatusOf(SendOsCli("SETLIB SOMEONE $.LIBDIR")), Is.EqualTo(0xFF));
+    }
+
+    [Test]
+    public void SetLib_SystUnknownUser_ReturnsNoSuchUser()
+    {
+        Login("SYST");
+
+        Assert.That(StatusOf(SendOsCli("SETLIB GHOST $.LIBDIR")), Is.EqualTo(0xFF));
+    }
+
+    [Test]
+    public void SetLib_SystDiscInPath_ReturnsCantSpecifyDisc()
+    {
+        Login("SYST");
+
+        // Disc rejection happens before the user lookup, so the named user need not exist.
+        Assert.That(StatusOf(SendOsCli("SETLIB SOMEONE :DISC.LIB")), Is.EqualTo(0xFF));
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------
+
+    private static byte StatusOf(EconetMessage reply) => reply.Payload[1];
+
+    private EconetMessage SendOsCli(string command) =>
+        _handler.Handle(EconetFsTestHarness.CreateRequest(FileServerOpcodes.OsCli, Encoding.ASCII.GetBytes(command + "\r")))!;
+
+    private void CreatePlainUser(string name)
+    {
+        RetroUser user = new RetroUser
+        {
+            UserId = System.Guid.NewGuid(),
+            Username = name,
+            DisplayName = name,
+            IsActive = true,
+            IsAdmin = false,
+            AllowEconet = true,
+            AllowTnfs = false,
+        };
+        user.Metadata[EconetMetadataKeys.AllowEmptyPassword] = "true";
+        user.Metadata[EconetMetadataKeys.DiscMask] = "65535";
+        _idp.CreateUserAsync(user).AsTask().GetAwaiter().GetResult();
+        _idp.SaveAsync().AsTask().GetAwaiter().GetResult();
+    }
 
     private void CreateUser(string name, string home, string lib)
     {

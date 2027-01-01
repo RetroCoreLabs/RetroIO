@@ -873,7 +873,7 @@ public sealed class FileServerOwnerTests
     }
 
     // ---------------------------------------------------------------------------------------------
-    // AcornHome 0x01. Login, and the owner of objects below a home.
+    // AcornHome 0x01. Login, the owner of objects below a home, and *SETHOME.
     // ---------------------------------------------------------------------------------------------
 
     private ushort HomeOwnerOf(string unixPath)
@@ -989,5 +989,68 @@ public sealed class FileServerOwnerTests
         SeedHello(0x13, OtherUser);
 
         Assert.That(ExamineTextLine("HELLO"), Is.EqualTo("HELLO        WR/r "));
+    }
+
+    [Test]
+    public void SetHome_MarksTheNewHomeEvenWhenAcornHomeIsClear()
+    {
+        // *SETHOME does not look at the AcornHome flag.
+        SetFlags(FileServerConfiguration.FlagMdfsFunctions);
+        _harness.LoginAsSyst();
+        _harness.FileSystem.AddDirectory(UserDirectory + "/HOME1");
+
+        byte[] reply = _harness.HandleOsCli("SETHOME USER HOME1\r").Payload;
+
+        Assert.That(reply[1], Is.EqualTo(0));
+        Assert.That(HomeOwnerOf(UserDirectory + "/HOME1"), Is.EqualTo(UserIndexOf("USER")));
+    }
+
+    [Test]
+    public void SetHome_TakesTheMarkOffTheOldHome()
+    {
+        _harness.LoginAsSyst();
+        _harness.FileSystem.AddDirectory(UserDirectory + "/HOME1");
+        _harness.FileSystem.AddDirectory(UserDirectory + "/HOME2");
+        _harness.HandleOsCli("SETHOME USER HOME1\r");
+
+        _harness.HandleOsCli("SETHOME USER HOME2\r");
+
+        Assert.That(HomeOwnerOf(UserDirectory + "/HOME1"), Is.EqualTo(0));
+        Assert.That(HomeOwnerOf(UserDirectory + "/HOME2"), Is.EqualTo(UserIndexOf("USER")));
+    }
+
+    [Test]
+    public void SetHome_Percent_TakesTheMarkOffTheOldHome()
+    {
+        // This is checked before the "%" case.
+        _harness.LoginAsSyst();
+        _harness.FileSystem.AddDirectory(UserDirectory + "/HOME1");
+        _harness.HandleOsCli("SETHOME USER HOME1\r");
+
+        _harness.HandleOsCli("SETHOME USER %\r");
+
+        Assert.That(HomeOwnerOf(UserDirectory + "/HOME1"), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void SetHome_DiscRoot_IsNotMarked()
+    {
+        // "Don't set it on root!".
+        _harness.LoginAsSyst();
+
+        _harness.HandleOsCli("SETHOME USER $\r");
+
+        Assert.That(HomeOwnerOf(DiscRoot), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void SetHome_DirectoryThatDoesNotExist_MarksNothing()
+    {
+        _harness.LoginAsSyst();
+
+        byte[] reply = _harness.HandleOsCli("SETHOME USER NOSUCH\r").Payload;
+
+        Assert.That(reply[1], Is.Not.EqualTo(0));
+        Assert.That(_harness.FileSystem.FileExists(SystemSecurityContext.Instance, XatSidecar.GetXatPath(UserDirectory + "/NOSUCH")), Is.False);
     }
 }

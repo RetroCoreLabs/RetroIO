@@ -50,6 +50,13 @@ public sealed class OsCliCommandOrderTests
         registry.Register(new DirCommand("DIR^", 4, forcedArgument: "^"));
         registry.Register(new SdiscCommand());
         registry.Register(new CopyCommand());
+        registry.Register(new SetLibCommand());
+        registry.Register(new SetHomeCommand());
+        registry.Register(new SetPassCommand());
+        registry.Register(new FlogCommand("FLOG", 3));
+        registry.Register(new FlogCommand("LOGOFF", 5));
+        registry.Register(new SetDiscMaskCommand("DISCMASK"));
+        registry.Register(new SetDiscMaskCommand("DISKMASK"));
         registry.Register(new PrivCommand());
         registry.Register(new NewUserCommand());
         registry.Register(new RemUserCommand());
@@ -60,7 +67,7 @@ public sealed class OsCliCommandOrderTests
     [
         "I AM", "IAM", "LOGIN", "LOGON", "BYE", "CAT", ".", "LOAD", "SAVE", "CDIR", "DELETE", "INFO",
         "EX", "CREATE", "BUILD", "ACCESS", "PASS", "RENAME", "FSLIST", "LIB", "DIR", "DIR^", "SDISC",
-        "COPY", "PRIV",
+        "COPY", "SETLIB", "SETHOME", "SETPASS", "FLOG", "LOGOFF", "DISCMASK", "DISKMASK", "PRIV",
         "NEWUSER", "REMUSER",
     ];
 
@@ -127,7 +134,7 @@ public sealed class OsCliCommandOrderTests
             Assert.That(command!.Origin, Is.EqualTo(CommandOrigin.Level3), level3[i]);
         }
 
-        string[] extensions = ["IAM", "LOGIN", "LOGON", "CAT", ".", "LOAD", "SAVE", "EX", "CREATE", "BUILD", "FSLIST", "DIR^", "COPY"];
+        string[] extensions = ["IAM", "LOGIN", "LOGON", "CAT", ".", "LOAD", "SAVE", "EX", "CREATE", "BUILD", "FSLIST", "DIR^", "COPY", "SETLIB", "SETHOME", "SETPASS", "FLOG", "LOGOFF", "DISCMASK", "DISKMASK"];
         for (int i = 0; i < extensions.Length; i++)
         {
             Assert.That(registry.TryResolve(extensions[i], out IOsCliCommand? command, out _), Is.True, extensions[i]);

@@ -12,7 +12,7 @@ using RetroIO.Protocols.Econet.Server;
 namespace RetroIO.Tests.Econet;
 
 /// <summary>
-/// Gate 0 for the home and library folders of the login path: pins the login reply and the ReadUserEnv (0x15)
+/// Gate 0 for the SETLIB/SETHOME login-path wiring: pins the login reply and the ReadUserEnv (0x15)
 /// reply for a DEFAULT user (SYST / USER carry no econet.home / econet.lib metadata) byte-for-byte.
 /// The profile Home/Lib override added to the login path must be guarded so that a default user's
 /// bytes stay IDENTICAL to before the change — this test is the regression tripwire that proves it.

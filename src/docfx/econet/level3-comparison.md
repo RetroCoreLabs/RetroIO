@@ -32,8 +32,8 @@ Level 3 wins wherever it has a rule. What Level 3 lacks is listed on
 | Function 12 with 2 | The space the file holds, RTFSZE (Uade19 CPRDAR) | The file's length |
 | `*REMUSER` | Clears the password file entry | Removes the user from the shared user store, so from every protocol, not only Econet |
 | Users at once | 80 (Uade01 Maxuse) | 256 sessions (`FileServer/Sessions/FileServerSessionManager.cs`) |
-| Extra commands | Not in Level 3's command table (COMTAB, Uade15) | RetroSrv extensions: CAT, ., EX, LOAD, SAVE, COPY, CREATE, BUILD, FSLIST, IAM, LOGIN, LOGON, DIR^, and the `*PRIV` letters U, +, - (`FileServer/Commands/Extensions`, registered after the Level 3 commands in `FileServer/Dispatch/OsCliCommandTable.cs`) |
-| Extra functions | Level 3's function table (FNTAB) ends at 34; a higher number is 85 (COERRA) | RetroSrv extensions: 0x40 and 0x41 with the MdfsFunctions flag. Other numbers from 0x40 up are FF "Unsupported" |
+| Extra commands | Not in Level 3's command table (COMTAB, Uade15) | RetroSrv extensions: CAT, ., EX, LOAD, SAVE, COPY, CREATE, BUILD, FSLIST, SETLIB, SETHOME, SETPASS, FLOG, LOGOFF, DISCMASK, DISKMASK, IAM, LOGIN, LOGON, DIR^, and the `*PRIV` letters U, +, - (`FileServer/Commands/Extensions`, registered after the Level 3 commands in `FileServer/Dispatch/OsCliCommandTable.cs`) |
+| Extra functions | Level 3's function table (FNTAB) ends at 34; a higher number is 85 (COERRA) | RetroSrv extensions: 0x40 and 0x41 with the MdfsFunctions flag; 0x60 (remote management) only with the setting `RemoteManagement`, otherwise 85 as Level 3 (`FileServer/Handlers/Extensions`) |
 | Password and name length | Password at most 6, user id 10 (group.user 21) (Uade02 MAXPW, MAXID) | Checked for `*NEWUSER` names only; passwords not checked |
 | Free space reply | 3-byte count | 8 bytes by default (free + size), a RetroSrv extension; the 3-byte form by setting (`FileServer/Handlers/FreeSpaceCommandHandler.cs`) |
 

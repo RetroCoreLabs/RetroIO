@@ -602,7 +602,8 @@ public sealed class ManagementApiClient : IDisposable
     /// login, an Acorn path such as $.ALICE), EconetLibrary (the folder searched for a program run
     /// by name, such as $.Library), EconetHomeDisc (the number of the disc the home folder is on)
     /// and EconetDiscs (the discs the user may see, one bit per disc number: 1 is only disc 0, 65535
-    /// all discs). They are read at the user's next Econet login; an empty folder goes back to the default.
+    /// all discs). They are the same stored values the BBC commands *SETHOME, *SETLIB and *DISCMASK
+    /// change, read at the user's next Econet login; an empty folder goes back to the default.
     /// </remarks>
     /// <param name="request">
     /// User to create.
@@ -682,7 +683,8 @@ public sealed class ManagementApiClient : IDisposable
     /// login, an Acorn path such as $.ALICE), EconetLibrary (the folder searched for a program run
     /// by name, such as $.Library), EconetHomeDisc (the number of the disc the home folder is on)
     /// and EconetDiscs (the discs the user may see, one bit per disc number: 1 is only disc 0, 65535
-    /// all discs). They are read at the user's next Econet login; an empty folder goes back to the default.
+    /// all discs). They are the same stored values the BBC commands *SETHOME, *SETLIB and *DISCMASK
+    /// change, read at the user's next Econet login; an empty folder goes back to the default.
     /// </remarks>
     /// <param name="userId">
     /// Identifier of the user.
@@ -852,7 +854,8 @@ public sealed class ManagementApiClient : IDisposable
     /// <remarks>
     /// The station is ended as if its user had typed *BYE on the BBC Micro: its open files are
     /// closed and its session ends. The BBC is not told; its next request is answered "Who are
-    /// you?" and the user must log in again. Give either a station, written net.station such as 1.100,
+    /// you?" and the user must log in again. It is the same action as the BBC commands *FLOG and
+    /// *LOGOFF a system user can type. Give either a station, written net.station such as 1.100,
     /// or a user name, not both. The list of who is logged on comes from
     /// <see cref="GetEconetSessionsAsync"/>.
     /// </remarks>
@@ -1768,6 +1771,11 @@ public sealed class ManagementApiClient : IDisposable
     /// </summary>
     /// <remarks>
     /// Fields left null keep their value. A change takes effect when the server starts.
+    /// RemoteManagement switches on Econet function 60h, remote management from a BBC Micro: when
+    /// on, a logged-on Econet system user can read the server version, look up a user, read and
+    /// change the server's file settings, shut the Econet file server down and log stations off
+    /// from a BBC. It is off by default; Acorn's Level 3 file server has no such function, and when
+    /// off the server answers it as Level 3 answers a function it does not have.
     /// </remarks>
     /// <param name="request">
     /// Fields to update.

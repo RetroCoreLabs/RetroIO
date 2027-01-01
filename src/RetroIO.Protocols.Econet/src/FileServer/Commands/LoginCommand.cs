@@ -123,7 +123,7 @@ public sealed class LoginCommand : IOsCliCommand
         if (context.Sessions.TryLogin(clientNet, clientStation, username, password, out FileServerSession? session, out byte errorCode, out string errorMessage))
         {
             // TryLogin gave the session its disc-layout default home/lib (discPath/USER). Apply the
-            // user's own home and library folders (set in the admin tool) on top — synchronously, BEFORE the reply is
+            // user's persisted *SETHOME/*SETLIB preferences on top — synchronously, BEFORE the reply is
             // sent, so the login handshake bytes are unchanged (LoginSuccess carries only handles + boot
             // option, none of which depend on the home/lib paths) and no client ever sees a transient
             // wrong-home window. Every override is guarded (see ApplyProfileDirectories).

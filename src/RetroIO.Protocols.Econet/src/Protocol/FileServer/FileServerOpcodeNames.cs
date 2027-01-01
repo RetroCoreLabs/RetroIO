@@ -144,6 +144,7 @@ public static class FileServerOpcodeNames
         FileServerOpcode.ReadClientId => "Read client ID",
         FileServerOpcode.SjOperation => "SJ operation",
         FileServerOpcode.SjOperationReply => "SJ operation reply",
+        FileServerOpcode.RemoteManagement => "Remote management",
         _ => opcode.ToString(),
     };
 

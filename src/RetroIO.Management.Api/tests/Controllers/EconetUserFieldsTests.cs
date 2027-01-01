@@ -117,7 +117,8 @@ public class EconetUserFieldsTests
         Assert.That(user.EconetHomeDisc, Is.EqualTo(1));
         Assert.That(user.EconetDiscs, Is.EqualTo(3));
 
-        // The profile the file server builds at login carries the values.
+        // The values sit under the keys *SETHOME, *SETLIB and *DISCMASK write, so the profile the
+        // file server builds at login carries them.
         RetroUser stored = (await _idp.GetUserAsync(Guid.Parse(user.UserId)))!;
         EconetUserProfile profile = EconetUserProfile.FromRetroUser(stored);
         Assert.That(profile.Home, Is.EqualTo("$.ACORN"));
@@ -133,5 +134,19 @@ public class EconetUserFieldsTests
         // An empty folder removes the stored one, so the login default applies again.
         UserDto cleared = Data(await _controller.UpdateUser(user.UserId, new UpdateUserRequest { EconetHome = string.Empty }));
         Assert.That(cleared.EconetHome, Is.EqualTo("$"));
+    }
+
+    [Test]
+    public async Task EconetPlaces_ShowWhatABbcCommandStored()
+    {
+        UserDto user = Data(await _controller.CreateUser(new CreateUserRequest { Username = "acorn", Password = "password123" }));
+        EconetUserDirectory directory = new EconetUserDirectory(_idp);
+        Assert.That(directory.TrySetHome(Guid.Parse(user.UserId), "$.FROMBBC"), Is.True);
+        Assert.That(directory.TrySetDiscMask(Guid.Parse(user.UserId), 5), Is.True);
+
+        UserDto read = Data(await _controller.UpdateUser(user.UserId, new UpdateUserRequest()));
+
+        Assert.That(read.EconetHome, Is.EqualTo("$.FROMBBC"));
+        Assert.That(read.EconetDiscs, Is.EqualTo(5));
     }
 }

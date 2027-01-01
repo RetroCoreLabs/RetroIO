@@ -73,7 +73,8 @@ public class EconetController : ControllerBase
     /// Logs an Econet station, or every station of a user, off the file server.
     /// </summary>
     /// <remarks>
-    /// See <see cref="EconetLogOff"/>: open files are closed and the session ends, as after *BYE. Give a station (net.station, or a bare
+    /// The same routine as the BBC commands *FLOG and *LOGOFF (<see cref="EconetLogOff"/>): open
+    /// files are closed and the session ends, as after *BYE. Give a station (net.station, or a bare
     /// station number for network 0) or a user name, not both.
     /// </remarks>
     /// <param name="request">
@@ -111,7 +112,7 @@ public class EconetController : ControllerBase
         return Ok(ApiResponse<EconetLogOffResponse>.Ok(new EconetLogOffResponse { LoggedOff = count }));
     }
 
-    // net.station, or a bare station number for network 0.
+    // net.station, or a bare station number for network 0, as *FLOG reads it.
     private static bool TryParseStation(string text, out byte net, out byte station)
     {
         net = 0;

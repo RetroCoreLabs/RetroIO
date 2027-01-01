@@ -127,4 +127,13 @@ public sealed class Level3PrivAndExtensionTests
 
         Assert.That(reply.Payload, Is.EqualTo(new byte[] { 0, 0, 10, 0, 0, 0 }));
     }
+
+    [Test]
+    public void SetHomeAndSetLib_ToAMissingFolder_AreD6()
+    {
+        _harness.LoginAsSyst();
+
+        Assert.That(Status(_harness.HandleOsCli("SETHOME USER $.NOSUCH\r")), Is.EqualTo(FileServerErrors.NotFound));
+        Assert.That(Status(_harness.HandleOsCli("SETLIB USER $.NOSUCH\r")), Is.EqualTo(FileServerErrors.NotFound));
+    }
 }

@@ -190,9 +190,10 @@ public static class RetroIdpBootstrap
         }
 
         // SYST is the Acorn file-server MANAGER account: it must always carry System privilege so a BBC
-        // logged in as SYST can run the RequiresSystem OSCLI commands (*PRIV, *NEWUSER, *REMUSER). Fresh
+        // logged in as SYST can run the RequiresSystem OSCLI commands (*SETHOME/*SETLIB/*PRIV/…). Fresh
         // installs already get this via CreateSystPrincipal (IsAdmin=true); this promotes a PRE-EXISTING
-        // SYST that predates that rule (or was demoted) so it isn't stuck non-admin.
+        // SYST that predates that rule (or was demoted) so it isn't stuck non-admin — the exact bug that
+        // blocked *SETHOME in live BeebEm testing (task 0.2).
         if (!syst.IsAdmin)
         {
             syst.IsAdmin = true;

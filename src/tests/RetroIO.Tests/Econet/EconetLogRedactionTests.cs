@@ -164,11 +164,4 @@ public sealed class EconetLogRedactionTests
         Assert.That(summary, Does.Not.Contain("HUNTER2"));
         Assert.That(summary, Does.Contain("I AM SYST"));
     }
-
-    [TestCase("SETPASS FRED SECRET", "SETPASS FRED ******")]
-    [TestCase("SETP FRED SECRET", "SETP FRED ******")]
-    public void SetPass_WhichThisServerDoesNotHave_StillHidesThePassword(string typed, string expected)
-    {
-        Assert.That(EconetLogRedaction.RedactCommandText(typed), Is.EqualTo(expected));
-    }
 }
