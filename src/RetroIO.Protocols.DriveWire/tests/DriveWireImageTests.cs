@@ -441,7 +441,10 @@ public class DriveWireImageTests
 
         public static async Task<RunningServer> StartAsync(DriveWireDriveOptions drive)
         {
-            DriveWireServerOptions options = new DriveWireServerOptions { Port = 0 };
+            // These tests are about the disk images, not about the time limit. With the 250 ms of the specification the server gives
+            // a transaction up when the computer stops the test for longer than that, and the client then waits for an answer that
+            // never comes.
+            DriveWireServerOptions options = new DriveWireServerOptions { Port = 0, TransactionTimeoutMilliseconds = 10_000 };
             options.Drives.Add(drive);
             DriveWireServerService service = new DriveWireServerService(options, new DriveWireDriveTable(), new DriveWireServerStatistics());
             await service.StartAsync(CancellationToken.None);
