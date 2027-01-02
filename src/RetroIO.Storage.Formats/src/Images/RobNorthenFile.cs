@@ -16,16 +16,21 @@ namespace RetroIO.Storage.Formats.Images
     /// A file packed by the Pro-Pack of Rob Northen, which many games of the Amiga use. Such a file starts with RNC.
     /// </summary>
     /// <remarks>
-    /// The format was read from the source of ancient (github.com/temisu/ancient, src/RNCDecompressor.cpp). Three forms are read:
-    /// method 1, method 2, and method 1 as the first versions of the program wrote it. That old form has no checksum, so there
-    /// damage shows only when it makes a copy or a length that cannot be. The old form of method 2 is not read. A program that
-    /// unpacks itself is another kind of file and is not read either.
+    /// The format was read from the source of ancient (github.com/temisu/ancient, src/RNCDecompressor.cpp). Both methods are read,
+    /// also as the first versions of the program wrote them. That old form has no checksum, so there damage shows only when it
+    /// makes a copy or a length that cannot be, or when packed data is left over. A program that unpacks itself is another kind
+    /// of file and is not read.
     /// </remarks>
     public static class RobNorthenFile
     {
         private const int HeaderBytes = 18; // RNC, the method, both sizes, both checksums, and two bytes that are not needed
         private const int OldHeaderBytes = 12; // without the checksums and what follows them
         private const int MostBytes = 0xFFFFFF;
+
+        // The old form: how many bits each part of the number of plain bytes has.
+        private static ReadOnlySpan<byte> OldPlainSizes1 => new byte[] { 1, 1, 2, 2, 3, 10 };
+
+        private static ReadOnlySpan<byte> OldPlainSizes2 => new byte[] { 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
         // The codes of method 2 for the high part of a distance, in the order of their values: how many bits, and the bits.
         private static ReadOnlySpan<byte> DistanceCodeBits => new byte[] { 1, 3, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6 };
@@ -37,7 +42,7 @@ namespace RetroIO.Storage.Formats.Images
         };
 
         /// <summary>
-        /// Tells whether a file is packed by this program, in a form that is read here.
+        /// Tells whether a file is packed by this program.
         /// </summary>
         /// <param name="file">
         /// The whole file.
@@ -54,8 +59,7 @@ namespace RetroIO.Storage.Formats.Images
 
             long size = BinaryPrimitives.ReadUInt32BigEndian(file.Slice(4));
             long packed = BinaryPrimitives.ReadUInt32BigEndian(file.Slice(8));
-            return size is > 0 and <= MostBytes && packed > 0
-                && file.Length >= packed + (file[3] == 1 ? OldHeaderBytes : HeaderBytes);
+            return size is > 0 and <= MostBytes && packed > 0 && file.Length >= packed + OldHeaderBytes;
         }
 
         /// <summary>
@@ -80,19 +84,16 @@ namespace RetroIO.Storage.Formats.Images
             int packed = BinaryPrimitives.ReadInt32BigEndian(file.Slice(8));
             byte[] data = new byte[BinaryPrimitives.ReadInt32BigEndian(file.Slice(4))];
 
-            // Both forms of method 1 start alike. The old one has no room for the longer header.
-            if (file.Length < packed + HeaderBytes)
+            // Both forms start alike. Only the new one has the checksum of the packed data. Some games have bytes after the data,
+            // so the length does not tell. A damaged file of the new form is then no right file of the old form either.
+            if (file.Length < packed + HeaderBytes
+                || Crc16.Of(file.Slice(HeaderBytes, packed)) != BinaryPrimitives.ReadUInt16BigEndian(file.Slice(14)))
             {
-                UnpackOldMethod1(file.Slice(OldHeaderBytes, packed), data);
+                UnpackOld(file.Slice(OldHeaderBytes, packed), file[3] == 2, data);
                 return data;
             }
 
             ReadOnlySpan<byte> bytes = file.Slice(HeaderBytes, packed);
-            if (Crc16.Of(bytes) != BinaryPrimitives.ReadUInt16BigEndian(file.Slice(14)))
-            {
-                throw Damaged();
-            }
-
             if (file[3] == 1)
             {
                 UnpackMethod1(bytes, data);
@@ -277,13 +278,26 @@ namespace RetroIO.Storage.Formats.Images
         }
 
         // Goes from the end of the packed data, and of the file, to the start. Plain bytes and a copy take turns.
-        private static void UnpackOldMethod1(ReadOnlySpan<byte> packed, Span<byte> data)
+        private static void UnpackOld(ReadOnlySpan<byte> packed, bool method2, Span<byte> data)
         {
             ByteBits bits = new ByteBits(packed, true);
+            ReadOnlySpan<byte> plainSizes = OldPlainSizes1;
+            int distanceBits = 12;
+            int countBits = 10;
+            if (method2)
+            {
+                // The sizes of the largest numbers are chosen for each file.
+                int sizes = bits.Byte() + 1;
+                distanceBits = sizes & 15;
+                countBits = (sizes >> 4) + 1;
+                plainSizes = OldPlainSizes2;
+            }
+
+            bits.StartAtMark();
             int at = data.Length;
             while (true)
             {
-                int plain = OldPlainCount(ref bits);
+                int plain = OldPlainCount(ref bits, plainSizes);
                 if (plain > at)
                 {
                     throw Damaged();
@@ -296,10 +310,15 @@ namespace RetroIO.Storage.Formats.Images
 
                 if (at == 0)
                 {
+                    if (!bits.IsAtEnd)
+                    {
+                        throw Damaged();
+                    }
+
                     return;
                 }
 
-                int count = OldCopyCount(ref bits);
+                int count = OldCopyCount(ref bits, countBits);
                 int distance;
                 if (count == 2)
                 {
@@ -311,7 +330,7 @@ namespace RetroIO.Storage.Formats.Images
                 }
                 else
                 {
-                    distance = bits.Number(1) == 0 ? bits.Number(5) : 288 + bits.Number(12);
+                    distance = bits.Number(1) == 0 ? bits.Number(5) : 288 + bits.Number(distanceBits);
                 }
 
                 // 0 is a row of one byte; else the distance is from the end of the copy.
@@ -329,38 +348,24 @@ namespace RetroIO.Storage.Formats.Images
             }
         }
 
-        // Each size of number is used until its highest value, which says that the next size follows.
-        private static int OldPlainCount(ref ByteBits bits)
+        // Numbers of growing sizes are added up, until one is not the highest of its size.
+        private static int OldPlainCount(ref ByteBits bits, ReadOnlySpan<byte> sizes)
         {
-            int part = bits.Number(1);
-            if (part == 0)
+            int count = 0;
+            for (int i = 0; i < sizes.Length; i++)
             {
-                return 0;
+                int part = bits.Number(sizes[i]);
+                count += part;
+                if (part != (1 << sizes[i]) - 1)
+                {
+                    break;
+                }
             }
 
-            part = bits.Number(1);
-            if (part == 0)
-            {
-                return 1;
-            }
-
-            part = bits.Number(2);
-            if (part != 3)
-            {
-                return 2 + part;
-            }
-
-            part = bits.Number(2);
-            if (part != 3)
-            {
-                return 5 + part;
-            }
-
-            part = bits.Number(3);
-            return part != 7 ? 8 + part : 15 + bits.Number(10);
+            return count;
         }
 
-        private static int OldCopyCount(ref ByteBits bits)
+        private static int OldCopyCount(ref ByteBits bits, int mostBits)
         {
             if (bits.Number(1) == 0)
             {
@@ -377,7 +382,7 @@ namespace RetroIO.Storage.Formats.Images
                 return 4 + bits.Number(1);
             }
 
-            return bits.Number(1) == 0 ? 6 + bits.Number(2) : 10 + bits.Number(10);
+            return bits.Number(1) == 0 ? 6 + bits.Number(2) : 10 + bits.Number(mostBits);
         }
 
         // Method 1: the bits come in words of 16, the low byte first and the lowest bit first. Plain bytes stand between the words.
@@ -460,12 +465,13 @@ namespace RetroIO.Storage.Formats.Images
                 _at = 0;
                 _bits = 0;
                 _have = 0;
-                if (!backwards)
-                {
-                    return;
-                }
+            }
 
-                // The last byte is not full: its lowest bit that is set marks where the bits end.
+            internal readonly bool IsAtEnd => _at == _packed.Length;
+
+            // The first byte of bits of the old form is not full: its lowest bit that is set marks where the bits end.
+            internal void StartAtMark()
+            {
                 int last = Byte();
                 for (int i = 0; i < 7; i++)
                 {

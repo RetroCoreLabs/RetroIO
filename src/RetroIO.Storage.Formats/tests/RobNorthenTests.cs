@@ -21,10 +21,11 @@ namespace RetroIO.Storage.Formats.Tests
     [TestFixture]
     public sealed class RobNorthenTests
     {
-        private const int OldMethod1 = 0;
+        private const int OldMethod1 = -1;
+        private const int OldMethod2 = -2;
 
         [Test]
-        public void File_IsUnpacked([Values(OldMethod1, 1, 2)] int method, [Values(1, 2, 3, 4, 5, 17, 1000, 100_000)] int length)
+        public void File_IsUnpacked([Values(OldMethod1, OldMethod2, 1, 2)] int method, [Values(1, 2, 3, 4, 5, 17, 1000, 100_000)] int length)
         {
             byte[] data = Encoding.Latin1.GetBytes(LhaTests.LongText()).AsSpan(0, length).ToArray();
             byte[] file = Pack(data, method);
@@ -34,22 +35,22 @@ namespace RetroIO.Storage.Formats.Tests
 
         // Some games have bytes after the packed data.
         [Test]
-        public void BytesAfterTheEnd_DoNotMatter([Values(1, 2)] int method)
+        public void BytesAfterTheEnd_DoNotMatter([Values(OldMethod1, OldMethod2, 1, 2)] int method, [Values(1, 5, 6, 300)] int more)
         {
             byte[] data = Encoding.Latin1.GetBytes(LhaTests.LongText()).AsSpan(0, 3000).ToArray();
             byte[] file = Pack(data, method);
-            Array.Resize(ref file, file.Length + 7);
+            Array.Resize(ref file, file.Length + more);
             Assert.That(RobNorthenFile.Unpack(file).AsSpan().SequenceEqual(data), Is.True);
         }
 
         [Test]
-        public void OtherFiles_AreNotTakenForOne([Values(OldMethod1, 1, 2)] int method)
+        public void OtherFiles_AreNotTakenForOne([Values(OldMethod1, OldMethod2, 1, 2)] int method)
         {
             byte[] file = Pack(new byte[100], method);
             Assert.That(RobNorthenFile.IsPacked(file.AsSpan(1)), Is.False);
             Assert.That(RobNorthenFile.IsPacked(file.AsSpan(0, 12)), Is.False, "too short");
             Assert.That(() => RobNorthenFile.Unpack(new byte[3]), Throws.InstanceOf<InvalidDataException>());
-            if (method != 1)
+            if (method < 0)
             {
                 Assert.That(RobNorthenFile.IsPacked(file.AsSpan(0, file.Length - 1)), Is.False, "the end is missing");
             }
@@ -100,9 +101,9 @@ namespace RetroIO.Storage.Formats.Tests
 
         // The old form has no checksum. Damage gives an error or wrong contents, but never another exception or a wrong length.
         [Test]
-        public void AnyDamageOfTheOldForm_EndsWithAnAnswer()
+        public void AnyDamageOfTheOldForm_EndsWithAnAnswer([Values(OldMethod1, OldMethod2)] int method)
         {
-            byte[] good = Pack(Encoding.Latin1.GetBytes(LhaTests.LongText()).AsSpan(0, 3000).ToArray(), OldMethod1);
+            byte[] good = Pack(Encoding.Latin1.GetBytes(LhaTests.LongText()).AsSpan(0, 3000).ToArray(), method);
             Random random = new Random(1);
             int refused = 0;
             for (int i = 0; i < 2000; i++)
@@ -151,14 +152,14 @@ namespace RetroIO.Storage.Formats.Tests
             {
                 1 => Pack1(data),
                 2 => Pack2(data),
-                _ => PackOld1(data),
+                _ => PackOld(data, method == OldMethod2),
             };
-            byte[] file = new byte[(method == OldMethod1 ? 12 : 18) + packed.Length];
+            byte[] file = new byte[(method < 0 ? 12 : 18) + packed.Length];
             "RNC"u8.CopyTo(file);
-            file[3] = (byte)Math.Max(method, 1);
+            file[3] = (byte)Math.Abs(method);
             BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(4), data.Length);
             BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(8), packed.Length);
-            if (method != OldMethod1)
+            if (method > 0)
             {
                 BinaryPrimitives.WriteUInt16BigEndian(file.AsSpan(12), LhaTests.Sum(data));
                 BinaryPrimitives.WriteUInt16BigEndian(file.AsSpan(14), LhaTests.Sum(packed));
@@ -331,8 +332,9 @@ namespace RetroIO.Storage.Formats.Tests
         }
 
         // The unpacker goes from the end to the start. So both the data and the result are turned around here.
-        private static byte[] PackOld1(byte[] forward)
+        private static byte[] PackOld(byte[] forward, bool method2)
         {
+            int[] plainSizes = method2 ? new[] { 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 } : new[] { 1, 1, 2, 2, 3, 10 };
             byte[] data = (byte[])forward.Clone();
             Array.Reverse(data);
             Writer output = new Writer(1, false, true);
@@ -349,14 +351,16 @@ namespace RetroIO.Storage.Formats.Tests
             for (int i = 0; i < steps.Count; i++)
             {
                 (int from, int plain, int distance, int count) = steps[i];
-                switch (plain)
+                int left = plain;
+                for (int size = 0; size < plainSizes.Length; size++)
                 {
-                    case 0: output.Bits("0"); break;
-                    case 1: output.Bits("10"); break;
-                    case < 5: output.Bits("11"); Number(plain - 2, 2); break;
-                    case < 8: output.Bits("1111"); Number(plain - 5, 2); break;
-                    case < 15: output.Bits("111111"); Number(plain - 8, 3); break;
-                    default: output.Bits("111111111"); Number(plain - 15, 10); break;
+                    int part = Math.Min(left, (1 << plainSizes[size]) - 1);
+                    Number(part, plainSizes[size]);
+                    left -= part;
+                    if (part != (1 << plainSizes[size]) - 1)
+                    {
+                        break;
+                    }
                 }
 
                 output.Bytes(data, from, plain);
@@ -389,6 +393,13 @@ namespace RetroIO.Storage.Formats.Tests
 
             byte[] packed = output.ToArray();
             Array.Reverse(packed);
+            if (method2)
+            {
+                // The sizes for this file: 12 bits for the largest distances, 10 for the longest copies.
+                Array.Resize(ref packed, packed.Length + 1);
+                packed[^1] = (9 << 4 | 12) - 1;
+            }
+
             return packed;
         }
 

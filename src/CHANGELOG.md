@@ -19,9 +19,10 @@ All notable changes to RetroIO. One version per repo, so one entry covers every 
 - **Files packed by PowerPacker are unpacked**: `PowerPackerFile.IsPacked` and `Unpack`, in `RetroIO.Storage.Formats`. Not files with a
   password (PX20), and not programs that unpack themselves. Tests: `PowerPackerTests`.
 - **Files packed by Rob Northen's program (RNC) are unpacked**: `RobNorthenFile.IsPacked` and `Unpack`, in `RetroIO.Storage.Formats`. Methods 1
-  and 2, and method 1 as the first versions of the program wrote it. Both checksums are checked; the old form has none. Not the old
-  form of method 2, and not programs that unpack themselves. 826 real files were compared with the program ancient; all are the
-  same. Tests: `RobNorthenTests`, also with real files in the folder `RNC_FILES`.
+  and 2, also as the first versions of the program wrote them, and with more bytes after the packed data. Both checksums are
+  checked; the old form has none. Not programs that unpack themselves. Files of the games Push Over, Hero Quest 2 and Walker are
+  refused: what comes out has another checksum than the file says. 853 real files were compared with the program ancient; all are
+  the same. Tests: `RobNorthenTests`, also with real files in the folder `RNC_FILES`.
 - **.zip archives are read**: new driver `ZipDriver` with `ZipDriverProvider`. Folders, times, and names of DOS or in UTF-8; every size
   and checksum is checked. Nothing is written. Files packed with the methods Shrink and Implode of PKZIP 1, which .NET does not
   read, are unpacked too. A file with a password, or packed with another method, is listed, and opening it says why it cannot be read.
