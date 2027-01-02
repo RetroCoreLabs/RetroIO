@@ -132,6 +132,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 int listenPort = await ListenerPortAsync(service);
                 Task farStation = RunStationAsync(await outLine, OutMachine, null, arrived, stop.Token);
 
+                // The node sends nothing on for a machine whose line is not up, and the datagram below is sent once.
+                await WaitForLogAsync(service, "LAPB is up to " + OutMachine);
+
                 // The machine that dials in: a bare LAPB station that sends one datagram for the far machine once up.
                 byte[] sent = Datagram(OutMachine, InFirst);
                 Task nearStation = RunStationAsync(await ConnectWithRetryAsync(listenPort, stop.Token), InFirst, sent, null, stop.Token);

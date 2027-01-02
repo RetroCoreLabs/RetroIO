@@ -89,6 +89,9 @@ namespace RetroIO.Protocols.Xmsg.Plugins.Tests
                 TaskCompletionSource<byte[]> arrived = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
                 Task farStation = RunStationAsync(await farLine, OutMachine, null, arrived, stop.Token);
 
+                // The node sends nothing on for a machine whose line is not up, and the datagram below is sent once.
+                await WaitForLogAsync(service, "LAPB is up to " + OutMachine);
+
                 XmsgStreamLine nearLine = await DialNodeAsync("127.0.0.1", listenPort, root.NodePin, stop.Token);
                 byte[] sent = Datagram(OutMachine, InMachine);
                 Task nearStation = RunStationAsync(nearLine, InMachine, sent, null, stop.Token);
